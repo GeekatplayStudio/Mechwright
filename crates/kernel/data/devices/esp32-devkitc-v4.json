@@ -1,0 +1,112 @@
+{
+  "id": "esp32-devkitc-v4",
+  "name": "ESP32-DevKitC V4",
+  "maker": "Espressif",
+  "family": "esp32",
+  "aliases": [
+    "esp32 devkitc",
+    "esp32-devkitc",
+    "devkitc v4",
+    "esp32 devkit",
+    "esp32 wroom devkit",
+    "esp32-wroom-32 devkit"
+  ],
+  "board": {
+    "width": 27.94,
+    "depth": 48.26,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB",
+      "x": 10.245,
+      "y": -0.946,
+      "w": 7.4,
+      "d": 6.67,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.946
+    },
+    {
+      "kind": "button",
+      "name": "EN (reset)",
+      "x": 4.5,
+      "y": 1.862,
+      "w": 3.0,
+      "d": 4.0,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "Boot",
+      "x": 20.5,
+      "y": 1.862,
+      "w": 3.0,
+      "d": 4.0,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "other",
+      "name": "ESP32-WROOM-32 module (shielded part)",
+      "x": 5.0,
+      "y": 28.8,
+      "w": 18.0,
+      "d": 19.31,
+      "h": 3.1,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "antenna",
+      "name": "Module PCB antenna area",
+      "x": 5.0,
+      "y": 48.11,
+      "w": 18.0,
+      "d": 6.19,
+      "h": 0.8,
+      "side": "top",
+      "exits": "none",
+      "overhang": 6.04
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J2 (1x19)",
+      "x": 0.0,
+      "y": 0.02,
+      "w": 2.515,
+      "d": 48.24,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J3 (1x19)",
+      "x": 25.375,
+      "y": 0.02,
+      "w": 2.54,
+      "d": 48.24,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 3.1,
+  "max_height_bottom": 8.5,
+  "source": "https://dl.espressif.com/dl/schematics/esp32_devkitc_v4_dimensions.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner with the USB on the -y edge and the antenna on the +y edge (long side along Y, as in Espressif's drawing). No mounting holes. From Espressif's dimension drawing (PDF) and its DXF twin (esp32_devkitc_v4_dimensions.dxf): outline 27.94 x 48.26 with 1.0 mm 45-degree corner chamfers (stored as corner_radius 1.0); pin rows 25.40 apart, pad centres at x = 1.245 and 26.645, y = 1.29 to 47.01 (19 pins, 2.54 pitch); module outline 18.00 wide reaching 6.04 past the +y edge; Micro-USB, EN and Boot outlines (x, y, w, d) from the DXF silkscreen; USB shell sticks out 0.946 past the -y edge. Not from the board drawing: board thickness 1.6 (assumed standard, not stated); module height 3.1, module PCB 0.8 and antenna area length 6.19 are from the ESP32-WROOM-32E datasheet; the drawing shows the WROOM-32 variant (WROVER/U.FL variants differ). Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing). Header footprints are clipped to the board outline (pad row is 1.245 from the left edge).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: Micro-USB height 2.8, tact switch height 2.0. The 5V power LED position is not identified on the drawing and is left out."
+}

@@ -1,0 +1,88 @@
+{
+  "id": "raspberry-pi-pico",
+  "name": "Raspberry Pi Pico",
+  "maker": "Raspberry Pi Ltd",
+  "family": "pico",
+  "aliases": [
+    "pico",
+    "rpi pico",
+    "raspberry pi pico",
+    "rp2040 pico",
+    "pico r3"
+  ],
+  "board": {
+    "width": 21.0,
+    "depth": 51.0,
+    "thickness": 1.0,
+    "corner_radius": 0.5
+  },
+  "holes": [
+    {
+      "x": 4.8,
+      "y": 2.0,
+      "diameter": 2.1,
+      "plated": false
+    },
+    {
+      "x": 16.2,
+      "y": 2.0,
+      "diameter": 2.1,
+      "plated": false
+    },
+    {
+      "x": 4.8,
+      "y": 49.0,
+      "diameter": 2.1,
+      "plated": false
+    },
+    {
+      "x": 16.2,
+      "y": 49.0,
+      "diameter": 2.1,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB",
+      "x": 6.5,
+      "y": 46.7,
+      "w": 8.0,
+      "d": 5.6,
+      "h": 2.8,
+      "side": "top",
+      "exits": "+y",
+      "overhang": 1.3
+    },
+    {
+      "kind": "button",
+      "name": "BOOTSEL button",
+      "x": 5.4,
+      "y": 36.9,
+      "w": 3.2,
+      "d": 4.25,
+      "h": 2.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "User LED",
+      "x": 4.0,
+      "y": 45.85,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.7,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 2.8,
+  "max_height_bottom": 0.0,
+  "source": "https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Orientation as in the maker's drawing (portrait): width 21 along x, length 51 along y, micro-USB on the +y edge, debug pads at the -y edge, pin 1 at the +y end of the -x edge. Printed dimensions in the datasheet figure and text: outline 21 x 51, PCB 1 mm thick; four 2.1 mm holes, 11.4 apart in x (4.8 from the edge); pin rows 17.78 apart, 2.54 pitch, 48.26 long; micro-USB 8 wide, overhanging the edge by 1.3 (typ). 'Scaled' below means measured from the vector geometry of the maker's drawing (drawn to scale, calibrated on its dimensioned outline), not a printed dimension. Scaled values: hole distance from the short edges 2.0 (the figure prints it at the USB end; the holes at the other end are drawn 47.0 from them), corner radius 0.5, BOOTSEL centre (7.0, 39.0), LED centre (4.8, 46.2). From the official STEP model (https://datasheets.raspberrypi.com/pico/Pico-R3-step.zip), not the datasheet figure: micro-USB depth 5.6 and height 2.8 including the flange (shell 2.5), BOOTSEL body 3.2 x 4.25 x 2.5, LED body 1.6 x 0.8 and height 0.7 (rounded up from 0.6). The 2 x 20 pin rows (holes 1.0 mm, centres at x 1.61 and 19.39, y 1.37 to 49.63) are castellated pads with no header fitted on this model, so no pin_header is listed; with headers soldered on the underside allow for the header body and pins below the board. The datasheet notes that solder can pool at the USB shell pads on the underside. The plated flag of the holes is not stated."
+}

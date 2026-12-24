@@ -1,0 +1,32 @@
+{
+  "id": "dht22-bare",
+  "name": "DHT22 / AM2302 sensor (bare, standard case)",
+  "maker": "Aosong",
+  "family": "sensor",
+  "aliases": [
+    "dht22",
+    "am2302",
+    "rht03",
+    "dht22 bare"
+  ],
+  "board": {
+    "width": 15.1,
+    "depth": 25.1,
+    "thickness": 7.7,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 7.55,
+      "y": 22.55,
+      "diameter": 3.0,
+      "plated": false
+    }
+  ],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 0.0,
+  "source": "https://cdn-shop.adafruit.com/datasheets/Digital+humidity+and+temperature+sensor+AM2302.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled lying on its back: 'board' is the plastic case, 15.1 wide (X) x 25.1 long (Y), thickness 7.7 = case depth; the vented face is up. From the Aosong AM2302 datasheet drawing: 15.1 x 25.1 x 7.7 mm, vented section 20.0 mm long, mounting tab with a 3 mm hole at the +y end. NOT from the drawing: the hole centre position. The drawing does not dimension it; it is placed on the centreline in the middle of the 5.1 mm tab (25.1 - 20.0), so y = 22.55 is an assumption. Four pins leave the -y end at 2.54 mm pitch (0.5 mm wide); the drawing shows a pin dimension of 8.5 mm. The pins are not modelled as a component."
+}

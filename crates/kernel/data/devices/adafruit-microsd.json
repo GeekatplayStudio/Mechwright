@@ -1,0 +1,50 @@
+{
+  "id": "adafruit-microsd",
+  "name": "Adafruit MicroSD card breakout board+ (PID 254)",
+  "maker": "Adafruit",
+  "family": "module",
+  "aliases": [
+    "adafruit microsd",
+    "microsd breakout",
+    "adafruit 254",
+    "micro sd breakout"
+  ],
+  "board": {
+    "width": 31.75,
+    "depth": 25.4,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 2.54,
+      "y": 22.86,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 22.86,
+      "y": 2.54,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 22.86,
+      "y": 22.86,
+      "diameter": 2.2,
+      "plated": false
+    }
+  ],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 0.0,
+  "source": "https://github.com/adafruit/MicroSD-breakout-board/blob/master/microsd.brd",
+  "accuracy": "official-drawing",
+  "notes": "1.25 x 1.0 inch. Outline and the four 2.2 mm hole centres are read from Adafruit's Eagle board file (source URL) and agree with the fab print on learn.adafruit.com (holes 0.1 inch from the left/top/bottom edges, 0.8 inch apart in Y, right-hand pair 0.9 inch from the left edge). MicroSD socket on the -x edge: the socket silkscreen outline in the board file (socket plus inserted card) spans x -4.85 to 15.71, y 5.56 to 19.56, so allow for the card sticking out about 4.9 mm past the -x edge. 8-pin 2.54 mm header (5V 3V GND CLK DO DI CS CD) on the +x edge, centred at x 30.48, pins from y 3.68 to 21.46; it ships loose. No components are listed because the socket height and header height are not in the board file or fab print. The corners are rounded but the radius was not read (corner_radius 0). PCB thickness 1.6 mm is assumed. max heights are 0 only because no heights were found."
+}

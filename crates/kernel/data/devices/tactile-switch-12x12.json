@@ -1,0 +1,52 @@
+{
+  "id": "tactile-switch-12x12",
+  "name": "Tactile switch 12 x 12 mm, through-hole, flat plunger (Omron B3F-4000 / B3F-5000)",
+  "maker": "Omron",
+  "family": "other",
+  "aliases": [
+    "tactile switch 12mm",
+    "tact switch 12x12",
+    "12x12 button",
+    "b3f-4000",
+    "b3f-5000"
+  ],
+  "board": {
+    "width": 12.0,
+    "depth": 12.0,
+    "thickness": 3.5,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 6.0,
+      "y": 1.5,
+      "diameter": 1.8,
+      "plated": false
+    },
+    {
+      "x": 6.0,
+      "y": 10.5,
+      "diameter": 1.8,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "button",
+      "name": "Plunger 7.1 mm dia",
+      "x": 2.45,
+      "y": 2.45,
+      "w": 7.1,
+      "d": 7.1,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 0.8,
+  "max_height_bottom": 3.5,
+  "source": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled as mounted on a PCB: the 'board' is the 12 x 12 mm switch body, the component is the 7.1 mm diameter flat plunger whose top is 4.3 +/-0.2 mm above the PCB (footprint = bounding square). Terminals leave the -x and +x sides. From the Omron B3F datasheet, 12 x 12 mm flat-plunger models B3F-4000/4005/5000/5001: body 12 +/-0.2 square, height 4.3 +/-0.2, plunger 7.1 dia, terminals 3.5 mm below the body, 13.8 +/-0.5 mm over the bent terminals, two 1.6 mm positioning bosses on the underside. 'holes' are the two 1.8 mm PCB holes for the positioning bosses, 9.0 mm apart on the centreline between the terminal rows (they are locating holes, not screw holes). The four 1.2 mm terminal holes are on a 12.5 x 5.0 mm rectangle centred on the switch (x = -0.25 and 12.25, y = 3.5 and 8.5), outside the body outline, so they are not in 'holes'. Body height 3.5 and plunger step 0.8 are my reading of the side view (two 3.5 dimensions appear there: body and terminal length); treat the split between body and plunger as +/-0.1 mm, the 4.3 mm total is certain. Projected-plunger versions (B3F-4050/5050, 7.3 mm high with a 3.8 mm square stem for key caps) are not covered."
+}

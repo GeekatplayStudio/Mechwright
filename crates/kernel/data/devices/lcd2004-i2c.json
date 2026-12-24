@@ -1,0 +1,97 @@
+{
+  "id": "lcd2004-i2c",
+  "name": "LCD2004 20x4 character LCD with PCF8574 I2C backpack soldered on the back",
+  "maker": "Generic (LCD: Tinsharp TC2004A-01 drawing; backpack: generic FC-113 style)",
+  "family": "display",
+  "aliases": [
+    "lcd2004 i2c",
+    "2004 i2c",
+    "i2c lcd 20x4",
+    "20x4 i2c lcd",
+    "pcf8574 lcd",
+    "lcd backpack",
+    "fc-113"
+  ],
+  "board": {
+    "width": 98.0,
+    "depth": 60.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 95.5,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 2.5,
+      "y": 57.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 95.5,
+      "y": 57.5,
+      "diameter": 3.0,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "LCD bezel",
+      "x": 0.5,
+      "y": 10.25,
+      "w": 97.0,
+      "d": 39.5,
+      "h": 9.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 11.0,
+        "y": 17.0,
+        "w": 76.0,
+        "d": 26.0
+      }
+    },
+    {
+      "kind": "other",
+      "name": "PCF8574 I2C backpack",
+      "x": 8.35,
+      "y": 39.2,
+      "w": 41.6,
+      "d": 19.2,
+      "h": 9.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "I2C header 1x4 right-angle",
+      "x": -2.65,
+      "y": 43.72,
+      "w": 11.0,
+      "d": 10.16,
+      "h": 2.5,
+      "side": "bottom",
+      "exits": "-x",
+      "overhang": 2.65,
+      "z": 4.1
+    }
+  ],
+  "max_height_top": 9.9,
+  "max_height_bottom": 9.5,
+  "source": "https://cdn-shop.adafruit.com/datasheets/TC2004A-01.pdf",
+  "accuracy": "approximate",
+  "notes": "Landscape, text upright (6 o'clock viewing direction); 16-pin interface row along the +y (top) edge towards the left: pin 1 (VSS) at x = 10.1, pin 16 at x = 48.2, y = 56.9 (3.1 mm from the top edge). From the Tinsharp TC2004A-01 module outline drawing (datasheet page 4): PCB 98.0 +/-0.3 x 60.0 +/-0.3 x 1.6; holes 4 x 3.0 mm, pitch 93.0 x 55.0 (2.5 mm from the edges); metal bezel 97.0 +/-0.2 x 39.5 +/-0.2 centred on the board (centre lines 49.0 mm from the left edge and 30.0 mm from the top edge); viewing area 76.0 x 26.0, which is what `active` holds (cut the front window to this); character area 70.40 x 20.80 centred in it; bezel front is B = 9.9 mm above the PCB with LED backlight; overall thickness A = 14.0, so parts on the back reach about 14.0 - 9.9 - 1.6 = 2.5 mm below the PCB (derived). Other HD44780 20x4 makers use the same 98 x 60 board and 93 x 55 hole pitch as a de facto standard, but bezel size, viewing area and hole diameter vary slightly by maker. BACKPACK VALUES ARE ESTIMATES, NOT FROM A DRAWING (no dimensioned drawing of the generic PCF8574 backpack was found): board size about 42 x 19 mm (Protosupplies product page https://protosupplies.com/product/lcd-i2c-interface-adapter/ gives 42 x 19; other sellers list 41.6 x 19.2, used here; Components101 shows 45 x 19); seller listings give about 7 mm board height without pins and about 52 mm overall length with the I2C pins. Placement is inferred: the backpack's 16-pin row is soldered into the LCD's 16 pads, so it is centred on that row in x (assumed symmetric) and hangs down from it; its y position is good to about +/- 1.5 mm. Height 9.5 mm below the LCD PCB = assumed 2.5 mm header spacer + about 7 mm backpack with trimmer; it is less if the backpack is soldered flush. The 4-pin I2C header (GND VCC SDA SCL) is a right-angle header at the pin-1 end of the backpack pointing sideways to -x; with the listed 52 mm overall length its pin tips reach about 2.65 mm past the LCD's left edge, and its y position on the backpack is assumed centred. Leave about 15 mm free beyond the left edge for a Dupont plug, or bend/replace the header. The blue contrast trimmer sits on the backpack facing away from the LCD (adjust from the back); its position is not sourced, so it is not modelled as a component. Measure your own assembly before printing a tight case."
+}

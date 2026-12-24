@@ -1,0 +1,62 @@
+{
+  "id": "ai-thinker-esp32-cam",
+  "name": "AI-Thinker ESP32-CAM",
+  "maker": "Ai-Thinker",
+  "family": "esp32",
+  "aliases": [
+    "esp32-cam",
+    "esp32 cam",
+    "esp32cam",
+    "ai thinker esp32-cam"
+  ],
+  "board": {
+    "width": 27.0,
+    "depth": 40.5,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "antenna",
+      "name": "PCB antenna area of the ESP32-S module",
+      "x": 0.0,
+      "y": 34.282,
+      "w": 27.0,
+      "d": 6.218,
+      "h": 1.0,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header left (1x8)",
+      "x": 0.8,
+      "y": 3.31,
+      "w": 2.54,
+      "d": 20.32,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header right (1x8)",
+      "x": 23.66,
+      "y": 3.31,
+      "w": 2.54,
+      "d": 20.32,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 4.5,
+  "max_height_bottom": 8.5,
+  "source": "https://www.elecrow.com/download//product/DTC42499M/ESP32-CAM_datasheet.pdf",
+  "accuracy": "approximate",
+  "notes": "Top = the camera side (microSD slot, camera connector, flash LED); the ESP32-S module, the reset button and the soldered pin headers are on the bottom. Origin at the lower-left corner, long side along Y, antenna end on the +y edge. No mounting holes, no USB connector. From Ai-Thinker's 'ESP32-CAM Wi-Fi + BT SoC Module V1.0' datasheet (read from a distributor-hosted copy): width 27, pin rows 22.86 apart (x = 2.07 and 24.93), 8 pins per row at 2.54 pitch, first pin 4.58 from the -y edge (y = 4.58 to 22.36), antenna area 6.218 deep at the +y end. Marked approximate because the datasheet contradicts itself on the length: the outline drawing is dimensioned 40 mm, the specification table says 27 x 40.5 x 4.5 (+/-0.2). 40.5 is used here and the antenna area is measured from the +y edge; with the 40 mm figure everything referenced to the +y edge moves 0.5 mm. Clones also vary. The datasheet gives no positions for the microSD slot, camera FPC connector, camera module, flash LED or reset button, so they are left out. max_height_top 4.5 is the datasheet's overall module thickness used as an upper bound for the bare board; a fitted OV2640 camera module stands higher and is not included. Board thickness 1.6 is assumed, not stated. Antenna-area height 1.0 is a placeholder estimate for a keepout, not a datasheet value. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing). "
+}

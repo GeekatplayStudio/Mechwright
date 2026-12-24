@@ -1,0 +1,110 @@
+{
+  "id": "seeed-xiao-esp32c3",
+  "name": "Seeed Studio XIAO ESP32C3 (v1.3)",
+  "maker": "Seeed Studio",
+  "family": "esp32",
+  "aliases": [
+    "xiao esp32c3",
+    "xiao c3",
+    "seeeduino xiao esp32c3",
+    "xiao esp32-c3"
+  ],
+  "board": {
+    "width": 20.955,
+    "depth": 17.78,
+    "thickness": 1.6,
+    "corner_radius": 1.905
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "usb_c",
+      "name": "USB-C",
+      "x": 15.113,
+      "y": 4.39,
+      "w": 7.35,
+      "d": 9.0,
+      "h": 3.3,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 1.508
+    },
+    {
+      "kind": "button",
+      "name": "Boot",
+      "x": 0.224,
+      "y": 11.835,
+      "w": 2.6,
+      "d": 3.0,
+      "h": 1.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "Reset",
+      "x": 0.224,
+      "y": 2.945,
+      "w": 2.6,
+      "d": 3.0,
+      "h": 1.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "antenna",
+      "name": "U.FL antenna connector",
+      "x": 0.097,
+      "y": 7.59,
+      "w": 2.6,
+      "d": 2.6,
+      "h": 1.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "led",
+      "name": "Charge LED (red)",
+      "x": 20.083,
+      "y": 2.675,
+      "w": 0.5,
+      "d": 1.0,
+      "h": 0.4,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row J1 (1x7, user-soldered)",
+      "x": 1.524,
+      "y": 0.0,
+      "w": 17.78,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row J2 (1x7, user-soldered)",
+      "x": 1.524,
+      "y": 15.24,
+      "w": 17.78,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 3.3,
+  "max_height_bottom": 8.5,
+  "source": "https://files.seeedstudio.com/wiki/XIAO_WiFi/Resources/XIAO_ESP32C3_v1.3_KiCad_260116.zip",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner, long side along X, USB-C on the +x edge, U.FL connector and buttons at the -x end. No mounting holes: the board is held by its castellated pin rows (0.85 mm drills at y = 1.27 and y = 16.51, x = 2.794 to 18.034, 2.54 pitch). Two small 1.27 x 0.51 mm slots through the board near x = 5.1 (y = 2.67 and y = 15.11) are not mounting holes. From Seeed's KiCad board file (XIAO ESP32C3_v1.3.kicad_pcb, linked on the Seeed wiki): outline 20.955 x 17.78 (sold as 21 x 17.8) with 1.905 corner radius, pin positions, USB-C footprint outline 7.35 x 9.0 reaching 1.508 past the +x edge, button outlines 2.6 x 3.0, U.FL centre (1.397, 8.89), charge LED centre (20.333, 3.175). The U.FL height 1.0 is from the footprint's name; the LED and U.FL boxes are the nominal 0402 and 2.6 x 2.6 bodies centred on the footprint origin. Board thickness 1.6 is the value stored in the KiCad file and may be only the program default (not measured). Headers ship unsoldered; they are modelled on the bottom. A battery is soldered to pads on the bottom (no connector). Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: USB-C height 3.3, button height 1.5, LED height 0.4."
+}

@@ -44,6 +44,39 @@ impl Solid {
         Ok(Self(m))
     }
 
+    /// Build a solid from a plain triangle mesh, for parts that are edited
+    /// as meshes. The mesh must already be a closed, consistently wound
+    /// surface with shared vertices (see `edit::weld` for raw imports).
+    pub fn from_mesh(mesh: &TriMesh) -> Result<Solid> {
+        let bad = |s: &str| Err(KernelError::InvalidDimension(s.into()));
+        if mesh.tris.is_empty() {
+            return bad("the mesh has no triangles");
+        }
+        let count = mesh.positions.len() as u32;
+        if mesh.tris.iter().flatten().any(|&i| i >= count)
+            || mesh.positions.iter().flatten().any(|c| !c.is_finite())
+        {
+            return bad("the mesh refers to points that do not exist; import it again");
+        }
+        let r = mesh.report();
+        if r.open_edges > 0 || r.non_manifold_edges > 0 {
+            return bad("the mesh is not a closed surface; repair its holes and doubled faces first");
+        }
+        let size = r.size.iter().cloned().fold(0.0, f64::max);
+        if r.volume <= 1e-12 * size.powi(3) {
+            return bad("the mesh encloses no volume (it is flat or inside out)");
+        }
+        crate::guarded(|| {
+            let gl = manifold_rust::types::MeshGL64 {
+                num_prop: 3,
+                vert_properties: mesh.positions.iter().flatten().copied().collect(),
+                tri_verts: mesh.tris.iter().flatten().map(|&i| i as u64).collect(),
+                ..Default::default()
+            };
+            Solid::checked(Manifold::from_mesh_gl64(&gl))
+        })
+    }
+
     pub fn boolean(&self, other: &Solid, op: BoolOp) -> Result<Solid> {
         let op = match op {
             BoolOp::Add => OpType::Add,
@@ -118,7 +151,7 @@ impl Solid {
 }
 
 /// Indexed triangle mesh, counter-clockwise when seen from outside.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TriMesh {
     pub positions: Vec<[f64; 3]>,
     pub tris: Vec<[u32; 3]>,

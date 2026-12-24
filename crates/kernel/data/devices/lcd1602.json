@@ -1,0 +1,83 @@
+{
+  "id": "lcd1602",
+  "name": "LCD1602 16x2 character LCD module, HD44780-compatible (Tinsharp TC1602A-01T)",
+  "maker": "Tinsharp (typical of generic LCD1602 modules)",
+  "family": "display",
+  "aliases": [
+    "lcd1602",
+    "1602",
+    "16x2 lcd",
+    "hd44780",
+    "1602a",
+    "tc1602a"
+  ],
+  "board": {
+    "width": 80.0,
+    "depth": 36.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 2.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 77.5,
+      "y": 2.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 2.5,
+      "y": 33.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 77.5,
+      "y": 33.5,
+      "diameter": 2.5,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "LCD bezel",
+      "x": 4.35,
+      "y": 3.4,
+      "w": 71.3,
+      "d": 26.8,
+      "h": 8.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 7.75,
+        "y": 9.9,
+        "w": 64.5,
+        "d": 13.8
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "Interface header 1x16",
+      "x": 6.73,
+      "y": 32.23,
+      "w": 40.64,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 8.9,
+  "max_height_bottom": 8.38,
+  "source": "https://cdn-shop.adafruit.com/datasheets/TC1602A-01T.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Landscape, text upright (6 o'clock viewing direction); 16-pin interface row along the +y (top) edge towards the left: pin 1 (VSS) at x = 8.0, pin 16 at x = 46.1, y = 33.5 (2.5 mm from the top edge). From the Tinsharp TC1602A-01T module outline drawing (datasheet page 4): PCB 80.0 +/-0.5 x 36.0 +/-0.5 x 1.6; holes 4 x 2.5 mm, pitch 75.0 x 31.0, 2.5 mm from the edges; metal bezel 71.3 x 26.8 (4.3 mm from the left edge, 5.8 mm below the top edge, display centre line 19.2 mm below the top edge and 40.0 mm from the left edge); viewing area 64.5 x 13.8, which is what `active` holds (cut the front window to this); character area 57.70 x 9.40 centred in it; bezel front is B = 8.9 +/-0.5 mm above the PCB with LED backlight; overall thickness A = 13.5 max, so parts on the back (chip blob, bezel tabs) reach at most 13.5 - 8.9 - 1.6 = 3.0 mm below the PCB (derived). The backlight A/K solder tab on the right end of the bezel is not modelled. Other HD44780 16x2 makers use the same 80 x 36 board and 75 x 31 hole pitch as a de facto standard, but bezel size, viewing area (often 64.5 x 16) and hole diameter (2.5 to 3.0) vary slightly by maker. NOT from the drawing: the pin header. The module is sold with 16 bare pads; a 1x16 header is normally soldered with the pins pointing out the back, which is how it is modelled (side bottom); if you solder it the other way or use wires, ignore it and use 3.0 mm for the back clearance. 2.54 mm pin header height 8.38 mm (2.54 plastic + 5.84 pin) is the value dimensioned on LCDwiki's MSP2402/MSP2807 module drawings for the same standard header, not from this module's drawing. Hole plating is not stated in the drawing."
+}

@@ -1,0 +1,90 @@
+{
+  "id": "nodemcu-esp8266-amica",
+  "name": "NodeMCU ESP8266 v2 (DevKit v1.0, Amica)",
+  "maker": "NodeMCU / Amica",
+  "family": "esp8266",
+  "aliases": [
+    "nodemcu",
+    "nodemcu v2",
+    "nodemcu amica",
+    "nodemcu esp8266",
+    "esp-12e devkit",
+    "nodemcu devkit 1.0",
+    "esp8266 nodemcu"
+  ],
+  "board": {
+    "width": 25.4,
+    "depth": 48.26,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 22.86,
+      "y": 2.54,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 2.54,
+      "y": 45.72,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 22.86,
+      "y": 45.72,
+      "diameter": 3.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (symbolic outline)",
+      "x": 8.89,
+      "y": 0.0,
+      "w": 7.62,
+      "d": 3.81,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header left (1x15)",
+      "x": 0.0,
+      "y": 5.08,
+      "w": 2.54,
+      "d": 38.1,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header right (1x15)",
+      "x": 22.86,
+      "y": 5.08,
+      "w": 2.54,
+      "d": 38.1,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 3.5,
+  "max_height_bottom": 8.5,
+  "source": "https://github.com/nodemcu/nodemcu-devkit-v1.0/blob/master/ESP12E_DEVKIT.lbr",
+  "accuracy": "approximate",
+  "notes": "Origin at the lower-left corner, long side along Y, Micro-USB on the -y edge, ESP-12E module with its antenna at the +y end. All positions are from the Eagle library footprint ESP12E_DEVKIT published in the NodeMCU DevKit v1.0 open-hardware repository (a carrier-board footprint for this board, not a dimensioned drawing of the board itself): outline 25.4 x 48.26 (1.0 x 1.9 inch), four holes on a 20.32 x 43.18 grid, pin rows 22.86 apart (x = 1.27 and 24.13), 15 pins per row at 2.54 pitch (y = 6.35 to 41.91). Marked approximate: the hole diameter 3.2 is the footprint's drill for the carrier and real boards have holes of roughly 3 mm; boards sold as 'NodeMCU v2 / Amica' come from several makers and are usually quoted as 48 to 49 x 26 mm; the wider 'v3 / LoLin' boards (about 58 x 31, 27.94 row spacing) do NOT fit this data. Measure your board before printing. The USB box is the footprint's symbolic 7.62 x 3.81 rectangle, not a connector outline. The footprint also marks the ESP-12E module region (x 5.08 to 20.32, y 25.4 to 48.26) without separating the antenna; it is left out, as are the RST/FLASH buttons and LEDs, which have no dimensioned source. max_height_top 3.5 is an estimate for the module's shield can. Board thickness 1.6 is assumed. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: Micro-USB height 2.8."
+}

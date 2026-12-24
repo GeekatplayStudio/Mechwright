@@ -1,0 +1,146 @@
+{
+  "id": "arduino-micro",
+  "name": "Arduino Micro",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "micro",
+    "arduino micro",
+    "a000053"
+  ],
+  "board": {
+    "width": 48.26,
+    "depth": 17.78,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 1.27,
+      "y": 16.51,
+      "diameter": 1.2,
+      "plated": false
+    },
+    {
+      "x": 1.27,
+      "y": 1.27,
+      "diameter": 1.2,
+      "plated": false
+    },
+    {
+      "x": 46.99,
+      "y": 16.51,
+      "diameter": 1.2,
+      "plated": false
+    },
+    {
+      "x": 46.99,
+      "y": 1.27,
+      "diameter": 1.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (J3)",
+      "x": -0.84,
+      "y": 4.57,
+      "w": 5.08,
+      "d": 8.64,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0.84
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP 2x3 male (J4)",
+      "x": 39.37,
+      "y": 2.54,
+      "w": 7.62,
+      "d": 5.08,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button",
+      "x": 40.2,
+      "y": 9.36,
+      "w": 5.95,
+      "d": 4.4,
+      "h": 2.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "L LED (D13)",
+      "x": 13.35,
+      "y": 7.89,
+      "w": 1.25,
+      "d": 2.0,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "RX LED",
+      "x": 34.94,
+      "y": 12.21,
+      "w": 1.25,
+      "d": 2.0,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "TX LED",
+      "x": 33.03,
+      "y": 12.21,
+      "w": 1.25,
+      "d": 2.0,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row J5 (1x17 male, pins down)",
+      "x": 2.54,
+      "y": 15.24,
+      "w": 43.18,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row J6 (1x17 male, pins down)",
+      "x": 2.54,
+      "y": 0.0,
+      "w": 43.18,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 8.5,
+  "max_height_bottom": 8.5,
+  "source": "https://docs.arduino.cc/static/fbaf4379bdbabd0510bf198934d2d6c8/A000053-cad-files.zip",
+  "accuracy": "official-drawing",
+  "notes": "Micro-USB on the -x edge (overhangs it), ICSP header and reset button at the +x end. Sold with the two 1x17 pin rows soldered (pins down) or without headers; the bottom pin_header components and max_height_bottom apply only when they are fitted (pins on a 2.54 mm pitch, x = 3.81 ... 44.45, rows at y = 1.27 and y = 16.51). Outline 48.26 x 17.78, hole centres, hole drill 1.2 mm and all component x/y/w/d are from the official Eagle board file Micro_Rev1j.brd in the CAD zip linked from https://docs.arduino.cc/hardware/micro/ (no datasheet PDF with a mechanical drawing is published for this board). The board file is drawn portrait with USB at the bottom; coordinates here are rotated 90 deg (file x,y -> y, 17.78 - x). Component footprints are silkscreen/documentation outlines from the board file; the micro-USB box includes the shell ears. The blue ON LED is on the bottom side under the USB connector and is not modelled. NOT from a drawing (nominal/estimates): micro-USB height 2.8, ICSP header 8.5, reset button 2.5, LEDs 0.8, pin length below the board 8.5, board thickness 1.6."
+}

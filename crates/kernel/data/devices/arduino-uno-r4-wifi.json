@@ -1,0 +1,261 @@
+{
+  "id": "arduino-uno-r4-wifi",
+  "name": "Arduino Uno R4 WiFi",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "uno r4 wifi",
+    "r4 wifi",
+    "uno wifi r4",
+    "abx00087"
+  ],
+  "board": {
+    "width": 68.58,
+    "depth": 53.34,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [
+    {
+      "x": 13.97,
+      "y": 2.54,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 15.24,
+      "y": 50.8,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 7.62,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 35.56,
+      "diameter": 3.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_c",
+      "name": "USB-C",
+      "x": -0.86,
+      "y": 33.1,
+      "w": 6.8,
+      "d": 9.54,
+      "h": 3.17,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0.86
+    },
+    {
+      "kind": "barrel_jack",
+      "name": "DC barrel jack (PJ-102AH)",
+      "x": -1.96,
+      "y": 3.46,
+      "w": 14.4,
+      "d": 9.4,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.96
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header (1x10 female)",
+      "x": 17.28,
+      "y": 49.53,
+      "w": 25.9,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header (1x8 female)",
+      "x": 44.16,
+      "y": 49.53,
+      "w": 20.82,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Power header (1x8 female)",
+      "x": 26.41,
+      "y": 1.27,
+      "w": 20.82,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Analog header (1x6 female)",
+      "x": 49.27,
+      "y": 1.27,
+      "w": 15.74,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP 2x3 male",
+      "x": 62.4,
+      "y": 24.13,
+      "w": 5.04,
+      "d": 7.62,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button (PB1)",
+      "x": 2.25,
+      "y": 46.15,
+      "w": 8.2,
+      "d": 6.5,
+      "h": 2.6,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ESP32 header 3x2 male (J6)",
+      "x": 14.99,
+      "y": 39.42,
+      "w": 7.62,
+      "d": 5.04,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "OFF / GND / VRTC header 1x3 (JOFF)",
+      "x": 16.51,
+      "y": 1.27,
+      "w": 7.62,
+      "d": 2.54,
+      "h": 9.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "Qwiic / I2C connector (JST SH 4-pin, J2)",
+      "x": 63.26,
+      "y": 11.35,
+      "w": 4.95,
+      "d": 6.0,
+      "h": 2.98,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 0.0
+    },
+    {
+      "kind": "screen",
+      "name": "12x8 LED matrix",
+      "x": 33.56,
+      "y": 10.98,
+      "w": 24.8,
+      "d": 16.4,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 33.56,
+        "y": 10.98,
+        "w": 24.8,
+        "d": 16.4
+      }
+    },
+    {
+      "kind": "other",
+      "name": "ESP32-S3-MINI-1 module (M1)",
+      "x": 0.25,
+      "y": 13.72,
+      "w": 20.65,
+      "d": 15.55,
+      "h": 2.5,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL3 power LED",
+      "x": 64.05,
+      "y": 38.7,
+      "w": 1.7,
+      "d": 1.7,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL4 L/SCK LED",
+      "x": 25.62,
+      "y": 41.76,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL1 TX LED",
+      "x": 25.62,
+      "y": 36.18,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL2 RX LED",
+      "x": 25.62,
+      "y": 33.89,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 11.0,
+  "max_height_bottom": 3.1,
+  "source": "https://docs.arduino.cc/resources/datasheets/ABX00087-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "USB-C and barrel jack on the -x edge, both overhang it; Qwiic connector faces the +x edge (0.37 mm inside it). Board is not a plain rectangle: width/depth are the bounding box; the +x end is stepped with two 3.6 mm x 45 deg chamfers (datasheet drawing), the +x edge above y~40 and below y~2.5 lies at x=66.04. Outline 68.58 x 53.34 and the four 3.2 mm (R1.6) holes are from the datasheet mechanical drawing and agree with the NC drill file in the official CAD zip (ABX00087-cad-files.zip). Component x/y/w/d and heights are bounding boxes measured from the official STEP model in that zip (USB-C 3.17 high, headers 8.5, reset button 2.6, LEDs 0.8); the datasheet drawing itself gives USB-C 3 mm and headers 8.5 mm. Button and connector boxes include their solder leads. LED matrix box is the bounding box of the 96 matrix LEDs in the STEP model (12 columns x 8 rows, 2.1 mm pitch). NOT from the drawing/STEP: barrel jack height 11.0 is the nominal PJ-102AH body height (the STEP model top sits at 9.9 mm, so 11.0 is the safe value); max_height_bottom 3.1 is the deepest through-hole pin below the board in the STEP model (jack pins; header tails reach 1.6); board thickness 1.6 is nominal (STEP board solid is 1.61 thick). LED names follow the Minima datasheet table (DL1 TX, DL2 RX, DL3 power, DL4 SCK); the R4 WiFi table lists DL2-DL4 the same way."
+}

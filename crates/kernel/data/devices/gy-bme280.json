@@ -1,0 +1,26 @@
+{
+  "id": "gy-bme280",
+  "name": "GY-BME280 / GY-BMP280 breakout",
+  "maker": "generic (various)",
+  "family": "sensor",
+  "aliases": [
+    "gy-bme280",
+    "bme280",
+    "bmp280",
+    "gy-bmp280",
+    "gy-bme280-3.3"
+  ],
+  "board": {
+    "width": 15.5,
+    "depth": 11.5,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 0.0,
+  "source": "https://protosupplies.com/product/gy-bme280-pressure-humidity-temperature-sensor-module/",
+  "accuracy": "approximate",
+  "notes": "Generic breakout, sizes vary by vendor. PCB 15.5 x 11.5 mm and the 1 x 6 header are from the ProtoSupplies GY-BME280 listing (source URL, text values, no drawing). ProtoSupplies also sells a smaller 4-pin I2C-only BME280 board of 13 x 10.5 mm, so check which board you have. No holes or components are listed: the mounting hole size/position and header position are not documented in anything opened. The header ships loose and can be soldered on either side. max_height_top and max_height_bottom are 0 because only small SMD parts are fitted; their height was not measured. PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

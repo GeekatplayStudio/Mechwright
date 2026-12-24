@@ -1,0 +1,25 @@
+{
+  "id": "dht11-module",
+  "name": "DHT11 humidity/temperature sensor module (3-pin breakout)",
+  "maker": "generic (various)",
+  "family": "sensor",
+  "aliases": [
+    "dht11",
+    "dht11 module",
+    "ky-015",
+    "humidity sensor"
+  ],
+  "board": {
+    "width": 31.0,
+    "depth": 14.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 5.5,
+  "max_height_bottom": 0.0,
+  "source": "https://protosupplies.com/product/dht11-humidity-and-temp-sensor-module/",
+  "accuracy": "approximate",
+  "notes": "Generic breakout, sizes vary by vendor. PCB 31 x 14 mm and a 1 x 3 header are from the ProtoSupplies listing (source URL, text values, no drawing); another ProtoSupplies DHT11 listing gives 29 x 14 mm. No holes or components are listed: hole size/position and the sensor and header positions are not documented in anything opened. The bare DHT11 sensor body is 12 x 15.5 x 5.5 mm with 4 pins at 2.54 mm pitch, 8 mm long (Aosong DHT11 datasheet drawing); max_height_top 5.5 is that body thickness, assuming the sensor lies flat against the board. Header height and solder tails on the bottom are not included (max_height_bottom 0 is not a measurement). PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

@@ -1,0 +1,26 @@
+{
+  "id": "relay-module-1ch",
+  "name": "5 V relay module, 1 channel (SRD-05VDC-SL-C)",
+  "maker": "generic (various)",
+  "family": "module",
+  "aliases": [
+    "1 channel relay",
+    "relay module",
+    "5v relay",
+    "srd-05vdc-sl-c",
+    "ky-019"
+  ],
+  "board": {
+    "width": 43.0,
+    "depth": 18.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 20.0,
+  "max_height_bottom": 0.0,
+  "source": "https://protosupplies.com/product/relay-module-5v-x-1/",
+  "accuracy": "approximate",
+  "notes": "Generic module, sizes vary a lot by vendor (opto-isolated 1-channel boards are larger, around 50 x 26 mm). 43 x 18 x 20 mm (L x W x H) and the 1 x 3 header (GND IN Vcc) are from the ProtoSupplies listing (source URL, text values, no drawing). No holes or components are listed: positions of the relay, the 3-way screw terminal (on one short edge) and the header (on the opposite short edge) are not documented in anything opened, and this small board style often has no mounting holes. max_height_top 20 is the overall listed height used as an upper bound (the blue relay is the tallest part). max_height_bottom 0 is not a measurement; allow for solder tails. PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

@@ -4,12 +4,15 @@
 
 mod app;
 mod camera;
+mod edit;
 mod fonts;
 mod i18n;
+mod library;
 mod link;
 mod mcp;
 mod model;
 mod panels;
+mod pie;
 mod render;
 mod skin;
 mod ui;
@@ -28,7 +31,7 @@ impl eframe::App for App {
         let skin = self.skin.clone();
 
         // Closing the window with unsaved work asks first.
-        if ctx.input(|i| i.viewport().close_requested()) && self.dirty {
+        if ctx.input(|i| i.viewport().close_requested()) && self.any_dirty() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_discard = Some(Pending::Quit);
         }
@@ -46,6 +49,7 @@ impl eframe::App for App {
         let options = DrawOptions {
             selection: self.selection.clone(),
             hover: self.hover,
+            focus: if self.mode == app::Mode::Edit { self.focus } else { None },
             show_grid: self.settings.show_grid,
             show_edges: self.settings.show_edges,
             grid_step: self.settings.grid_step,
@@ -61,6 +65,11 @@ impl eframe::App for App {
             .exact_size(44.0)
             .show_separator_line(false)
             .show(ui, |ui| ui::options_bar(self, ui));
+        egui::Panel::top("tabs")
+            .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin { left: 8, right: 4, top: 3, bottom: 0 }))
+            .exact_size(34.0)
+            .show_separator_line(false)
+            .show(ui, |ui| ui::tab_strip(self, ui));
         egui::Panel::bottom("status")
             .frame(bar(skin.panel, 0))
             .exact_size(28.0)
@@ -84,7 +93,9 @@ impl eframe::App for App {
             .show(ui, |ui| viewport::show(self, ui));
 
         panels::floating(self, ui);
+        pie::show(self, ui);
         ui::dialogs(self, ui);
+        library::dialogs(self, ui);
         ui::toasts(self, ui);
         self.end_frame(&ctx);
     }
@@ -200,11 +211,19 @@ fn main() -> eframe::Result<()> {
     }
     install_crash_log();
     let open = std::env::args_os().nth(1).map(PathBuf::from).map(|p| std::path::absolute(&p).unwrap_or(p));
-    let viewport = egui::ViewportBuilder::default()
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("Mechwright Studio")
         .with_app_id("mechwright")
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([960.0, 600.0]);
+    // Put the window back where it was, unless that is somewhere odd (a
+    // screen that has since been unplugged tends to give far-off values).
+    if let Some(w) = app::load_settings().window {
+        let sane = w.size[0] >= 600.0 && w.size[1] >= 400.0 && w.size[0] <= 16000.0 && w.pos[0] > -200.0 && w.pos[1] > -100.0 && w.pos[0] < 12000.0 && w.pos[1] < 8000.0;
+        if sane {
+            viewport = viewport.with_inner_size(w.size).with_position(w.pos).with_maximized(w.maximized);
+        }
+    }
     let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
     eframe::run_native("Mechwright Studio", options, Box::new(|cc| Ok(Box::new(App::new(cc, open)))))
 }

@@ -1,0 +1,33 @@
+{
+  "id": "m5stack-atom-lite",
+  "name": "M5Stack ATOM Lite",
+  "maker": "M5Stack",
+  "family": "esp32",
+  "aliases": [
+    "atom lite",
+    "m5 atom lite",
+    "m5stack atom",
+    "m5atom lite",
+    "atom-lite"
+  ],
+  "board": {
+    "width": 24.0,
+    "depth": 24.0,
+    "thickness": 9.5,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 12.0,
+      "y": 12.0,
+      "diameter": 2.0,
+      "plated": false
+    }
+  ],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 0.0,
+  "source": "https://m5stack.oss-cn-shenzhen.aliyuncs.com/resource/docs/products/core/ATOM%20Lite/model%20size.jpg",
+  "accuracy": "official-drawing",
+  "notes": "This is a finished product in its own enclosure, not a bare board: 'board' describes the whole housing, 24 x 24, and thickness 9.5 is the full body height. Viewed from the button (top) face, the USB-C port is on the -y edge. From M5Stack's 'model size' drawing: 24 x 24 x 9.5 and one screw hole in the BACK face at the centre (12 from two edges). The hole diameter is not on the drawing; M5Stack's product page calls it an M2 screw hole, so 2.0 (M2 nominal, blind threaded hole reached from the bottom) is used. The corners are rounded in the drawing but the radius is not dimensioned, so corner_radius is left at 0. The drawing gives no positions for the USB-C port, Grove port, button/LED window or the pin sockets on the back, so no components are listed."
+}

@@ -9,12 +9,17 @@ Written in Rust. Windows is the main platform; the code is also meant to build o
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
 - Ready-made boxes, cylinders, cones, spheres, ovals, pyramids and prisms, solid or hollow with a set wall thickness, with optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
+- Edit mode for points, edges and faces: move them, chamfer and round edges, push and pull faces.
+- Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
+- A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and connector openings.
+- A printing-materials table and a quick strength estimate that suggests wall, infill or material changes.
 - Raised text from any installed font.
 - Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
 - Export to 3MF and STL, with a printability check on every part.
 - Control from AI assistants over MCP, and from scripts over the command line.
+- Several projects in tabs, saved window layouts, automatic saving, and the last session restored on start.
 - Themes, English and Russian, floating panels, automatic recovery after a crash.
 
 ## Install

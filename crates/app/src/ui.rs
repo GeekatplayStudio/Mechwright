@@ -8,7 +8,7 @@ use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::JointKind;
 
-use crate::app::{App, Draft, GearDialog, Pending, TOOLS, ToastKind, Tool, tool_info};
+use crate::app::{App, Draft, GearDialog, Mode, Pending, TOOLS, ToastKind, Tool, tool_info};
 use crate::camera::ViewKind;
 use crate::fonts::strong;
 use crate::i18n::{LANGUAGES, tr, trf};
@@ -54,6 +54,38 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, true, icon::FOLDER_OPEN, tr("file-open"), Some((CMD, Key::O))) {
                 app.guarded(Pending::Open, &ctx);
             }
+            ui.menu_button(format!("{}   {}", icon::CLOCK_COUNTER_CLOCKWISE, tr("file-recent")), |ui| {
+                ui.set_min_width(320.0);
+                if app.settings.recent.is_empty() {
+                    ui.label(RichText::new(tr("file-recent-empty")).weak());
+                }
+                let mut open = None;
+                for path in &app.settings.recent {
+                    let p = std::path::Path::new(path);
+                    let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                    let exists = p.exists();
+                    let folder = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
+                    let text = RichText::new(name);
+                    let row = ui.add_enabled(exists, egui::Button::new(if exists { text } else { text.strikethrough() }).frame(false)).on_hover_text(folder);
+                    if row.clicked() {
+                        open = Some(p.to_owned());
+                        ui.close();
+                    }
+                }
+                if !app.settings.recent.is_empty() {
+                    ui.separator();
+                    if ui.button(tr("file-recent-clear")).clicked() {
+                        app.settings.recent.clear();
+                        ui.close();
+                    }
+                }
+                if let Some(path) = open {
+                    app.load(&path);
+                }
+            });
+            if item(ui, true, icon::X, tr("file-close-tab"), Some((CMD, Key::W))) {
+                app.guarded(Pending::CloseTab(app.active_tab), &ctx);
+            }
             ui.separator();
             if item(ui, true, icon::FLOPPY_DISK, tr("file-save"), Some((CMD, Key::S))) {
                 app.save(false);
@@ -61,6 +93,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, true, icon::FLOPPY_DISK, tr("file-save-as"), Some((CMD_SHIFT, Key::S))) {
                 app.save(true);
             }
+            ui.checkbox(&mut app.settings.autosave, tr("file-autosave")).on_hover_text(tr("file-autosave-hint"));
             ui.separator();
             if item(ui, true, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
                 app.export(false);
@@ -226,6 +259,19 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if hit(CMD, Key::Q) {
         app.guarded(Pending::Quit, &ctx);
     }
+    if hit(CMD, Key::W) {
+        app.guarded(Pending::CloseTab(app.active_tab), &ctx);
+    }
+    if hit(CMD, Key::T) {
+        app.guarded(Pending::New, &ctx);
+    }
+    let count = app.tabs.len();
+    if hit(Modifiers { shift: true, ..Modifiers::CTRL }, Key::Tab) {
+        app.switch_tab((app.active_tab + count - 1) % count);
+    }
+    if hit(Modifiers::CTRL, Key::Tab) {
+        app.switch_tab((app.active_tab + 1) % count);
+    }
     if hit(CMD_SHIFT, Key::E) {
         app.send_to_meshwright();
     }
@@ -269,9 +315,20 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
             _ => {}
         }
     }
+    if plain(Key::Tab) {
+        app.toggle_mode();
+    }
+    if app.mode == Mode::Edit {
+        crate::edit::keys(app, ui);
+    }
     if plain(Key::Escape) {
-        if app.draft != Draft::None {
+        if app.pie.is_some() || app.flyout.is_some() {
+            app.pie = None;
+            app.flyout = None;
+        } else if app.draft != Draft::None {
             app.draft = Draft::None;
+        } else if app.mode == Mode::Edit && !crate::edit::escape(app) {
+            app.toggle_mode();
         } else if app.tool != Tool::Select {
             app.set_tool(Tool::Select);
         } else {
@@ -308,36 +365,302 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Left toolbar: one button per tool.
+/// Tools that share one toolbar button. The button shows the one used
+/// last; clicking it again, or right-clicking, opens the rest.
+struct Family {
+    id: &'static str,
+    tools: &'static [Tool],
+}
+
+const FAMILIES: &[Family] = &[
+    Family { id: "select", tools: &[Tool::Select, Tool::Lasso] },
+    Family { id: "measure", tools: &[Tool::Measure] },
+    Family { id: "draw", tools: &[Tool::Wall, Tool::Rect, Tool::Circle, Tool::Polygon] },
+    Family { id: "solid", tools: &[Tool::Box, Tool::Cylinder, Tool::Sphere, Tool::Ellipsoid, Tool::Cone, Tool::Pyramid, Tool::Prism] },
+    Family { id: "text", tools: &[Tool::Text] },
+];
+
+/// A list that opens beside a toolbar button. Returns true when a press
+/// landed outside both the list and its button, which should close it.
+fn flyout(ui: &Ui, skin: &crate::skin::Skin, id: &str, button: egui::Rect, add: impl FnOnce(&mut Ui)) -> bool {
+    let area = egui::Area::new(egui::Id::unique(("flyout", id)))
+        .order(egui::Order::Foreground)
+        .fixed_pos(button.right_top() + Vec2::new(10.0, -4.0))
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(skin.elevated)
+                .stroke(skin.outline())
+                .corner_radius(skin.panel_radius)
+                .inner_margin(egui::Margin::same(6))
+                .shadow(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                .show(ui, |ui| {
+                    ui.set_width(208.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    add(ui);
+                });
+        });
+    ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !button.contains(p)))
+        || ui.input(|i| i.key_pressed(Key::Escape))
+}
+
+/// One row of a flyout: icon, name and shortcut.
+fn flyout_row(ui: &mut Ui, skin: &crate::skin::Skin, glyph: &str, label: &str, shortcut: &str, active: bool, enabled: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let painter = ui.painter();
+    if active {
+        painter.rect_filled(rect, skin.radius, skin.tint());
+    } else if response.hovered() && enabled {
+        painter.rect_filled(rect, skin.radius, skin.hover);
+    }
+    let ink = if !enabled {
+        crate::skin::faded(skin.muted, 0.5)
+    } else if active {
+        skin.accent_2
+    } else {
+        skin.text
+    };
+    painter.text(rect.left_center() + Vec2::new(16.0, 0.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(17.0), ink);
+    painter.text(rect.left_center() + Vec2::new(34.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.5), ink);
+    painter.text(rect.right_center() - Vec2::new(8.0, 0.0), egui::Align2::RIGHT_CENTER, shortcut, egui::FontId::proportional(12.0), skin.muted);
+    response.clicked()
+}
+
+/// The small corner mark that says a button has more behind it.
+fn more_mark(ui: &Ui, skin: &crate::skin::Skin, rect: egui::Rect) {
+    let c = rect.right_bottom() - Vec2::new(8.0, 5.0);
+    ui.painter().add(egui::Shape::convex_polygon(vec![c, c - Vec2::new(5.0, 0.0), c - Vec2::new(0.0, 5.0)], skin.muted, egui::Stroke::NONE));
+}
+
+/// Left toolbar: one button per family of tools, then the actions.
 pub fn toolbar(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
     ui.add_space(6.0);
-    let mut group = 0;
-    for t in TOOLS {
-        if t.group != group {
-            group = t.group;
+    let skin = app.skin.clone();
+    for (n, family) in FAMILIES.iter().enumerate() {
+        if matches!(n, 2 | 4) {
             ui.add_space(3.0);
             ui.separator();
             ui.add_space(3.0);
         }
-        let active = app.tool == t.tool;
-        let tip = match t.shortcut {
-            Some(k) => format!("{}  ({})", tr(t.key), k.name()),
-            None => tr(t.key),
+        let active = family.tools.contains(&app.tool);
+        if active {
+            app.family_last.insert(family.id, app.tool);
+        }
+        let shown = app.family_last.get(family.id).copied().unwrap_or(family.tools[0]);
+        let info = tool_info(shown);
+        let many = family.tools.len() > 1;
+        let tip = match info.shortcut {
+            Some(k) => format!("{}  ({})", tr(info.key), k.name()),
+            None => tr(info.key),
         };
-        if tool_button(app, ui, t.icon, active).on_hover_text(tip).clicked() {
-            app.set_tool(t.tool);
+        let response = tool_button(app, ui, info.icon, active);
+        if many {
+            more_mark(ui, &skin, response.rect);
+        }
+        let open = app.flyout == Some(family.id);
+        let response = if open { response } else { response.on_hover_text(tip) };
+        if response.clicked() {
+            if active && many {
+                app.flyout = if open { None } else { Some(family.id) };
+            } else {
+                app.set_tool(shown);
+                app.flyout = None;
+            }
+        }
+        if response.secondary_clicked() && many {
+            app.flyout = Some(family.id);
+        }
+        if app.flyout == Some(family.id) {
+            let mut pick = None;
+            let close = flyout(ui, &skin, family.id, response.rect, |ui| {
+                for t in family.tools {
+                    let i = tool_info(*t);
+                    let key = i.shortcut.map(|k| k.name().to_owned()).unwrap_or_default();
+                    if flyout_row(ui, &skin, i.icon, &tr(i.key), &key, app.tool == *t, true) {
+                        pick = Some(*t);
+                    }
+                }
+            });
+            if let Some(t) = pick {
+                app.set_tool(t);
+                app.flyout = None;
+            } else if close {
+                app.flyout = None;
+            }
         }
     }
     ui.add_space(3.0);
     ui.separator();
     ui.add_space(3.0);
+
+    // Combining parts: the first part selected is kept and changed, the
+    // others are what it is joined with or cut by.
+    let response = tool_button(app, ui, icon::UNITE, app.flyout == Some("combine"));
+    more_mark(ui, &skin, response.rect);
+    let open = app.flyout == Some("combine");
+    let response = if open { response } else { response.on_hover_text(tr("family-combine")) };
+    if response.clicked() || response.secondary_clicked() {
+        app.flyout = if open { None } else { Some("combine") };
+    }
+    if app.flyout == Some("combine") {
+        let many = app.selection.len() >= 2;
+        let any = !app.selection.is_empty();
+        let mut act: Option<Option<BoolOp>> = None;
+        let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+        let close = flyout(ui, &skin, "combine", response.rect, |ui| {
+            if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &format!("{cmd}U"), false, many) {
+                act = Some(Some(BoolOp::Add));
+            }
+            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}-"), false, many) {
+                act = Some(Some(BoolOp::Subtract));
+            }
+            if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &format!("{cmd}I"), false, many) {
+                act = Some(Some(BoolOp::Intersect));
+            }
+            if flyout_row(ui, &skin, icon::EXCLUDE, &tr("bool-separate"), "", false, any) {
+                act = Some(None);
+            }
+            ui.add_space(4.0);
+            ui.label(RichText::new(tr("combine-hint")).small().color(skin.muted));
+        });
+        match act {
+            Some(Some(op)) => {
+                app.combine(op);
+                app.flyout = None;
+            }
+            Some(None) => {
+                app.separate();
+                app.flyout = None;
+            }
+            None if close => app.flyout = None,
+            None => {}
+        }
+    }
     if tool_button(app, ui, icon::GEAR, app.gear_dialog.is_some()).on_hover_text(format!("{}  (G)", tr("add-gear"))).clicked() {
         open_gear_dialog(app);
     }
+    crate::library::toolbar(app, ui);
 }
 
-fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::Response {
+/// The strip of open projects above the views, with the workspaces at its
+/// right end.
+pub fn tab_strip(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let skin = app.skin.clone();
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let mut go = None;
+        let mut close = None;
+        for i in 0..app.tabs.len() {
+            let active = i == app.active_tab;
+            let title = app.tab_title(i);
+            let dirty = app.tab_dirty(i);
+            let galley = ui.painter().layout_no_wrap(title.clone(), egui::FontId::proportional(13.0), skin.text);
+            let width = (galley.size().x + 58.0).clamp(110.0, 220.0);
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 29.0), egui::Sense::click());
+            let painter = ui.painter_at(rect);
+            if active {
+                painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, skin.background);
+                painter.hline(rect.x_range(), rect.top() + 1.0, egui::Stroke::new(2.0, skin.accent));
+            } else if response.hovered() {
+                painter.rect_filled(rect, 6.0, skin.hover);
+            }
+            let ink = if active { skin.text } else { skin.muted };
+            let mut x = rect.left() + 12.0;
+            if dirty {
+                painter.circle_filled(egui::pos2(x + 3.0, rect.center().y), 3.5, skin.accent);
+                x += 12.0;
+            }
+            painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &title, egui::FontId::proportional(13.0), ink);
+            let cross = egui::Rect::from_center_size(egui::pos2(rect.right() - 15.0, rect.center().y), Vec2::splat(18.0));
+            let over_cross = response.hover_pos().is_some_and(|p| cross.contains(p));
+            if over_cross {
+                painter.rect_filled(cross, 4.0, skin.hover);
+            }
+            if active || response.hovered() {
+                painter.text(cross.center(), egui::Align2::CENTER_CENTER, icon::X, egui::FontId::proportional(12.0), if over_cross { skin.text } else { skin.muted });
+            }
+            if response.clicked() {
+                if over_cross {
+                    close = Some(i);
+                } else {
+                    go = Some(i);
+                }
+            }
+            if response.middle_clicked() {
+                close = Some(i);
+            }
+            if let Some(path) = app.tab_path(i) {
+                response.on_hover_text(path.display().to_string());
+            }
+        }
+        if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(14.0)).frame(false)).on_hover_text(tr("tab-new")).clicked() {
+            app.guarded(Pending::New, &ctx);
+        }
+        if let Some(i) = go {
+            app.switch_tab(i);
+        }
+        if let Some(i) = close {
+            app.guarded(Pending::CloseTab(i), &ctx);
+        }
+
+        // Workspaces, as a segmented switch at the right.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.add_space(6.0);
+            if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(13.0)).frame(false)).on_hover_text(tr("workspace-add")).clicked() {
+                app.add_workspace();
+            }
+            let mut pick = None;
+            let mut remove = None;
+            for i in (0..app.settings.workspaces.len()).rev() {
+                let active = i == app.settings.workspace;
+                let name = app.settings.workspaces[i].name.clone();
+                let text = RichText::new(name).size(12.5).color(if active { skin.accent_2 } else { skin.muted });
+                let response = ui.add(egui::Button::new(text).frame(false));
+                if active {
+                    let r = response.rect;
+                    ui.painter().hline(r.x_range(), r.bottom() + 1.0, egui::Stroke::new(2.0, skin.accent));
+                }
+                if response.clicked() {
+                    pick = Some(i);
+                }
+                response.context_menu(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut app.settings.workspaces[i].name).desired_width(140.0));
+                    if ui.add_enabled(app.settings.workspaces.len() > 1, egui::Button::new(tr("workspace-remove"))).clicked() {
+                        remove = Some(i);
+                        ui.close();
+                    }
+                });
+            }
+            if let Some(i) = pick {
+                app.set_workspace(i);
+            }
+            if let Some(i) = remove {
+                app.remove_workspace(i);
+            }
+        });
+    });
+}
+
+/// Object or edit: a two-part switch.
+fn mode_switch(app: &mut App, ui: &mut Ui) {
+    let skin = app.skin.clone();
+    for (mode, key, glyph) in [(Mode::Object, "mode-object", icon::CUBE), (Mode::Edit, "mode-edit", icon::PENCIL_SIMPLE)] {
+        let active = app.mode == mode;
+        let text = RichText::new(format!("{glyph}  {}", tr(key))).color(if active { skin.accent_2 } else { skin.muted });
+        let response = ui.add(egui::Button::new(text).frame(false)).on_hover_text(format!("{}  (Tab)", tr("mode-hint")));
+        if active {
+            let r = response.rect;
+            ui.painter().hline(r.x_range(), r.bottom() + 2.0, egui::Stroke::new(2.0, skin.accent));
+        }
+        if response.clicked() && !active {
+            app.toggle_mode();
+        }
+    }
+}
+
+pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::Response {
     let skin = &app.skin;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, 36.0), egui::Sense::click());
     let rect = rect.shrink2(Vec2::new(4.0, 0.0));
@@ -391,6 +714,8 @@ pub fn options_bar(app: &mut App, ui: &mut Ui) {
             app.redo();
         }
         divider(ui);
+        mode_switch(app, ui);
+        divider(ui);
         let info = tool_info(app.tool);
         let pill = format!("{}  {}", info.icon, tr(info.key));
         egui::Frame::new().fill(app.skin.tint()).corner_radius(app.skin.radius).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
@@ -440,7 +765,8 @@ fn tool_options(app: &mut App, ui: &mut Ui) {
     }
     let tool = app.tool;
     match tool {
-        Tool::Select => {
+        Tool::Select | Tool::Lasso if app.mode == Mode::Edit => crate::edit::options(app, ui),
+        Tool::Select | Tool::Lasso => {
             let has = !app.selection.is_empty();
             let many = app.selection.len() >= 2;
             let act = |ui: &mut Ui, enabled: bool, glyph: &str, key: &str| {

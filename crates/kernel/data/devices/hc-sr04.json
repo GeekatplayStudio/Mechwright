@@ -1,0 +1,76 @@
+{
+  "id": "hc-sr04",
+  "name": "HC-SR04 ultrasonic ranging module",
+  "maker": "generic (various)",
+  "family": "sensor",
+  "aliases": [
+    "hc-sr04",
+    "hcsr04",
+    "sr04",
+    "ultrasonic sensor",
+    "ultrasonic distance sensor"
+  ],
+  "board": {
+    "width": 45.0,
+    "depth": 20.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 1.45,
+      "y": 1.45,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 43.55,
+      "y": 1.45,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 1.45,
+      "y": 18.55,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 43.55,
+      "y": 18.55,
+      "diameter": 2.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "sensor_window",
+      "name": "Transmitter can (T)",
+      "x": 1.5,
+      "y": 2.0,
+      "w": 16.0,
+      "d": 16.0,
+      "h": 12.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "sensor_window",
+      "name": "Receiver can (R)",
+      "x": 27.5,
+      "y": 2.0,
+      "w": 16.0,
+      "d": 16.0,
+      "h": 12.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 12.0,
+  "max_height_bottom": 1.4,
+  "source": "https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+  "accuracy": "approximate",
+  "notes": "Generic module, sizes vary by vendor. Long side along X, 4-pin header (Vcc Trig Echo GND, 2.54 mm pitch) centred on the -y edge, transducers face up. Outline 45 x 20 x 15 mm overall is from the Elecfreaks datasheet (source URL); ProtoSupplies lists 45 x 21 mm PCB, and the Handson Technology guide drawing shows 43 mm length and 40 mm hole spacing. Transducer cans 16 mm diameter x 12 mm high are from the ProtoSupplies listing (protosupplies.com/product/hc-sr04-ultrasonic-range-finder-module/); footprints are the bounding squares. Can centre spacing 26 mm is taken from the ProtoSupplies HC-SR04 mounting bracket (16 mm holes, 26 mm offset); the cans are ASSUMED centred on the board in X and Y. Holes: one forum user's caliper measurement (community.sparkfun.com/t/attaching-a-ultrasound-hc-sr04-unit/32443): diameter 2.2 mm, 44.3 x 19.3 mm over the outer hole edges, i.e. about 42.1 x 17.1 mm centre to centre; the pattern is ASSUMED centred on the board. Measure your board before printing screw posts. The right-angle header is NOT modelled: pin length and overhang past the -y edge were not found in any document. max_height_bottom 1.4 is only derived as 15 - 12 - 1.6 from the 15 mm overall height. The crystal between the cans is lower than the cans and is not modelled. PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

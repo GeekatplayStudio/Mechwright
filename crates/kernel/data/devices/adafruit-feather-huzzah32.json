@@ -1,0 +1,161 @@
+{
+  "id": "adafruit-feather-huzzah32",
+  "name": "Adafruit HUZZAH32 ESP32 Feather",
+  "maker": "Adafruit",
+  "family": "esp32",
+  "aliases": [
+    "huzzah32",
+    "feather esp32",
+    "adafruit feather",
+    "feather huzzah32",
+    "esp32 feather",
+    "feather"
+  ],
+  "board": {
+    "width": 50.8,
+    "depth": 22.86,
+    "thickness": 1.6,
+    "corner_radius": 2.54
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 2.54,
+      "y": 20.32,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 48.26,
+      "y": 1.8415,
+      "diameter": 2.2,
+      "plated": false
+    },
+    {
+      "x": 48.26,
+      "y": 20.955,
+      "diameter": 2.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB",
+      "x": -0.455,
+      "y": 7.63,
+      "w": 6.0,
+      "d": 7.6,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0.455
+    },
+    {
+      "kind": "battery_connector",
+      "name": "LiPo battery JST-PH 2-pin",
+      "x": 6.795,
+      "y": 14.804,
+      "w": 8.0,
+      "d": 7.5,
+      "h": 6.0,
+      "side": "top",
+      "exits": "+y",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "Reset",
+      "x": 7.744,
+      "y": 4.123,
+      "w": 2.8,
+      "d": 4.2,
+      "h": 1.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "led",
+      "name": "CHG LED (orange)",
+      "x": 1.413,
+      "y": 4.963,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "led",
+      "name": "Red LED (GPIO13)",
+      "x": 1.857,
+      "y": 16.71,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "other",
+      "name": "ESP32-WROOM-32 module (shielded part)",
+      "x": 25.354,
+      "y": 2.43,
+      "w": 19.5,
+      "d": 18.0,
+      "h": 3.1,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "antenna",
+      "name": "Module PCB antenna keepout",
+      "x": 44.854,
+      "y": 2.43,
+      "w": 6.0,
+      "d": 18.0,
+      "h": 0.8,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0.054
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header JP1 (1x16, user-soldered)",
+      "x": 5.08,
+      "y": 0.0,
+      "w": 40.64,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header JP3 (1x12, user-soldered)",
+      "x": 15.24,
+      "y": 20.32,
+      "w": 30.48,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 6.0,
+  "max_height_bottom": 8.5,
+  "source": "https://github.com/adafruit/Adafruit-HUZZAH32-ESP32-Feather-PCB",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner, long side along X, Micro-USB on the -x edge, antenna at the +x end. Standard Feather outline 50.8 x 22.86 (2.0 x 0.9 inch) with 2.54 corner radius. From Adafruit's Eagle board file (Adafruit HUZZAH32 ESP32 Feather.brd): outline, all four holes (two 2.5 mm plated at the USB end, two 2.2 mm unplated at the antenna end, which sit closer to the long edges: y = 1.8415 and 20.955), header pad rows (y = 1.27, x = 6.35 to 44.45, 16 pins; y = 21.59, x = 16.51 to 44.45, 12 pins), and the package outlines of the Micro-USB, JST-PH, reset button, both LEDs and the WROOM-32 module with its 6.0 mm antenna keepout. The board edge is recessed by 0.508 behind the USB connector (edge at x = 0.508 for y = 9.4 to 13.5); the connector outline reaches x = -0.455, i.e. 0.455 past the bounding rectangle and 0.963 past the recessed edge. The module outline reaches 0.054 past the +x edge. Not from the board file: board thickness 1.6 (assumed, not stated); module height 3.1 and module PCB 0.8 are from the ESP32-WROOM-32E datasheet. Headers ship unsoldered; they are modelled on the bottom. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: Micro-USB height 2.8, JST-PH height 6.0, reset button height 1.9, LED height 0.8."
+}

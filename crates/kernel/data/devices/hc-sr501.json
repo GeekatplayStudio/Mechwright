@@ -1,0 +1,32 @@
+{
+  "id": "hc-sr501",
+  "name": "HC-SR501 PIR motion sensor module",
+  "maker": "generic (various)",
+  "family": "sensor",
+  "aliases": [
+    "hc-sr501",
+    "hcsr501",
+    "sr501",
+    "pir sensor",
+    "pir motion sensor"
+  ],
+  "board": {
+    "width": 32.0,
+    "depth": 24.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 25.0,
+  "max_height_bottom": 25.0,
+  "source": "https://courses.ece.cornell.edu/ece5990/ECE5725_Spring2020_Projects/May_15_Demo/Smart%20Lock/W_pp445_yl656/datasheet/31227sc.pdf",
+  "accuracy": "approximate",
+  "notes": "Generic module, sizes vary by vendor. Board 32 x 24 mm, 'distance between screw 28mm, M2', lens diameter 23 mm are text values from the MPJA HC-SR501 datasheet (source URL, a university-hosted copy); there is no dimensioned drawing. The Handson Technology guide says 32 x 23 mm with the same 28 mm / M2 / 23 mm values; ProtoSupplies lists 33 x 25 mm and about 1 inch overall height. Holes are NOT listed: there are two M2 holes 28 mm apart, but their Y positions (they sit at opposite corners in photos) are not given in any document opened. The Fresnel dome is NOT modelled as a component because its height is not documented; use panel_cutout (dome diameter 23 mm) for the lid opening. The dome is on the top face; the 3-pin header, two trimmers, jumper and electrolytic capacitors are on the opposite face. max_height_top and max_height_bottom are both set to 25 mm, which is only the overall module height (ProtoSupplies, 1 inch) used as an upper bound; the real split between the two sides is not documented. PCB thickness 1.6 mm is assumed (not stated by the source).",
+  "panel_cutout": {
+    "shape": "round",
+    "width": 23.0,
+    "depth": 23.0,
+    "notes": "Fresnel lens dome, nominal 23 mm diameter (vendor text value), no clearance included."
+  }
+}

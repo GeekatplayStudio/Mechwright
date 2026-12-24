@@ -22,6 +22,9 @@ pub struct Part {
     pub transform: Transform,
     pub color: [u8; 3],
     pub visible: bool,
+    /// Id of the material the part is printed in (see `materials`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +147,7 @@ impl Document {
             transform,
             color: PALETTE[(id as usize - 1) % PALETTE.len()],
             visible: true,
+            material: None,
         });
         id
     }
@@ -188,14 +192,163 @@ impl Document {
                 transform: to_transform(&(inv * p.transform.matrix())),
             })
             .collect();
-        let (name, color) = (members[0].name.clone(), members[0].color);
+        let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
         self.remove(ids);
         let id = self.add(Shape::Group { op, children }, Fill::Solid, anchor);
         if let Some(p) = self.part_mut(id) {
             p.name = name;
             p.color = color;
+            p.material = material;
         }
         Ok(id)
+    }
+
+    /// Add a board from the device library as a stand-in part.
+    pub fn add_device(&mut self, device: &crate::devices::Device, transform: Transform) -> Id {
+        let id = self.add(Shape::Device(device.id.clone()), Fill::Solid, transform);
+        if let Some(p) = self.part_mut(id) {
+            p.name = device.name.clone();
+            p.color = [46, 125, 80];
+        }
+        id
+    }
+
+    /// Add a printable case for a device: a base with mounting posts and
+    /// openings, and a lid if asked for. The parts lie side by side in
+    /// print orientation, or sit assembled with the board inside.
+    pub fn add_enclosure(&mut self, device: &crate::devices::Device, options: &crate::devices::EnclosureOptions, at: [f64; 3], assembled: bool, with_board: bool) -> Result<(Vec<Id>, Option<Id>, crate::devices::FitReport)> {
+        let case = crate::devices::enclosure(device, options)?;
+        let mut ids = Vec::new();
+        let mut shift = 0.0;
+        // Build every mesh before touching the document.
+        for part in &case.parts {
+            let mut t = if assembled { part.position_hint } else { Transform::at([shift, 0.0, 0.0]) };
+            for i in 0..3 {
+                t.pos[i] += at[i];
+            }
+            shift += case.outer[0] + 10.0;
+            let id = self.add(Shape::from_solid(&part.solid), Fill::Solid, t);
+            if let Some(p) = self.part_mut(id) {
+                p.name = format!("{} {}", device.name, part.name);
+            }
+            ids.push(id);
+        }
+        let board = with_board.then(|| {
+            let mut t = case.board;
+            for i in 0..3 {
+                t.pos[i] += at[i];
+            }
+            self.add_device(device, t)
+        });
+        Ok((ids, board, case.layout))
+    }
+
+    /// Fit a device into a hollow part the user made: add mounting posts
+    /// under the board's holes and cut openings for its connectors, buttons,
+    /// lights and screens. With `resize`, a plain box is first given the
+    /// size the board needs. The board sits centred, long side along X.
+    pub fn fit_device(&mut self, target: Id, device: &crate::devices::Device, options: &crate::devices::EnclosureOptions, resize: bool, with_board: bool, fonts: &dyn crate::text::FontProvider) -> Result<(Id, Option<Id>, crate::devices::FitReport)> {
+        use crate::devices::{LidStyle, fit_into, posts_and_cutouts};
+        let bad = |s: &str| KernelError::InvalidDimension(s.into());
+        let mut part = self.part(target).cloned().ok_or_else(|| bad("there is no such part"))?;
+        if matches!(part.fill, Fill::Solid) {
+            if resize && matches!(part.shape, Shape::Box { .. }) {
+                part.fill = Fill::Shell { wall: options.wall, open_top: true, infill: 0.0 };
+            } else {
+                return Err(bad("the part is solid: give it a wall thickness first, so there is room inside for the board"));
+            }
+        }
+        let Fill::Shell { wall, open_top, .. } = part.fill else { unreachable!() };
+        let mut opts = options.clone();
+        opts.wall = wall;
+        opts.floor = wall;
+        opts.lid = if open_top { LidStyle::None } else { LidStyle::Flat };
+        let roof = if open_top { 0.0 } else { wall };
+        if resize {
+            if let Shape::Box { size } = &mut part.shape {
+                let need = fit_into(1000.0, 1000.0, 1000.0, device, &opts)?.required_inner;
+                *size = [need[0] + 2.0 * wall, need[1] + 2.0 * wall, need[2] + wall + roof];
+            }
+        }
+        let (lo, hi) = crate::shape::build(&part.shape, &Fill::Solid, fonts)?.bounds();
+        let inner = [hi.x - lo.x - 2.0 * wall, hi.y - lo.y - 2.0 * wall, hi.z - lo.z - wall - roof];
+        let features = posts_and_cutouts(inner[0], inner[1], inner[2], device, &opts)?;
+        // The features are measured from the middle of the inner floor.
+        let floor = DVec3::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, lo.z + wall);
+        let place = DMat4::from_translation(floor);
+        let mesh = |s: &Solid| Shape::from_solid(&s.transformed(&place));
+        let add = features.add.as_ref().map(mesh);
+        let cut = features.subtract.as_ref().map(mesh);
+
+        let (name, at) = (part.name.clone(), part.transform);
+        if let Some(p) = self.part_mut(target) {
+            p.shape = part.shape.clone();
+            p.fill = part.fill;
+        }
+        let mut id = target;
+        for (mesh, op) in [(add, BoolOp::Add), (cut, BoolOp::Subtract)] {
+            if let Some(mesh) = mesh {
+                let extra = self.add(mesh, Fill::Solid, at);
+                id = self.combine(&[id, extra], op)?;
+            }
+        }
+        if let Some(p) = self.part_mut(id) {
+            p.name = name;
+        }
+        let board = with_board.then(|| {
+            let local = floor + DVec3::from_array(features.report.board.pos);
+            let world = at.matrix().transform_point3(local);
+            self.add_device(device, Transform { pos: world.to_array(), rot_deg: at.rot_deg })
+        });
+        Ok((id, board, features.report))
+    }
+
+    /// Replace a part's shape with an editable mesh. Its sizes can no longer
+    /// be typed; its points, edges and faces can be moved instead.
+    pub fn set_mesh(&mut self, id: Id, mesh: crate::edit::EditMesh) -> Result<()> {
+        let part = self.part_mut(id).ok_or_else(|| KernelError::InvalidDimension("there is no such part".into()))?;
+        part.shape = Shape::Mesh(mesh);
+        part.fill = Fill::Solid;
+        Ok(())
+    }
+
+    /// Cut the hole a bolt needs into each of `targets`: a thread the bolt
+    /// screws into, or a hole it passes through. The bolt stays where it is.
+    /// Each target becomes a group that subtracts the hole, so it can be
+    /// separated again. Returns the new ids of the targets.
+    pub fn cut_for_fastener(&mut self, bolt: Id, targets: &[Id], thread: bool) -> Result<Vec<Id>> {
+        use crate::fasteners::{FastenerKind, Fit, Head, HoleKind, HoleSpec, Recess};
+        let part = self.part(bolt).ok_or_else(|| KernelError::InvalidDimension("there is no such part".into()))?;
+        let Shape::Fastener(spec) = &part.shape else {
+            return Err(KernelError::InvalidDimension("select a bolt first: holes are cut where a bolt sits".into()));
+        };
+        let FastenerKind::Bolt { head, length } = spec.kind else {
+            return Err(KernelError::InvalidDimension("only bolts cut holes; this is a nut, washer or standoff".into()));
+        };
+        let hole = HoleSpec {
+            size: spec.size,
+            kind: if thread { HoleKind::Threaded } else { HoleKind::Clearance(Fit::Normal) },
+            depth: None,
+            recess: if head == Head::Countersunk { Recess::Countersink } else { Recess::None },
+            simplified: spec.simplified,
+            segments: spec.segments,
+            ..HoleSpec::default()
+        };
+        // One pitch deeper than the bolt, so it never bottoms out.
+        let shape = Shape::Hole { spec: hole, length: length + spec.size.pitch() };
+        let at = part.transform;
+        let mut out = Vec::new();
+        for target in targets.iter().filter(|t| **t != bolt) {
+            if self.part(*target).is_none() {
+                continue;
+            }
+            let cutter = self.add(shape.clone(), Fill::Solid, at);
+            out.push(self.combine(&[*target, cutter], BoolOp::Subtract)?);
+        }
+        if out.is_empty() {
+            return Err(KernelError::InvalidDimension("no part to cut: the bolt has to pass through another part".into()));
+        }
+        Ok(out)
     }
 
     /// Undo a combine: the members come back as separate parts.

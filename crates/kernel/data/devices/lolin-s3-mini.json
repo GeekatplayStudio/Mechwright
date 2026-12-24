@@ -1,0 +1,99 @@
+{
+  "id": "lolin-s3-mini",
+  "name": "LOLIN S3 mini V1.0.0",
+  "maker": "LOLIN (WEMOS)",
+  "family": "esp32",
+  "aliases": [
+    "s3 mini",
+    "lolin s3 mini",
+    "wemos s3 mini",
+    "esp32-s3 mini"
+  ],
+  "board": {
+    "width": 25.4,
+    "depth": 34.3,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 31.0,
+      "diameter": 2.0,
+      "plated": false
+    },
+    {
+      "x": 22.9,
+      "y": 31.0,
+      "diameter": 2.0,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_c",
+      "name": "USB-C",
+      "x": 8.375,
+      "y": 0.08,
+      "w": 8.65,
+      "d": 7.3,
+      "h": 3.3,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "Side button, left (pad extents)",
+      "x": 2.3,
+      "y": 0.99,
+      "w": 2.55,
+      "d": 5.33,
+      "h": 1.6,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "Side button, right (pad extents)",
+      "x": 22.47,
+      "y": 0.99,
+      "w": 2.55,
+      "d": 5.33,
+      "h": 1.6,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header left (2x8, user-soldered)",
+      "x": 0.0,
+      "y": 7.54,
+      "w": 5.08,
+      "d": 20.32,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header right (2x8, user-soldered)",
+      "x": 20.32,
+      "y": 7.54,
+      "w": 5.08,
+      "d": 20.32,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 3.3,
+  "max_height_bottom": 8.5,
+  "source": "https://www.wemos.cc/en/latest/_static/files/dim_s3_mini_v1.0.0.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner of the 25.4 x 34.3 bounding rectangle, USB-C on the -y edge, mounting holes at the +y end (as in LOLIN's drawing). The outline is not a plain rectangle: the two +y corners have 4.0 mm radius, the two -y corners 1.0 mm, and the lower-left corner is cut back (edge at x = 1.9 from y = 1.0 to 6.8, then a diagonal out to x = 0 at y = 7.7); corner_radius holds the small 1.0 value. Holes: 2.0 mm diameter, x = 2.5 and 22.9 are dimensioned on the drawing; y = 31.0 (3.3 from the +y edge) is not dimensioned and was read from the PDF vector geometry (about +/-0.02). Plating of the holes is not stated. From LOLIN's dimension PDF (dimensioned): 25.4 x 34.3 outline, hole x positions and diameter, outer pin rows 22.86 apart and 1.27 from the edges, first pin 8.8 from the -y edge, last pin 7.7 from the +y edge. Read from the PDF's vector geometry (drawn, not dimensioned): four pin rows at x = 1.27, 3.81, 21.59 and 24.13, y = 8.81 to 26.60 (8 pins each, 2.54 pitch), USB-C shell legs at x = 8.38 / 17.03 (connector centred at x = 12.7; the drawing's own '8.2 mm' labels to the legs do not match this geometry exactly), pads of the two side buttons. Not from the drawing: board thickness 1.6 (assumed, not stated); the USB-C body (8.65 x 7.3, front face 0.08 inside the -y edge) is placed from the shell-leg positions using the outline of the same 16-pin leg pattern in Espressif's ESP32-C6-DevKitC-1 drawing, so treat it as +/-0.3; the button boxes are the extents of their solder pads, not body outlines, and the drawing does not say which is RST and which is the '0' button. Headers ship unsoldered; they are modelled on the bottom. RGB LED and PCB antenna are not positioned in the drawing and are left out. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: USB-C height 3.3, side button height 1.6."
+}

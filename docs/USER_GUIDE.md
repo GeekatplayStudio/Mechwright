@@ -8,7 +8,8 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 |---|---|
 | Menu bar | File, Edit, View, Add, Tools, Window, Help |
 | Tool options bar (top) | Save, undo, redo, then the settings of the tool in use. While you pull a shape up, its live numbers appear here and can be typed. |
-| Toolbar (left) | Select, Measure, the drawing tools, the ready-made shapes, Text and Gear |
+| Project tabs | One tab per open project, with a dot on tabs that have unsaved changes. The workspaces (saved window layouts) sit at the right end. |
+| Toolbar (left) | One button per family of tools: selection, Measure, drawing, ready-made shapes, Text, Combine, Gear and Fasteners. A button with a corner mark holds several tools: click it again, or right-click it, to choose another. |
 | Views (centre) | One view or four. Each view's name is a menu for switching between Perspective, Top, Front, Right, Bottom, Back and Left. |
 | Side panel (right) | Parts, Properties, and Motion and fit. Each section can float as its own window with the arrow button in its heading. |
 | Status bar (bottom) | A hint for the current tool, the pointer position, the grid step, collisions, and whether everything is print ready |
@@ -50,9 +51,20 @@ At any point while pulling a shape up you can type exact numbers in the options 
 
 Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is print ready.
 
-Drag a selected part to move it along the plate. Hold Shift to move it straight up and down. In a flat view it moves in the plane of that view.
+After you make a part, the Select tool takes over so you can move it straight away.
 
-Shift-click adds to the selection. With two or more parts selected:
+| Action | Result |
+|---|---|
+| Click | Select a part |
+| Ctrl-click or Shift-click | Add a part to the selection, or take it out |
+| Drag on empty space, or Shift-drag anywhere | Select with a rectangle. Dragged to the right it takes parts that are wholly inside; dragged to the left, everything it touches. Hold Ctrl to add to the selection. |
+| Lasso tool (Q) | Draw a loop around the parts you want |
+| Drag a selected part | Move it along the plate. Hold Alt to move it straight up and down. In a flat view it moves in the plane of that view. |
+| Right-click | A ring of commands for what is selected and the tool in use. Click the centre, press Esc or click elsewhere to close it. |
+
+**Object and Edit mode.** The switch in the options bar (or the Tab key) changes between working with whole parts and working on one part. In Edit mode the other parts fade to a ghost so the part you are working on stands out. Hold Alt and click another part to carry on with that one instead. Esc returns to Object mode.
+
+The first part you select is the main one, shown in a stronger tint. With two or more parts selected, the Combine button on the toolbar offers:
 
 | Command | Result |
 |---|---|
@@ -71,6 +83,73 @@ For spur, helical and herringbone gears, tick "Add a second gear, meshed with th
 
 Gears with few teeth get an automatic profile shift so the teeth are not undercut. The default backlash of 0.1 mm suits most printers.
 
+## Editing points, edges and faces
+
+Select a part and switch to Edit mode (Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
+
+| Action | Result |
+|---|---|
+| Click | Select the point, edge or face under the pointer |
+| Ctrl-click or Shift-click | Add to the selection, or take out |
+| Drag on empty space | Select with a rectangle; with the Lasso tool, with a loop |
+| Drag a selected element | Move it. A single face moves straight in or out. Otherwise the move follows the plate; hold Alt for up and down. |
+| Right-click | The ring of edit commands |
+
+| Command | Works on | Result |
+|---|---|---|
+| Chamfer | Edges | A flat bevel of the size you set |
+| Round | Edges | A rounded edge; the number beside it is how many flat strips make the round |
+| Split | One edge | A new point in the middle, ready to drag |
+| Select the whole run | Edges | Extends the selection along a rim or a chain of edges |
+| Pull out / Push in | One face | Adds or removes material by the set distance. With a margin above 0, only the middle of the face moves: a boss or a pocket. |
+
+On an inner corner, Chamfer and Round add material instead of removing it. Rounding inner corners is worth doing on any part that carries load: sharp inner corners are where printed parts crack.
+
+A move that would turn the part inside out or make it cut through itself is simply not carried out; the part stays at the last good position.
+
+The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. Undo brings the original back.
+
+## Boards, displays and sensors
+
+The Devices button on the toolbar opens a library of electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Search by name, or filter by family.
+
+Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print.
+
+| Button | Result |
+|---|---|
+| Fit into selected | Select a hollow box you made. It gets mounting posts under the board's holes and openings in its walls for everything you ticked (connectors, buttons, lights, screens, card slots, sensor windows). With "Resize a plain box to fit" on, a plain box is first set to exactly the size the board needs. |
+| Make a case | A new base and lid made for the device, laid out for printing, or assembled if you tick "Show assembled" |
+| Board only | Just the board, to design around |
+
+The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed in the dialog.
+
+The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
+
+## Bolts, nuts and threads
+
+The Fasteners button on the toolbar adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
+
+Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties:
+
+| Button | Result |
+|---|---|
+| Cut thread | Cuts a matching thread into every part the bolt passes through, so the printed bolt screws in |
+| Cut clearance hole | Cuts a plain hole the bolt slides through, with a countersink for a countersunk head |
+
+With other parts selected together with the bolt, only those are cut. The cut parts keep their ingredients, so Separate brings the uncut part back. Turn "Printable thread" off for a light stand-in while laying things out; turn it on before you export.
+
+Threads below M3 are very fine. They print on a well-tuned printer with a small nozzle, but M3 and up are the safe choice.
+
+## Materials and strength
+
+In Properties, pick the material a part will be printed in. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
+
+"Strength estimate" answers a simple question: will this part carry this load? Choose how it is loaded (pulled, pressed, or bent as a beam), the force, the direction, and how it will be printed (wall thickness, infill, which way is up on the printer). Estimate shows the safety factor, the peak stress against the material's limit, how far the part bends, and its mass and material cost. If the part is too weak, it lists what would fix it: more infill, thicker walls, a thicker section, another orientation, or another material.
+
+Directions are the part's own X, Y and Z, before any rotation.
+
+This is an estimate from classical beam formulas on the part's real cross-sections. It is good for comparing options and for spotting parts that are clearly too weak. It is not a simulation: it does not see stress around holes and sharp corners, fatigue, or slow sagging under a constant load, and printed strength varies a lot between printers. Do not rely on it for anything where a failure could hurt someone.
+
 ## Motion and fit
 
 Select a part and choose Tools → Add hinge or Add slider. In Properties you can set the axis, the pivot point, limits and the current position.
@@ -85,7 +164,11 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 Projects are saved as `.gpb` files. File → Export writes 3MF (recommended: it records millimetres and keeps parts separate) or STL. If parts are selected, only those are exported.
 
-Your work is copied to a recovery file a couple of seconds after each change. If the program ends unexpectedly, the next start brings the work back.
+Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last.
+
+With "Save automatically" on (File menu), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
+
+**Workspaces** are saved window layouts: one view or four, and which panels are docked or floating. Design, Drafting and Assembly come ready-made. Right-click a workspace to rename or remove it, or save the current layout as a new one.
 
 ## Working with other Geekatplay apps
 

@@ -1,0 +1,27 @@
+{
+  "id": "ds3231-zs042",
+  "name": "DS3231 RTC module with AT24C32 (ZS-042 style)",
+  "maker": "generic (various)",
+  "family": "module",
+  "aliases": [
+    "zs-042",
+    "zs042",
+    "ds3231",
+    "ds3231 rtc",
+    "rtc module",
+    "ds3231 at24c32"
+  ],
+  "board": {
+    "width": 38.0,
+    "depth": 22.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 14.0,
+  "max_height_bottom": 14.0,
+  "source": "https://handsontec.com/index.php/product/ds3231high-precision-rtc-module/",
+  "accuracy": "approximate",
+  "notes": "Generic module, sizes vary by vendor. 'Small Size: 38 x 22 x 14 mm' with a CR2032 backup battery socket is from the Handson Technology product page (source URL, text value, no drawing); ProtoSupplies lists the same 38 x 22 mm PCB with a 6-pin right-angle header. Neither page names the board 'ZS-042'; that it is the same board is my identification from the description. No holes or components are listed: mounting hole size/position, the CR2032 holder and the header positions are not documented in anything opened. max_height_top and max_height_bottom are both set to 14 mm, which is only the overall module height used as an upper bound; the split between the component side and the battery-holder side is not documented. PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

@@ -35,6 +35,16 @@ fn fs_mesh(in: MeshOut) -> @location(0) vec4<f32> {
     return vec4<f32>(in.color.rgb * min(light, 1.08), 1.0);
 }
 
+// Parts that are out of focus: flat, faint and see-through.
+@fragment
+fn fs_ghost(in: MeshOut) -> @location(0) vec4<f32> {
+    let n = normalize(in.normal);
+    let head = abs(dot(n, normalize(view.to_eye.xyz)));
+    // Edges-on faces are a little stronger, which reads as an x-ray outline.
+    let alpha = in.color.a * (0.55 + 0.9 * (1.0 - head));
+    return vec4<f32>(in.color.rgb, clamp(alpha, 0.0, 1.0));
+}
+
 struct LineOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec4<f32>,

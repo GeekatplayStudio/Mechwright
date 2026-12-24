@@ -1,0 +1,46 @@
+{
+  "id": "barrel-jack-panel-5521",
+  "name": "DC power jack, panel mount, 5.5 mm barrel / 2.0 mm pin (CUI PJ-005A)",
+  "maker": "CUI Devices / Same Sky",
+  "family": "other",
+  "aliases": [
+    "barrel jack",
+    "dc jack",
+    "panel mount dc jack",
+    "5.5x2.1 jack",
+    "pj-005a",
+    "power jack"
+  ],
+  "board": {
+    "width": 11.0,
+    "depth": 11.0,
+    "thickness": 15.4,
+    "corner_radius": 5.5
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "barrel_jack",
+      "name": "Threaded bushing 5/16-32",
+      "x": 1.53,
+      "y": 1.53,
+      "w": 7.94,
+      "d": 7.94,
+      "h": 9.6,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 9.6,
+  "max_height_bottom": 0.0,
+  "source": "https://static.chipdip.ru/lib/834/DOC044834497.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Mounts from behind the panel: the 'board' is the round 11.0 mm body/flange that sits against the back of the panel (thickness 15.4 = depth behind the flange including solder lugs), the component is the threaded bushing that passes through the panel and takes the nut on the front (footprint = bounding square of the thread). The plug enters along +Z. From the CUI Devices PJ-005A datasheet drawing (source URL is a distributor-hosted copy of the maker's PDF, dated 02/24/2022): thread 5/16 inch-32 (7.94 mm major diameter, converted from the thread callout), flange 11.00 +/-0.20 mm dia, 15.40 mm behind the flange, bore 5.70 +/-0.10 mm, centre pin 2.0 mm, mating plug 5.5 mm OD with 9.0 mm insertion depth, nut 10.0 mm across flats x 2.1 mm, washer 10.1 mm OD / 8.1 mm ID x 0.3 mm, tolerance +/-0.3 mm. Uncertain: bushing length 9.6 mm is my reading of the 9.60 dimension; the drawing also has 5.60, 8.00 and 10.60 dimensions that I could not assign with certainty, so the usable thread length (and maximum panel thickness) is not confirmed, probably only a few mm; check with the nut on your part. The datasheet gives NO panel hole size: panel_cutout 8.1 mm is the washer inner diameter from the same drawing. The 2.0 mm pin version is the one used with 5.5 x 2.1 mm plugs; PJ-005B is the 2.5 mm pin version.",
+  "panel_cutout": {
+    "shape": "round",
+    "width": 8.1,
+    "depth": 8.1,
+    "notes": "Clearance hole for the 5/16 inch-32 thread (7.94 mm). 8.1 mm is the washer inner diameter from the datasheet; the datasheet does not state a panel hole size."
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "id": "adafruit-st7789-154-tft",
+  "name": "Adafruit 1.54 inch 240x240 Wide Angle TFT LCD Display with MicroSD - ST7789 (product 3787)",
+  "maker": "Adafruit",
+  "family": "display",
+  "aliases": [
+    "adafruit 3787",
+    "adafruit st7789 1.54",
+    "adafruit 1.54 tft",
+    "st7789 1.54",
+    "1.54 240x240 tft"
+  ],
+  "board": {
+    "width": 41.91,
+    "depth": 43.815,
+    "thickness": 1.6,
+    "corner_radius": 2.54
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 39.37,
+      "y": 2.54,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 2.54,
+      "y": 41.275,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 39.37,
+      "y": 41.275,
+      "diameter": 2.5,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "TFT panel",
+      "x": 5.195,
+      "y": 3.697,
+      "w": 31.52,
+      "d": 34.7,
+      "h": 1.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 7.355,
+        "y": 8.777,
+        "w": 27.2,
+        "d": 27.62
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "Breakout header 1x12",
+      "x": 5.461,
+      "y": 40.64,
+      "w": 30.48,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "sd_card",
+      "name": "microSD socket",
+      "x": 21.724,
+      "y": 0.755,
+      "w": 14.1,
+      "d": 15.15,
+      "h": 2.1,
+      "side": "bottom",
+      "exits": "-y",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 1.8,
+  "max_height_bottom": 8.38,
+  "source": "https://github.com/adafruit/Adafruit-1.54-inch-240x240-TFT-PCB",
+  "accuracy": "official-drawing",
+  "notes": "Seen from the display side with the panel's flex/driver ledge at the bottom (the panel-native upright position; image rotation is set in software, and the Adafruit library's default rotation was not verified); 12-pin breakout header along the +y (top) edge, pins at x = 6.731 to 34.671, y = 41.91. Source: 'Adafruit 1.54in 240x240 TFT EYESPI.brd' in the Adafruit GitHub repo (current revision sold since Nov 2022; the older 'rev G' .brd has the identical outline, holes and header), consistent with the product page's 43.7 x 41.8 mm overall size and the fab print on https://learn.adafruit.com/adafruit-1-3-and-1-54-240-x-240-wide-angle-tft-lcd-displays/downloads. The outline is NOT a plain rectangle: the body is 31.75 mm wide (x = 5.08 to 36.83) over the full 43.815 depth, and four 5.08 mm wide ears with the mounting holes (2.5 mm plated, pitch 36.83 x 38.735) stick out to x = 0 and x = 41.91 at the top and bottom, i.e. the left and right edges are recessed by 5.08 mm between y = 5.08 and y = 38.735; width/depth here are the bounding box. The board also has a 4.95 x 17.5 mm slot under the panel for the flex. Panel outline 31.52 x 34.7 and the inner 27.2 x 27.62 rectangle used as `active` are the rectangles drawn in the board file's display footprint, not a panel datasheet (the nominal active area of a 1.54 inch 240x240 panel is about 27.7 x 27.7); make the window slightly generous. Coordinates were computed from the Eagle .brd file, mirrored to the display side. NOT from the board file: all heights. PCB thickness 1.6 is Adafruit's usual and is not stated in the file. microSD socket footprint is from the board file (back side); the card is pushed in from the -y (bottom) edge and sticks out about 5 mm past the board edge when inserted; socket height 2.1 mm is the value derived for the 1.3 inch sister board, and panel height 1.8 mm is then derived from Adafruit's stated overall thickness of 5.5 mm (product page) minus 1.6 PCB and 2.1 socket. The header ships loose; it is modelled soldered with the pins out the back. 2.54 mm pin header height 8.38 mm (2.54 plastic + 5.84 pin) is the value dimensioned on LCDwiki's MSP2402/MSP2807 module drawings for the same standard header, not from this module's drawing. Not modelled: the 18-pin EYESPI FPC connector on the back."
+}

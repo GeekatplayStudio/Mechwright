@@ -328,6 +328,29 @@ fn properties(app: &mut App, ui: &mut Ui) {
             ui.vertical(|ui| gear_fields(ui, spec));
             ui.end_row();
         }
+        Shape::Fastener(spec) => {
+            ui.label("");
+            ui.vertical(|ui| crate::library::fastener_fields(ui, spec));
+            ui.end_row();
+        }
+        Shape::Hole { spec, length } => {
+            row(ui, &tr("fastener-size"), |ui| drop(ui.label(spec.size.name())));
+            row(ui, &tr("label-length"), |ui| drop(mm(ui, length)));
+        }
+        Shape::Fixed(mesh) => {
+            row(ui, &tr("props-mesh"), |ui| drop(ui.label(trf("props-fixed-counts", &[&mesh.tris.len()]))));
+        }
+        Shape::Device(id) => {
+            ui.label("");
+            ui.vertical(|ui| crate::library::device_facts(ui, id));
+            ui.end_row();
+        }
+        Shape::Mesh(mesh) => {
+            row(ui, &tr("props-mesh"), |ui| drop(ui.label(trf("props-mesh-counts", &[&mesh.vertices().len(), &mesh.edges().len(), &mesh.faces().len()]))));
+            ui.label("");
+            ui.label(RichText::new(tr("props-mesh-hint")).weak().small());
+            ui.end_row();
+        }
         Shape::Group { op, children } => {
             row(ui, &tr("props-combined"), |ui| {
                 let key = match op {
@@ -396,6 +419,8 @@ fn properties(app: &mut App, ui: &mut Ui) {
             ui.label(RichText::new("…").weak());
         }
     }
+
+    crate::library::part_section(app, ui, id);
 
     group_title(&skin, ui, "props-joint");
     joint_editor(app, ui, id);

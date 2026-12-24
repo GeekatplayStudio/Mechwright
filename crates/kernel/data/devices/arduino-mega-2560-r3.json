@@ -1,0 +1,256 @@
+{
+  "id": "arduino-mega-2560-r3",
+  "name": "Arduino Mega 2560 Rev3",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "mega",
+    "mega 2560",
+    "mega2560",
+    "arduino mega",
+    "a000067"
+  ],
+  "board": {
+    "width": 101.6,
+    "depth": 53.34,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [
+    {
+      "x": 14.0,
+      "y": 2.55,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 15.27,
+      "y": 50.81,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.07,
+      "y": 7.63,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.07,
+      "y": 35.57,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 90.2,
+      "y": 50.81,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 96.55,
+      "y": 2.55,
+      "diameter": 3.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_b",
+      "name": "USB-B (X2)",
+      "x": -6.31,
+      "y": 32.21,
+      "w": 15.75,
+      "d": 11.8,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 6.31
+    },
+    {
+      "kind": "barrel_jack",
+      "name": "DC barrel jack 2.1 mm (X1)",
+      "x": -1.78,
+      "y": 3.31,
+      "w": 13.49,
+      "d": 9.0,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.78
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Header D8-D13/GND/AREF/SDA/SCL (1x10 female)",
+      "x": 17.55,
+      "y": 49.54,
+      "w": 25.4,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "PWM header D0-D7 (1x8 female)",
+      "x": 44.48,
+      "y": 49.54,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Communication header D14-D21 (1x8 female)",
+      "x": 67.34,
+      "y": 49.54,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Power header (1x8 female)",
+      "x": 26.7,
+      "y": 1.28,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Analog header A0-A7 (1x8 female)",
+      "x": 49.56,
+      "y": 1.28,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Analog header A8-A15 (1x8 female)",
+      "x": 72.42,
+      "y": 1.28,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header D22-D53 (2x18 female)",
+      "x": 92.74,
+      "y": 6.36,
+      "w": 5.08,
+      "d": 45.72,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP 2x3 male (ATmega2560)",
+      "x": 62.38,
+      "y": 24.14,
+      "w": 5.08,
+      "d": 7.62,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP1 2x3 male (ATmega16U2)",
+      "x": 14.5,
+      "y": 43.7,
+      "w": 7.62,
+      "d": 5.08,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button",
+      "x": 3.15,
+      "y": 45.78,
+      "w": 6.1,
+      "d": 6.0,
+      "h": 2.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "ON (power) LED",
+      "x": 75.23,
+      "y": 36.21,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "L LED (D13)",
+      "x": 26.97,
+      "y": 41.55,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "TX LED",
+      "x": 26.97,
+      "y": 35.96,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "RX LED",
+      "x": 26.97,
+      "y": 33.67,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 11.0,
+  "max_height_bottom": 3.1,
+  "source": "https://docs.arduino.cc/resources/datasheets/A000067-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "USB-B and barrel jack on the -x edge, both overhang it. Board is not a plain rectangle: width/depth are the bounding box; the +x end is stepped/chamfered (outline points, mm: (99.06,0)-(99.06,2.54)-(101.6,5.08)-(101.6,37.85)-(99.06,40.39)-(99.06,51.82)-(97.54,53.34)); corner_radius 1.0 applies to the two -x corners and the lower +x corner. Outline, hole centres/diameters (6 x 3.2 mm) and all component x/y/w/d are from the official Eagle board file MEGA2560_Rev3e.brd (A000067-cad-files.zip on the docs.arduino.cc Mega 2560 page). In that file the outline is offset from the hole grid by (-0.0256, -0.0128) mm; coordinates here are re-referenced to the outline corner, so they differ from the classic 0.05 inch values by +0.03/+0.01 mm. The datasheet PDF drawing is rounded to whole mm and was only used as a sanity check. Component footprints are the silkscreen/documentation outlines drawn in the board file. Female header height 8.5 is the header part value in the board file (FH254-...08500V / H8.5). Heights that are NOT from an Arduino drawing or board file (nominal catalogue values, not verified against a drawing): USB-B 11.0, barrel jack 11.0, ICSP male headers 8.5, reset button 2.5 (estimate), LEDs 0.8, max_height_bottom 3.1 (estimate for through-hole solder tails; no bottom-side parts are modelled). Board thickness 1.6 is nominal, not stated in the datasheet."
+}

@@ -1,0 +1,33 @@
+{
+  "id": "rocker-switch-kcd4",
+  "name": "Rocker switch, 33 x 25 mm bezel (KCD4 size), DPST snap-in",
+  "maker": "Wurth Elektronik WS-RSTV 471018264152 (KCD4-type generics are the same size class)",
+  "family": "other",
+  "aliases": [
+    "kcd4",
+    "rocker switch",
+    "large rocker switch",
+    "30x22 rocker",
+    "power switch",
+    "471018264152"
+  ],
+  "board": {
+    "width": 33.0,
+    "depth": 25.0,
+    "thickness": 2.0,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 5.6,
+  "max_height_bottom": 29.1,
+  "source": "https://www.we-online.com/catalog/datasheet/471018264152.pdf",
+  "accuracy": "approximate",
+  "notes": "Mounts through the panel from the front; the 'board' is the bezel that rests on the panel front (33.0 x 25.0 mm, 2.0 mm thick), +Z points out of the panel towards the user, the body and terminals are on the 'bottom' side. Every number is from the Wurth Elektronik WS-RSTV 471018264152 datasheet drawing (source URL): bezel 33.0 x 25.0 (+/-0.3), panel cut-out 22.2 (+0.1/-0) by L depending on panel thickness: 30.2 for 0.75-1.25 mm, 30.4 for 1.25-2.00 mm, 30.8 for 2.00-4.00 mm panels. Behind the bezel the body is 18.5 +/-0.3 mm deep and the 6.3 mm quick-connect tabs add 10.6 +/-1.0 mm (max_height_bottom 29.1). The rocker stands about 5.6 +/-0.5 mm proud (my reading; the rocker footprint is not modelled). Body below the bezel is 27.0 x 22.0 mm, 29.9 mm over the snap latches. Accuracy is 'approximate' only because generic KCD4 switches are no-name parts that I could not tie to this drawing; I found no KCD4 maker datasheet that I could open. Sellers describe KCD4 as fitting a roughly 30 x 22 mm cut-out, which matches this part, but check your switch. 3D printed panels are usually 2-3 mm thick: use the 30.8 mm length then.",
+  "panel_cutout": {
+    "shape": "rect",
+    "width": 30.2,
+    "depth": 22.2,
+    "notes": "For 0.75-1.25 mm panels. Width 30.4 for 1.25-2.00 mm and 30.8 for 2.00-4.00 mm panels; depth 22.2 +0.1/-0 for all."
+  }
+}

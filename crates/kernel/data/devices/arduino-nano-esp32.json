@@ -1,0 +1,147 @@
+{
+  "id": "arduino-nano-esp32",
+  "name": "Arduino Nano ESP32",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "nano esp32",
+    "arduino nano esp32",
+    "abx00083",
+    "abx00092"
+  ],
+  "board": {
+    "width": 43.18,
+    "depth": 17.78,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 1.27,
+      "y": 1.27,
+      "diameter": 1.66,
+      "plated": false
+    },
+    {
+      "x": 1.27,
+      "y": 16.51,
+      "diameter": 1.66,
+      "plated": false
+    },
+    {
+      "x": 41.91,
+      "y": 1.27,
+      "diameter": 1.66,
+      "plated": false
+    },
+    {
+      "x": 41.91,
+      "y": 16.51,
+      "diameter": 1.66,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_c",
+      "name": "USB-C",
+      "x": -1.11,
+      "y": 4.12,
+      "w": 6.8,
+      "d": 9.54,
+      "h": 3.17,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.11
+    },
+    {
+      "kind": "button",
+      "name": "Reset button (PB1)",
+      "x": 9.34,
+      "y": 6.64,
+      "w": 2.9,
+      "d": 4.5,
+      "h": 2.01,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL1 RGB LED",
+      "x": 10.29,
+      "y": 11.94,
+      "w": 1.0,
+      "d": 1.0,
+      "h": 0.2,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL2 L/SCK LED",
+      "x": 0.6,
+      "y": 2.65,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL3 power LED",
+      "x": 0.6,
+      "y": 14.33,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "antenna",
+      "name": "u-blox NORA-W106 module (antenna at the +x end)",
+      "x": 28.82,
+      "y": 3.68,
+      "w": 14.3,
+      "d": 10.4,
+      "h": 1.95,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row (1x15 male, pins down)",
+      "x": 2.28,
+      "y": 0.0,
+      "w": 38.47,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row (1x15 male, pins down)",
+      "x": 2.28,
+      "y": 15.24,
+      "w": 38.47,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 3.17,
+  "max_height_bottom": 8.5,
+  "source": "https://docs.arduino.cc/resources/datasheets/ABX00083-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "USB-C on the -x edge (overhangs it), radio module/antenna at the +x end. Sold with or without headers; the bottom pin_header components and max_height_bottom apply only when the two 1x15 pin rows are soldered pins-down. Outline 43.18 x 17.78, hole radius 0.83 mm and hole spacing 40.64 x 15.24 are from the datasheet drawing ('Mounting Holes And Board Outline'); the 1.27 mm edge offset of the holes is derived from those numbers assuming the pattern is centred (it is not dimensioned separately). The drawing does not say whether the holes are plated. Component x/y/w/d and heights (USB-C 3.17, button 2.01, LEDs, module 1.95) are bounding boxes from the official STEP model (ABX00083-step.zip on the docs.arduino.cc Nano ESP32 page), which also gives a 1.61 mm board solid (thickness 1.6 nominal). The pin-row x extent is the header body in that STEP model. NOT from a drawing: pin length below the board 8.5 (taken from the classic Nano datasheet side view; measure your headers)."
+}

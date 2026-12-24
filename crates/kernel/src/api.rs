@@ -37,6 +37,7 @@ fn schema(fields: &[Field]) -> Value {
         let v = match *ty {
             "vec3" => json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": desc}),
             "ids" => json!({"type": "array", "items": {"type": "integer"}, "description": desc}),
+            "strings" => json!({"type": "array", "items": {"type": "string"}, "description": desc}),
             "points" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             t => json!({"type": t, "description": desc}),
         };
@@ -59,6 +60,93 @@ const PLACE: [Field; 7] = [
 fn with_place(own: &[Field]) -> Value {
     let mut all = own.to_vec();
     all.extend_from_slice(&PLACE);
+    schema(&all)
+}
+
+fn parse_axis(s: &str) -> Result<crate::materials::Axis> {
+    use crate::materials::Axis;
+    match s.trim().to_ascii_lowercase().as_str() {
+        "x" => Ok(Axis::X),
+        "y" => Ok(Axis::Y),
+        "z" => Ok(Axis::Z),
+        other => Err(bad(format!("`{other}` is not an axis; use x, y or z"))),
+    }
+}
+
+fn parse_process(s: &str) -> Result<crate::materials::Process> {
+    use crate::materials::Process;
+    match s.trim().to_ascii_lowercase().as_str() {
+        "fdm" => Ok(Process::Fdm),
+        "resin" => Ok(Process::Resin),
+        "sls" => Ok(Process::Sls),
+        other => Err(bad(format!("`{other}` is not a process; use fdm, resin or sls"))),
+    }
+}
+
+/// The groups of board parts an opening can be cut for.
+pub const OPENING_GROUPS: [&str; 6] = ["connectors", "buttons", "leds", "screens", "cards", "sensors"];
+
+/// The component kinds behind the opening groups a caller named.
+pub fn opening_kinds(groups: &[String]) -> Result<Vec<crate::devices::ComponentKind>> {
+    use crate::devices::ComponentKind as K;
+    let mut out = Vec::new();
+    for g in groups {
+        let kinds: &[K] = match g.as_str() {
+            "connectors" => &[K::UsbC, K::UsbMicro, K::UsbMini, K::UsbA, K::UsbB, K::Hdmi, K::MicroHdmi, K::MiniHdmi, K::Ethernet, K::AudioJack, K::BarrelJack, K::TerminalBlock, K::BatteryConnector, K::CameraConnector, K::GpioHeader, K::PinHeader],
+            "buttons" => &[K::Button, K::Switch],
+            "leds" => &[K::Led],
+            "screens" => &[K::Screen],
+            "cards" => &[K::SdCard],
+            "sensors" => &[K::SensorWindow],
+            other => return Err(bad(format!("`{other}` is not a group of openings; use {}", OPENING_GROUPS.join(", ")))),
+        };
+        out.extend_from_slice(kinds);
+    }
+    Ok(out)
+}
+
+const ENCLOSURE: [Field; 9] = [
+    ("device", "string", "Device id or name from list_devices, for example raspberry-pi-5.", true),
+    ("wall", "number", "Wall and floor thickness of a new case, mm. Default 2.", false),
+    ("clearance", "number", "Gap around the board, mm. Default 0.5.", false),
+    ("posts", "string", "How the board is held: pilot (posts with a hole for a self-tapping screw, default), bolt (through hole for a bolt from below) or peg (locating pegs, no screws).", false),
+    ("screw", "number", "Force a screw diameter in mm (1.6, 2, 2.5, 3 or 4). Default: the largest that passes the board's holes.", false),
+    ("standoff_height", "number", "Height of the posts under the board, mm. Default: enough to clear the parts on the underside.", false),
+    ("openings", "strings", "Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none.", false),
+    ("opening_margin", "number", "Extra room around each opening, mm. Default 0.5.", false),
+    ("with_board", "boolean", "Also add the board itself as a stand-in part, seated in place. Default true.", false),
+];
+
+fn enclosure_options(args: &Value) -> Result<crate::devices::EnclosureOptions> {
+    use crate::devices::{EnclosureOptions, PostStyle};
+    let d = EnclosureOptions::default();
+    let wall = arg(args, "wall")?.unwrap_or(d.wall);
+    Ok(EnclosureOptions {
+        wall,
+        floor: wall,
+        clearance: arg(args, "clearance")?.unwrap_or(d.clearance),
+        standoff_height: arg(args, "standoff_height")?,
+        screw: arg(args, "screw")?,
+        post_style: match arg::<String>(args, "posts")?.as_deref().unwrap_or("pilot") {
+            "pilot" => PostStyle::PilotHole,
+            "bolt" => PostStyle::ThroughHoleForBolt,
+            "peg" => PostStyle::PegSnap,
+            other => return Err(bad(format!("`{other}` is not a way to hold the board; use pilot, bolt or peg"))),
+        },
+        cutouts: arg::<Vec<String>>(args, "openings")?.map(|g| opening_kinds(&g)).transpose()?,
+        cutout_margin: arg(args, "opening_margin")?.unwrap_or(d.cutout_margin),
+        ..d
+    })
+}
+
+fn device(args: &Value) -> Result<&'static crate::devices::Device> {
+    let name: String = need(args, "device")?;
+    crate::devices::find(&name).ok_or_else(|| bad(format!("there is no device called `{name}`; call list_devices")))
+}
+
+fn fields(own: &[Field], more: &[Field]) -> Value {
+    let mut all = own.to_vec();
+    all.extend_from_slice(more);
     schema(&all)
 }
 
@@ -114,6 +202,20 @@ pub fn tools() -> Vec<ToolSpec> {
             ("font", "string", "Font name from `list_fonts`. Default: a bold sans serif.", false),
         ]), false),
         t("list_fonts", "Names of the fonts available for `add_text`.", schema(&[("contains", "string", "Only names containing this text.", false)]), true),
+        t("add_fastener", "Add a metric bolt, nut, washer or standoff with a real printable thread. A bolt's axis is Z: the underside of its head is at the part's position and the shank points down (-Z); a countersunk bolt's top is flush at the position. Place the bolt where it should sit, then call cut_fastener_holes.", with_place(&[
+            ("size", "string", "Thread size: M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10 or M12.", true),
+            ("kind", "string", "bolt (default), nut, washer or standoff.", false),
+            ("head", "string", "For a bolt: socket_cap (default), hex, countersunk, pan, or none (threaded rod).", false),
+            ("length", "number", "For a bolt: shank length in mm. For a standoff: its height.", false),
+            ("outer", "number", "For a standoff: outside diameter in mm.", false),
+            ("simplified", "boolean", "Model the thread as a plain cylinder (far fewer triangles; for layout, not for printing the thread). Default false.", false),
+        ]), false),
+        t("fastener_info", "Standard dimensions of a metric size: pitch, head, nut and washer sizes, tap drill, clearance holes, heat-set insert hole. Changes nothing.", schema(&[("size", "string", "Thread size, for example M3.", true)]), true),
+        t("cut_fastener_holes", "Cut the hole a placed bolt needs into the parts it passes through: an internal thread the printed bolt screws into, or a clearance hole. Countersunk bolts get a countersink. The bolt stays; each cut part gets a new id (returned).", schema(&[
+            ("bolt", "integer", "Id of the bolt part.", true),
+            ("targets", "ids", "Parts to cut. Default: every part the bolt overlaps.", false),
+            ("thread", "boolean", "true (default): cut a thread to screw into. false: a clearance hole the bolt passes through.", false),
+        ]), false),
         t("add_gear", "Add one gear. Axis is Z; at rotation 0 a tooth points along +X.", {
             let mut f = GEAR.to_vec();
             f.extend_from_slice(&PLACE[..3]);
@@ -138,6 +240,40 @@ pub fn tools() -> Vec<ToolSpec> {
         ]), false),
         t("delete_parts", "Delete parts, with their joints.", schema(&[("ids", "ids", "Part ids.", true)]), false),
         t("duplicate_parts", "Copy parts. Returns the new ids.", schema(&[("ids", "ids", "Part ids.", true), ("offset", "vec3", "Shift of the copies, mm. Default [10, 10, 0].", false)]), false),
+        t("list_elements", "List the points, edges and flat faces of a part with their ids and measurements, for the edit tools. Edges report their length, the angle between their two faces and whether they are convex. Changes nothing.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("kind", "string", "vertex, edge or face. Default edge.", false),
+            ("sharp_only", "boolean", "For edges: leave out edges where the surface bends less than 20 degrees (the facets of round surfaces). Default true.", false),
+        ]), true),
+        t("chamfer_edges", "Cut a flat bevel along edges (or fill one into inner corners). The part becomes an editable mesh; element ids change, so call list_elements again afterwards.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("edges", "ids", "Edge ids from list_elements. Edges that continue each other are bevelled as one run.", true),
+            ("distance", "number", "Setback along each face, mm.", true),
+        ]), false),
+        t("fillet_edges", "Round edges off (or round inner corners in, which lowers stress there). The part becomes an editable mesh; element ids change, so call list_elements again afterwards.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("edges", "ids", "Edge ids from list_elements.", true),
+            ("radius", "number", "Radius, mm.", true),
+            ("segments", "integer", "Flat strips per round, 1-64. Default 6.", false),
+        ]), false),
+        t("push_pull_face", "Move a flat face out (adding material) or in (cutting). With `inset`, only the middle of the face moves, making a boss or a pocket. The part becomes an editable mesh; element ids change.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("face", "integer", "Face id from list_elements.", true),
+            ("distance", "number", "mm; positive outward, negative inward.", true),
+            ("inset", "number", "Margin kept around the moved area, mm. Default 0 (the whole face).", false),
+        ]), false),
+        t("move_elements", "Move points, edges or faces of a part, reshaping it. Refused if the result would not be a valid solid. The part becomes an editable mesh; ids are kept where possible.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("vertices", "ids", "Vertex ids.", false),
+            ("edges", "ids", "Edge ids.", false),
+            ("faces", "ids", "Face ids.", false),
+            ("delta", "vec3", "Shift in the part's own axes, mm.", true),
+        ]), false),
+        t("split_edge", "Put a new point on an edge so that it can be moved. Returns the new vertex id.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("edge", "integer", "Edge id.", true),
+            ("t", "number", "Where along the edge, 0-1 exclusive. Default 0.5.", false),
+        ]), false),
         t("combine", "Combine parts into one: `join` adds them, `cut` removes the others from the first id, `intersect` keeps only what they share. Returns the new part id.", schema(&[
             ("ids", "ids", "Two or more part ids. For `cut` the first is the body.", true),
             ("operation", "string", "One of: join, cut, intersect.", true),
@@ -157,6 +293,48 @@ pub fn tools() -> Vec<ToolSpec> {
         ]), false),
         t("remove_joint", "Remove a joint and any links to it.", schema(&[("joint", "integer", "Joint id.", true)]), false),
         t("list_joints", "List joints with their part, kind, axis, limits, current value and links.", schema(&[]), true),
+        t("list_devices", "Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…). Each entry gives the board size, mounting holes and how trustworthy the dimensions are. Changes nothing.", schema(&[
+            ("search", "string", "Words to look for in the name, maker or aliases. Omit for everything.", false),
+            ("family", "string", "Only this family: raspberry_pi, arduino, esp32, esp8266, pico, display, sensor, module or other.", false),
+        ]), true),
+        t("device_info", "Everything known about one device: outline, mounting holes, every connector, button, light and screen with its position and size, the source of the dimensions and their accuracy. Board coordinates start at the lower-left corner seen from above, underside at Z = 0. Changes nothing.", schema(&[("device", "string", "Device id or name.", true)]), true),
+        t("add_device", "Add a board from the library as a stand-in part to design around. It is not meant to be printed.", with_place(&[("device", "string", "Device id or name from list_devices.", true)]), false),
+        t("add_enclosure", "Make a printable case for a device: a base with mounting posts under the board's holes and openings for its connectors, and a lid. Returns the new part ids, the layout and any warnings.", fields(&ENCLOSURE, &[
+            ("lid", "string", "lipped (a lid with a rim that drops into the base, default), flat or none.", false),
+            ("lid_screws", "boolean", "Hold the lid with screws in corner lugs. Default false.", false),
+            ("vents", "boolean", "Cut cooling slots. Default false.", false),
+            ("top_clearance", "number", "Air above the tallest part, mm. Default 2.", false),
+            ("corner_radius", "number", "Outer corner radius, mm. Default 2.", false),
+            ("assembled", "boolean", "true: place the lid on the base. false (default): lay the parts side by side as they print.", false),
+            ("position", "vec3", "Where the base goes, mm. Default [0, 0, 0].", false),
+        ]), false),
+        t("fit_device", "Fit a device into a hollow box you already made: add mounting posts under the board's holes and cut openings for its connectors, buttons, lights and screens in the walls (and in the top, if the box is closed). The board sits centred with its long side along the box's X. Returns the new id of the box, the layout and any warnings.", fields(&ENCLOSURE, &[
+            ("id", "integer", "The hollow part to fit the device into.", true),
+            ("resize", "boolean", "For a plain box: first set its size to exactly what the board needs (and hollow it if solid). Default false.", false),
+        ]), false),
+        t("list_materials", "The bundled 3D-printing materials with strength, stiffness, heat resistance, print settings and what each is good or bad for. Changes nothing.", schema(&[("process", "string", "Only this process: fdm, resin or sls.", false)]), true),
+        t("recommend_material", "Rank the materials for a use. Changes nothing.", schema(&[
+            ("max_temp_c", "number", "Highest temperature the part sees in use, in C.", false),
+            ("outdoor", "boolean", "Sun and weather. Default false.", false),
+            ("flexible", "boolean", "true for rubber-like, false for rigid; omit for either.", false),
+            ("food_contact", "boolean", "Touches food or drink (adds a warning; no material is declared safe).", false),
+            ("max_cost", "integer", "Highest acceptable cost class, 1 (cheap) to 5.", false),
+            ("process", "string", "fdm, resin or sls.", false),
+        ]), true),
+        t("set_material", "Assign a material to parts, or clear it with an empty string.", schema(&[("ids", "ids", "Part ids.", true), ("material", "string", "Material id from list_materials, for example petg.", true)]), false),
+        t("estimate_strength", "Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak. Classical beam formulas on the part's real cross-sections, not a finite-element analysis: use it to compare options, not to certify a part. Axes are the part's own, before its rotation. Changes nothing.", schema(&[
+            ("id", "integer", "Part id.", true),
+            ("load", "string", "tension, compression, cantilever (clamped at one end, force at the other) or supported (resting on both ends, force in the middle).", true),
+            ("force_n", "number", "Force in newtons (1 kg of weight is about 9.8 N).", true),
+            ("axis", "string", "x, y or z: the direction of pull or push, or the direction the beam runs.", true),
+            ("load_dir", "string", "For beams: x, y or z, the direction the force pushes. Default z (y when the beam runs along z).", false),
+            ("fixed_end", "string", "For cantilever: min or max end of the axis is clamped. Default min.", false),
+            ("material", "string", "Material id. Default: the part's material, else pla.", false),
+            ("walls_mm", "number", "Total wall thickness printed solid, mm. Default 1.2.", false),
+            ("infill_percent", "number", "Infill, 0-100. Default 20.", false),
+            ("layer_direction", "string", "x, y or z: the part's axis that points up on the printer. Default z.", false),
+            ("safety_factor", "number", "Wanted safety factor. Default 2.", false),
+        ]), true),
         t("check_fit", "Find parts that overlap at the current joint positions, and parts that are not print ready. With `sweep_joint`, moves that joint through its range and reports where collisions happen.", schema(&[
             ("sweep_joint", "integer", "Joint id to move through its limits (or 0-360 for an unlimited hinge).", false),
             ("steps", "integer", "Positions to test during a sweep. Default 24.", false),
@@ -287,6 +465,15 @@ impl Session {
 
     fn part(&self, id: Id) -> Result<&Part> {
         self.doc.part(id).ok_or_else(|| bad(format!("there is no part with id {id}; call list_parts")))
+    }
+
+    /// The part as an editable mesh: its own if it is one already.
+    fn edit_mesh(&self, id: Id) -> Result<crate::edit::EditMesh> {
+        let part = self.part(id)?;
+        match &part.shape {
+            Shape::Mesh(mesh) => Ok(mesh.clone()),
+            _ => crate::edit::EditMesh::from_solid(&self.solid(part)?),
+        }
     }
 
     fn solid(&self, part: &Part) -> Result<Solid> {
@@ -497,6 +684,59 @@ impl Session {
                 let names: Vec<&String> = self.font_names.iter().filter(|n| n.contains(&filter)).collect();
                 Ok(json!({"fonts": names}))
             }
+            "add_fastener" => {
+                use crate::fasteners::{FastenerKind, FastenerSpec, Head, MetricSize};
+                let size = MetricSize::parse(&need::<String>(args, "size")?)?;
+                let length = arg::<f64>(args, "length")?;
+                let kind = match arg::<String>(args, "kind")?.as_deref().unwrap_or("bolt") {
+                    "bolt" => {
+                        let head = match arg::<String>(args, "head")?.as_deref().unwrap_or("socket_cap") {
+                            "socket_cap" => Head::SocketCap,
+                            "hex" => Head::Hex,
+                            "countersunk" => Head::Countersunk,
+                            "pan" => Head::Pan,
+                            "none" => Head::None,
+                            other => return Err(bad(format!("`{other}` is not a head; use socket_cap, hex, countersunk, pan or none"))),
+                        };
+                        FastenerKind::Bolt { head, length: length.unwrap_or(size.diameter() * 4.0) }
+                    }
+                    "nut" => FastenerKind::Nut,
+                    "washer" => FastenerKind::Washer,
+                    "standoff" => FastenerKind::Standoff { height: length.unwrap_or(6.0), outer: arg::<f64>(args, "outer")?.unwrap_or(size.diameter() + 3.0) },
+                    other => return Err(bad(format!("`{other}` is not a fastener; use bolt, nut, washer or standoff"))),
+                };
+                let spec = FastenerSpec { size, kind, simplified: arg::<bool>(args, "simplified")?.unwrap_or(false), ..FastenerSpec::default() };
+                self.place(Shape::Fastener(spec), args)
+            }
+            "fastener_info" => {
+                let size = crate::fasteners::MetricSize::parse(&need::<String>(args, "size")?)?;
+                serde_json::to_value(crate::fasteners::info(size)).map_err(|e| bad(e.to_string()))
+            }
+            "cut_fastener_holes" => {
+                let bolt: Id = need(args, "bolt")?;
+                let targets = match arg::<Vec<Id>>(args, "targets")? {
+                    Some(t) => t,
+                    None => {
+                        // Everything the bolt overlaps.
+                        let b = self.part(bolt)?;
+                        let solid = self.solid(b)?.transformed(&self.doc.pose(b));
+                        let mut hit = Vec::new();
+                        for p in self.doc.parts.iter().filter(|p| p.id != bolt && p.visible) {
+                            let other = self.solid(p)?.transformed(&self.doc.pose(p));
+                            if solid.intersection_opt(&other).is_some_and(|i| i.volume() > 1e-6) {
+                                hit.push(p.id);
+                            }
+                        }
+                        hit
+                    }
+                };
+                let cut = self.doc.cut_for_fastener(bolt, &targets, arg::<bool>(args, "thread")?.unwrap_or(true))?;
+                // Make sure every result still builds; the caller's document is restored if not.
+                for id in &cut {
+                    self.solid(self.part(*id)?)?;
+                }
+                Ok(json!({"cut": cut}))
+            }
             "add_gear" => {
                 let g: GearArgs = serde_json::from_value(strip(args, &PLACE)).map_err(|e| bad(e.to_string()))?;
                 self.place(Shape::Gear(gear_spec(&g)?), args)
@@ -603,6 +843,75 @@ impl Session {
                 let new = self.doc.duplicate(&ids, arg(args, "offset")?.unwrap_or([10.0, 10.0, 0.0]));
                 Ok(json!({"ids": new}))
             }
+            "list_elements" => {
+                use crate::edit::{Element, ElementInfo};
+                let mesh = self.edit_mesh(need(args, "id")?)?;
+                let sharp_only = arg::<bool>(args, "sharp_only")?.unwrap_or(true);
+                let v3 = |v: glam::DVec3| json!([v.x, v.y, v.z]);
+                let kind = arg::<String>(args, "kind")?.unwrap_or_else(|| "edge".into());
+                let list: Vec<Value> = match kind.as_str() {
+                    "vertex" => mesh.vertices().iter().enumerate().map(|(i, p)| json!({"id": i, "position": v3(*p)})).collect(),
+                    "edge" => (0..mesh.edges().len() as u32)
+                        .filter_map(|i| match mesh.element_info(Element::Edge(i))? {
+                            ElementInfo::Edge { length, dihedral_deg, convex, start, end } => {
+                                if sharp_only && (dihedral_deg - 180.0).abs() < 20.0 {
+                                    return None;
+                                }
+                                Some(json!({"id": i, "length": length, "angle_deg": dihedral_deg, "convex": convex, "start": v3(start), "end": v3(end)}))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                    "face" => (0..mesh.faces().len() as u32)
+                        .filter_map(|i| match mesh.element_info(Element::Face(i))? {
+                            ElementInfo::Face { area, perimeter, normal, centroid } => Some(json!({"id": i, "area": area, "perimeter": perimeter, "normal": v3(normal), "centre": v3(centroid)})),
+                            _ => None,
+                        })
+                        .collect(),
+                    other => return Err(bad(format!("`{other}` is not an element kind; use vertex, edge or face"))),
+                };
+                Ok(json!({"kind": kind, "count": list.len(), "elements": list}))
+            }
+            "chamfer_edges" | "fillet_edges" | "push_pull_face" => {
+                let id: Id = need(args, "id")?;
+                let mesh = self.edit_mesh(id)?;
+                let solid = match tool {
+                    "chamfer_edges" => mesh.chamfer(&need::<Vec<u32>>(args, "edges")?, need(args, "distance")?)?,
+                    "fillet_edges" => mesh.fillet(&need::<Vec<u32>>(args, "edges")?, need(args, "radius")?, arg(args, "segments")?.unwrap_or(6))?,
+                    _ => match arg::<f64>(args, "inset")? {
+                        Some(inset) if inset > 0.0 => mesh.inset_push_pull(need(args, "face")?, inset, need(args, "distance")?)?,
+                        _ => mesh.push_pull(need(args, "face")?, need(args, "distance")?)?,
+                    },
+                };
+                self.doc.set_mesh(id, crate::edit::EditMesh::from_solid(&solid)?)?;
+                Ok(self.summary(self.part(id)?, true))
+            }
+            "move_elements" => {
+                use crate::edit::Element;
+                let id: Id = need(args, "id")?;
+                let mut elements: Vec<Element> = Vec::new();
+                elements.extend(arg::<Vec<u32>>(args, "vertices")?.unwrap_or_default().into_iter().map(Element::Vertex));
+                elements.extend(arg::<Vec<u32>>(args, "edges")?.unwrap_or_default().into_iter().map(Element::Edge));
+                elements.extend(arg::<Vec<u32>>(args, "faces")?.unwrap_or_default().into_iter().map(Element::Face));
+                if elements.is_empty() {
+                    return Err(bad("give at least one of `vertices`, `edges` or `faces`"));
+                }
+                let d: [f64; 3] = need(args, "delta")?;
+                let moved = self.edit_mesh(id)?.translate(&elements, glam::DVec3::from_array(d))?;
+                let renumbered = moved.renumbered();
+                self.doc.set_mesh(id, moved)?;
+                let mut out = self.summary(self.part(id)?, true);
+                out["ids_changed"] = json!(renumbered);
+                Ok(out)
+            }
+            "split_edge" => {
+                let id: Id = need(args, "id")?;
+                let mesh = self.edit_mesh(id)?;
+                let split = mesh.split_edge(need(args, "edge")?, arg(args, "t")?.unwrap_or(0.5))?;
+                let vertex = split.vertices().len() - 1;
+                self.doc.set_mesh(id, split)?;
+                Ok(json!({"id": id, "vertex": vertex}))
+            }
             "combine" => {
                 let ids: Vec<Id> = need(args, "ids")?;
                 for id in &ids {
@@ -695,6 +1004,125 @@ impl Session {
                     .collect();
                 Ok(json!({"joints": joints}))
             }
+            "list_devices" => {
+                let search = arg::<String>(args, "search")?.unwrap_or_default();
+                let family = arg::<String>(args, "family")?;
+                let found: Vec<&crate::devices::Device> = if search.trim().is_empty() { crate::devices::library().iter().collect() } else { crate::devices::search(&search) };
+                let mut list = Vec::new();
+                for d in found {
+                    let fam = serde_json::to_value(d.family).map_err(|e| bad(e.to_string()))?;
+                    if family.as_deref().is_some_and(|f| fam.as_str() != Some(f)) {
+                        continue;
+                    }
+                    list.push(json!({"id": d.id, "name": d.name, "maker": d.maker, "family": fam, "size": [d.board.width, d.board.depth, d.board.thickness], "mounting_holes": d.holes.len(), "components": d.components.len(), "accuracy": d.accuracy}));
+                }
+                Ok(json!({"count": list.len(), "devices": list}))
+            }
+            "device_info" => serde_json::to_value(device(args)?).map_err(|e| bad(e.to_string())),
+            "add_device" => self.place(Shape::Device(device(args)?.id.clone()), args).map(|mut v| {
+                v["note"] = json!("A stand-in for the real board: hide or delete it before exporting.");
+                v
+            }),
+            "add_enclosure" => {
+                use crate::devices::LidStyle;
+                let dev = device(args)?;
+                let mut options = enclosure_options(args)?;
+                options.lid = match arg::<String>(args, "lid")?.as_deref().unwrap_or("lipped") {
+                    "lipped" => LidStyle::Lipped,
+                    "flat" => LidStyle::Flat,
+                    "none" => LidStyle::None,
+                    other => return Err(bad(format!("`{other}` is not a lid; use lipped, flat or none"))),
+                };
+                options.lid_screws = arg(args, "lid_screws")?.unwrap_or(false);
+                options.vents = arg(args, "vents")?.unwrap_or(false);
+                options.top_clearance = arg(args, "top_clearance")?.unwrap_or(options.top_clearance);
+                options.corner_radius = arg(args, "corner_radius")?.unwrap_or(options.corner_radius);
+                let assembled = arg(args, "assembled")?.unwrap_or(false);
+                let with_board = arg(args, "with_board")?.unwrap_or(true) && assembled;
+                let (parts, board, report) = self.doc.add_enclosure(dev, &options, arg(args, "position")?.unwrap_or_default(), assembled, with_board)?;
+                Ok(json!({"parts": parts, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report}))
+            }
+            "fit_device" => {
+                let dev = device(args)?;
+                let options = enclosure_options(args)?;
+                let (id, board, report) = self.doc.fit_device(need(args, "id")?, dev, &options, arg(args, "resize")?.unwrap_or(false), arg(args, "with_board")?.unwrap_or(true), self.fonts.as_ref())?;
+                self.solid(self.part(id)?)?;
+                Ok(json!({"id": id, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report}))
+            }
+            "list_materials" => {
+                let process = arg::<String>(args, "process")?.map(|p| parse_process(&p)).transpose()?;
+                let list: Vec<_> = crate::materials::library().iter().filter(|m| process.is_none_or(|p| m.process == p)).collect();
+                Ok(json!({"materials": list}))
+            }
+            "recommend_material" => {
+                let req = crate::materials::Requirements {
+                    min_temp_c: arg(args, "max_temp_c")?,
+                    outdoor: arg(args, "outdoor")?.unwrap_or(false),
+                    flexible: arg(args, "flexible")?,
+                    food_contact: arg(args, "food_contact")?.unwrap_or(false),
+                    max_cost: arg(args, "max_cost")?,
+                    process: arg::<String>(args, "process")?.map(|p| parse_process(&p)).transpose()?,
+                };
+                let list: Vec<Value> = crate::materials::recommend_materials(&req)
+                    .into_iter()
+                    .map(|r| json!({"id": r.material.id, "name": r.material.name, "score": r.score, "reasons": r.reasons, "cautions": r.cautions}))
+                    .collect();
+                Ok(json!({"recommendations": list}))
+            }
+            "set_material" => {
+                let ids: Vec<Id> = need(args, "ids")?;
+                let material: String = need(args, "material")?;
+                let material = if material.trim().is_empty() { None } else { Some(crate::materials::require(material.trim())?.id.clone()) };
+                for id in &ids {
+                    self.part(*id)?;
+                }
+                for p in self.doc.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+                    p.material = material.clone();
+                }
+                Ok(json!({"ids": ids, "material": material}))
+            }
+            "estimate_strength" => {
+                use crate::materials::{Axis, FixedEnd, LoadCase, PrintSettings};
+                let part = self.part(need(args, "id")?)?;
+                let force_n: f64 = need(args, "force_n")?;
+                let axis = parse_axis(&need::<String>(args, "axis")?)?;
+                let load_dir = match arg::<String>(args, "load_dir")? {
+                    Some(d) => parse_axis(&d)?,
+                    None if axis == Axis::Z => Axis::Y,
+                    None => Axis::Z,
+                };
+                let load = match need::<String>(args, "load")?.as_str() {
+                    "tension" => LoadCase::Tension { force_n, axis },
+                    "compression" => LoadCase::Compression { force_n, axis },
+                    "cantilever" => {
+                        let fixed_end = match arg::<String>(args, "fixed_end")?.as_deref().unwrap_or("min") {
+                            "min" => FixedEnd::Min,
+                            "max" => FixedEnd::Max,
+                            other => return Err(bad(format!("`{other}` is not an end; use min or max"))),
+                        };
+                        LoadCase::Cantilever { force_n, along: axis, load_dir, fixed_end }
+                    }
+                    "supported" => LoadCase::SimplySupported { force_n, along: axis, load_dir },
+                    other => return Err(bad(format!("`{other}` is not a load; use tension, compression, cantilever or supported"))),
+                };
+                let id = arg::<String>(args, "material")?.or_else(|| part.material.clone()).unwrap_or_else(|| "pla".into());
+                let material = crate::materials::require(&id)?;
+                let defaults = PrintSettings::default();
+                let settings = PrintSettings {
+                    walls_mm: arg(args, "walls_mm")?.unwrap_or(defaults.walls_mm),
+                    infill_percent: arg(args, "infill_percent")?.unwrap_or(defaults.infill_percent),
+                    layer_direction: match arg::<String>(args, "layer_direction")? {
+                        Some(d) => parse_axis(&d)?,
+                        None => defaults.layer_direction,
+                    },
+                };
+                let mut report = crate::materials::analyse(&self.solid(part)?, material, &settings, &load, arg(args, "safety_factor")?)?;
+                // The outline of the cut is for drawing; it would swamp the answer.
+                report.section.outline.clear();
+                let mut out = serde_json::to_value(&report).map_err(|e| bad(e.to_string()))?;
+                out["material"] = json!(material.id);
+                Ok(out)
+            }
             "check_fit" => {
                 let not_ready: Vec<Value> = self
                     .doc
@@ -740,7 +1168,8 @@ impl Session {
                 check_export_path(&path)?;
                 let ids = match arg::<Vec<Id>>(args, "ids")? {
                     Some(ids) => ids,
-                    None => self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect(),
+                    // Stand-in boards are for designing around, not for printing.
+                    None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
                 };
                 let mut meshes = Vec::new();
                 for id in ids {

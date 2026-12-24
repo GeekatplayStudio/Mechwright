@@ -1,0 +1,174 @@
+{
+  "id": "raspberry-pi-3b-plus",
+  "name": "Raspberry Pi 3 Model B+",
+  "maker": "Raspberry Pi Ltd",
+  "family": "raspberry-pi",
+  "aliases": [
+    "pi 3b+",
+    "pi 3 b+",
+    "rpi 3b+",
+    "pi3b+",
+    "raspberry pi 3b+",
+    "raspberry pi 3 b plus",
+    "pi 3"
+  ],
+  "board": {
+    "width": 85.0,
+    "depth": 56.0,
+    "thickness": 1.4,
+    "corner_radius": 3.0
+  },
+  "holes": [
+    {
+      "x": 3.5,
+      "y": 3.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 61.5,
+      "y": 3.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 3.5,
+      "y": 52.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 61.5,
+      "y": 52.5,
+      "diameter": 2.75,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB power",
+      "x": 6.6,
+      "y": -1.2,
+      "w": 8.0,
+      "d": 5.9,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 1.2
+    },
+    {
+      "kind": "hdmi",
+      "name": "HDMI",
+      "x": 24.75,
+      "y": -1.5,
+      "w": 14.5,
+      "d": 12.15,
+      "h": 6.5,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 1.5
+    },
+    {
+      "kind": "camera_connector",
+      "name": "Camera (CSI) FPC connector",
+      "x": 43.55,
+      "y": 0.3,
+      "w": 2.85,
+      "d": 22.35,
+      "h": 5.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "audio_jack",
+      "name": "3.5 mm audio/composite jack",
+      "x": 50.0,
+      "y": -2.5,
+      "w": 7.0,
+      "d": 15.0,
+      "h": 6.0,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 2.5
+    },
+    {
+      "kind": "other",
+      "name": "Display (DSI) FPC connector",
+      "x": 1.55,
+      "y": 16.8,
+      "w": 3.9,
+      "d": 22.4,
+      "h": 5.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "40-pin GPIO header",
+      "x": 7.1,
+      "y": 49.95,
+      "w": 50.8,
+      "d": 5.0,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "PoE header (4-pin)",
+      "x": 59.0,
+      "y": 44.1,
+      "w": 5.0,
+      "d": 4.55,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "ethernet",
+      "name": "Ethernet RJ45",
+      "x": 65.65,
+      "y": 2.5,
+      "w": 21.35,
+      "d": 15.5,
+      "h": 13.5,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 2.0
+    },
+    {
+      "kind": "usb_a",
+      "name": "USB 2.0 dual stack (lower)",
+      "x": 69.25,
+      "y": 21.65,
+      "w": 17.75,
+      "d": 14.7,
+      "h": 16.0,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 2.0
+    },
+    {
+      "kind": "usb_a",
+      "name": "USB 2.0 dual stack (upper)",
+      "x": 69.25,
+      "y": 39.6,
+      "w": 17.75,
+      "d": 14.7,
+      "h": 16.0,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 2.0
+    }
+  ],
+  "max_height_top": 16.0,
+  "max_height_bottom": 2.0,
+  "source": "https://datasheets.raspberrypi.com/rpi3/raspberry-pi-3-b-plus-mechanical-drawing.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Orientation as in the maker's drawing: GPIO header along the +y edge, micro-USB power, HDMI and audio jack on the -y edge, Ethernet and USB-A on the +x edge. Printed dimensions on the drawing: outline 85 x 56, corner radius 3.0; hole pattern 3.5 / 58 / 49, hole diameter 2.75 (pad 6); centre lines along x: micro-USB 10.6, HDMI 32, camera connector 45 (32+13), audio jack 53.5; centre lines along y: Ethernet 10.25, USB stacks 29 and 47, camera connector 11.5, display connector 28; PoE header centre 9.623 below the +y edge; Z heights HDMI 6.5, audio 6, FPC connectors 5.5, GPIO 8.5, Ethernet 13.5, USB 16.0. 'Scaled' below means measured from the vector geometry of the maker's drawing (drawn to scale, calibrated on its dimensioned outline), not a printed dimension. Scaled values: every component w and d and every overhang (micro-USB 1.2, HDMI 1.5, audio barrel 2.5, Ethernet and USB 2.0). NOT from the drawing: micro-USB height 2.8 (micro-USB B receptacle including flange, from the official Raspberry Pi Pico STEP model, same connector standard); board thickness 1.4 (no side view; unverified); PoE header height 8.5 (assumed equal to the GPIO header, same pin type); max_height_bottom 2.0 (taken from the Raspberry Pi 5 side view, unverified here). Left out because the drawing does not show them: the microSD slot (bottom side, -x edge) and the status LEDs. An unpopulated 2-pin RUN header footprint is drawn at centre (61.5, 40.0). The plated flag of the holes is not stated on the drawing."
+}

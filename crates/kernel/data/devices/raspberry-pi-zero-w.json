@@ -1,0 +1,88 @@
+{
+  "id": "raspberry-pi-zero-w",
+  "name": "Raspberry Pi Zero W",
+  "maker": "Raspberry Pi Ltd",
+  "family": "raspberry-pi",
+  "aliases": [
+    "pi zero w",
+    "zero w",
+    "rpi zero w",
+    "raspberry pi zero",
+    "pi zero"
+  ],
+  "board": {
+    "width": 65.0,
+    "depth": 30.0,
+    "thickness": 1.4,
+    "corner_radius": 3.0
+  },
+  "holes": [
+    {
+      "x": 3.5,
+      "y": 3.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 61.5,
+      "y": 3.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 3.5,
+      "y": 26.5,
+      "diameter": 2.75,
+      "plated": false
+    },
+    {
+      "x": 61.5,
+      "y": 26.5,
+      "diameter": 2.75,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "mini_hdmi",
+      "name": "Mini HDMI",
+      "x": 6.95,
+      "y": -0.55,
+      "w": 10.9,
+      "d": 7.5,
+      "h": 3.1,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.55
+    },
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (data / OTG)",
+      "x": 37.4,
+      "y": -1.2,
+      "w": 8.0,
+      "d": 5.9,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 1.2
+    },
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (power in)",
+      "x": 50.0,
+      "y": -1.2,
+      "w": 8.0,
+      "d": 5.9,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 1.2
+    }
+  ],
+  "max_height_top": 3.1,
+  "max_height_bottom": 0.0,
+  "source": "https://datasheets.raspberrypi.com/rpizero/raspberry-pi-zero-w-mechanical-drawing.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Orientation as in the maker's drawing: GPIO pads along the +y edge, mini HDMI and both micro-USB on the -y edge, microSD on the -x edge, camera connector on the +x edge. Printed dimensions on the drawing: outline 65 x 30, corner radius 3; hole pattern 3.5 / 58, holes labelled 'M2.5' (no diameter); connector centre lines along x: mini HDMI 12.4, micro-USB data 41.4, micro-USB power 54; microSD centre line y 16.9; camera connector centre 15 from the +y edge. 'Scaled' below means measured from the vector geometry of the maker's drawing (drawn to scale, calibrated on its dimensioned outline), not a printed dimension. Scaled values: hole diameter 2.75 (drawn 2.77), hole y positions 3.5 and 26.5, every component w and d and overhang (mini HDMI 0.55, micro-USB 1.2 including the flange). NOT from the drawing: mini HDMI height 3.1 (generic HDMI type C right-angle receptacle, Kobiconn 154-10405-E datasheet; the fitted part is not identified); micro-USB height 2.8 (micro-USB B receptacle including flange, from the official Raspberry Pi Pico STEP model); board thickness 1.4 (unverified); max_height_bottom 0 (single-sided board, not confirmed by the drawing). Left out because no trustworthy height was found (footprints scaled from the drawing, top side): microSD slot x 1.65..13.1, y 10.9..22.9 at the -x edge (centre line y 16.9 is printed on the Zero W drawing; an inserted card is drawn reaching x = -2.3 there); camera (CSI) FPC connector x 61.6..65.0, y 6.95..23.05 at the +x edge (centre line 15 from the +y edge is printed on the Zero W drawing). The 40-pin GPIO footprint (x 7.1..57.9, y 24.0..29.0, centre 29 from the hole) is unpopulated on this model, so no header is listed; with a header fitted (WH variant) allow about 8.5 above the board. max_height_top covers the listed parts only. The plated flag of the holes is not stated on the drawing."
+}

@@ -1,0 +1,147 @@
+{
+  "id": "esp32-c6-devkitc-1",
+  "name": "ESP32-C6-DevKitC-1 v1.2",
+  "maker": "Espressif",
+  "family": "esp32",
+  "aliases": [
+    "esp32-c6 devkitc",
+    "esp32 c6 devkitc 1",
+    "esp32-c6-devkitc",
+    "c6 devkit",
+    "esp32c6 devkit"
+  ],
+  "board": {
+    "width": 25.4,
+    "depth": 51.8,
+    "thickness": 1.6,
+    "corner_radius": 0.5
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "usb_c",
+      "name": "UART (USB-to-UART) USB-C",
+      "x": 1.175,
+      "y": -0.4,
+      "w": 8.65,
+      "d": 7.3,
+      "h": 3.3,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.4
+    },
+    {
+      "kind": "usb_c",
+      "name": "USB (native) USB-C",
+      "x": 15.575,
+      "y": -0.4,
+      "w": 8.65,
+      "d": 7.3,
+      "h": 3.3,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.4
+    },
+    {
+      "kind": "button",
+      "name": "RESET",
+      "x": 5.6,
+      "y": 11.15,
+      "w": 4.2,
+      "d": 3.25,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "BOOT",
+      "x": 15.6,
+      "y": 11.15,
+      "w": 4.2,
+      "d": 3.25,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "led",
+      "name": "RGB LED (GPIO8)",
+      "x": 4.75,
+      "y": 16.204,
+      "w": 3.5,
+      "d": 3.5,
+      "h": 1.6,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "J5 current-measurement header (1x2, with jumper)",
+      "x": 3.316,
+      "y": 27.276,
+      "w": 5.588,
+      "d": 3.048,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "other",
+      "name": "ESP32-C6-WROOM-1 module (shielded part)",
+      "x": 3.708,
+      "y": 32.647,
+      "w": 18.0,
+      "d": 19.153,
+      "h": 3.1,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "antenna",
+      "name": "Module PCB antenna area",
+      "x": 3.708,
+      "y": 51.8,
+      "w": 18.0,
+      "d": 6.347,
+      "h": 0.8,
+      "side": "top",
+      "exits": "none",
+      "overhang": 6.347
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J1 (1x16)",
+      "x": 0.0,
+      "y": 10.855,
+      "w": 2.54,
+      "d": 40.64,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J3 (1x16)",
+      "x": 22.86,
+      "y": 10.855,
+      "w": 2.54,
+      "d": 40.64,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 8.5,
+  "max_height_bottom": 8.5,
+  "source": "https://dl.espressif.com/dl/schematics/esp32-c6-devkitc-1-dimensions_v1.2.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner with both USB-C ports on the -y edge and the antenna on the +y edge (long side along Y, as in Espressif's drawing). No mounting holes. From Espressif's dimension drawing (PDF) and its DXF twin (esp32-c6-devkitc-1-dimensions_v1.2.dxf): outline 25.40 x 51.80, 0.5 corner chamfer; pin rows 22.86 apart at x = 1.27 and 24.13, y = 12.125 to 50.225 (16 pins, 2.54 pitch); USB-C outlines 8.65 x 7.3 (0.4 past the -y edge; this is the silkscreen outline, the metal shell of a USB-C receptacle is slightly wider), RESET, BOOT, RGB LED and J5 outlines; module outline 18.00 wide reaching 6.35 past the +y edge. Not from the board drawing: board thickness 1.6 (assumed, not stated); module height 3.1 and module PCB 0.8 are from the ESP32-C6-WROOM-1 datasheet. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing). The same 8.5 is used for the top-side J5 header (tallest top part).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: USB-C height 3.3, tact switch height 2.0, RGB LED height 1.6."
+}

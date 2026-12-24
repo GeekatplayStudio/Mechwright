@@ -1,0 +1,106 @@
+{
+  "id": "adafruit-oled-096",
+  "name": "Adafruit Monochrome 0.96 inch 128x64 OLED Graphic Display - STEMMA QT (product 326)",
+  "maker": "Adafruit",
+  "family": "display",
+  "aliases": [
+    "adafruit 326",
+    "adafruit oled 0.96",
+    "adafruit ssd1306",
+    "adafruit 128x64 oled",
+    "stemma qt oled"
+  ],
+  "board": {
+    "width": 29.21,
+    "depth": 31.75,
+    "thickness": 1.6,
+    "corner_radius": 2.54
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 26.67,
+      "y": 2.54,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 2.54,
+      "y": 29.21,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 26.67,
+      "y": 29.21,
+      "diameter": 2.5,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "OLED glass",
+      "x": 1.255,
+      "y": 7.673,
+      "w": 26.7,
+      "d": 19.26,
+      "h": 1.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 3.733,
+        "y": 13.969,
+        "w": 21.744,
+        "d": 10.864
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "Breakout header 1x8",
+      "x": 4.445,
+      "y": 27.94,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "STEMMA QT / JST SH 4-pin (left)",
+      "x": 0.454,
+      "y": 13.41,
+      "w": 4.3,
+      "d": 6.2,
+      "h": 3.0,
+      "side": "bottom",
+      "exits": "-x",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "STEMMA QT / JST SH 4-pin (right)",
+      "x": 24.456,
+      "y": 13.41,
+      "w": 4.3,
+      "d": 6.2,
+      "h": 3.0,
+      "side": "bottom",
+      "exits": "+x",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 1.5,
+  "max_height_bottom": 8.38,
+  "source": "https://github.com/adafruit/Adafruit-128x64-Monochrome-OLED-PCB",
+  "accuracy": "official-drawing",
+  "notes": "Seen from the display side, image upright (flex ledge at the bottom); 8-pin breakout header along the +y (top) edge between the two top mounting holes, pins at x = 5.715 to 23.495, y = 29.21. Source: 'Adafruit 0.96in 128x64 OLED STEMMA QT.brd' in the Adafruit GitHub repo (revision sold since Aug 2020; the older, larger original board is a different outline and is NOT covered), checked against the fab print on https://learn.adafruit.com/monochrome-oled-breakouts/downloads (1.15 x 1.25 inch, body 1.05 inch, glass 0.76 inch, holes 0.10 inch). The outline is NOT a plain rectangle: the body is 29.21 x 26.67 (y = 5.08 to 31.75) and two 5.08 mm wide ears with the bottom mounting holes hang down to y = 0 at the left and right, i.e. the bottom edge is recessed to y = 5.08 between x = 5.08 and x = 24.13 (the flex cable folds around that edge); width/depth here are the bounding box. Holes 2.5 mm plated, pitch 24.13 x 26.67. Glass 26.7 x 19.26 and active area 21.744 x 10.864 are the rectangles in the board file's UG-2864HSWEG01 display footprint. Coordinates were computed from the Eagle .brd file, mirrored to the display side. NOT from the board file: all heights. PCB thickness 1.6 is Adafruit's usual and is not stated in the file. Glass height 1.5 mm is the generic 0.96 inch panel value (1.4 +/-0.1 panel plus adhesive), not Adafruit's figure. The two STEMMA QT connectors are on the back, opening sideways to -x and +x; their footprints are from the board file, their 3.0 mm height is the nominal JST SH side-entry value and was not checked against a datasheet. The header ships loose; it is modelled soldered with the pins out the back. 2.54 mm pin header height 8.38 mm (2.54 plastic + 5.84 pin) is the value dimensioned on LCDwiki's MSP2402/MSP2807 module drawings for the same standard header, not from this module's drawing."
+}

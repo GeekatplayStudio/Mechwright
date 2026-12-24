@@ -10,6 +10,7 @@ use manifold_rust::manifold::Manifold;
 use manifold_rust::types::OpType;
 use serde::{Deserialize, Serialize};
 
+use crate::fasteners::{FastenerSpec, HoleSpec};
 use crate::gears::GearSpec;
 use crate::mesh::{BoolOp, Solid};
 use crate::profile::{self, Profile};
@@ -80,6 +81,20 @@ pub enum Shape {
     Extrude { profile: Profile, height: f64, top_scale: f64, twist_deg: f64, segments: u32 },
     Text { text: String, font: String, size: f64, height: f64 },
     Gear(GearSpec),
+    /// A bolt, nut, washer or standoff.
+    Fastener(FastenerSpec),
+    /// The shape to cut out of a part for a screw: only useful as a member
+    /// of a group that subtracts it.
+    Hole { spec: HoleSpec, length: f64 },
+    /// A finished solid kept as plain triangles, for generated parts too
+    /// intricate to be edited point by point.
+    Fixed(crate::mesh::TriMesh),
+    /// An electronics board or module from the device library, by id: a
+    /// stand-in to design around, not something to print.
+    Device(String),
+    /// A free-form mesh whose points, edges and faces are edited directly.
+    /// Any other part becomes one the first time it is edited that way.
+    Mesh(crate::edit::EditMesh),
     /// Several shapes combined. For `Subtract` the first child is the body
     /// and the rest are cut out of it.
     Group { op: BoolOp, children: Vec<Child> },
@@ -101,6 +116,15 @@ fn prism(cs: &CrossSection, height: f64, top_scale: f64, twist: f64) -> Manifold
 }
 
 impl Shape {
+    /// Keep a finished solid as a part: editable point by point when its
+    /// mesh allows it, as plain triangles otherwise.
+    pub fn from_solid(solid: &Solid) -> Shape {
+        match crate::edit::EditMesh::from_solid(solid) {
+            Ok(mesh) => Shape::Mesh(mesh),
+            Err(_) => Shape::Fixed(solid.mesh()),
+        }
+    }
+
     /// Short stable name, used for default part names and translation keys.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -115,6 +139,10 @@ impl Shape {
             Shape::Extrude { .. } => "extrusion",
             Shape::Text { .. } => "text",
             Shape::Gear(_) => "gear",
+            Shape::Fastener(_) => "fastener",
+            Shape::Hole { .. } => "hole",
+            Shape::Mesh(_) | Shape::Fixed(_) => "mesh",
+            Shape::Device(_) => "device",
             Shape::Group { .. } => "group",
         }
     }
@@ -177,6 +205,14 @@ impl Shape {
                 prism(&cs.translate(centre), positive("height", *height)?, 1.0, 0.0)
             }
             Shape::Gear(spec) => spec.build()?.0,
+            Shape::Fastener(spec) => spec.build()?.0,
+            Shape::Hole { spec, length } => spec.cutter(*length)?.0,
+            Shape::Mesh(mesh) => mesh.to_solid()?.0,
+            Shape::Fixed(mesh) => Solid::from_mesh(mesh)?.0,
+            Shape::Device(id) => {
+                let device = crate::devices::find(id).ok_or_else(|| KernelError::InvalidDimension(format!("there is no device called `{id}` in the library")))?;
+                crate::devices::device_solid(device)?.0
+            }
             Shape::Group { op, children } => {
                 let mut parts = Vec::with_capacity(children.len());
                 for c in children {
@@ -238,7 +274,7 @@ impl Shape {
 
     /// Whether a wall thickness means anything for this shape.
     pub fn supports_shell(&self) -> bool {
-        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Group { .. })
+        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Device(_) | Shape::Group { .. })
     }
 }
 

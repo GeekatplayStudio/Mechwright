@@ -1,0 +1,83 @@
+{
+  "id": "oled-sh1106-13-i2c",
+  "name": "1.3 inch 128x64 OLED module, SH1106, I2C 4-pin (generic, LCDwiki MC130GX drawing)",
+  "maker": "Generic (drawing: LCDwiki / QDtech MC130GX; same layout as DisplayModule DM-OLED13-637)",
+  "family": "display",
+  "aliases": [
+    "sh1106",
+    "1.3 oled",
+    "oled 1.3",
+    "oled 128x64 1.3",
+    "mc130gx",
+    "dm-oled13-637"
+  ],
+  "board": {
+    "width": 35.4,
+    "depth": 33.5,
+    "thickness": 1.2,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 32.9,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 2.5,
+      "y": 31.0,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 32.9,
+      "y": 31.0,
+      "diameter": 3.0,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "OLED glass",
+      "x": 0.45,
+      "y": 5.25,
+      "w": 34.5,
+      "d": 23.0,
+      "h": 1.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 2.99,
+        "y": 11.45,
+        "w": 29.42,
+        "d": 14.7
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "I2C header 1x4",
+      "x": 12.62,
+      "y": 30.23,
+      "w": 10.16,
+      "d": 2.54,
+      "h": 8.6,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 1.5,
+  "max_height_bottom": 8.6,
+  "source": "https://www.lcdwiki.com/zh/images/d/d5/1.3OLED_Size.png",
+  "accuracy": "measured-by-third-party",
+  "notes": "Board drawn with the image upright; 4-pin header on the +y (top) edge, pins at x = 13.89, 16.43, 18.97, 21.51, y = 31.5 (2.0 mm from the top edge). Plan dimensions from the LCDwiki MC130GX size drawing (page http://www.lcdwiki.com/1.3inch_IIC_OLED_Module_SKU:MC130GX) and cross-checked against the independent DisplayModule DM-OLED13-637 datasheet, section 4.2 (https://cdn.shopify.com/s/files/1/0264/7629/files/DM-OLED13-637_Datasheet.pdf), which gives the same numbers: PCB 35.40 x 33.50, hole pitch 30.40 x 28.50, holes R1.5 (3.0 mm, 4.5 mm pad) 2.5 mm from the edges, glass 34.50 x 23.00 starting 5.25 mm from the top/bottom edge, active area 29.42 x 14.70 (2.99 mm from the left edge, 7.35 mm below the top edge, 6.20 mm above the glass bottom). The real outline has a 14.0 mm wide, 3.0 mm deep notch centred in the bottom edge (10.7 mm from each side) for the flex cable; the rectangular outline here does not model it. Thickness from the DisplayModule side view: PCB 1.20, PCB + glass 2.70 (glass 1.5), glass front to pin tip 11.30, so the header (pins out the back) reaches 8.6 mm below the PCB. Variants: pin order GND-VCC-SCL-SDA vs VCC-GND-SCL-SDA differs between sellers, some sellers ship SSD1306 instead of SH1106 on the same board, and other board sizes exist (e.g. Waveshare's own 1.3 inch boards are a different design). Check that your board is 35.4 x 33.5 mm before relying on the holes."
+}

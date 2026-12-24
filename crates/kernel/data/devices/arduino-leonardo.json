@@ -1,0 +1,194 @@
+{
+  "id": "arduino-leonardo",
+  "name": "Arduino Leonardo",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "leonardo",
+    "arduino leonardo",
+    "a000057"
+  ],
+  "board": {
+    "width": 68.58,
+    "depth": 53.34,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [
+    {
+      "x": 13.97,
+      "y": 2.54,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 15.24,
+      "y": 50.8,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 7.62,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 35.56,
+      "diameter": 3.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (J1)",
+      "x": -0.84,
+      "y": 33.78,
+      "w": 5.08,
+      "d": 8.64,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0.84
+    },
+    {
+      "kind": "barrel_jack",
+      "name": "DC barrel jack 2.1 mm (EXTPOWER)",
+      "x": -1.8,
+      "y": 3.3,
+      "w": 13.48,
+      "d": 8.99,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.8
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header D8-D13/GND/AREF/SDA/SCL (1x10 female)",
+      "x": 17.53,
+      "y": 49.53,
+      "w": 25.4,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header D0-D7 (1x8 female)",
+      "x": 44.45,
+      "y": 49.53,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Power header (1x8 female)",
+      "x": 26.67,
+      "y": 1.27,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Analog header A0-A5 (1x6 female)",
+      "x": 49.53,
+      "y": 1.27,
+      "w": 15.24,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP 2x3 male",
+      "x": 62.36,
+      "y": 24.13,
+      "w": 5.08,
+      "d": 7.62,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button",
+      "x": 3.37,
+      "y": 46.31,
+      "w": 6.21,
+      "d": 6.18,
+      "h": 2.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "ON (power) LED",
+      "x": 3.45,
+      "y": 15.89,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "L LED (D13)",
+      "x": 3.45,
+      "y": 19.7,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "TX LED",
+      "x": 3.45,
+      "y": 23.5,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "RX LED",
+      "x": 3.45,
+      "y": 27.32,
+      "w": 2.0,
+      "d": 1.25,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 11.0,
+  "max_height_bottom": 3.1,
+  "source": "https://docs.arduino.cc/static/fd50e8f3be44a3217bbfd5d123295bdf/A000057-cad-files.zip",
+  "accuracy": "official-drawing",
+  "notes": "Micro-USB and barrel jack on the -x edge, both overhang it. Board is not a plain rectangle: width/depth are the bounding box; the +x end is stepped/chamfered (outline points, mm: (66.04,0)-(66.04,2.54)-(68.58,5.08)-(68.58,37.85)-(66.04,40.39)-(66.04,51.82)-(64.52,53.34)); corner_radius 1.0 applies to the two -x corners and the lower +x corner. Outline, hole centres/diameters (4 x 3.2 mm) and all component x/y/w/d are from the official Eagle board file Leonardo_Rev3d.brd in the CAD zip linked from https://docs.arduino.cc/hardware/leonardo/ (no datasheet PDF with a mechanical drawing is published for this board). Component footprints are the silkscreen/documentation outlines drawn in the board file; the micro-USB box includes the shell mounting ears (shell itself is about 7.1 mm wide). Female header height 8.5 is the header value in the board file (8x1F-H8.5). Heights that are NOT from an Arduino drawing or board file (nominal catalogue values, not verified against a drawing): micro-USB 2.8 (estimate), barrel jack 11.0, ICSP male header 8.5, reset button 2.5 (estimate), LEDs 0.8, max_height_bottom 3.1 (estimate for through-hole solder tails; no bottom-side parts are modelled). Board thickness 1.6 is nominal."
+}

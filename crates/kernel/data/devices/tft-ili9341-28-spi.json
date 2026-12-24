@@ -1,0 +1,96 @@
+{
+  "id": "tft-ili9341-28-spi",
+  "name": "2.8 inch SPI TFT module 240x320, ILI9341, red PCB with SD slot and touch (LCDwiki MSP2807)",
+  "maker": "Generic (drawing: LCDwiki / QDtech MSP2807, MSP2806 without touch)",
+  "family": "display",
+  "aliases": [
+    "ili9341",
+    "2.8 tft",
+    "tft 2.8 spi",
+    "msp2807",
+    "msp2806",
+    "2.8 inch spi tft",
+    "red tft"
+  ],
+  "board": {
+    "width": 50.0,
+    "depth": 86.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 3.0,
+      "y": 6.92,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 47.0,
+      "y": 6.92,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 3.0,
+      "y": 83.0,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 47.0,
+      "y": 83.0,
+      "diameter": 3.2,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "TFT panel with touch",
+      "x": 0.0,
+      "y": 10.4,
+      "w": 50.0,
+      "d": 69.2,
+      "h": 4.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 3.4,
+        "y": 19.1,
+        "w": 43.2,
+        "d": 57.6
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "SPI header J2 1x14",
+      "x": 7.22,
+      "y": 0.73,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "sd_card",
+      "name": "SD card socket",
+      "x": 0.8,
+      "y": 31.97,
+      "w": 19.0,
+      "d": 29.4,
+      "h": 2.2,
+      "side": "bottom",
+      "exits": "-x",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 4.0,
+  "max_height_bottom": 8.38,
+  "source": "https://www.lcdwiki.com/res/MSP2807/MSP2807_Size.pdf",
+  "accuracy": "measured-by-third-party",
+  "notes": "Portrait, image upright (12 o'clock panel); 14-pin header J2 along the -y (bottom) edge, pin 1 (VCC) at x = 41.51 and pin 14 (T_IRQ) at x = 8.49, y = 2.0. From the LCDwiki 'LCM OUTLINE MSP2807' drawing V1.0 (page http://www.lcdwiki.com/2.8inch_SPI_Module_ILI9341_SKU:MSP2807): PCB 50.00 x 86.00 x 1.60; holes 4 x 3.20 mm (4.70 pad), pitch 44.00 x 76.08, 3.00 mm from the left/right/top edges (6.92 mm from the bottom edge, derived); panel and touch panel 50.00 x 69.20 starting 6.40 mm below the top edge; viewing area 45.20 x 59.45 (2.40 mm from the side, 8.45 mm below the top edge); active area 43.20 x 57.60 (3.40 mm from the side, 9.30 mm below the top edge) which is what `active` holds; height above PCB = 0.50 tape + 2.30 LCD + 1.20 touch panel = 4.0 mm (5.60 total without header). The no-touch MSP2806 has its own drawing (not used here); without the touch panel expect about 2.8 mm. Header 8.38 mm below the PCB (2.54 plastic + 5.84 pin); back-side SMD max 2.20 mm. SD socket: only its centre (39.33 mm from the top edge) is dimensioned; the footprint (x, w, d) was scaled off the back view, good to about +/- 1.5 mm; card goes in from the -x edge (left seen from the front) and protrudes when inserted. Unpopulated 4-pad SD header J4 near the top edge (pads x = 21.19 to 28.81) is not modelled. Clones from other sellers follow this layout closely but are not guaranteed identical."
+}

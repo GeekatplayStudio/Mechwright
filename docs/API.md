@@ -21,18 +21,36 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_extrusion`](#add_extrusion) | yes | Pull a 2D outline up into a solid |
 | [`add_text`](#add_text) | yes | Add raised text |
 | [`list_fonts`](#list_fonts) | no | Names of the fonts available for `add_text` |
+| [`add_fastener`](#add_fastener) | yes | Add a metric bolt, nut, washer or standoff with a real printable thread |
+| [`fastener_info`](#fastener_info) | no | Standard dimensions of a metric size: pitch, head, nut and washer sizes, tap drill, clearance holes, heat-set insert hole |
+| [`cut_fastener_holes`](#cut_fastener_holes) | yes | Cut the hole a placed bolt needs into the parts it passes through: an internal thread the printed bolt screws into, or a clearance hole |
 | [`add_gear`](#add_gear) | yes | Add one gear |
 | [`add_gear_pair`](#add_gear_pair) | yes | Add two spur, helical or herringbone gears already meshed at the correct centre distance, each on its own hinge, linked so that turning the first turns the second |
 | [`gear_info`](#gear_info) | no | Compute gear geometry without adding anything: pitch and outer diameters, the smallest tooth count without undercut and, with `mate_teeth`, the ratio and centre distance |
 | [`update_part`](#update_part) | yes | Change a part |
 | [`delete_parts`](#delete_parts) | yes | Delete parts, with their joints |
 | [`duplicate_parts`](#duplicate_parts) | yes | Copy parts |
+| [`list_elements`](#list_elements) | no | List the points, edges and flat faces of a part with their ids and measurements, for the edit tools |
+| [`chamfer_edges`](#chamfer_edges) | yes | Cut a flat bevel along edges (or fill one into inner corners) |
+| [`fillet_edges`](#fillet_edges) | yes | Round edges off (or round inner corners in, which lowers stress there) |
+| [`push_pull_face`](#push_pull_face) | yes | Move a flat face out (adding material) or in (cutting) |
+| [`move_elements`](#move_elements) | yes | Move points, edges or faces of a part, reshaping it |
+| [`split_edge`](#split_edge) | yes | Put a new point on an edge so that it can be moved |
 | [`combine`](#combine) | yes | Combine parts into one: `join` adds them, `cut` removes the others from the first id, `intersect` keeps only what they share |
 | [`separate`](#separate) | yes | Undo `combine`: the members come back as separate parts |
 | [`add_joint`](#add_joint) | yes | Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested |
 | [`set_joint`](#set_joint) | yes | Move a joint to a value (degrees for a hinge, mm for a slider) |
 | [`remove_joint`](#remove_joint) | yes | Remove a joint and any links to it |
 | [`list_joints`](#list_joints) | no | List joints with their part, kind, axis, limits, current value and links |
+| [`list_devices`](#list_devices) | no | Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…) |
+| [`device_info`](#device_info) | no | Everything known about one device: outline, mounting holes, every connector, button, light and screen with its position and size, the source of the dimensions and their accuracy |
+| [`add_device`](#add_device) | yes | Add a board from the library as a stand-in part to design around |
+| [`add_enclosure`](#add_enclosure) | yes | Make a printable case for a device: a base with mounting posts under the board's holes and openings for its connectors, and a lid |
+| [`fit_device`](#fit_device) | yes | Fit a device into a hollow box you already made: add mounting posts under the board's holes and cut openings for its connectors, buttons, lights and screens in the walls (and in the top, if the box is closed) |
+| [`list_materials`](#list_materials) | no | The bundled 3D-printing materials with strength, stiffness, heat resistance, print settings and what each is good or bad for |
+| [`recommend_material`](#recommend_material) | no | Rank the materials for a use |
+| [`set_material`](#set_material) | yes | Assign a material to parts, or clear it with an empty string |
+| [`estimate_strength`](#estimate_strength) | no | Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak |
 | [`check_fit`](#check_fit) | no | Find parts that overlap at the current joint positions, and parts that are not print ready |
 | [`measure_gap`](#measure_gap) | no | Smallest distance between the surfaces of two parts, in mm |
 | [`export`](#export) | yes | Write parts to a 3MF (preferred: keeps millimetres and separate parts) or STL file, chosen by the file extension |
@@ -196,6 +214,44 @@ Names of the fonts available for `add_text`.
 |---|---|---|---|
 | `contains` | string |  | Only names containing this text. |
 
+## `add_fastener`
+
+Add a metric bolt, nut, washer or standoff with a real printable thread. A bolt's axis is Z: the underside of its head is at the part's position and the shank points down (-Z); a countersunk bolt's top is flush at the position. Place the bolt where it should sit, then call cut_fastener_holes.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `head` | string |  | For a bolt: socket_cap (default), hex, countersunk, pan, or none (threaded rod). |
+| `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `kind` | string |  | bolt (default), nut, washer or standoff. |
+| `length` | number |  | For a bolt: shank length in mm. For a standoff: its height. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
+| `outer` | number |  | For a standoff: outside diameter in mm. |
+| `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `simplified` | boolean |  | Model the thread as a plain cylinder (far fewer triangles; for layout, not for printing the thread). Default false. |
+| `size` | string | yes | Thread size: M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10 or M12. |
+| `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+
+## `fastener_info`
+
+Standard dimensions of a metric size: pitch, head, nut and washer sizes, tap drill, clearance holes, heat-set insert hole. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `size` | string | yes | Thread size, for example M3. |
+
+## `cut_fastener_holes`
+
+Cut the hole a placed bolt needs into the parts it passes through: an internal thread the printed bolt screws into, or a clearance hole. Countersunk bolts get a countersink. The bolt stays; each cut part gets a new id (returned).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bolt` | integer | yes | Id of the bolt part. |
+| `targets` | [integer, …] |  | Parts to cut. Default: every part the bolt overlaps. |
+| `thread` | boolean |  | true (default): cut a thread to screw into. false: a clearance hole the bolt passes through. |
+
 ## `add_gear`
 
 Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
@@ -294,6 +350,70 @@ Copy parts. Returns the new ids.
 | `ids` | [integer, …] | yes | Part ids. |
 | `offset` | [number, …] |  | Shift of the copies, mm. Default [10, 10, 0]. |
 
+## `list_elements`
+
+List the points, edges and flat faces of a part with their ids and measurements, for the edit tools. Edges report their length, the angle between their two faces and whether they are convex. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Part id. |
+| `kind` | string |  | vertex, edge or face. Default edge. |
+| `sharp_only` | boolean |  | For edges: leave out edges where the surface bends less than 20 degrees (the facets of round surfaces). Default true. |
+
+## `chamfer_edges`
+
+Cut a flat bevel along edges (or fill one into inner corners). The part becomes an editable mesh; element ids change, so call list_elements again afterwards.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `distance` | number | yes | Setback along each face, mm. |
+| `edges` | [integer, …] | yes | Edge ids from list_elements. Edges that continue each other are bevelled as one run. |
+| `id` | integer | yes | Part id. |
+
+## `fillet_edges`
+
+Round edges off (or round inner corners in, which lowers stress there). The part becomes an editable mesh; element ids change, so call list_elements again afterwards.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `edges` | [integer, …] | yes | Edge ids from list_elements. |
+| `id` | integer | yes | Part id. |
+| `radius` | number | yes | Radius, mm. |
+| `segments` | integer |  | Flat strips per round, 1-64. Default 6. |
+
+## `push_pull_face`
+
+Move a flat face out (adding material) or in (cutting). With `inset`, only the middle of the face moves, making a boss or a pocket. The part becomes an editable mesh; element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `distance` | number | yes | mm; positive outward, negative inward. |
+| `face` | integer | yes | Face id from list_elements. |
+| `id` | integer | yes | Part id. |
+| `inset` | number |  | Margin kept around the moved area, mm. Default 0 (the whole face). |
+
+## `move_elements`
+
+Move points, edges or faces of a part, reshaping it. Refused if the result would not be a valid solid. The part becomes an editable mesh; ids are kept where possible.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `delta` | [number, …] | yes | Shift in the part's own axes, mm. |
+| `edges` | [integer, …] |  | Edge ids. |
+| `faces` | [integer, …] |  | Face ids. |
+| `id` | integer | yes | Part id. |
+| `vertices` | [integer, …] |  | Vertex ids. |
+
+## `split_edge`
+
+Put a new point on an edge so that it can be moved. Returns the new vertex id.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `edge` | integer | yes | Edge id. |
+| `id` | integer | yes | Part id. |
+| `t` | number |  | Where along the edge, 0-1 exclusive. Default 0.5. |
+
 ## `combine`
 
 Combine parts into one: `join` adds them, `cut` removes the others from the first id, `intersect` keeps only what they share. Returns the new part id.
@@ -346,6 +466,127 @@ Remove a joint and any links to it.
 List joints with their part, kind, axis, limits, current value and links.
 
 No arguments.
+
+## `list_devices`
+
+Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…). Each entry gives the board size, mounting holes and how trustworthy the dimensions are. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `family` | string |  | Only this family: raspberry_pi, arduino, esp32, esp8266, pico, display, sensor, module or other. |
+| `search` | string |  | Words to look for in the name, maker or aliases. Omit for everything. |
+
+## `device_info`
+
+Everything known about one device: outline, mounting holes, every connector, button, light and screen with its position and size, the source of the dimensions and their accuracy. Board coordinates start at the lower-left corner seen from above, underside at Z = 0. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `device` | string | yes | Device id or name. |
+
+## `add_device`
+
+Add a board from the library as a stand-in part to design around. It is not meant to be printed.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `device` | string | yes | Device id or name from list_devices. |
+| `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
+| `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+
+## `add_enclosure`
+
+Make a printable case for a device: a base with mounting posts under the board's holes and openings for its connectors, and a lid. Returns the new part ids, the layout and any warnings.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true: place the lid on the base. false (default): lay the parts side by side as they print. |
+| `clearance` | number |  | Gap around the board, mm. Default 0.5. |
+| `corner_radius` | number |  | Outer corner radius, mm. Default 2. |
+| `device` | string | yes | Device id or name from list_devices, for example raspberry-pi-5. |
+| `lid` | string |  | lipped (a lid with a rim that drops into the base, default), flat or none. |
+| `lid_screws` | boolean |  | Hold the lid with screws in corner lugs. Default false. |
+| `opening_margin` | number |  | Extra room around each opening, mm. Default 0.5. |
+| `openings` | array |  | Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none. |
+| `position` | [number, …] |  | Where the base goes, mm. Default [0, 0, 0]. |
+| `posts` | string |  | How the board is held: pilot (posts with a hole for a self-tapping screw, default), bolt (through hole for a bolt from below) or peg (locating pegs, no screws). |
+| `screw` | number |  | Force a screw diameter in mm (1.6, 2, 2.5, 3 or 4). Default: the largest that passes the board's holes. |
+| `standoff_height` | number |  | Height of the posts under the board, mm. Default: enough to clear the parts on the underside. |
+| `top_clearance` | number |  | Air above the tallest part, mm. Default 2. |
+| `vents` | boolean |  | Cut cooling slots. Default false. |
+| `wall` | number |  | Wall and floor thickness of a new case, mm. Default 2. |
+| `with_board` | boolean |  | Also add the board itself as a stand-in part, seated in place. Default true. |
+
+## `fit_device`
+
+Fit a device into a hollow box you already made: add mounting posts under the board's holes and cut openings for its connectors, buttons, lights and screens in the walls (and in the top, if the box is closed). The board sits centred with its long side along the box's X. Returns the new id of the box, the layout and any warnings.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Gap around the board, mm. Default 0.5. |
+| `device` | string | yes | Device id or name from list_devices, for example raspberry-pi-5. |
+| `id` | integer | yes | The hollow part to fit the device into. |
+| `opening_margin` | number |  | Extra room around each opening, mm. Default 0.5. |
+| `openings` | array |  | Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none. |
+| `posts` | string |  | How the board is held: pilot (posts with a hole for a self-tapping screw, default), bolt (through hole for a bolt from below) or peg (locating pegs, no screws). |
+| `resize` | boolean |  | For a plain box: first set its size to exactly what the board needs (and hollow it if solid). Default false. |
+| `screw` | number |  | Force a screw diameter in mm (1.6, 2, 2.5, 3 or 4). Default: the largest that passes the board's holes. |
+| `standoff_height` | number |  | Height of the posts under the board, mm. Default: enough to clear the parts on the underside. |
+| `wall` | number |  | Wall and floor thickness of a new case, mm. Default 2. |
+| `with_board` | boolean |  | Also add the board itself as a stand-in part, seated in place. Default true. |
+
+## `list_materials`
+
+The bundled 3D-printing materials with strength, stiffness, heat resistance, print settings and what each is good or bad for. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `process` | string |  | Only this process: fdm, resin or sls. |
+
+## `recommend_material`
+
+Rank the materials for a use. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `flexible` | boolean |  | true for rubber-like, false for rigid; omit for either. |
+| `food_contact` | boolean |  | Touches food or drink (adds a warning; no material is declared safe). |
+| `max_cost` | integer |  | Highest acceptable cost class, 1 (cheap) to 5. |
+| `max_temp_c` | number |  | Highest temperature the part sees in use, in C. |
+| `outdoor` | boolean |  | Sun and weather. Default false. |
+| `process` | string |  | fdm, resin or sls. |
+
+## `set_material`
+
+Assign a material to parts, or clear it with an empty string.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] | yes | Part ids. |
+| `material` | string | yes | Material id from list_materials, for example petg. |
+
+## `estimate_strength`
+
+Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak. Classical beam formulas on the part's real cross-sections, not a finite-element analysis: use it to compare options, not to certify a part. Axes are the part's own, before its rotation. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `axis` | string | yes | x, y or z: the direction of pull or push, or the direction the beam runs. |
+| `fixed_end` | string |  | For cantilever: min or max end of the axis is clamped. Default min. |
+| `force_n` | number | yes | Force in newtons (1 kg of weight is about 9.8 N). |
+| `id` | integer | yes | Part id. |
+| `infill_percent` | number |  | Infill, 0-100. Default 20. |
+| `layer_direction` | string |  | x, y or z: the part's axis that points up on the printer. Default z. |
+| `load` | string | yes | tension, compression, cantilever (clamped at one end, force at the other) or supported (resting on both ends, force in the middle). |
+| `load_dir` | string |  | For beams: x, y or z, the direction the force pushes. Default z (y when the beam runs along z). |
+| `material` | string |  | Material id. Default: the part's material, else pla. |
+| `safety_factor` | number |  | Wanted safety factor. Default 2. |
+| `walls_mm` | number |  | Total wall thickness printed solid, mm. Default 1.2. |
 
 ## `check_fit`
 

@@ -1,0 +1,39 @@
+{
+  "id": "m5stack-core-basic",
+  "name": "M5Stack Core Basic (v2.6/v2.7)",
+  "maker": "M5Stack",
+  "family": "esp32",
+  "aliases": [
+    "m5stack",
+    "m5stack basic",
+    "m5stack core",
+    "m5 core",
+    "m5stack core basic"
+  ],
+  "board": {
+    "width": 54.0,
+    "depth": 54.0,
+    "thickness": 17.0,
+    "corner_radius": 5.0
+  },
+  "holes": [
+    {
+      "x": 5.0,
+      "y": 5.0,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 49.0,
+      "y": 5.0,
+      "diameter": 3.0,
+      "plated": false
+    }
+  ],
+  "components": [],
+  "max_height_top": 0.2,
+  "max_height_bottom": 0.0,
+  "source": "https://m5stack.oss-cn-shenzhen.aliyuncs.com/resource/docs/products/core/BASIC%20v2.6/module%20size.jpg",
+  "accuracy": "official-drawing",
+  "notes": "This is a finished product in its own enclosure, not a bare board: 'board' describes the whole housing, 54 x 54 with R5 corners, and thickness 17.0 is the full body height. Viewed from the screen side, the three buttons are along the -y edge. From M5Stack's 'module size' drawing: 54 x 54 outline, R5 corners, body height 17 (17.2 overall, hence max_height_top 0.2), and two M3 threaded holes in the BACK face, 44 apart and 5 from the edge. They are blind threaded holes (diameter 3.0 = M3 nominal), not through holes, and are reached from the bottom. The drawing dimensions the hole pitch and one edge distance only; x = 5 and 49 assumes they are centred, and placing them at the button (-y) edge is read from the drawing's view layout, so check against the device. The drawing gives no positions for the screen, buttons, USB-C, Grove port, microSD slot or the side bus socket, so no components are listed."
+}

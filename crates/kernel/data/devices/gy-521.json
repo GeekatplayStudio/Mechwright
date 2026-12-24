@@ -1,0 +1,26 @@
+{
+  "id": "gy-521",
+  "name": "GY-521 MPU-6050 accelerometer/gyro breakout",
+  "maker": "generic (various)",
+  "family": "sensor",
+  "aliases": [
+    "gy-521",
+    "gy521",
+    "mpu6050",
+    "mpu-6050",
+    "imu"
+  ],
+  "board": {
+    "width": 21.0,
+    "depth": 16.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 0.0,
+  "source": "https://protosupplies.com/product/mpu-6050-gy-521-3-axis-accel-gryo-sensor-module/",
+  "accuracy": "approximate",
+  "notes": "Generic breakout, sizes vary by vendor. PCB 21 x 16 mm is from the ProtoSupplies listing (source URL, text value, no drawing); other sellers quote about 20.5 x 15.5 mm. 8-pin 2.54 mm header (VCC GND SCL SDA XDA XCL AD0 INT) ships loose and can go on either side, so it is not modelled. No holes are listed: the board has two mounting holes (one seller's listing, seen only as a search snippet, says about 3.2 mm diameter) but no opened document gives their size or position. max_height_top and max_height_bottom are 0 because only small SMD parts are fitted; their height was not measured. PCB thickness 1.6 mm is assumed (not stated by the source)."
+}

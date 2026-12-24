@@ -1,0 +1,39 @@
+{
+  "id": "battery-holder-18650",
+  "name": "18650 single-cell battery holder, through-hole (Keystone 1043)",
+  "maker": "Keystone Electronics",
+  "family": "other",
+  "aliases": [
+    "18650 holder",
+    "battery holder",
+    "keystone 1043",
+    "18650",
+    "li-ion holder"
+  ],
+  "board": {
+    "width": 77.1,
+    "depth": 20.7,
+    "thickness": 18.0,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 10.95,
+      "y": 2.35,
+      "diameter": 3.45,
+      "plated": false
+    },
+    {
+      "x": 66.15,
+      "y": 18.35,
+      "diameter": 3.45,
+      "plated": false
+    }
+  ],
+  "components": [],
+  "max_height_top": 0.0,
+  "max_height_bottom": 3.3,
+  "source": "https://www.keyelco.com/userAssets/file/M65p27.pdf",
+  "accuracy": "official-drawing",
+  "notes": "The 'board' is the holder body seen from above: 77.1 mm long (X) x 20.7 mm wide (Y), thickness 18.0 = body height above the mounting surface (the cell sits slightly higher than the side walls; that height is not dimensioned). Cell contacts are at the -x and +x ends. From the Keystone catalogue page M65 p.27 drawing for Cat. No. 1043 (THM, leaf springs): 77.1 x 20.7 x 18.0 mm, inside length 68.9 mm, two 3.7 mm dia mounting posts 55.2 mm apart along the length and 16.0 mm apart across the width (diagonally opposite), two PC pins 71.6 mm apart on the centreline, one 1.57 mm dia x 1.6 mm polarising pin, posts and pins reach 3.3 mm below the body. 'holes' are the two holes the mounting surface needs for the posts: 3.45 mm dia as given in Keystone's Mounting Detail (snap fit for the 3.7 mm posts; a printed part may need a different size). They are not screw holes. NOT from the drawing: the drawing gives only the spacings, not the distance from the body ends, so the hole pattern is ASSUMED centred on the body (10.95 mm from each end, 2.35 mm from each side); which diagonal carries the posts follows the top view (lower-left and upper-right). The mounting surface also needs two 1.19 mm holes for the PC pins at x = 2.75 and 74.35 on the centreline (same centring assumption) and one 2.39 mm hole for the polarising pin. Cat. No. 1042 is the SMT version (86.0 mm over the solder tabs)."
+}

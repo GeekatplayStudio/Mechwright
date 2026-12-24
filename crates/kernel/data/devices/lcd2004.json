@@ -1,0 +1,83 @@
+{
+  "id": "lcd2004",
+  "name": "LCD2004 20x4 character LCD module, HD44780-compatible (Tinsharp TC2004A-01)",
+  "maker": "Tinsharp (typical of generic LCD2004 modules)",
+  "family": "display",
+  "aliases": [
+    "lcd2004",
+    "2004",
+    "20x4 lcd",
+    "hd44780",
+    "2004a",
+    "tc2004a"
+  ],
+  "board": {
+    "width": 98.0,
+    "depth": 60.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 95.5,
+      "y": 2.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 2.5,
+      "y": 57.5,
+      "diameter": 3.0,
+      "plated": false
+    },
+    {
+      "x": 95.5,
+      "y": 57.5,
+      "diameter": 3.0,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "LCD bezel",
+      "x": 0.5,
+      "y": 10.25,
+      "w": 97.0,
+      "d": 39.5,
+      "h": 9.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 11.0,
+        "y": 17.0,
+        "w": 76.0,
+        "d": 26.0
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "Interface header 1x16",
+      "x": 8.83,
+      "y": 55.63,
+      "w": 40.64,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 9.9,
+  "max_height_bottom": 8.38,
+  "source": "https://cdn-shop.adafruit.com/datasheets/TC2004A-01.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Landscape, text upright (6 o'clock viewing direction); 16-pin interface row along the +y (top) edge towards the left: pin 1 (VSS) at x = 10.1, pin 16 at x = 48.2, y = 56.9 (3.1 mm from the top edge). From the Tinsharp TC2004A-01 module outline drawing (datasheet page 4): PCB 98.0 +/-0.3 x 60.0 +/-0.3 x 1.6; holes 4 x 3.0 mm, pitch 93.0 x 55.0 (2.5 mm from the edges); metal bezel 97.0 +/-0.2 x 39.5 +/-0.2 centred on the board (centre lines 49.0 mm from the left edge and 30.0 mm from the top edge); viewing area 76.0 x 26.0, which is what `active` holds (cut the front window to this); character area 70.40 x 20.80 centred in it; bezel front is B = 9.9 mm above the PCB with LED backlight; overall thickness A = 14.0, so parts on the back reach about 14.0 - 9.9 - 1.6 = 2.5 mm below the PCB (derived). Other HD44780 20x4 makers use the same 98 x 60 board and 93 x 55 hole pitch as a de facto standard, but bezel size, viewing area and hole diameter vary slightly by maker. NOT from the drawing: the pin header. The module is sold with 16 bare pads (1.0 mm holes); a 1x16 header is normally soldered with the pins pointing out the back, which is how it is modelled (side bottom); if you solder it the other way or use wires, ignore it and use 2.5 mm for the back clearance. 2.54 mm pin header height 8.38 mm (2.54 plastic + 5.84 pin) is the value dimensioned on LCDwiki's MSP2402/MSP2807 module drawings for the same standard header, not from this module's drawing. Hole plating is not stated in the drawing."
+}

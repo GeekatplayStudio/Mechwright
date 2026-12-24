@@ -1,0 +1,136 @@
+{
+  "id": "arduino-nano-33-iot",
+  "name": "Arduino Nano 33 IoT",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "nano 33 iot",
+    "nano33iot",
+    "nano 33",
+    "abx00027",
+    "abx00032"
+  ],
+  "board": {
+    "width": 44.0,
+    "depth": 17.78,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 1.27,
+      "y": 1.27,
+      "diameter": 1.65,
+      "plated": false
+    },
+    {
+      "x": 1.27,
+      "y": 16.51,
+      "diameter": 1.65,
+      "plated": false
+    },
+    {
+      "x": 41.91,
+      "y": 1.27,
+      "diameter": 1.65,
+      "plated": false
+    },
+    {
+      "x": 41.91,
+      "y": 16.51,
+      "diameter": 1.65,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (J1)",
+      "x": -1.12,
+      "y": 4.49,
+      "w": 5.6,
+      "d": 8.8,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.12
+    },
+    {
+      "kind": "button",
+      "name": "Reset button (PB1)",
+      "x": 8.99,
+      "y": 6.19,
+      "w": 4.2,
+      "d": 5.4,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL1 LED (yellow)",
+      "x": 1.1,
+      "y": 2.7,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL2 LED (green)",
+      "x": 1.1,
+      "y": 14.3,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "antenna",
+      "name": "u-blox NINA-W102 module (antenna at the +x end)",
+      "x": 29.22,
+      "y": 3.9,
+      "w": 14.0,
+      "d": 10.0,
+      "h": 2.2,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row JP2 (1x15 male, pins down)",
+      "x": 2.54,
+      "y": 0.0,
+      "w": 38.1,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin row JP3 (1x15 male, pins down)",
+      "x": 2.54,
+      "y": 15.24,
+      "w": 38.1,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 2.8,
+  "max_height_bottom": 8.5,
+  "source": "https://docs.arduino.cc/resources/datasheets/ABX00027-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Micro-USB on the -x edge (overhangs it), NINA module/antenna at the +x end. LENGTH CONFLICT BETWEEN OFFICIAL SOURCES - MEASURE YOUR BOARD: the official Eagle board file NANO33IoTV2.0.brd (ABX00027-cad-files.zip) has a 44.00 x 17.78 outline, used here; the datasheet drawing says 43.16 x 17.77 with the +x holes 1.27 mm from the +x edge. Both agree on hole positions measured from the USB (-x) edge: 1.27 and 41.91, rows at 1.27 and 16.51, dia 1.65 (drill 1.651 in the board file), so with the 44.00 outline the +x holes are 2.09 mm from the +x edge. Board edges at y=0 and y=17.78 are castellated (pads on 2.54 mm pitch, x = 3.81 ... 39.37). Sold with or without headers; the bottom pin_header components and max_height_bottom apply only when pin rows are soldered pins-down. Component x/y/w/d are documentation/silkscreen outlines from the board file (micro-USB box includes the shell ears; LED height 0.8 is encoded in the board-file package name LEDC1608X80N). NOT from a drawing (nominal/estimates): micro-USB height 2.8, button 2.0, NINA module 2.2, pin length below the board 8.5, board thickness 1.6."
+}

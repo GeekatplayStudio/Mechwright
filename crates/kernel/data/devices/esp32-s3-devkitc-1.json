@@ -1,0 +1,135 @@
+{
+  "id": "esp32-s3-devkitc-1",
+  "name": "ESP32-S3-DevKitC-1 v1.1",
+  "maker": "Espressif",
+  "family": "esp32",
+  "aliases": [
+    "esp32-s3 devkitc",
+    "esp32 s3 devkitc 1",
+    "esp32-s3-devkitc",
+    "s3 devkit",
+    "esp32s3 devkit"
+  ],
+  "board": {
+    "width": 25.4,
+    "depth": 62.865,
+    "thickness": 1.6,
+    "corner_radius": 0.5
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "UART (USB-to-UART) Micro-USB",
+      "x": 2.3,
+      "y": -0.873,
+      "w": 7.4,
+      "d": 6.67,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.873
+    },
+    {
+      "kind": "usb_micro",
+      "name": "USB (native) Micro-USB",
+      "x": 15.7,
+      "y": -0.873,
+      "w": 7.4,
+      "d": 6.67,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.873
+    },
+    {
+      "kind": "button",
+      "name": "BOOT",
+      "x": 5.425,
+      "y": 12.334,
+      "w": 4.2,
+      "d": 3.25,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "button",
+      "name": "RESET",
+      "x": 15.805,
+      "y": 12.334,
+      "w": 4.2,
+      "d": 3.25,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "led",
+      "name": "RGB LED (GPIO38)",
+      "x": 5.743,
+      "y": 27.333,
+      "w": 3.5,
+      "d": 3.5,
+      "h": 1.6,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0
+    },
+    {
+      "kind": "other",
+      "name": "ESP32-S3-WROOM-1 module (shielded part)",
+      "x": 3.75,
+      "y": 43.65,
+      "w": 18.0,
+      "d": 19.19,
+      "h": 3.1,
+      "side": "top",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "antenna",
+      "name": "Module PCB antenna area",
+      "x": 3.75,
+      "y": 62.84,
+      "w": 18.0,
+      "d": 6.31,
+      "h": 0.8,
+      "side": "top",
+      "exits": "none",
+      "overhang": 6.285
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J1 (1x22)",
+      "x": 0.0,
+      "y": 6.69,
+      "w": 2.54,
+      "d": 55.88,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Pin header J3 (1x22)",
+      "x": 22.86,
+      "y": 6.69,
+      "w": 2.54,
+      "d": 55.88,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0
+    }
+  ],
+  "max_height_top": 3.1,
+  "max_height_bottom": 8.5,
+  "source": "https://dl.espressif.com/dl/schematics/esp_idf/DXF_ESP32-S3-DevKitC-1_V1.1_20220429.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Origin at the lower-left corner with both Micro-USB ports on the -y edge and the antenna on the +y edge (long side along Y, as in Espressif's drawing). No mounting holes. From Espressif's dimension drawing (PDF) and its DXF twin (DXF_ESP32-S3-DevKitC-1_V1.1_20220429.dxf): outline 25.40 wide, 0.5 corner chamfer; pin rows at x = 1.27 and 24.13, y = 7.96 to 61.30 (22 pins, 2.54 pitch; the drawing labels the first pin '8.00 mm' from the USB edge); both Micro-USB outlines (shell 0.873 past the -y edge), BOOT, RESET and RGB LED outlines; antenna box 18.0 wide ending 69.15 from the USB edge. Discrepancy in the source: the text label on the drawing says 62.74 mm board length, but the outline geometry in the DXF is 62.865 mm; 62.865 is used here (0.125 mm longer). Not from the board drawing: board thickness 1.6 (assumed, not stated); module height 3.1, module PCB 0.8 and module length 25.5 (gives the module's lower edge at y = 43.65) are from the ESP32-S3-WROOM-1 datasheet. Boards with the WROOM-2 or -1U module differ at the antenna end. Pin-header height 8.5 mm = about 2.5 mm plastic spacer + about 6 mm pin for a standard 2.54 mm header (generic value, not on the drawing).  Heights marked 'typical' are generic connector/part values that were NOT taken from the maker's drawing or a datasheet opened for this file: Micro-USB height 2.8, tact switch height 2.0, RGB LED height 1.6."
+}

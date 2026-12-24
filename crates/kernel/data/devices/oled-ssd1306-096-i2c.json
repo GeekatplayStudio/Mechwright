@@ -1,0 +1,84 @@
+{
+  "id": "oled-ssd1306-096-i2c",
+  "name": "0.96 inch 128x64 OLED module, SSD1306, I2C 4-pin (generic, LCDwiki MC096GX drawing)",
+  "maker": "Generic (drawing: LCDwiki / QDtech MC096GX)",
+  "family": "display",
+  "aliases": [
+    "ssd1306",
+    "0.96 oled",
+    "oled 0.96",
+    "oled 128x64",
+    "i2c oled",
+    "mc096gx",
+    "gm009605"
+  ],
+  "board": {
+    "width": 27.3,
+    "depth": 27.8,
+    "thickness": 1.2,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.0,
+      "y": 2.0,
+      "diameter": 2.0,
+      "plated": true
+    },
+    {
+      "x": 25.3,
+      "y": 2.0,
+      "diameter": 2.0,
+      "plated": true
+    },
+    {
+      "x": 2.0,
+      "y": 25.8,
+      "diameter": 2.0,
+      "plated": true
+    },
+    {
+      "x": 25.3,
+      "y": 25.8,
+      "diameter": 2.0,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "OLED glass",
+      "x": 0.3,
+      "y": 4.26,
+      "w": 26.7,
+      "d": 19.27,
+      "h": 1.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 2.78,
+        "y": 10.57,
+        "w": 21.74,
+        "d": 10.86
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "I2C header 1x4",
+      "x": 8.57,
+      "y": 25.03,
+      "w": 10.16,
+      "d": 2.54,
+      "h": 8.6,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 1.5,
+  "max_height_bottom": 8.6,
+  "source": "https://www.lcdwiki.com/res/MC096GX/MC096GX-size-EN.jpg",
+  "accuracy": "approximate",
+  "notes": "Board drawn with the image upright; 4-pin header on the +y (top) edge, pins at x = 9.84, 12.38, 14.92, 17.46, y = 26.3 (1.5 mm from the top edge). All plan dimensions are from the LCDwiki MC096GX size drawing (page http://www.lcdwiki.com/0.96inch_OLED_Module_MC096GX): PCB 27.30 x 27.80, glass 26.70 x 19.27 starting 4.27 mm below the top edge, active area 21.74 x 10.86 starting 2.10 mm below the glass top, holes 2.0 mm inner / 3.5 mm pad at 2.0 mm from the edges (the 2.0 mm offset is dimensioned for the bottom/left; the top holes are taken as symmetric, which matches the picture). Glass and active area are taken as centred in x (not dimensioned). The real outline has a 14.0 mm wide notch in the middle of the bottom edge for the flex cable (6.65 mm from the left edge; notch depth is not dimensioned) which this rectangular outline does not model; the folded flex sits there. Side view: 1.2 mm and 1.5 mm are read as PCB and glass thickness respectively (the drawing is slightly ambiguous about which is which); 11.3 mm is glass front to pin tip, so the header (soldered with pins out the back) reaches 11.3 - 2.7 = 8.6 mm below the PCB. THIS MODULE VARIES BY VENDOR: other sellers ship boards of different size and hole spacing under the same description, and the VCC/GND pin order is swapped on some. Measure your module before printing; treat hole positions as valid only for boards that are 27.3 x 27.8 mm."
+}

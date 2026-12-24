@@ -1,0 +1,45 @@
+{
+  "id": "led-3mm",
+  "name": "3 mm (T-1) round through-hole LED",
+  "maker": "Kingbright (WP710A10 series)",
+  "family": "other",
+  "aliases": [
+    "3mm led",
+    "led 3mm",
+    "t-1 led",
+    "t1 led",
+    "wp710a10"
+  ],
+  "board": {
+    "width": 3.2,
+    "depth": 3.2,
+    "thickness": 1.0,
+    "corner_radius": 1.6
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "led",
+      "name": "Lens body 2.9 mm dia",
+      "x": 0.15,
+      "y": 0.15,
+      "w": 2.9,
+      "d": 2.9,
+      "h": 4.4,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 4.4,
+  "max_height_bottom": 0.0,
+  "source": "https://www.kingbrightusa.com/images/catalog/SPEC/WP710A10ID.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled with the lens pointing up: the 'board' is the round 3.2 mm flange (thickness 1.0 mm), the component is the 2.9 mm diameter lens body above it (footprint = bounding square). From the Kingbright WP710A10ID package drawing: body 2.9 mm dia (a second diameter of 2.8 mm is also shown), flange 3.2 mm dia, flange 1.0 mm, overall body length 5.4 +/-0.5 mm, lead spacing 2.54 mm, leads 0.5 mm square and 27 mm minimum, tolerance +/-0.25 mm. Lens height 4.4 mm is 5.4 - 1.0; the drawing also carries a 4.6 +/-0.3 mm dimension whose end points I could not assign with certainty, so the lens height is uncertain by about 0.2 mm. max_height_bottom is 0 because the leads are normally cut or bent; untrimmed they are at least 27 mm long. Other makers' 3 mm LEDs differ slightly.",
+  "panel_cutout": {
+    "shape": "round",
+    "width": 2.9,
+    "depth": 2.9,
+    "notes": "Nominal lens body diameter 2.9 +/-0.25 mm, no clearance included; the 3.2 mm flange stops against the back of the panel."
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "led-5mm",
+  "name": "5 mm (T-1 3/4) round through-hole LED",
+  "maker": "Kingbright (WP7113 series)",
+  "family": "other",
+  "aliases": [
+    "5mm led",
+    "led 5mm",
+    "t-1 3/4",
+    "t1 3/4 led",
+    "wp7113"
+  ],
+  "board": {
+    "width": 5.9,
+    "depth": 5.9,
+    "thickness": 1.0,
+    "corner_radius": 2.95
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "led",
+      "name": "Lens body 5.0 mm dia",
+      "x": 0.45,
+      "y": 0.45,
+      "w": 5.0,
+      "d": 5.0,
+      "h": 7.6,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 7.6,
+  "max_height_bottom": 0.0,
+  "source": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled with the lens pointing up: the 'board' is the round 5.9 mm flange (thickness 1.0 mm), the component is the 5.0 mm diameter lens body above it (footprint = bounding square). From the Kingbright WP7113ID package drawing: body 5.0 mm dia, flange 5.9 mm dia, 8.6 mm from flange base to dome tip, flange 1.0 mm thick (so 7.6 mm above the flange), lead spacing 2.54 mm, leads 0.5 mm square and 27 mm minimum length, tolerance +/-0.25 mm. The flange has one flat on the cathode side, not modelled. max_height_bottom is 0 because the leads are normally cut or bent; untrimmed they are at least 27 mm long. Other makers' 5 mm LEDs differ slightly in flange diameter and body length.",
+  "panel_cutout": {
+    "shape": "round",
+    "width": 5.0,
+    "depth": 5.0,
+    "notes": "Nominal lens body diameter 5.0 +/-0.25 mm, no clearance included; the 5.9 mm flange stops against the back of the panel."
+  }
+}

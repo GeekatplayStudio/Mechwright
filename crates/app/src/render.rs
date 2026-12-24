@@ -42,6 +42,8 @@ pub struct Geometry {
     pub version: u64,
     pub tris: Vec<Vertex>,
     pub lines: Vec<LineVertex>,
+    /// Out-of-focus parts, drawn see-through after everything else.
+    pub ghosts: Vec<Vertex>,
 }
 
 struct Target {
@@ -56,6 +58,7 @@ struct Target {
 
 struct Gpu {
     mesh: wgpu::RenderPipeline,
+    ghost: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     blit: wgpu::RenderPipeline,
     view_layout: wgpu::BindGroupLayout,
@@ -64,6 +67,7 @@ struct Gpu {
     targets: HashMap<u32, Target>,
     tris: Option<(wgpu::Buffer, u32)>,
     lines: Option<(wgpu::Buffer, u32)>,
+    ghosts: Option<(wgpu::Buffer, u32)>,
     version: u64,
     clear: wgpu::Color,
 }
@@ -120,10 +124,10 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         bind_group_layouts: &[Some(&blit_layout)],
         immediate_size: 0,
     });
-    let depth = |bias: i32| {
+    let depth = |bias: i32, write: bool| {
         Some(wgpu::DepthStencilState {
             format: DEPTH,
-            depth_write_enabled: Some(true),
+            depth_write_enabled: Some(write),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
             // Faces sit slightly behind their own outlines.
@@ -131,7 +135,18 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         })
     };
     let multisample = wgpu::MultisampleState { count: SAMPLES, mask: !0, alpha_to_coverage_enabled: false };
-    let scene_pipeline = |label, vs, fs, layout: wgpu::VertexBufferLayout<'_>, topology, cull, bias| {
+    // See-through drawing: mix over what is there, leave the target opaque.
+    let over = wgpu::BlendState {
+        color: wgpu::BlendComponent::OVER,
+        alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
+    };
+    let color_over = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::SrcAlpha,
+        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let over = wgpu::BlendState { color: color_over, ..over };
+    let scene_pipeline = |label, vs, fs, layout: wgpu::VertexBufferLayout<'_>, topology, cull, bias, ghost: bool| {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(label),
             layout: Some(&scene_layout),
@@ -144,11 +159,15 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some(fs),
-                targets: &[Some(COLOR.into())],
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: COLOR,
+                    blend: ghost.then_some(over),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             }),
             primitive: wgpu::PrimitiveState { topology, cull_mode: cull, ..Default::default() },
-            depth_stencil: depth(bias),
+            depth_stencil: depth(bias, !ghost),
             multisample,
             multiview_mask: None,
             cache: None,
@@ -168,6 +187,21 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         wgpu::PrimitiveTopology::TriangleList,
         Some(wgpu::Face::Back),
         2,
+        false,
+    );
+    let ghost = scene_pipeline(
+        "ghost",
+        "vs_mesh",
+        "fs_ghost",
+        wgpu::VertexBufferLayout {
+            array_stride: size_of::<Vertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &mesh_attrs,
+        },
+        wgpu::PrimitiveTopology::TriangleList,
+        Some(wgpu::Face::Back),
+        2,
+        true,
     );
     let line = scene_pipeline(
         "line",
@@ -181,6 +215,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         wgpu::PrimitiveTopology::LineList,
         None,
         0,
+        false,
     );
     let blit = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("blit"),
@@ -211,6 +246,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
     });
     rs.renderer.write().callback_resources.insert(Gpu {
         mesh,
+        ghost,
         line,
         blit,
         view_layout,
@@ -219,6 +255,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         targets: HashMap::new(),
         tris: None,
         lines: None,
+        ghosts: None,
         version: u64::MAX,
         clear: wgpu::Color::BLACK,
     });
@@ -304,6 +341,7 @@ impl egui_wgpu::CallbackTrait for ViewCallback {
         if gpu.version != self.geometry.version {
             gpu.tris = upload(device, "scene triangles", &self.geometry.tris);
             gpu.lines = upload(device, "scene lines", &self.geometry.lines);
+            gpu.ghosts = upload(device, "scene ghosts", &self.geometry.ghosts);
             gpu.version = self.geometry.version;
         }
         gpu.clear = wgpu::Color { r: self.clear[0].into(), g: self.clear[1].into(), b: self.clear[2].into(), a: 1.0 };
@@ -335,6 +373,11 @@ impl egui_wgpu::CallbackTrait for ViewCallback {
         }
         if let Some((buffer, count)) = &gpu.lines {
             pass.set_pipeline(&gpu.line);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..*count, 0..1);
+        }
+        if let Some((buffer, count)) = &gpu.ghosts {
+            pass.set_pipeline(&gpu.ghost);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..*count, 0..1);
         }

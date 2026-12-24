@@ -39,6 +39,9 @@ fn local_data() -> Option<PathBuf> {
 
 /// Where every Geekatplay app leaves its card.
 pub fn apps_dir() -> PathBuf {
+    if let Some(home) = std::env::var_os("MECHWRIGHT_HOME") {
+        return PathBuf::from(home).join("apps");
+    }
     local_data().unwrap_or_else(std::env::temp_dir).join("Geekatplay").join("apps")
 }
 

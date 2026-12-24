@@ -25,6 +25,7 @@ const UNDO_LIMIT: usize = 200;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
     Select,
+    Lasso,
     Rect,
     Circle,
     Polygon,
@@ -57,6 +58,7 @@ use egui_phosphor::regular as icon;
 /// status hints are all generated from it.
 pub const TOOLS: &[ToolInfo] = &[
     ToolInfo { tool: Tool::Select, icon: icon::CURSOR, key: "tool-select", shortcut: Some(Key::V), group: 0 },
+    ToolInfo { tool: Tool::Lasso, icon: icon::LASSO, key: "tool-lasso", shortcut: Some(Key::Q), group: 0 },
     ToolInfo { tool: Tool::Measure, icon: icon::RULER, key: "tool-measure", shortcut: Some(Key::M), group: 0 },
     ToolInfo { tool: Tool::Wall, icon: icon::LINE_SEGMENTS, key: "tool-wall", shortcut: Some(Key::L), group: 1 },
     ToolInfo { tool: Tool::Rect, icon: icon::RECTANGLE, key: "tool-rect", shortcut: Some(Key::R), group: 1 },
@@ -185,6 +187,15 @@ pub struct Settings {
     pub show_right_panel: bool,
     /// Let other programs ask this window to open a project.
     pub accept_files: bool,
+    /// Save a project that has a file a few seconds after each change.
+    pub autosave: bool,
+    /// Projects opened lately, newest first.
+    pub recent: Vec<String>,
+    /// Where the window was, to put it back there.
+    pub window: Option<WindowState>,
+    /// Named panel layouts, and which one is in use.
+    pub workspaces: Vec<Workspace>,
+    pub workspace: usize,
     /// Where Meshwright is, when it is not in a usual place.
     pub meshwright_exe: String,
     pub params: Params,
@@ -205,10 +216,82 @@ impl Default for Settings {
             float_motion: false,
             show_right_panel: true,
             accept_files: true,
+            autosave: true,
+            recent: Vec::new(),
+            window: None,
+            workspaces: Vec::new(),
+            workspace: 0,
             meshwright_exe: String::new(),
             params: Params::default(),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowState {
+    pub pos: [f32; 2],
+    pub size: [f32; 2],
+    pub maximized: bool,
+}
+
+/// A named arrangement of the window: which panels show and how the views
+/// are laid out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Workspace {
+    pub name: String,
+    pub four_views: bool,
+    pub show_right_panel: bool,
+    pub float_parts: bool,
+    pub float_properties: bool,
+    pub float_motion: bool,
+}
+
+/// Whether the pointer works on whole parts or on the points, edges and
+/// faces of one part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Object,
+    Edit,
+}
+
+/// A rectangle or freehand loop being dragged out to select with.
+pub struct SelectDrag {
+    pub view: usize,
+    pub points: Vec<egui::Pos2>,
+    pub lasso: bool,
+    /// Add to the selection instead of replacing it.
+    pub add: bool,
+}
+
+/// One open project that is not the one on screen.
+pub struct Tab {
+    pub uid: u64,
+    pub doc: Document,
+    committed: Document,
+    undo: Vec<Document>,
+    redo: Vec<Document>,
+    pub path: Option<PathBuf>,
+    pub dirty: bool,
+    selection: Vec<Id>,
+    views: [Camera; 4],
+    play_joint: Option<Id>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Session {
+    active: usize,
+    tabs: Vec<SessionTab>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SessionTab {
+    uid: u64,
+    path: Option<PathBuf>,
+    dirty: bool,
+}
+
+pub fn load_settings() -> Settings {
+    std::fs::read_to_string(data_dir().join("settings.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
 pub struct GearDialog {
@@ -224,6 +307,12 @@ pub struct App {
     redo: Vec<Document>,
     pub path: Option<PathBuf>,
     pub dirty: bool,
+    /// Every open project in tab order; the one on screen is `None` here
+    /// because its data lives in the fields above.
+    pub tabs: Vec<Option<Tab>>,
+    pub active_tab: usize,
+    tab_uid: u64,
+    next_uid: u64,
 
     pub scene: Scene,
     pub fonts: SystemFonts,
@@ -237,6 +326,14 @@ pub struct App {
     pub selection: Vec<Id>,
     pub hover: Option<Id>,
     pub tool: Tool,
+    pub mode: Mode,
+    /// The part being edited in edit mode.
+    pub focus: Option<Id>,
+    pub select_drag: Option<SelectDrag>,
+    pub pie: Option<crate::pie::Pie>,
+    pub flyout: Option<&'static str>,
+    /// The tool each toolbar family showed last.
+    pub family_last: std::collections::HashMap<&'static str, Tool>,
     pub draft: Draft,
     pub drag: Option<MoveDrag>,
     pub measure: Vec<DVec3>,
@@ -254,6 +351,8 @@ pub struct App {
 
     pub toasts: Vec<Toast>,
     pub gear_dialog: Option<GearDialog>,
+    pub library: crate::library::State,
+    pub edit: crate::edit::State,
     pub show_about: bool,
     pub show_shortcuts: bool,
     pub confirm_discard: Option<Pending>,
@@ -261,6 +360,7 @@ pub struct App {
     wake: egui::Context,
     last_autosave: f64,
     autosave_due: bool,
+    last_change: f64,
 }
 
 /// What to do once the user has agreed to lose unsaved changes.
@@ -268,12 +368,17 @@ pub struct App {
 pub enum Pending {
     New,
     Open,
+    CloseTab(usize),
     /// A file named by another program or the command line.
     OpenFile(PathBuf),
     Quit,
 }
 
 pub fn data_dir() -> PathBuf {
+    // For tests and portable installs: keep everything in one given folder.
+    if let Some(home) = std::env::var_os("MECHWRIGHT_HOME") {
+        return PathBuf::from(home);
+    }
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -284,6 +389,18 @@ pub fn data_dir() -> PathBuf {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     };
     base.unwrap_or_else(std::env::temp_dir).join("Geekatplay").join("Mechwright")
+}
+
+fn default_workspaces() -> Vec<Workspace> {
+    let w = |key: &str, four_views, motion| Workspace {
+        name: tr(key),
+        four_views,
+        show_right_panel: true,
+        float_parts: false,
+        float_properties: false,
+        float_motion: motion,
+    };
+    vec![w("workspace-design", false, false), w("workspace-drafting", true, false), w("workspace-assembly", false, false)]
 }
 
 fn recovery_path(dir: &Path) -> PathBuf {
@@ -307,10 +424,7 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
         let data_dir = data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
-        let mut settings: Settings = std::fs::read_to_string(data_dir.join("settings.json"))
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut settings = load_settings();
         if settings.language.is_empty() {
             settings.language = i18n::system_language().into();
         }
@@ -343,6 +457,10 @@ impl App {
             redo: Vec::new(),
             path: None,
             dirty: false,
+            tabs: vec![None],
+            active_tab: 0,
+            tab_uid: 1,
+            next_uid: 2,
             scene: Scene::default(),
             fonts,
             skin,
@@ -353,6 +471,12 @@ impl App {
             selection: Vec::new(),
             hover: None,
             tool: Tool::Select,
+            mode: Mode::Object,
+            focus: None,
+            select_drag: None,
+            pie: None,
+            flyout: None,
+            family_last: std::collections::HashMap::new(),
             draft: Draft::None,
             drag: None,
             measure: Vec::new(),
@@ -371,6 +495,8 @@ impl App {
             check_clashes: true,
             toasts: Vec::new(),
             gear_dialog: None,
+            library: Default::default(),
+            edit: Default::default(),
             show_about: false,
             show_shortcuts: false,
             confirm_discard: None,
@@ -378,21 +504,15 @@ impl App {
             wake: cc.egui_ctx.clone(),
             last_autosave: 0.0,
             autosave_due: false,
+            last_change: 0.0,
             data_dir,
         };
-        let recovery = recovery_path(&app.data_dir);
+        if app.settings.workspaces.is_empty() {
+            app.settings.workspaces = default_workspaces();
+        }
+        app.restore_session();
         if let Some(path) = open {
             app.load(&path);
-        } else if let Ok(text) = std::fs::read_to_string(&recovery) {
-            // The last session did not end cleanly: bring its work back.
-            if let Ok(doc) = Document::from_json(&text) {
-                if !doc.parts.is_empty() {
-                    app.doc = doc.clone();
-                    app.committed = doc;
-                    app.dirty = true;
-                    app.toast(tr("toast-recovered"), ToastKind::Good);
-                }
-            }
         }
         app
     }
@@ -433,6 +553,7 @@ impl App {
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
+        self.select_drag = None;
         self.draft = Draft::None;
         self.drag = None;
         self.measure.clear();
@@ -452,13 +573,43 @@ impl App {
             self.redo.clear();
             self.dirty = true;
             self.autosave_due = true;
+            self.last_change = ctx.input(|i| i.time);
         }
         let now = ctx.input(|i| i.time);
         if self.autosave_due && now - self.last_autosave > 2.0 {
             self.autosave_due = false;
             self.last_autosave = now;
-            if let Ok(json) = self.doc.to_json() {
-                let _ = export::write_atomic(&recovery_path(&self.data_dir), json.as_bytes());
+            self.write_session();
+        }
+        // A project that has a file is saved to it once the work has rested.
+        if self.settings.autosave && self.dirty && !busy && now - self.last_change > 5.0 {
+            if let Some(path) = self.path.clone() {
+                if self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())).is_ok() {
+                    self.dirty = false;
+                    self.write_session();
+                } else {
+                    // Do not retry every frame; the next change tries again.
+                    self.last_change = f64::INFINITY;
+                }
+            }
+        }
+        if self.dirty && self.settings.autosave && self.path.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        // Remember where the window is.
+        let window = ctx.input(|i| {
+            let v = i.viewport();
+            let maximized = v.maximized.unwrap_or(false);
+            match (v.outer_rect, v.inner_rect) {
+                (Some(outer), Some(inner)) if !v.minimized.unwrap_or(false) => Some(WindowState { pos: outer.min.into(), size: inner.size().into(), maximized }),
+                _ => None,
+            }
+        });
+        if let Some(w) = window {
+            // While maximised keep the earlier size, to restore to.
+            match (&mut self.settings.window, w.maximized) {
+                (Some(old), true) => old.maximized = true,
+                (slot, _) => *slot = Some(w),
             }
         }
         if self.settings != self.saved_settings {
@@ -509,12 +660,20 @@ impl App {
         self.selection.clear();
         self.draft = Draft::None;
         self.playing = false;
-        let _ = std::fs::remove_file(recovery_path(&self.data_dir));
+        self.mode = Mode::Object;
+        self.focus = None;
+        self.autosave_due = true;
     }
 
     /// Run `action` now, or ask first when there are unsaved changes.
     pub fn guarded(&mut self, action: Pending, ctx: &egui::Context) {
-        if self.dirty {
+        // New and opened projects get their own tab, so only closing can lose work.
+        let risky = match &action {
+            Pending::CloseTab(i) => self.tab_dirty(*i),
+            Pending::Quit => self.any_dirty(),
+            _ => false,
+        };
+        if risky {
             self.confirm_discard = Some(action);
         } else {
             self.run_pending(action, ctx);
@@ -523,7 +682,8 @@ impl App {
 
     pub fn run_pending(&mut self, action: Pending, ctx: &egui::Context) {
         match action {
-            Pending::New => self.reset(Document::default(), None),
+            Pending::New => self.new_tab(Document::default(), None),
+            Pending::CloseTab(i) => self.close_tab(i),
             Pending::Open => {
                 let picked = rfd::FileDialog::new().add_filter(tr("file-filter"), &[FILE_EXT]).pick_file();
                 if let Some(path) = picked {
@@ -532,8 +692,12 @@ impl App {
             }
             Pending::OpenFile(path) => self.load(&path),
             Pending::Quit => {
+                // Unsaved work was given up; saved projects reopen next time.
                 self.dirty = false;
-                let _ = std::fs::remove_file(recovery_path(&self.data_dir));
+                for tab in self.tabs.iter_mut().flatten() {
+                    tab.dirty = false;
+                }
+                self.write_session();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
@@ -545,7 +709,18 @@ impl App {
             .and_then(|s| Document::from_json(&s).map_err(|e| e.to_string()));
         match loaded {
             Ok(doc) => {
-                self.reset(doc, Some(path.to_owned()));
+                // Already open: go to it.
+                if let Some(i) = (0..self.tabs.len()).find(|i| self.tab_path(*i).is_some_and(|p| p == path)) {
+                    self.switch_tab(i);
+                    return;
+                }
+                let pristine = self.path.is_none() && !self.dirty && self.doc.parts.is_empty();
+                if pristine {
+                    self.reset(doc, Some(path.to_owned()));
+                } else {
+                    self.new_tab(doc, Some(path.to_owned()));
+                }
+                self.note_recent(path);
                 self.zoom_fit();
             }
             Err(e) => self.fail(trf("toast-open-failed", &[&e])),
@@ -563,9 +738,10 @@ impl App {
         let Some(path) = path else { return false };
         match self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
             Ok(()) => {
+                self.note_recent(&path);
                 self.path = Some(path);
                 self.dirty = false;
-                let _ = std::fs::remove_file(recovery_path(&self.data_dir));
+                self.write_session();
                 self.toast(tr("toast-saved"), ToastKind::Good);
                 true
             }
@@ -580,7 +756,8 @@ impl App {
     /// meshes in world space, and the names of parts that are not printable.
     fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<String>) {
         let ids: Vec<Id> = if self.selection.is_empty() {
-            self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect()
+            // Stand-in boards are for designing around, not for printing.
+            self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect()
         } else {
             self.selection.clone()
         };
@@ -621,6 +798,301 @@ impl App {
             Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
             Err(e) => self.fail(trf("toast-save-failed", &[&e])),
         }
+    }
+
+    // ---- tabs and session ------------------------------------------------
+
+    fn take_tab(&mut self) -> Tab {
+        Tab {
+            uid: self.tab_uid,
+            doc: std::mem::take(&mut self.doc),
+            committed: std::mem::take(&mut self.committed),
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+            path: self.path.take(),
+            dirty: self.dirty,
+            selection: std::mem::take(&mut self.selection),
+            views: self.views,
+            play_joint: self.play_joint.take(),
+        }
+    }
+
+    fn put_tab(&mut self, tab: Tab) {
+        self.tab_uid = tab.uid;
+        self.doc = tab.doc;
+        self.committed = tab.committed;
+        self.undo = tab.undo;
+        self.redo = tab.redo;
+        self.path = tab.path;
+        self.dirty = tab.dirty;
+        self.selection = tab.selection;
+        self.views = tab.views;
+        self.play_joint = tab.play_joint;
+        self.draft = Draft::None;
+        self.drag = None;
+        self.playing = false;
+        self.mode = Mode::Object;
+        self.focus = None;
+        self.hover = None;
+    }
+
+    pub fn switch_tab(&mut self, index: usize) {
+        if index == self.active_tab || index >= self.tabs.len() {
+            return;
+        }
+        let Some(next) = self.tabs[index].take() else { return };
+        let current = self.take_tab();
+        self.tabs[self.active_tab] = Some(current);
+        self.active_tab = index;
+        self.put_tab(next);
+        self.autosave_due = true;
+    }
+
+    pub fn new_tab(&mut self, doc: Document, path: Option<PathBuf>) {
+        let current = self.take_tab();
+        self.tabs[self.active_tab] = Some(current);
+        self.tabs.push(None);
+        self.active_tab = self.tabs.len() - 1;
+        self.tab_uid = self.next_uid;
+        self.next_uid += 1;
+        for (v, kind) in self.views.iter_mut().zip([ViewKind::Perspective, ViewKind::Top, ViewKind::Front, ViewKind::Right]) {
+            *v = Camera::new(kind);
+        }
+        self.reset(doc, path);
+    }
+
+    /// Close a tab without asking; `guarded` asks first when it has unsaved work.
+    pub fn close_tab(&mut self, index: usize) {
+        if index >= self.tabs.len() {
+            return;
+        }
+        let uid = self.tabs[index].as_ref().map_or(self.tab_uid, |t| t.uid);
+        let _ = std::fs::remove_file(self.session_file(uid));
+        if self.tabs.len() == 1 {
+            // The last tab becomes an empty project.
+            self.tab_uid = self.next_uid;
+            self.next_uid += 1;
+            self.reset(Document::default(), None);
+            self.dirty = false;
+            return;
+        }
+        if index == self.active_tab {
+            let neighbour = if index + 1 < self.tabs.len() { index + 1 } else { index - 1 };
+            self.switch_tab(neighbour);
+        }
+        self.tabs.remove(index);
+        if self.active_tab > index {
+            self.active_tab -= 1;
+        }
+        self.autosave_due = true;
+    }
+
+    pub fn tab_path(&self, index: usize) -> Option<&Path> {
+        match self.tabs.get(index)? {
+            Some(tab) => tab.path.as_deref(),
+            None => self.path.as_deref(),
+        }
+    }
+
+    pub fn tab_dirty(&self, index: usize) -> bool {
+        match self.tabs.get(index) {
+            Some(Some(tab)) => tab.dirty,
+            Some(None) => self.dirty,
+            None => false,
+        }
+    }
+
+    pub fn any_dirty(&self) -> bool {
+        (0..self.tabs.len()).any(|i| self.tab_dirty(i))
+    }
+
+    pub fn tab_title(&self, index: usize) -> String {
+        self.tab_path(index).and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |n| n.to_string_lossy().into_owned())
+    }
+
+    fn session_file(&self, uid: u64) -> PathBuf {
+        self.data_dir.join("session").join(format!("{uid}.{FILE_EXT}"))
+    }
+
+    /// Record which projects are open, and keep a copy of unsaved work, so
+    /// the next start (or a start after a crash) continues where this left off.
+    pub fn write_session(&self) {
+        let dir = self.data_dir.join("session");
+        let _ = std::fs::create_dir_all(&dir);
+        let file = self.session_file(self.tab_uid);
+        if self.dirty {
+            if let Ok(json) = self.doc.to_json() {
+                let _ = export::write_atomic(&file, json.as_bytes());
+            }
+        } else {
+            let _ = std::fs::remove_file(&file);
+        }
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|slot| match slot {
+                Some(t) => SessionTab { uid: t.uid, path: t.path.clone(), dirty: t.dirty },
+                None => SessionTab { uid: self.tab_uid, path: self.path.clone(), dirty: self.dirty },
+            })
+            .collect();
+        if let Ok(json) = serde_json::to_string_pretty(&Session { active: self.active_tab, tabs }) {
+            let _ = export::write_atomic(&self.data_dir.join("session.json"), json.as_bytes());
+        }
+    }
+
+    fn restore_session(&mut self) {
+        let session: Session = std::fs::read_to_string(self.data_dir.join("session.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| Document::from_json(&s).ok());
+        let mut restored = Vec::new();
+        let mut recovered = false;
+        for t in &session.tabs {
+            // Unsaved work comes from its session copy; the rest from its file.
+            let unsaved = if t.dirty { read(&self.session_file(t.uid)) } else { None };
+            let doc = match (unsaved, &t.path) {
+                (Some(doc), _) => {
+                    recovered = true;
+                    Some((doc, true))
+                }
+                (None, Some(path)) => read(path).map(|d| (d, false)),
+                (None, None) => None,
+            };
+            if let Some((doc, dirty)) = doc {
+                restored.push((t.uid, doc, t.path.clone(), dirty));
+            }
+        }
+        // A copy left by a version before tabs existed.
+        let old = recovery_path(&self.data_dir);
+        // It is renamed, not deleted, in case an older copy of the program
+        // is still running and relies on it.
+        if let Some(doc) = read(&old).filter(|d| !d.parts.is_empty()) {
+            restored.push((0, doc, None, true));
+            recovered = true;
+            let _ = std::fs::rename(&old, old.with_extension("gpb.old"));
+        }
+        if restored.is_empty() {
+            return;
+        }
+        self.next_uid = restored.iter().map(|r| r.0).max().unwrap_or(0) + 1;
+        self.tabs.clear();
+        for (uid, doc, path, dirty) in restored {
+            let uid = if uid == 0 {
+                self.next_uid += 1;
+                self.next_uid - 1
+            } else {
+                uid
+            };
+            self.tabs.push(Some(Tab {
+                uid,
+                committed: doc.clone(),
+                doc,
+                undo: Vec::new(),
+                redo: Vec::new(),
+                path,
+                dirty,
+                selection: Vec::new(),
+                views: self.views,
+                play_joint: None,
+            }));
+        }
+        self.active_tab = session.active.min(self.tabs.len() - 1);
+        if let Some(tab) = self.tabs[self.active_tab].take() {
+            self.put_tab(tab);
+        }
+        // Make sure every unsaved tab has its session copy on disk.
+        let _ = std::fs::create_dir_all(self.data_dir.join("session"));
+        for tab in self.tabs.iter().flatten().filter(|t| t.dirty) {
+            let file = self.session_file(tab.uid);
+            if !file.exists() {
+                if let Ok(json) = tab.doc.to_json() {
+                    let _ = export::write_atomic(&file, json.as_bytes());
+                }
+            }
+        }
+        self.write_session();
+        if recovered {
+            self.toast(tr("toast-recovered"), ToastKind::Good);
+        }
+    }
+
+    fn note_recent(&mut self, path: &Path) {
+        let text = path.to_string_lossy().into_owned();
+        self.settings.recent.retain(|r| *r != text);
+        self.settings.recent.insert(0, text);
+        self.settings.recent.truncate(12);
+    }
+
+    // ---- workspaces ------------------------------------------------------
+
+    fn layout(&self, name: String) -> Workspace {
+        let s = &self.settings;
+        Workspace {
+            name,
+            four_views: s.four_views,
+            show_right_panel: s.show_right_panel,
+            float_parts: s.float_parts,
+            float_properties: s.float_properties,
+            float_motion: s.float_motion,
+        }
+    }
+
+    /// Keep the current arrangement in the workspace that is in use, then
+    /// switch to another.
+    pub fn set_workspace(&mut self, index: usize) {
+        let current = self.settings.workspace;
+        if let Some(name) = self.settings.workspaces.get(current).map(|w| w.name.clone()) {
+            self.settings.workspaces[current] = self.layout(name);
+        }
+        let Some(w) = self.settings.workspaces.get(index).cloned() else { return };
+        let s = &mut self.settings;
+        s.workspace = index;
+        s.four_views = w.four_views;
+        s.show_right_panel = w.show_right_panel;
+        s.float_parts = w.float_parts;
+        s.float_properties = w.float_properties;
+        s.float_motion = w.float_motion;
+    }
+
+    pub fn add_workspace(&mut self) {
+        let name = format!("{} {}", tr("workspace"), self.settings.workspaces.len() + 1);
+        let w = self.layout(name);
+        self.settings.workspaces.push(w);
+        self.settings.workspace = self.settings.workspaces.len() - 1;
+    }
+
+    pub fn remove_workspace(&mut self, index: usize) {
+        if self.settings.workspaces.len() > 1 && index < self.settings.workspaces.len() {
+            self.settings.workspaces.remove(index);
+            let last = self.settings.workspaces.len() - 1;
+            self.settings.workspace = self.settings.workspace.min(last);
+            let now = self.settings.workspace;
+            self.settings.workspace = usize::MAX;
+            self.set_workspace(now);
+        }
+    }
+
+    // ---- modes -------------------------------------------------------------
+
+    /// Go between working on whole parts and editing one part.
+    pub fn toggle_mode(&mut self) {
+        match self.mode {
+            Mode::Edit => {
+                self.mode = Mode::Object;
+                self.focus = None;
+            }
+            Mode::Object => match self.selection.first().copied() {
+                Some(id) => self.enter_edit(id),
+                None => self.toast(tr("toast-select-one"), ToastKind::Info),
+            },
+        }
+        self.drag = None;
+        self.select_drag = None;
+    }
+
+    pub fn enter_edit(&mut self, id: Id) {
+        self.mode = Mode::Edit;
+        self.focus = Some(id);
+        self.selection = vec![id];
+        self.set_tool(Tool::Select);
     }
 
     // ---- other apps ----------------------------------------------------
@@ -741,6 +1213,8 @@ impl App {
         let id = self.doc.add(shape, fill, Transform::at(origin.to_array()));
         self.settings.params.height = height;
         self.selection = vec![id];
+        // Like every other shape: once made, go back to selecting.
+        self.set_tool(Tool::Select);
     }
 
     pub fn delete_selection(&mut self) {

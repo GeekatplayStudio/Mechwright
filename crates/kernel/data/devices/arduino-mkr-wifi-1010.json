@@ -1,0 +1,196 @@
+{
+  "id": "arduino-mkr-wifi-1010",
+  "name": "Arduino MKR WiFi 1010",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "mkr wifi 1010",
+    "mkr1010",
+    "mkr 1010",
+    "mkr",
+    "abx00023"
+  ],
+  "board": {
+    "width": 61.5,
+    "depth": 25.0,
+    "thickness": 1.6,
+    "corner_radius": 2.25
+  },
+  "holes": [
+    {
+      "x": 2.25,
+      "y": 2.25,
+      "diameter": 2.25,
+      "plated": false
+    },
+    {
+      "x": 2.25,
+      "y": 22.75,
+      "diameter": 2.25,
+      "plated": false
+    },
+    {
+      "x": 59.25,
+      "y": 2.25,
+      "diameter": 2.25,
+      "plated": false
+    },
+    {
+      "x": 59.25,
+      "y": 22.75,
+      "diameter": 2.25,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_micro",
+      "name": "Micro-USB (J1)",
+      "x": -1.3,
+      "y": 8.1,
+      "w": 5.6,
+      "d": 8.8,
+      "h": 2.8,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.3
+    },
+    {
+      "kind": "battery_connector",
+      "name": "Li-Po battery connector JST PH 2-pin (J7)",
+      "x": 11.45,
+      "y": 0.65,
+      "w": 7.9,
+      "d": 8.6,
+      "h": 5.5,
+      "side": "top",
+      "exits": "-y",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "I2C / ESLOV connector JST SH 5-pin (J4)",
+      "x": 6.0,
+      "y": 19.4,
+      "w": 7.0,
+      "d": 4.95,
+      "h": 2.98,
+      "side": "top",
+      "exits": "+y",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button (PB1)",
+      "x": 16.0,
+      "y": 9.8,
+      "w": 4.2,
+      "d": 5.4,
+      "h": 2.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Header J5 (1x14, female on top / pins below)",
+      "x": 20.86,
+      "y": 21.39,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Header J3 (1x14, female on top / pins below)",
+      "x": 20.86,
+      "y": 1.07,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL1 LED (yellow)",
+      "x": 18.4,
+      "y": 22.25,
+      "w": 0.8,
+      "d": 1.6,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL3 LED (green)",
+      "x": 1.35,
+      "y": 18.5,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL2 LED (orange)",
+      "x": 1.35,
+      "y": 5.65,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "DL4 RGB LED",
+      "x": 37.82,
+      "y": 10.5,
+      "w": 4.58,
+      "d": 4.0,
+      "h": 1.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Header J5 pins below the board",
+      "x": 20.86,
+      "y": 21.39,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "Header J3 pins below the board",
+      "x": 20.86,
+      "y": 1.07,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 8.5,
+  "max_height_bottom": 8.5,
+  "source": "https://docs.arduino.cc/resources/datasheets/ABX00023-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Micro-USB on the -x edge (overhangs it); battery connector opens toward the -y edge, the 5-pin I2C connector toward the +y edge. MKR form factor: 61.5 x 25.0, four 2.25 mm holes, two 1x14 header rows 20.32 mm apart (pins at x = 22.135 ... 55.155 on a 2.54 mm pitch, rows at y = 2.34 and y = 22.66). Outline (corner radius 2.25 on the -x corners, 2.1 on the +x corners), hole centres/drill and all component x/y/w/d are from the official Eagle board file MKRWiFi1010V2.0.brd (ABX00023-cad-files.zip on the docs.arduino.cc MKR WiFi 1010 page). The datasheet drawing confirms 61.50 x 25.00 and dia 2.25 but dimensions the holes 2.31 mm from the edges (board file: 2.25) and some connector centres differ from the board file by up to 0.2 mm. The board is sold with headers soldered (the datasheet says the two connectors are 'assembled with pin headers'). Connector boxes are the documentation outlines in the board file including solder leads/shell ears; LED height 0.8 is encoded in the board-file package name LEDC1608X80N. NOT from a drawing (nominal/estimates): micro-USB height 2.8, JST PH 5.5, JST SH 2.98 (value of the same connector series in the Uno R4 WiFi STEP model), button 2.0, RGB LED 1.0, header socket height 8.5 above the board and pin length 8.5 below it (measure your board), board thickness 1.6. The NINA-W102 module (about 2.2 mm high, at the +x end) is not modelled."
+}

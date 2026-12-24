@@ -1,0 +1,82 @@
+{
+  "id": "nema17-face",
+  "name": "NEMA 17 stepper motor mounting face",
+  "maker": "Schneider Electric Motion (IMS) M-17 series",
+  "family": "other",
+  "aliases": [
+    "nema 17",
+    "nema17",
+    "stepper motor",
+    "17hs4401",
+    "42 mm stepper"
+  ],
+  "board": {
+    "width": 42.3,
+    "depth": 42.3,
+    "thickness": 40.0,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 5.655,
+      "y": 5.655,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 36.645,
+      "y": 5.655,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 5.655,
+      "y": 36.645,
+      "diameter": 3.0,
+      "plated": true
+    },
+    {
+      "x": 36.645,
+      "y": 36.645,
+      "diameter": 3.0,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "other",
+      "name": "Pilot boss 22 mm dia",
+      "x": 10.15,
+      "y": 10.15,
+      "w": 22.0,
+      "d": 22.0,
+      "h": 2.03,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "Shaft 5 mm dia",
+      "x": 18.65,
+      "y": 18.65,
+      "w": 5.0,
+      "d": 5.0,
+      "h": 23.88,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 23.88,
+  "max_height_bottom": 0.0,
+  "source": "https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/NEMA17steppermotor.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled looking at the shaft end: the 'board' is the 42.3 x 42.3 mm motor face, +Z is along the shaft, and thickness is the motor body length. All face values are from the Schneider Electric / IMS 'NEMA size 17 1.8 degree 2-phase stepper motor' quick reference drawing (source URL, a university-hosted copy): face 42.3 mm square, four M3x0.5 tapped holes 4.5 mm deep minimum on a 30.99 mm square (often quoted as 31.0), pilot boss 22.0 +0/-0.052 mm diameter x 2.03 mm high, shaft 4.99 +0/-0.012 mm diameter, shaft end 23.88 +/-0.51 mm from the face. 'holes' are the tapped M3 holes in the motor (diameter 3.0 = thread size); the mating plate needs M3 clearance holes on the same pattern plus the pilot hole in panel_cutout. Component footprints are the bounding squares of the round boss and shaft. Body length depends on the motor: this drawing lists 34.0 / 40.0 / 48.0 mm for single / double / triple stack; 40.0 is used for thickness. Other makers' motors have different lengths and shaft lengths (and the face corners are chamfered, not modelled); check your motor's datasheet.",
+  "panel_cutout": {
+    "shape": "round",
+    "width": 22.0,
+    "depth": 22.0,
+    "notes": "Hole for the 22.0 mm (+0/-0.052) pilot boss; nominal, no clearance included. Also drill four M3 clearance holes on a 30.99 mm (31 mm) square."
+  }
+}

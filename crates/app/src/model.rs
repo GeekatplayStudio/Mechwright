@@ -22,6 +22,13 @@ pub struct Built {
     pub report: MeshReport,
 }
 
+impl Built {
+    /// Changes whenever the part's shape or fill does.
+    pub fn key(&self) -> u64 {
+        self.key
+    }
+}
+
 fn hash_of(value: &impl serde::Serialize) -> u64 {
     let mut h = DefaultHasher::new();
     serde_json::to_string(value).unwrap_or_default().hash(&mut h);
@@ -45,6 +52,8 @@ pub struct ViewColors {
 pub struct DrawOptions {
     pub selection: Vec<Id>,
     pub hover: Option<Id>,
+    /// In edit mode, the one part in focus; the others are drawn faint.
+    pub focus: Option<Id>,
     pub show_grid: bool,
     pub show_edges: bool,
     pub grid_step: f64,
@@ -93,6 +102,7 @@ impl Scene {
         hash_of(doc).hash(&mut h);
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
+        opts.focus.hash(&mut h);
         (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits()).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
@@ -125,21 +135,35 @@ impl Scene {
         for part in doc.parts.iter().filter(|p| p.visible) {
             let Some(b) = self.built.get(&part.id) else { continue };
             let pose = doc.pose(part);
-            let selected = opts.selection.contains(&part.id);
+            let ghost = opts.focus.is_some_and(|f| f != part.id);
+            let selected = !ghost && opts.selection.contains(&part.id);
+            // The first part selected is the one operations act on.
+            let main = opts.selection.first() == Some(&part.id) && opts.selection.len() > 1;
             let clashing = self.clashes.iter().any(|c| c.a == part.id || c.b == part.id);
             let base = Color32::from_rgb(part.color[0], part.color[1], part.color[2]);
-            let face = if selected {
+            let face = if main {
+                crate::skin::mix(base, opts.colors.selected, 0.5)
+            } else if selected {
                 crate::skin::mix(base, opts.colors.selected, 0.28)
             } else if opts.hover == Some(part.id) {
                 crate::skin::mix(base, Color32::WHITE, 0.12)
             } else {
                 base
             };
-            let color = rgba(face);
+            let mut color = rgba(face);
+            if ghost {
+                // Washed out toward the grid colour and mostly transparent.
+                color = rgba(crate::skin::mix(base, opts.colors.grid_major, 0.7));
+                color[3] = 0.16;
+            }
+            let out = if ghost { &mut g.ghosts } else { &mut g.tris };
             for t in &b.mesh.tris {
                 let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
                 let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-                g.tris.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
+                out.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
+            }
+            if ghost {
+                continue;
             }
             if opts.show_edges || selected || clashing {
                 let edge = rgba(if clashing {

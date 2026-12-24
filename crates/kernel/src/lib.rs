@@ -6,8 +6,12 @@
 //! segment counts, never from decimating afterwards.
 
 pub mod api;
+pub mod devices;
+pub mod edit;
 pub mod export;
+pub mod fasteners;
 pub mod gears;
+pub mod materials;
 pub mod mesh;
 pub mod profile;
 pub mod scene;
@@ -34,7 +38,7 @@ pub enum KernelError {
 impl std::fmt::Display for KernelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidDimension(s) => write!(f, "invalid dimension: {s}"),
+            Self::InvalidDimension(s) => write!(f, "{s}"),
             Self::Font(s) => write!(f, "font problem: {s}"),
             Self::Empty => write!(f, "the result is empty"),
             Self::Internal(s) => write!(f, "geometry error: {s}"),

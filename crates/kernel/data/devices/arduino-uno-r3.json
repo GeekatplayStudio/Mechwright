@@ -1,0 +1,208 @@
+{
+  "id": "arduino-uno-r3",
+  "name": "Arduino Uno R3",
+  "maker": "Arduino",
+  "family": "arduino",
+  "aliases": [
+    "uno",
+    "uno r3",
+    "arduino uno",
+    "uno rev3",
+    "a000066"
+  ],
+  "board": {
+    "width": 68.58,
+    "depth": 53.34,
+    "thickness": 1.6,
+    "corner_radius": 1.0
+  },
+  "holes": [
+    {
+      "x": 13.97,
+      "y": 2.54,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 15.24,
+      "y": 50.8,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 7.62,
+      "diameter": 3.2,
+      "plated": false
+    },
+    {
+      "x": 66.04,
+      "y": 35.56,
+      "diameter": 3.2,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "usb_b",
+      "name": "USB-B (X2)",
+      "x": -6.34,
+      "y": 32.2,
+      "w": 15.75,
+      "d": 11.8,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 6.34
+    },
+    {
+      "kind": "barrel_jack",
+      "name": "DC barrel jack 2.1 mm (X1)",
+      "x": -1.8,
+      "y": 3.3,
+      "w": 13.48,
+      "d": 8.99,
+      "h": 11.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 1.8
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header D8-D13/GND/AREF/SDA/SCL (1x10 female)",
+      "x": 17.53,
+      "y": 49.53,
+      "w": 25.4,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Digital header D0-D7 (1x8 female)",
+      "x": 44.45,
+      "y": 49.53,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Power header (1x8 female)",
+      "x": 26.67,
+      "y": 1.27,
+      "w": 20.32,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "gpio_header",
+      "name": "Analog header A0-A5 (1x6 female)",
+      "x": 49.53,
+      "y": 1.27,
+      "w": 15.24,
+      "d": 2.54,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP 2x3 male (ATmega328P)",
+      "x": 62.36,
+      "y": 24.13,
+      "w": 5.08,
+      "d": 7.62,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "ICSP1 2x3 male (ATmega16U2)",
+      "x": 14.48,
+      "y": 43.69,
+      "w": 7.62,
+      "d": 5.08,
+      "h": 8.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "button",
+      "name": "Reset button",
+      "x": 3.25,
+      "y": 47.2,
+      "w": 5.95,
+      "d": 4.4,
+      "h": 2.5,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "ON (power) LED",
+      "x": 57.37,
+      "y": 35.9,
+      "w": 2.1,
+      "d": 1.35,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "L LED (D13)",
+      "x": 26.89,
+      "y": 41.49,
+      "w": 2.1,
+      "d": 1.35,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "TX LED",
+      "x": 26.89,
+      "y": 35.9,
+      "w": 2.1,
+      "d": 1.35,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    },
+    {
+      "kind": "led",
+      "name": "RX LED",
+      "x": 26.89,
+      "y": 33.62,
+      "w": 2.1,
+      "d": 1.35,
+      "h": 0.8,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 11.0,
+  "max_height_bottom": 3.1,
+  "source": "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
+  "accuracy": "official-drawing",
+  "notes": "USB-B and barrel jack on the -x edge, both overhang it. Board is not a plain rectangle: width/depth are the bounding box; the +x end is stepped/chamfered (outline points, mm: (66.04,0)-(66.04,2.54)-(68.58,5.08)-(68.58,37.85)-(66.04,40.39)-(66.04,51.82)-(64.52,53.34)); corner_radius 1.0 applies to the two -x corners and the lower +x corner. Outline, hole centres/diameters and all component x/y/w/d are from the official Eagle board file UNO-TH_Rev3e.brd (A000066-cad-files.zip on the docs.arduino.cc Uno Rev3 page); hole pattern (4 x 3.20 mm) cross-checked against the datasheet drawing. Component footprints are the silkscreen outlines drawn in the board file. Female header height 8.5 is the header value in the board file (8x1F-H8.5). Heights that are NOT from an Arduino drawing or board file (nominal catalogue values, not verified against a drawing): USB-B 11.0, barrel jack 11.0, ICSP male headers 8.5, reset button 2.5 (estimate), LEDs 0.8, max_height_bottom 3.1 (estimate for through-hole solder tails; no bottom-side parts are modelled). Board thickness 1.6 is nominal, not stated in the datasheet. Not modelled: DIP-28 socket with ATmega328P and the two 6.3 mm electrolytic capacitors near the jack (both lower than the headers)."
+}

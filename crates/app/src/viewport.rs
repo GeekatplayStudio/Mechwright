@@ -5,7 +5,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui,
 use gp_kernel::glam::DVec3;
 use gp_kernel::profile::Profile;
 
-use crate::app::{App, Draft, MoveDrag, Tool};
+use crate::app::{App, Draft, Mode, MoveDrag, SelectDrag, Tool};
 use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
 use crate::skin::{faded, mix};
@@ -21,6 +21,7 @@ fn fmt_mm(v: f64) -> String {
 
 /// Lay out one or four views in the central area.
 pub fn show(app: &mut App, ui: &mut Ui) {
+    crate::edit::sync(app);
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
     if !app.gpu_ok {
@@ -120,8 +121,206 @@ fn locate(app: &App, rect: Rect, index: usize, at: Pos2, on_parts: bool) -> Opti
     ray_plane(o, d, point, normal).map(|p| (p, None))
 }
 
+/// Even-odd test: is `p` inside the closed outline `poly`?
+fn inside(poly: &[Pos2], p: Pos2) -> bool {
+    let mut hit = false;
+    let mut j = poly.len().wrapping_sub(1);
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            hit = !hit;
+        }
+        j = i;
+    }
+    hit
+}
+
+/// The outline of a selection drag: the freehand loop, or the rectangle's corners.
+pub fn drag_outline(drag: &SelectDrag) -> Vec<Pos2> {
+    match (drag.lasso, drag.points.first(), drag.points.last()) {
+        (false, Some(a), Some(b)) => vec![*a, Pos2::new(b.x, a.y), *b, Pos2::new(a.x, b.y)],
+        _ => drag.points.clone(),
+    }
+}
+
+/// Select the parts a finished rectangle or loop covers.
+fn finish_select_drag(app: &mut App, drag: &SelectDrag, rect: Rect) {
+    let outline = drag_outline(drag);
+    if outline.len() < 3 {
+        return;
+    }
+    let cam = app.views[drag.view];
+    // A rectangle dragged to the right takes only what is wholly inside it;
+    // dragged to the left, everything it touches. A loop takes what is
+    // mostly inside.
+    let leftward = !drag.lasso && drag.points.last().is_some_and(|b| b.x < drag.points[0].x);
+    let mut found = Vec::new();
+    for part in app.doc.parts.iter().filter(|p| p.visible) {
+        let (mut total, mut within) = (0usize, 0usize);
+        for v in app.scene.vertices(&app.doc, part) {
+            total += 1;
+            if cam.project(rect, v).is_some_and(|s| inside(&outline, s)) {
+                within += 1;
+            }
+        }
+        let take = total > 0
+            && if drag.lasso {
+                within * 2 >= total
+            } else if leftward {
+                within > 0
+            } else {
+                within == total
+            };
+        if take {
+            found.push(part.id);
+        }
+    }
+    if drag.add {
+        for id in found {
+            if !app.selection.contains(&id) {
+                app.selection.push(id);
+            }
+        }
+    } else {
+        app.selection = found;
+    }
+}
+
+/// The select and lasso tools in object mode: click, Ctrl-click to add or
+/// remove, drag a part to move it, drag empty space (or Shift-drag anywhere)
+/// for a rectangle, and the lasso tool for a freehand loop.
+fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response, at: Pos2) {
+    let (shift, alt, ctrl) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command));
+    let primary = egui::PointerButton::Primary;
+    let cam = app.views[index];
+    let picked = locate(app, rect, index, at, true);
+    app.hover = picked.and_then(|p| p.1);
+
+    if app.mode == Mode::Edit {
+        // Holding Alt lets a click pick a different part to edit.
+        if alt {
+            if response.clicked_by(primary) {
+                if let Some(id) = picked.and_then(|p| p.1) {
+                    app.enter_edit(id);
+                }
+            }
+            return;
+        }
+        app.hover = None;
+        crate::edit::pointer(app, ui, rect, index, response, at);
+        return;
+    }
+
+    if response.drag_started_by(primary) {
+        let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
+        match picked {
+            Some((hit, Some(id))) if app.tool == Tool::Select && !shift => {
+                if !app.selection.contains(&id) {
+                    if ctrl {
+                        app.selection.push(id);
+                    } else {
+                        app.selection = vec![id];
+                    }
+                }
+                let ids = app.selection.clone();
+                app.drag = Some(MoveDrag {
+                    start: hit,
+                    originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos))).collect(),
+                    joint_origins: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin)).collect(),
+                    moved: false,
+                });
+            }
+            _ => app.select_drag = Some(SelectDrag { view: index, points: vec![start], lasso: app.tool == Tool::Lasso, add: ctrl }),
+        }
+    }
+    if response.dragged_by(primary) {
+        if let Some(drag) = &mut app.select_drag {
+            if drag.lasso {
+                if drag.points.last().is_none_or(|l| l.distance(at) > 3.0) {
+                    drag.points.push(at);
+                }
+            } else {
+                drag.points.truncate(1);
+                drag.points.push(at);
+            }
+        } else if let Some(drag) = &mut app.drag {
+            let (o, d) = cam.ray(rect, at);
+            // Flat views move in their own plane. The free view moves along
+            // the plate, or straight up and down with Alt.
+            let delta = if cam.is_flat() {
+                ray_plane(o, d, drag.start, cam.to_eye()).map(|p| p - drag.start)
+            } else if alt {
+                let facing = DVec3::new(cam.to_eye().x, cam.to_eye().y, 0.0).normalize_or(DVec3::Y);
+                ray_plane(o, d, drag.start, facing).map(|p| DVec3::new(0.0, 0.0, (p - drag.start).z))
+            } else {
+                ray_plane(o, d, drag.start, DVec3::Z).map(|p| p - drag.start)
+            };
+            if let Some(delta) = delta {
+                let step = app.settings.grid_step;
+                let snap = |v: f64| if app.settings.snap && step > 0.0 { (v / step).round() * step } else { v };
+                let delta = DVec3::new(snap(delta.x), snap(delta.y), snap(delta.z));
+                drag.moved |= delta.length() > 1e-9;
+                for (id, pos) in &drag.originals {
+                    if let Some(p) = app.doc.part_mut(*id) {
+                        p.transform.pos = (DVec3::from_array(*pos) + delta).to_array();
+                    }
+                }
+                for (id, origin) in &drag.joint_origins {
+                    if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+                        j.origin = (DVec3::from_array(*origin) + delta).to_array();
+                    }
+                }
+            }
+        }
+    }
+    if response.drag_stopped_by(primary) {
+        app.drag = None;
+        if let Some(drag) = app.select_drag.take() {
+            finish_select_drag(app, &drag, rect);
+        }
+    }
+    if response.clicked_by(primary) {
+        match picked.and_then(|p| p.1) {
+            Some(id) if ctrl || shift => {
+                if let Some(i) = app.selection.iter().position(|s| *s == id) {
+                    app.selection.remove(i);
+                } else {
+                    app.selection.push(id);
+                }
+            }
+            Some(id) => app.selection = vec![id],
+            None if ctrl || shift => {}
+            None => app.selection.clear(),
+        }
+    }
+}
+
 fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response) {
     let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) else { return };
+    // Right-click (without dragging, which turns the view) opens the round
+    // menu for whatever is under the pointer.
+    if response.secondary_clicked() {
+        if app.mode == Mode::Object && app.draft == Draft::None {
+            let shift = ui.input(|i| i.modifiers.shift);
+            match locate(app, rect, index, at, true).and_then(|p| p.1) {
+                Some(id) if !app.selection.contains(&id) => {
+                    if shift {
+                        app.selection.push(id);
+                    } else {
+                        app.selection = vec![id];
+                    }
+                }
+                Some(_) => {}
+                None => app.selection.clear(),
+            }
+        }
+        let now = ui.input(|i| i.time);
+        crate::pie::open(app, at, now);
+        return;
+    }
+    if app.pie.is_some() {
+        return;
+    }
     let (shift, alt, free) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command));
     let primary = egui::PointerButton::Primary;
     let cam = app.views[index];
@@ -129,75 +328,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
     app.cursor = on_plane;
 
     match app.tool {
-        Tool::Select => {
-            let picked = locate(app, rect, index, at, true);
-            app.hover = picked.and_then(|p| p.1);
-            if response.drag_started_by(primary) {
-                if let Some((hit, Some(id))) = picked {
-                    if !app.selection.contains(&id) {
-                        if shift {
-                            app.selection.push(id);
-                        } else {
-                            app.selection = vec![id];
-                        }
-                    }
-                    let ids = app.selection.clone();
-                    app.drag = Some(MoveDrag {
-                        start: hit,
-                        originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos))).collect(),
-                        joint_origins: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin)).collect(),
-                        moved: false,
-                    });
-                }
-            }
-            if response.dragged_by(primary) {
-                if let Some(drag) = &mut app.drag {
-                    let (o, d) = cam.ray(rect, at);
-                    // Flat views move in their own plane. The free view moves
-                    // along the plate, or straight up and down with Shift.
-                    let delta = if cam.is_flat() {
-                        ray_plane(o, d, drag.start, cam.to_eye()).map(|p| p - drag.start)
-                    } else if shift {
-                        let facing = DVec3::new(cam.to_eye().x, cam.to_eye().y, 0.0).normalize_or(DVec3::Y);
-                        ray_plane(o, d, drag.start, facing).map(|p| DVec3::new(0.0, 0.0, (p - drag.start).z))
-                    } else {
-                        ray_plane(o, d, drag.start, DVec3::Z).map(|p| p - drag.start)
-                    };
-                    if let Some(delta) = delta {
-                        let step = app.settings.grid_step;
-                        let snap = |v: f64| if app.settings.snap && !free && step > 0.0 { (v / step).round() * step } else { v };
-                        let delta = DVec3::new(snap(delta.x), snap(delta.y), snap(delta.z));
-                        drag.moved |= delta.length() > 1e-9;
-                        for (id, pos) in &drag.originals {
-                            if let Some(p) = app.doc.part_mut(*id) {
-                                p.transform.pos = (DVec3::from_array(*pos) + delta).to_array();
-                            }
-                        }
-                        for (id, origin) in &drag.joint_origins {
-                            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
-                                j.origin = (DVec3::from_array(*origin) + delta).to_array();
-                            }
-                        }
-                    }
-                }
-            }
-            if response.drag_stopped_by(primary) {
-                app.drag = None;
-            }
-            if response.clicked_by(primary) {
-                match picked.and_then(|p| p.1) {
-                    Some(id) if shift => {
-                        if let Some(i) = app.selection.iter().position(|s| *s == id) {
-                            app.selection.remove(i);
-                        } else {
-                            app.selection.push(id);
-                        }
-                    }
-                    Some(id) => app.selection = vec![id],
-                    None => app.selection.clear(),
-                }
-            }
-        }
+        Tool::Select | Tool::Lasso => select(app, ui, rect, index, response, at),
         Tool::Measure => {
             if response.clicked_by(primary) {
                 if let Some((p, _)) = locate(app, rect, index, at, true) {
@@ -377,6 +508,20 @@ pub fn finish_points(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
 fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
     let cam = &app.views[index];
     let skin = &app.skin;
+    if let Some(drag) = app.select_drag.as_ref().filter(|d| d.view == index) {
+        let outline = drag_outline(drag);
+        if outline.len() >= 2 {
+            let mut closed = outline.clone();
+            closed.push(outline[0]);
+            if !drag.lasso {
+                painter.rect_filled(Rect::from_two_pos(outline[0], outline[2]), 0.0, faded(skin.accent, 0.10));
+            }
+            painter.add(egui::Shape::line(closed, Stroke::new(1.2, skin.accent_2)));
+        }
+    }
+    if app.mode == Mode::Edit {
+        crate::edit::overlays(app, painter, rect, index);
+    }
     let line = Stroke::new(1.5, skin.accent_2);
     let seg = |a: DVec3, b: DVec3, stroke: Stroke| {
         if let (Some(a), Some(b)) = (cam.project(rect, a), cam.project(rect, b)) {

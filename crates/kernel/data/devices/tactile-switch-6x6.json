@@ -1,0 +1,40 @@
+{
+  "id": "tactile-switch-6x6",
+  "name": "Tactile switch 6 x 6 mm, through-hole, flat plunger (Omron B3F-1000)",
+  "maker": "Omron",
+  "family": "other",
+  "aliases": [
+    "tactile switch",
+    "tact switch",
+    "6x6 button",
+    "push button 6mm",
+    "b3f-1000",
+    "b3f"
+  ],
+  "board": {
+    "width": 6.0,
+    "depth": 6.0,
+    "thickness": 3.4,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "button",
+      "name": "Plunger 3.5 mm dia",
+      "x": 1.25,
+      "y": 1.25,
+      "w": 3.5,
+      "d": 3.5,
+      "h": 0.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 0.9,
+  "max_height_bottom": 3.5,
+  "source": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+  "accuracy": "official-drawing",
+  "notes": "Modelled as mounted on a PCB: the 'board' is the 6 x 6 mm switch body (thickness 3.4 = body height above the PCB), the component is the 3.5 mm diameter plunger whose top is 4.3 +/-0.2 mm above the PCB (so 0.9 mm above the body; footprint = bounding square). Terminals leave the -x and +x sides. From the Omron B3F datasheet, 6 x 6 mm models B3F-1000/1002/1005/1006: body 6 +/-0.2 square, height 4.3 +/-0.2, plunger 3.5 dia, terminals 3.5 mm long below the body, 7.7 +/-0.5 mm over the bent terminals. PCB pattern (not put in 'holes' because the holes lie outside the body outline): four 1.0 mm holes on a 6.5 x 4.5 mm rectangle centred on the switch, i.e. at x = -0.25 and 6.25, y = 0.75 and 5.25. Taller versions exist (B3F-102x 5.0 mm, B3F-106x 7.0 mm and longer plungers); generic 6 x 6 switches come in many heights, so check yours."
+}

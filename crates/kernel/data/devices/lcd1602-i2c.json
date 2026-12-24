@@ -1,0 +1,97 @@
+{
+  "id": "lcd1602-i2c",
+  "name": "LCD1602 16x2 character LCD with PCF8574 I2C backpack soldered on the back",
+  "maker": "Generic (LCD: Tinsharp TC1602A-01T drawing; backpack: generic FC-113 style)",
+  "family": "display",
+  "aliases": [
+    "lcd1602 i2c",
+    "1602 i2c",
+    "i2c lcd",
+    "16x2 i2c lcd",
+    "pcf8574 lcd",
+    "lcd backpack",
+    "fc-113"
+  ],
+  "board": {
+    "width": 80.0,
+    "depth": 36.0,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 2.5,
+      "y": 2.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 77.5,
+      "y": 2.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 2.5,
+      "y": 33.5,
+      "diameter": 2.5,
+      "plated": false
+    },
+    {
+      "x": 77.5,
+      "y": 33.5,
+      "diameter": 2.5,
+      "plated": false
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "LCD bezel",
+      "x": 4.35,
+      "y": 3.4,
+      "w": 71.3,
+      "d": 26.8,
+      "h": 8.9,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 7.75,
+        "y": 9.9,
+        "w": 64.5,
+        "d": 13.8
+      }
+    },
+    {
+      "kind": "other",
+      "name": "PCF8574 I2C backpack",
+      "x": 6.25,
+      "y": 15.8,
+      "w": 41.6,
+      "d": 19.2,
+      "h": 9.5,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "pin_header",
+      "name": "I2C header 1x4 right-angle",
+      "x": -4.75,
+      "y": 20.32,
+      "w": 11.0,
+      "d": 10.16,
+      "h": 2.5,
+      "side": "bottom",
+      "exits": "-x",
+      "overhang": 4.75,
+      "z": 4.1
+    }
+  ],
+  "max_height_top": 8.9,
+  "max_height_bottom": 9.5,
+  "source": "https://cdn-shop.adafruit.com/datasheets/TC1602A-01T.pdf",
+  "accuracy": "approximate",
+  "notes": "Landscape, text upright (6 o'clock viewing direction); 16-pin interface row along the +y (top) edge towards the left: pin 1 (VSS) at x = 8.0, pin 16 at x = 46.1, y = 33.5 (2.5 mm from the top edge). From the Tinsharp TC1602A-01T module outline drawing (datasheet page 4): PCB 80.0 +/-0.5 x 36.0 +/-0.5 x 1.6; holes 4 x 2.5 mm, pitch 75.0 x 31.0, 2.5 mm from the edges; metal bezel 71.3 x 26.8 (4.3 mm from the left edge, 5.8 mm below the top edge, display centre line 19.2 mm below the top edge and 40.0 mm from the left edge); viewing area 64.5 x 13.8, which is what `active` holds (cut the front window to this); character area 57.70 x 9.40 centred in it; bezel front is B = 8.9 +/-0.5 mm above the PCB with LED backlight; overall thickness A = 13.5 max, so parts on the back (chip blob, bezel tabs) reach at most 13.5 - 8.9 - 1.6 = 3.0 mm below the PCB (derived). The backlight A/K solder tab on the right end of the bezel is not modelled. Other HD44780 16x2 makers use the same 80 x 36 board and 75 x 31 hole pitch as a de facto standard, but bezel size, viewing area (often 64.5 x 16) and hole diameter (2.5 to 3.0) vary slightly by maker. BACKPACK VALUES ARE ESTIMATES, NOT FROM A DRAWING (no dimensioned drawing of the generic PCF8574 backpack was found): board size about 42 x 19 mm (Protosupplies product page https://protosupplies.com/product/lcd-i2c-interface-adapter/ gives 42 x 19; other sellers list 41.6 x 19.2, used here; Components101 shows 45 x 19); seller listings give about 7 mm board height without pins and about 52 mm overall length with the I2C pins. Placement is inferred: the backpack's 16-pin row is soldered into the LCD's 16 pads, so it is centred on that row in x (assumed symmetric) and hangs down from it; its y position is good to about +/- 1.5 mm. Height 9.5 mm below the LCD PCB = assumed 2.5 mm header spacer + about 7 mm backpack with trimmer; it is less if the backpack is soldered flush. The 4-pin I2C header (GND VCC SDA SCL) is a right-angle header at the pin-1 end of the backpack pointing sideways to -x; with the listed 52 mm overall length its pin tips reach about 4.75 mm past the LCD's left edge, and its y position on the backpack is assumed centred. Leave about 15 mm free beyond the left edge for a Dupont plug, or bend/replace the header. The blue contrast trimmer sits on the backpack facing away from the LCD (adjust from the back); its position is not sourced, so it is not modelled as a component. Measure your own assembly before printing a tight case."
+}

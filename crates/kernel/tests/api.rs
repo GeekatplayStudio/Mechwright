@@ -112,3 +112,89 @@ fn errors_explain_themselves_and_change_nothing() {
         assert_eq!(s.doc, before, "{tool} changed the project although it failed");
     }
 }
+
+#[test]
+fn a_bolt_cuts_a_thread_it_fits_and_the_plate_can_be_checked_for_strength() {
+    let mut s = session();
+    let plate = ok(&mut s, "add_box", json!({"width": 80, "depth": 20, "height": 8, "name": "plate"}));
+    let solid = plate["volume_mm3"].as_f64().unwrap();
+    let bolt = ok(&mut s, "add_fastener", json!({"size": "M4", "length": 12, "position": [0, 0, 8]}));
+    assert_eq!(bolt["print_ready"], true);
+
+    // With no targets given, the plate is found because the bolt passes through it.
+    let cut = ok(&mut s, "cut_fastener_holes", json!({"bolt": bolt["id"]}));
+    let id = cut["cut"][0].clone();
+    let threaded = ok(&mut s, "get_part", json!({"id": id}));
+    assert_eq!(threaded["print_ready"], true);
+    assert!(threaded["volume_mm3"].as_f64().unwrap() < solid - 50.0, "the hole removed material");
+    // The bolt sits in its thread without touching it.
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+
+    assert!(s.call("set_material", &json!({"ids": [id], "material": "unobtainium"})).is_err());
+    ok(&mut s, "set_material", json!({"ids": [id], "material": "petg"}));
+    let weak = ok(&mut s, "estimate_strength", json!({"id": id, "load": "cantilever", "force_n": 200, "axis": "x"}));
+    assert_eq!(weak["material"], "petg");
+    assert_eq!(weak["verdict"], "Fails");
+    assert!(!weak["suggestions"].as_array().unwrap().is_empty());
+    let fine = ok(&mut s, "estimate_strength", json!({"id": id, "load": "cantilever", "force_n": 2, "axis": "x"}));
+    assert_eq!(fine["verdict"], "Ok");
+
+    // A nut cuts nothing.
+    let nut = ok(&mut s, "add_fastener", json!({"size": "M4", "kind": "nut"}));
+    assert!(s.call("cut_fastener_holes", &json!({"bolt": nut["id"], "targets": [id]})).is_err());
+}
+
+#[test]
+fn edges_and_faces_of_a_part_can_be_listed_and_edited() {
+    let mut s = session();
+    let cube = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10}));
+    let id = cube["id"].clone();
+    let edges = ok(&mut s, "list_elements", json!({"id": id}));
+    assert_eq!(edges["count"], 12);
+    let first = edges["elements"][0]["id"].clone();
+
+    let chamfered = ok(&mut s, "chamfer_edges", json!({"id": id, "edges": [first], "distance": 2}));
+    assert_eq!(chamfered["kind"], "mesh");
+    assert_eq!(chamfered["print_ready"], true);
+    assert!((chamfered["volume_mm3"].as_f64().unwrap() - 980.0).abs() < 1e-6);
+
+    // Too big a round is refused with a sentence and changes nothing.
+    assert!(s.call("fillet_edges", &json!({"id": id, "edges": [0], "radius": 50})).is_err());
+    let faces = ok(&mut s, "list_elements", json!({"id": id, "kind": "face"}));
+    assert_eq!(faces["count"], 7);
+    let top = faces["elements"].as_array().unwrap().iter().find(|f| f["normal"][2].as_f64().unwrap() > 0.99).unwrap()["id"].clone();
+    let taller = ok(&mut s, "move_elements", json!({"id": id, "faces": [top], "delta": [0, 0, 5]}));
+    assert_eq!(taller["size"][2], 15.0);
+    let split = ok(&mut s, "split_edge", json!({"id": id, "edge": 0}));
+    assert!(split["vertex"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn a_device_fits_into_a_box_and_gets_a_case() {
+    let mut s = session();
+    assert!(ok(&mut s, "list_devices", json!({}))["count"].as_u64().unwrap() >= 60);
+    let found = ok(&mut s, "list_devices", json!({"search": "pi 5"}));
+    assert_eq!(found["devices"][0]["id"], "raspberry-pi-5");
+
+    // A plain solid box becomes a tray of the right size with posts and openings.
+    let b = ok(&mut s, "add_box", json!({"width": 30, "depth": 30, "height": 10, "name": "tray"}));
+    let fit = ok(&mut s, "fit_device", json!({"id": b["id"], "device": "raspberry-pi-4b", "resize": true}));
+    let tray = ok(&mut s, "get_part", json!({"id": fit["id"]}));
+    assert_eq!(tray["print_ready"], true);
+    assert_eq!(tray["name"], "tray");
+    assert!(tray["size"][0].as_f64().unwrap() > 85.0 && tray["size"][1].as_f64().unwrap() > 56.0);
+    assert_eq!(fit["layout"]["posts"].as_array().unwrap().len(), 4);
+    assert!(!fit["layout"]["cutouts"].as_array().unwrap().is_empty());
+    // The board sits on its posts without cutting into the tray.
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+
+    // A solid part that is not a plain box is refused, and nothing changes.
+    let c = ok(&mut s, "add_cylinder", json!({"diameter": 80, "height": 20}));
+    assert!(s.call("fit_device", &json!({"id": c["id"], "device": "arduino-uno-r3"})).is_err());
+
+    let case = ok(&mut s, "add_enclosure", json!({"device": "arduino uno r3", "position": [200, 0, 0]}));
+    assert_eq!(case["parts"].as_array().unwrap().len(), 2);
+    for id in case["parts"].as_array().unwrap() {
+        assert_eq!(ok(&mut s, "get_part", json!({"id": id}))["print_ready"], true);
+    }
+}

@@ -1,0 +1,76 @@
+{
+  "id": "adafruit-bme280",
+  "name": "Adafruit BME280 breakout, STEMMA QT version (PID 2652)",
+  "maker": "Adafruit",
+  "family": "sensor",
+  "aliases": [
+    "adafruit bme280",
+    "bme280",
+    "adafruit 2652",
+    "bme280 stemma qt",
+    "adafruit bmp280"
+  ],
+  "board": {
+    "width": 25.4,
+    "depth": 17.78,
+    "thickness": 1.6,
+    "corner_radius": 2.54
+  },
+  "holes": [
+    {
+      "x": 2.54,
+      "y": 2.54,
+      "diameter": 2.54,
+      "plated": false
+    },
+    {
+      "x": 22.86,
+      "y": 2.54,
+      "diameter": 2.54,
+      "plated": false
+    },
+    {
+      "x": 2.54,
+      "y": 15.24,
+      "diameter": 2.5,
+      "plated": true
+    },
+    {
+      "x": 22.86,
+      "y": 15.24,
+      "diameter": 2.5,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "other",
+      "name": "STEMMA QT / JST SH 4-pin (left)",
+      "x": 0.454,
+      "y": 5.79,
+      "w": 4.3,
+      "d": 6.1,
+      "h": 3.0,
+      "side": "top",
+      "exits": "-x",
+      "overhang": 0.0
+    },
+    {
+      "kind": "other",
+      "name": "STEMMA QT / JST SH 4-pin (right)",
+      "x": 20.646,
+      "y": 5.89,
+      "w": 4.3,
+      "d": 6.1,
+      "h": 3.0,
+      "side": "top",
+      "exits": "+x",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 3.0,
+  "max_height_bottom": 0.0,
+  "source": "https://github.com/adafruit/Adafruit-BMP280-Breakout-PCB/blob/master/Adafruit%20BMP280%20STEMMA%20QT.brd",
+  "accuracy": "official-drawing",
+  "notes": "STEMMA QT revision, 1.0 x 0.7 inch. Outline (25.4 x 17.78 mm, 2.54 mm corner radius), the four hole centres and drills, and the connector positions are read from Adafruit's Eagle board file (source URL; Adafruit's guide states the BME280 STEMMA QT board uses the same PCB as the BMP280) and agree with the fab print on learn.adafruit.com (holes 0.80 inch apart, 0.10 inch from the edges, rows 0.50 inch apart). The two holes on the header (-y) side are plain 2.54 mm drills, the two on the +y side are plated 2.5 mm holes. 7-pin 2.54 mm header row (VIN 3Vo GND SCK SDO SDI CS) is on the -y edge, centred at x 12.7, y 2.54, end pins at x 5.08 and 20.32; the header ships loose so it is not modelled. NOT from the Adafruit drawing: connector footprints are the package outline in the board file; connector height 3.0 mm is rounded up from the JST SH side-entry header drawing (dimension read as about 2.95 mm, partly cropped in my copy); PCB thickness 1.6 mm is assumed. The older non-QT revision has a different outline and is not covered."
+}

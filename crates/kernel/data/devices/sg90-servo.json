@@ -1,0 +1,45 @@
+{
+  "id": "sg90-servo",
+  "name": "SG90 9 g micro servo",
+  "maker": "TowerPro (and many clones)",
+  "family": "other",
+  "aliases": [
+    "sg90",
+    "sg-90",
+    "micro servo",
+    "9g servo",
+    "tower pro sg90"
+  ],
+  "board": {
+    "width": 32.2,
+    "depth": 11.8,
+    "thickness": 16.0,
+    "corner_radius": 0.0
+  },
+  "holes": [],
+  "components": [
+    {
+      "kind": "other",
+      "name": "Upper case, output shaft and horn",
+      "x": 5.0,
+      "y": 0.0,
+      "w": 22.2,
+      "d": 11.8,
+      "h": 15.0,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 15.0,
+  "max_height_bottom": 0.0,
+  "source": "https://www.brain.rcast.u-tokyo.ac.jp/aad/wp-content/uploads/2024/12/SG90_a.pdf",
+  "accuracy": "approximate",
+  "notes": "Clones vary; measure your servo. Modelled with the output shaft pointing up: the 'board' is the mounting-tab plane, 32.2 mm over the two tabs (X) x 11.8 mm body width (Y); thickness 16 = the part of the body below the tabs that drops through the panel; the component is everything above the tab plane. From the dimensioned sketch on the TowerPro-branded SG90 sheet (source URL, a university-hosted copy of unknown origin): body 22.2 x 11.8 mm, 32.2 mm over the tabs, 16 mm from the case bottom to the tabs, 31 mm overall height including the horn (so 15 mm above the tab plane); the body is assumed centred between the tabs. A second dimensioned drawing (Luxorparts/Kjell SG90 datasheet, kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf) gives body 22.8 x 12.4 mm, 32.0 mm over the tabs, 15.6 mm bottom to tab and 26.7 mm to the top of the case. Holes are NOT listed: neither drawing dimensions the tab hole spacing or diameter (the tabs have one open-ended slot each, on the centreline, between the body end and the tab end). The cable leaves the case near the bottom on one short side; allow room for it. panel_cutout uses the larger of the two documented body sizes.",
+  "panel_cutout": {
+    "shape": "rect",
+    "width": 22.8,
+    "depth": 12.4,
+    "notes": "Opening for the servo body to drop through so the tabs rest on the panel. 22.8 x 12.4 is the larger documented body size (other drawing: 22.2 x 11.8); no clearance included."
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "id": "tft-ili9341-24-spi",
+  "name": "2.4 inch SPI TFT module 240x320, ILI9341, red PCB with SD slot (LCDwiki MSP2402)",
+  "maker": "Generic (drawing: LCDwiki / QDtech MSP2402, MSP2401 without touch)",
+  "family": "display",
+  "aliases": [
+    "ili9341",
+    "2.4 tft",
+    "tft 2.4 spi",
+    "msp2402",
+    "msp2401",
+    "2.4 inch spi tft",
+    "red tft"
+  ],
+  "board": {
+    "width": 42.72,
+    "depth": 77.18,
+    "thickness": 1.6,
+    "corner_radius": 0.0
+  },
+  "holes": [
+    {
+      "x": 3.0,
+      "y": 6.92,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 39.72,
+      "y": 6.92,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 3.0,
+      "y": 74.18,
+      "diameter": 3.2,
+      "plated": true
+    },
+    {
+      "x": 39.72,
+      "y": 74.18,
+      "diameter": 3.2,
+      "plated": true
+    }
+  ],
+  "components": [
+    {
+      "kind": "screen",
+      "name": "TFT panel",
+      "x": 0.0,
+      "y": 10.41,
+      "w": 42.72,
+      "d": 60.26,
+      "h": 2.7,
+      "side": "top",
+      "exits": "up",
+      "overhang": 0.0,
+      "active": {
+        "x": 3.0,
+        "y": 18.96,
+        "w": 36.72,
+        "d": 48.96
+      }
+    },
+    {
+      "kind": "pin_header",
+      "name": "SPI header J2 1x14",
+      "x": 3.58,
+      "y": 0.73,
+      "w": 35.56,
+      "d": 2.54,
+      "h": 8.38,
+      "side": "bottom",
+      "exits": "none",
+      "overhang": 0.0
+    },
+    {
+      "kind": "sd_card",
+      "name": "SD card socket",
+      "x": 1.1,
+      "y": 35.0,
+      "w": 16.6,
+      "d": 25.7,
+      "h": 3.0,
+      "side": "bottom",
+      "exits": "-x",
+      "overhang": 0.0
+    }
+  ],
+  "max_height_top": 2.7,
+  "max_height_bottom": 8.38,
+  "source": "https://www.lcdwiki.com/res/MSP2402/MSP2401_Size.pdf",
+  "accuracy": "measured-by-third-party",
+  "notes": "Portrait, image upright (12 o'clock panel); 14-pin header J2 along the -y (bottom) edge, pin 1 (VCC) at x = 37.87 and pin 14 at x = 4.85, y = 2.0. From the LCDwiki 'LCM OUTLINE MSP2401' drawing V1.0 (page http://www.lcdwiki.com/2.4inch_SPI_Module_ILI9341_SKU:MSP2402): PCB 42.72 x 77.18 x 1.60; holes 4 x 3.20 mm (4.70 pad), pitch 36.72 x 67.26, 3.00 mm from the left/right/top edges (so 6.92 mm from the bottom edge, derived); panel (backlight frame) 42.72 x 60.26 starting 6.51 mm below the top edge; active area 36.72 x 48.96 starting 9.26 mm below the top edge, 3.00 mm from each side; panel 2.20 + 0.50 tape = 2.7 mm above the PCB (4.30 total without header); header 8.38 mm below the PCB (2.54 plastic + 5.84 pin), solder ends stand about 1.2 mm above the top face; back-side SMD max 3.00 mm. The drawing is the no-touch MSP2401; the touch version MSP2402 has the same PCB with a touch panel on top (touch panel thickness not given on this drawing, 1.2 mm on the 2.8 inch drawing) so allow about 3.9 mm on top for it. SD socket: only its centre (29.32 mm from the top edge) is dimensioned; its footprint (x, w, d) was scaled off the back view and is good to about +/- 1.5 mm; the card is inserted from the -x edge (left side seen from the front) and sticks out past the board when inserted. There is also an unpopulated 4-pad SD header J4 near the top edge (pads at x = 17.23 to 24.85, 2.17 mm from the top edge), not modelled. Clones from other sellers follow this layout closely but are not guaranteed identical."
+}
