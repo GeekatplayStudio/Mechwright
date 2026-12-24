@@ -1,0 +1,32 @@
+{
+  "id": "geekatplay-dark",
+  "name": "Geekatplay Dark",
+  "author": "Geekatplay Studio",
+  "dark": true,
+  "colors": {
+    "background": "#111315",
+    "panel": "#17191c",
+    "elevated": "#1e2126",
+    "hover": "#262a30",
+    "input": "#111315",
+    "border": "#272b31",
+    "text": "#e6e8eb",
+    "text_muted": "#9097a0",
+    "accent": "#d9a441",
+    "on_accent": "#1a1408",
+    "success": "#4cc38a",
+    "warning": "#e0a64a",
+    "danger": "#ef6f68",
+    "canvas": "#121212",
+    "mask": "#ff3fa4",
+    "accent_2": "#f0c364"
+  },
+  "shape": {
+    "corner_radius": 6.0,
+    "spacing": 8.0,
+    "border_width": 1.0,
+    "text_size": 13.0,
+    "panel_radius": 8.0,
+    "shadow": 1.0
+  }
+}

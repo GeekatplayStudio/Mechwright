@@ -1,1 +1,74 @@
-# Mechwright
+# Mechwright Studio
+
+Engineering design for 3D printing: containers, brackets, gears, hinged assemblies. Every part is a closed solid measured in millimetres, so what you design is what prints.
+
+Written in Rust. Windows is the main platform; the code is also meant to build on macOS and Linux.
+
+## What it does
+
+- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
+- Ready-made boxes, cylinders, cones, spheres, ovals, pyramids and prisms, solid or hollow with a set wall thickness, with optional modelled infill.
+- Join, cut out and keep-overlap between parts, always reversible.
+- Raised text from any installed font.
+- Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
+- Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
+- One view or the four standard engineering views.
+- Export to 3MF and STL, with a printability check on every part.
+- Control from AI assistants over MCP, and from scripts over the command line.
+- Themes, English and Russian, floating panels, automatic recovery after a crash.
+
+## Install
+
+Download or clone this repository, then run the installer for your system from the project folder. It installs the tools needed to build the program, builds it, and installs it for your user account.
+
+| System | Do this |
+|---|---|
+| Windows 10 or 11 | Double-click `install.bat` |
+| macOS, Linux | Run `./install.sh` in a terminal |
+
+What the installer sets up:
+
+| | Windows | macOS and Linux |
+|---|---|---|
+| Rust (the compiler) | through winget | through rustup |
+| C++ build tools | Microsoft Build Tools, through winget (large download) | Xcode command line tools on macOS; compiler and window-system packages on Linux (asks for your password) |
+| The program | `%LOCALAPPDATA%\Programs\Mechwright\mechwright.exe`, with Start menu and desktop shortcuts | `~/.local/bin/mechwright`, with a menu entry on Linux |
+
+Anything already installed is left as it is. The first build takes several minutes.
+
+To remove the program: `install.bat -Uninstall` on Windows, `./install.sh --uninstall` elsewhere. Your projects and settings are kept.
+
+### Build by hand
+
+With Rust installed:
+
+```
+cargo run --release -p mechwright
+cargo run --release -p mechwright -- samples/demo.gpb
+```
+
+The program is `target/release/mechwright` (`mechwright.exe` on Windows).
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Using the program |
+| [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
+| [docs/API.md](docs/API.md) | Every tool and its arguments (generated from the program) |
+
+## Develop
+
+```
+cargo test --workspace
+cargo run -p gp_kernel --example demo                 # rewrites samples/demo.gpb
+cargo run -p mechwright -- --api-docs > docs/API.md   # after changing the API
+```
+
+A test fails if `docs/API.md` no longer matches the program, or if a translation is missing in any language.
+
+## Licence
+
+Copyright © 2026 Geekatplay Studio. Released under the [MIT License](LICENSE).
+
+The bundled Inter typeface is © The Inter Project Authors, under the SIL Open Font License 1.1 ([crates/app/assets/fonts/OFL.txt](crates/app/assets/fonts/OFL.txt)).

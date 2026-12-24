@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/kernel", "crates/theme", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Geekatplay Studio"]
+repository = "https://github.com/GeekatplayStudio/Mechwright"
+
+[profile.dev]
+opt-level = 1
+# Enough for readable backtraces in crash.log; full debug info made every
+# link take minutes.
+debug = "line-tables-only"
+
+# Geometry is unusably slow unoptimised; keep dependencies fast in debug builds.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"

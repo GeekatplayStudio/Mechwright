@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": 1,
+      "name": "tray",
+      "shape": {
+        "Extrude": {
+          "profile": {
+            "Rect": {
+              "w": 70.0,
+              "h": 50.0,
+              "radius": 8.0
+            }
+          },
+          "height": 24.0,
+          "top_scale": 1.0,
+          "twist_deg": 0.0,
+          "segments": 32
+        }
+      },
+      "fill": {
+        "Shell": {
+          "wall": 2.0,
+          "open_top": true,
+          "infill": 0.0
+        }
+      },
+      "transform": {
+        "pos": [
+          -70.0,
+          50.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        185,
+        190,
+        198
+      ],
+      "visible": true
+    },
+    {
+      "id": 4,
+      "name": "block with hole",
+      "shape": {
+        "Group": {
+          "op": "Subtract",
+          "children": [
+            {
+              "shape": {
+                "Box": {
+                  "size": [
+                    40.0,
+                    30.0,
+                    20.0
+                  ]
+                }
+              },
+              "fill": "Solid",
+              "transform": {
+                "pos": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "rot_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            },
+            {
+              "shape": {
+                "Cylinder": {
+                  "radius": 6.0,
+                  "top_radius": 6.0,
+                  "height": 30.0,
+                  "segments": 32
+                }
+              },
+              "fill": "Solid",
+              "transform": {
+                "pos": [
+                  0.0,
+                  0.0,
+                  -5.0
+                ],
+                "rot_deg": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          -70.0,
+          -40.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        217,
+        164,
+        65
+      ],
+      "visible": true
+    },
+    {
+      "id": 5,
+      "name": "gear 1",
+      "shape": {
+        "Gear": {
+          "kind": "Spur",
+          "module": 2.0,
+          "teeth": 14,
+          "pressure_angle_deg": 20.0,
+          "thickness": 8.0,
+          "bore": 5.0,
+          "backlash": 0.1,
+          "flank_points": 4
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          20.0,
+          -30.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        226,
+        125,
+        74
+      ],
+      "visible": true
+    },
+    {
+      "id": 6,
+      "name": "gear 2",
+      "shape": {
+        "Gear": {
+          "kind": "Spur",
+          "module": 2.0,
+          "teeth": 32,
+          "pressure_angle_deg": 20.0,
+          "thickness": 8.0,
+          "bore": 5.0,
+          "backlash": 0.1,
+          "flank_points": 4
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          66.35238514008876,
+          -30.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          174.375
+        ]
+      },
+      "color": [
+        178,
+        132,
+        222
+      ],
+      "visible": true
+    },
+    {
+      "id": 9,
+      "name": "lid",
+      "shape": {
+        "Box": {
+          "size": [
+            70.0,
+            50.0,
+            2.0
+          ]
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          -70.0,
+          50.0,
+          24.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        185,
+        190,
+        198
+      ],
+      "visible": true
+    },
+    {
+      "id": 11,
+      "name": "pyramid 1",
+      "shape": {
+        "Pyramid": {
+          "sides": 4,
+          "radius": 18.0,
+          "top_scale": 0.0,
+          "height": 26.0
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          40.0,
+          60.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        110,
+        168,
+        254
+      ],
+      "visible": true
+    },
+    {
+      "id": 12,
+      "name": "sphere 1",
+      "shape": {
+        "Sphere": {
+          "radius": 14.0,
+          "segments": 32
+        }
+      },
+      "fill": "Solid",
+      "transform": {
+        "pos": [
+          85.0,
+          60.0,
+          0.0
+        ],
+        "rot_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "color": [
+        76,
+        195,
+        138
+      ],
+      "visible": true
+    }
+  ],
+  "joints": [
+    {
+      "id": 7,
+      "name": "hinge 7",
+      "part": 5,
+      "kind": "Hinge",
+      "origin": [
+        20.0,
+        -30.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limited": false,
+      "min": -90.0,
+      "max": 90.0,
+      "value": 0.0
+    },
+    {
+      "id": 8,
+      "name": "hinge 8",
+      "part": 6,
+      "kind": "Hinge",
+      "origin": [
+        66.35238514008876,
+        -30.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limited": false,
+      "min": -90.0,
+      "max": 90.0,
+      "value": 0.0
+    },
+    {
+      "id": 10,
+      "name": "hinge 10",
+      "part": 9,
+      "kind": "Hinge",
+      "origin": [
+        -70.0,
+        75.0,
+        24.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "limited": true,
+      "min": -110.0,
+      "max": 0.0,
+      "value": -35.0
+    }
+  ],
+  "links": [
+    {
+      "driver": 7,
+      "driven": 8,
+      "ratio": -0.4375,
+      "offset": 0.0
+    }
+  ],
+  "next_id": 13
+}

@@ -1,0 +1,32 @@
+{
+  "id": "midnight",
+  "name": "Midnight",
+  "author": "Geekatplay Studio",
+  "dark": true,
+  "colors": {
+    "background": "#0a0d18",
+    "panel": "#10152a",
+    "elevated": "#182040",
+    "hover": "#232c52",
+    "input": "#0a0d18",
+    "border": "#283258",
+    "text": "#e8ecf8",
+    "text_muted": "#a3acc8",
+    "accent": "#86adff",
+    "on_accent": "#060a1c",
+    "success": "#5fd6a0",
+    "warning": "#f0b357",
+    "danger": "#ff9090",
+    "canvas": "#0a0d18",
+    "mask": "#ff4fb0",
+    "accent_2": "#a9c4ff"
+  },
+  "shape": {
+    "corner_radius": 6.0,
+    "spacing": 8.0,
+    "border_width": 1.0,
+    "text_size": 13.0,
+    "panel_radius": 8.0,
+    "shadow": 1.0
+  }
+}

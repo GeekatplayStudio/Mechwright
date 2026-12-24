@@ -1,0 +1,210 @@
+//! Mechwright Studio: simple, exact mechanical design for 3D printing.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod camera;
+mod fonts;
+mod i18n;
+mod link;
+mod mcp;
+mod model;
+mod panels;
+mod render;
+mod skin;
+mod ui;
+mod viewport;
+
+use std::path::PathBuf;
+
+use eframe::egui;
+
+use app::{App, Pending};
+use model::{DrawOptions, ViewColors};
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let skin = self.skin.clone();
+
+        // Closing the window with unsaved work asks first.
+        if ctx.input(|i| i.viewport().close_requested()) && self.dirty {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_discard = Some(Pending::Quit);
+        }
+
+        ui::shortcuts(self, ui);
+        self.link(&ctx);
+        let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
+        self.tick(dt);
+        if self.playing {
+            ctx.request_repaint();
+        }
+
+        // Build what changed before anything draws it.
+        let grid = mix_grid(&skin);
+        let options = DrawOptions {
+            selection: self.selection.clone(),
+            hover: self.hover,
+            show_grid: self.settings.show_grid,
+            show_edges: self.settings.show_edges,
+            grid_step: self.settings.grid_step,
+            check_clashes: self.check_clashes,
+            colors: grid,
+        };
+        self.scene.refresh(&self.doc, &self.fonts, &options);
+
+        let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
+        egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| ui::menu_bar(self, ui));
+        egui::Panel::top("options")
+            .frame(bar(skin.elevated, 0).stroke(skin.outline()))
+            .exact_size(44.0)
+            .show_separator_line(false)
+            .show(ui, |ui| ui::options_bar(self, ui));
+        egui::Panel::bottom("status")
+            .frame(bar(skin.panel, 0))
+            .exact_size(28.0)
+            .show(ui, |ui| ui::status_bar(self, ui));
+        egui::Panel::left("tools")
+            .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin::symmetric(4, 0)))
+            .exact_size(52.0)
+            .resizable(false)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| ui::toolbar(self, ui));
+            });
+        if self.settings.show_right_panel && panels::any_docked(self) {
+            egui::Panel::right("side")
+                .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin::same(8)))
+                .default_size(340.0)
+                .size_range(280.0..=520.0)
+                .show(ui, |ui| panels::side(self, ui));
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(skin.background))
+            .show(ui, |ui| viewport::show(self, ui));
+
+        panels::floating(self, ui);
+        ui::dialogs(self, ui);
+        ui::toasts(self, ui);
+        self.end_frame(&ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.skin.background.to_normalized_gamma_f32()
+    }
+}
+
+/// Viewport line colours derived from the theme, as Meshwright draws them.
+fn mix_grid(skin: &skin::Skin) -> ViewColors {
+    ViewColors {
+        grid: skin::mix(skin.background, skin.text, 0.07),
+        grid_major: skin::mix(skin.background, skin.text, 0.16),
+        edge: skin::mix(skin.background, skin.text, if skin.dark { 0.08 } else { 0.75 }),
+        selected: skin.accent_2,
+        hover: skin.text,
+        clash: skin.danger,
+        axis_x: skin::mix(skin.background, egui::Color32::from_rgb(0xe5, 0x53, 0x4b), 0.7),
+        axis_y: skin::mix(skin.background, skin.success, 0.7),
+    }
+}
+
+/// Write what went wrong where the user (and we) can find it. The recovery
+/// copy of the document is saved continuously, so no work is lost.
+fn install_crash_log() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let dir = app::data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let trace = std::backtrace::Backtrace::force_capture();
+        let text = format!("Mechwright Studio {}\n{info}\n\n{trace}\n", env!("CARGO_PKG_VERSION"));
+        let _ = std::fs::write(dir.join("crash.log"), text);
+        default(info);
+    }));
+}
+
+const HELP: &str = "Mechwright Studio
+
+Usage:
+  mechwright [FILE.gpb]            Open the window, optionally with a project
+  mechwright --mcp [FILE.gpb]      Run as an MCP server on stdin/stdout (no window);
+                                `mechwright mcp` does the same
+  mechwright --call TOOL [JSON] [--project FILE.gpb] [--save]
+                                Run one API tool and print its JSON result
+  mechwright --tools               Print every tool with its JSON schema
+  mechwright --api-docs            Print the API reference as Markdown
+  mechwright --version             Print the version
+";
+
+fn session(project: Option<&str>) -> Result<gp_kernel::api::Session, String> {
+    let fonts = fonts::SystemFonts::scan();
+    let names = fonts.names().map(str::to_owned).collect();
+    let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+    if let Some(path) = project {
+        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+        session.call("open_project", &serde_json::json!({ "path": path })).map_err(|e| e.to_string())?;
+    }
+    Ok(session)
+}
+
+/// Commands that run without a window. `None` means: open the window.
+fn command_line(args: &[String]) -> Option<Result<(), String>> {
+    let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).map(String::as_str);
+    Some(match args.first().map(String::as_str)? {
+        "--version" | "-V" => {
+            println!("{}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        "--help" | "-h" => {
+            print!("{HELP}");
+            Ok(())
+        }
+        "--api-docs" => {
+            print!("{}", mcp::api_markdown());
+            Ok(())
+        }
+        "--tools" => {
+            let list: Vec<_> = gp_kernel::api::tools()
+                .iter()
+                .chain(mcp::link_tools().iter())
+                .map(|t| serde_json::json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema, "readOnly": t.read_only}))
+                .collect();
+            println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+            Ok(())
+        }
+        "--mcp" | "mcp" => session(args.get(1).map(String::as_str)).and_then(|s| mcp::serve(s).map_err(|e| e.to_string())),
+        "--call" => (|| {
+            let tool = args.get(1).ok_or("--call needs a tool name; see --tools")?;
+            let json = args.get(2).filter(|a| !a.starts_with("--")).map_or("{}", String::as_str);
+            let arguments: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("the arguments are not valid JSON: {e}"))?;
+            let mut s = session(after("--project"))?;
+            let value = mcp::call(&mut s, tool, &arguments)?;
+            if args.iter().any(|a| a == "--save") {
+                s.call("save_project", &serde_json::json!({})).map_err(|e| e.to_string())?;
+            }
+            println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            Ok(())
+        })(),
+        flag if flag.starts_with("--") => Err(format!("unknown option {flag}\n\n{HELP}")),
+        _ => return None,
+    })
+}
+
+fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(outcome) = command_line(&args) {
+        if let Err(message) = outcome {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    install_crash_log();
+    let open = std::env::args_os().nth(1).map(PathBuf::from).map(|p| std::path::absolute(&p).unwrap_or(p));
+    let viewport = egui::ViewportBuilder::default()
+        .with_title("Mechwright Studio")
+        .with_app_id("mechwright")
+        .with_inner_size([1440.0, 900.0])
+        .with_min_inner_size([960.0, 600.0]);
+    let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
+    eframe::run_native("Mechwright Studio", options, Box::new(|cc| Ok(Box::new(App::new(cc, open)))))
+}

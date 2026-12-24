@@ -1,0 +1,289 @@
+//! Parametric shapes and how they turn into solids.
+//!
+//! Every shape is built resting on Z = 0 and centred on the Z axis, so parts
+//! land on the build plate when dropped into the scene.
+
+use glam::{DMat4, DQuat, DVec3, EulerRot};
+use manifold_rust::cross_section::CrossSection;
+use manifold_rust::linalg::{Vec2, Vec3};
+use manifold_rust::manifold::Manifold;
+use manifold_rust::types::OpType;
+use serde::{Deserialize, Serialize};
+
+use crate::gears::GearSpec;
+use crate::mesh::{BoolOp, Solid};
+use crate::profile::{self, Profile};
+use crate::text::{FontProvider, text_section};
+use crate::{KernelError, Result, positive};
+
+/// Position and orientation of a part. Sizes live in the shape itself, so
+/// there is deliberately no scale: dimensions stay exact.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Transform {
+    pub pos: [f64; 3],
+    /// Rotation about X, then Y, then Z, in degrees.
+    pub rot_deg: [f64; 3],
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self { pos: [0.0; 3], rot_deg: [0.0; 3] }
+    }
+}
+
+impl Transform {
+    pub fn at(pos: [f64; 3]) -> Self {
+        Self { pos, ..Default::default() }
+    }
+
+    pub fn rotation(&self) -> DQuat {
+        let [x, y, z] = self.rot_deg.map(f64::to_radians);
+        DQuat::from_euler(EulerRot::ZYX, z, y, x)
+    }
+
+    pub fn matrix(&self) -> DMat4 {
+        DMat4::from_rotation_translation(self.rotation(), DVec3::from_array(self.pos))
+    }
+}
+
+/// What is inside a shape.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Fill {
+    Solid,
+    /// Walls of `wall` thickness around a cavity.
+    Shell {
+        wall: f64,
+        /// Leave the top off: a container instead of a sealed body.
+        open_top: bool,
+        /// 0–1: how much of the cavity is filled with a rib grid.
+        infill: f64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Child {
+    pub shape: Shape,
+    pub fill: Fill,
+    pub transform: Transform,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Shape {
+    Box { size: [f64; 3] },
+    /// Cylinder, or a cone when the radii differ (`top_radius` may be 0).
+    Cylinder { radius: f64, top_radius: f64, height: f64, segments: u32 },
+    /// Regular pyramid or prism; `top_scale` 0 is a point, 1 a prism.
+    Pyramid { sides: u32, radius: f64, top_scale: f64, height: f64 },
+    Sphere { radius: f64, segments: u32 },
+    Ellipsoid { radii: [f64; 3], segments: u32 },
+    /// A drawn profile pulled up to `height`.
+    Extrude { profile: Profile, height: f64, top_scale: f64, twist_deg: f64, segments: u32 },
+    Text { text: String, font: String, size: f64, height: f64 },
+    Gear(GearSpec),
+    /// Several shapes combined. For `Subtract` the first child is the body
+    /// and the rest are cut out of it.
+    Group { op: BoolOp, children: Vec<Child> },
+}
+
+const ONE: Vec2 = Vec2 { x: 1.0, y: 1.0 };
+/// How far an open cavity pokes out of the top, so the cut is clean.
+const OVERSHOOT: f64 = 1.0;
+
+fn up(z: f64) -> Vec3 {
+    Vec3::new(0.0, 0.0, z)
+}
+
+/// A profile pulled from Z = 0 to `height`, with optional taper and twist.
+fn prism(cs: &CrossSection, height: f64, top_scale: f64, twist: f64) -> Manifold {
+    let div = if twist.abs() > 1e-9 { ((twist.abs() / 6.0).ceil() as i32).max(2) } else { 0 };
+    let s = top_scale.max(0.0);
+    Manifold::extrude(&cs.to_polygons(), height, div, twist, Vec2::new(s, s))
+}
+
+impl Shape {
+    /// Short stable name, used for default part names and translation keys.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Shape::Box { .. } => "box",
+            Shape::Cylinder { top_radius, radius, .. } if top_radius != radius => "cone",
+            Shape::Cylinder { .. } => "cylinder",
+            Shape::Pyramid { top_scale, .. } if *top_scale >= 1.0 => "prism",
+            Shape::Pyramid { .. } => "pyramid",
+            Shape::Sphere { .. } => "sphere",
+            Shape::Ellipsoid { .. } => "ellipsoid",
+            Shape::Extrude { profile: Profile::Path { .. }, .. } => "wall",
+            Shape::Extrude { .. } => "extrusion",
+            Shape::Text { .. } => "text",
+            Shape::Gear(_) => "gear",
+            Shape::Group { .. } => "group",
+        }
+    }
+
+    /// The section and vertical parameters of shapes that are a profile
+    /// pulled upward: (section, height, top scale, twist).
+    fn as_prism(&self) -> Result<Option<(CrossSection, f64, f64, f64)>> {
+        Ok(match self {
+            Shape::Box { size } => {
+                positive("height", size[2])?;
+                Some((Profile::rect(size[0], size[1]).section(4)?, size[2], 1.0, 0.0))
+            }
+            Shape::Cylinder { radius, top_radius, height, segments } => {
+                let r = positive("radius", *radius)?;
+                if !(top_radius.is_finite() && *top_radius >= 0.0) {
+                    return Err(KernelError::InvalidDimension("top radius cannot be negative".into()));
+                }
+                Some((Profile::circle(r).section(*segments)?, positive("height", *height)?, top_radius / r, 0.0))
+            }
+            Shape::Pyramid { sides, radius, top_scale, height } => Some((
+                Profile::Ngon { sides: *sides, radius: *radius }.section(*sides)?,
+                positive("height", *height)?,
+                top_scale.clamp(0.0, 4.0),
+                0.0,
+            )),
+            Shape::Extrude { profile, height, top_scale, twist_deg, segments } => Some((
+                profile.section(*segments)?,
+                positive("height", *height)?,
+                top_scale.clamp(0.0, 4.0),
+                *twist_deg,
+            )),
+            _ => None,
+        })
+    }
+
+    fn outer(&self, fonts: &dyn FontProvider) -> Result<Manifold> {
+        if let Some((cs, h, s, twist)) = self.as_prism()? {
+            return Ok(prism(&cs, h, s, twist));
+        }
+        Ok(match self {
+            Shape::Sphere { radius, segments } => {
+                let r = positive("radius", *radius)?;
+                Manifold::sphere(r, (*segments).clamp(4, 360) as i32).translate(up(r))
+            }
+            Shape::Ellipsoid { radii, segments } => {
+                for r in radii {
+                    positive("radius", *r)?;
+                }
+                Manifold::sphere(1.0, (*segments).clamp(4, 360) as i32)
+                    .scale(Vec3::new(radii[0], radii[1], radii[2]))
+                    .translate(up(radii[2]))
+            }
+            Shape::Text { text, font, size, height } => {
+                let bytes = fonts
+                    .font(font)
+                    .ok_or_else(|| KernelError::Font(format!("font “{font}” was not found")))?;
+                let cs = text_section(text, &bytes, *size, 3)?;
+                let b = cs.bounds();
+                let centre = Vec2::new(-(b.min.x + b.max.x) / 2.0, -(b.min.y + b.max.y) / 2.0);
+                prism(&cs.translate(centre), positive("height", *height)?, 1.0, 0.0)
+            }
+            Shape::Gear(spec) => spec.build()?.0,
+            Shape::Group { op, children } => {
+                let mut parts = Vec::with_capacity(children.len());
+                for c in children {
+                    parts.push(build(&c.shape, &c.fill, fonts)?.transformed(&c.transform.matrix()).0);
+                }
+                if parts.is_empty() {
+                    return Err(KernelError::Empty);
+                }
+                match op {
+                    BoolOp::Add => Manifold::batch_boolean(&parts, OpType::Add),
+                    BoolOp::Intersect => Manifold::batch_boolean(&parts, OpType::Intersect),
+                    BoolOp::Subtract => {
+                        if parts.len() == 1 {
+                            parts.remove(0)
+                        } else {
+                            let cutters = Manifold::batch_boolean(&parts[1..], OpType::Add);
+                            parts[0].difference(&cutters)
+                        }
+                    }
+                }
+            }
+            _ => unreachable!("prism shapes are handled above"),
+        })
+    }
+
+    /// The empty space inside a shell, or `None` when the walls would meet.
+    fn cavity(&self, wall: f64, open_top: bool) -> Result<Option<Manifold>> {
+        if let Some((cs, h, s, twist)) = self.as_prism()? {
+            if h <= wall * if open_top { 1.0 } else { 2.0 } {
+                return Ok(None);
+            }
+            let inner = profile::offset(&cs, -wall);
+            if inner.is_empty() || inner.area() < 1e-9 {
+                return Ok(None);
+            }
+            // Build the inner body past the top, then trim, so taper and
+            // twist follow the outside exactly.
+            let tall = h + OVERSHOOT;
+            let k = tall / h;
+            let body = prism(&inner, tall, (1.0 + (s - 1.0) * k).max(0.0), twist * k);
+            let mut c = body.trim_by_plane(up(1.0), wall);
+            if !open_top {
+                c = c.trim_by_plane(up(-1.0), -(h - wall));
+            }
+            return Ok((!c.is_empty()).then_some(c));
+        }
+        Ok(match self {
+            Shape::Sphere { radius, segments } if *radius > wall => Some(
+                Manifold::sphere(radius - wall, (*segments).clamp(4, 360) as i32).translate(up(*radius)),
+            ),
+            Shape::Ellipsoid { radii, segments } if radii.iter().all(|r| *r > wall) => Some(
+                Manifold::sphere(1.0, (*segments).clamp(4, 360) as i32)
+                    .scale(Vec3::new(radii[0] - wall, radii[1] - wall, radii[2] - wall))
+                    .translate(up(radii[2])),
+            ),
+            _ => None,
+        })
+    }
+
+    /// Whether a wall thickness means anything for this shape.
+    pub fn supports_shell(&self) -> bool {
+        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Group { .. })
+    }
+}
+
+/// A square grid of ribs covering `cavity`, filling about `fraction` of it.
+fn rib_grid(cavity: &Manifold, rib: f64, fraction: f64) -> Manifold {
+    let b = cavity.bounding_box();
+    // Two crossing sets of ribs of width t at pitch p cover 1 - (1 - t/p)^2.
+    let pitch = rib / (1.0 - (1.0 - fraction).sqrt());
+    let (w, d) = (b.max.x - b.min.x, b.max.y - b.min.y);
+    let mut bars = Vec::new();
+    let count = |len: f64| ((len / pitch).floor() as i64).clamp(0, 400);
+    for i in 0..=count(w) {
+        let x = (b.min.x + b.max.x) / 2.0 + (i as f64 - count(w) as f64 / 2.0) * pitch;
+        bars.push(CrossSection::square_vec2(Vec2::new(rib, d + 2.0), true).translate(Vec2::new(x, (b.min.y + b.max.y) / 2.0)));
+    }
+    for i in 0..=count(d) {
+        let y = (b.min.y + b.max.y) / 2.0 + (i as f64 - count(d) as f64 / 2.0) * pitch;
+        bars.push(CrossSection::square_vec2(Vec2::new(w + 2.0, rib), true).translate(Vec2::new((b.min.x + b.max.x) / 2.0, y)));
+    }
+    let grid = CrossSection::batch_boolean(&bars, OpType::Add);
+    Manifold::extrude(&grid.to_polygons(), b.max.z - b.min.z, 0, 0.0, ONE)
+        .translate(up(b.min.z))
+        .intersection(cavity)
+}
+
+/// Build a shape with its fill into a solid.
+pub fn build(shape: &Shape, fill: &Fill, fonts: &dyn FontProvider) -> Result<Solid> {
+    crate::guarded(|| {
+        let outer = shape.outer(fonts)?;
+        let Fill::Shell { wall, open_top, infill } = *fill else {
+            return Solid::checked(outer);
+        };
+        let wall = positive("wall thickness", wall)?;
+        let infill = if infill.is_finite() { infill.clamp(0.0, 1.0) } else { 0.0 };
+        if infill >= 0.995 {
+            return Solid::checked(outer);
+        }
+        let Some(cavity) = shape.cavity(wall, open_top)? else {
+            // Walls meet in the middle: the part is simply solid.
+            return Solid::checked(outer);
+        };
+        let mut result = outer.difference(&cavity);
+        if infill > 0.005 {
+            result = result.union(&rib_grid(&cavity, wall.max(0.8), infill));
+        }
+        Solid::checked(result)
+    })
+}

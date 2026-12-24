@@ -1,0 +1,826 @@
+//! The window around the views: menus, the tool options bar, the toolbar,
+//! the status bar, dialogs and messages.
+
+use eframe::egui::{self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui, Vec2};
+use egui_phosphor::regular as icon;
+use gp_kernel::gears::{GearKind, GearSpec};
+use gp_kernel::mesh::BoolOp;
+use gp_kernel::profile::Profile;
+use gp_kernel::scene::JointKind;
+
+use crate::app::{App, Draft, GearDialog, Pending, TOOLS, ToastKind, Tool, tool_info};
+use crate::camera::ViewKind;
+use crate::fonts::strong;
+use crate::i18n::{LANGUAGES, tr, trf};
+use crate::skin::{Depth, faded};
+
+const CMD: Modifiers = Modifiers::COMMAND;
+const CMD_SHIFT: Modifiers = Modifiers { shift: true, ..Modifiers::COMMAND };
+
+/// A number in millimetres that can be dragged or typed exactly.
+pub fn mm(ui: &mut Ui, value: &mut f64) -> egui::Response {
+    ui.add(egui::DragValue::new(value).speed(0.1).range(0.0..=100_000.0).max_decimals(3).suffix(" mm"))
+}
+
+pub fn labelled_mm(ui: &mut Ui, label: &str, value: &mut f64) -> egui::Response {
+    ui.label(RichText::new(label).weak());
+    mm(ui, value)
+}
+
+fn shortcut_text(ui: &Ui, mods: Modifiers, key: Key) -> String {
+    ui.ctx().format_shortcut(&KeyboardShortcut::new(mods, key))
+}
+
+fn item(ui: &mut Ui, enabled: bool, glyph: &str, label: String, shortcut: Option<(Modifiers, Key)>) -> bool {
+    let mut button = egui::Button::new(format!("{glyph}  {label}"));
+    if let Some((m, k)) = shortcut {
+        button = button.shortcut_text(shortcut_text(ui, m, k));
+    }
+    let clicked = ui.add_enabled(enabled, button).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
+
+pub fn menu_bar(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    egui::MenuBar::new().ui(ui, |ui| {
+        ui.menu_button(tr("menu-file"), |ui| {
+            ui.set_min_width(230.0);
+            if item(ui, true, icon::FILE_PLUS, tr("file-new"), Some((CMD, Key::N))) {
+                app.guarded(Pending::New, &ctx);
+            }
+            if item(ui, true, icon::FOLDER_OPEN, tr("file-open"), Some((CMD, Key::O))) {
+                app.guarded(Pending::Open, &ctx);
+            }
+            ui.separator();
+            if item(ui, true, icon::FLOPPY_DISK, tr("file-save"), Some((CMD, Key::S))) {
+                app.save(false);
+            }
+            if item(ui, true, icon::FLOPPY_DISK, tr("file-save-as"), Some((CMD_SHIFT, Key::S))) {
+                app.save(true);
+            }
+            ui.separator();
+            if item(ui, true, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
+                app.export(false);
+            }
+            if item(ui, true, icon::EXPORT, tr("file-export-stl"), None) {
+                app.export(true);
+            }
+            if item(ui, true, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
+                app.send_to_meshwright();
+            }
+            ui.separator();
+            if item(ui, true, icon::X, tr("file-quit"), Some((CMD, Key::Q))) {
+                app.guarded(Pending::Quit, &ctx);
+            }
+        });
+        ui.menu_button(tr("menu-edit"), |ui| {
+            ui.set_min_width(230.0);
+            let has = !app.selection.is_empty();
+            if item(ui, app.can_undo(), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo"), Some((CMD, Key::Z))) {
+                app.undo();
+            }
+            if item(ui, app.can_redo(), icon::ARROW_CLOCKWISE, tr("edit-redo"), Some((CMD, Key::Y))) {
+                app.redo();
+            }
+            ui.separator();
+            if item(ui, has, icon::COPY, tr("edit-duplicate"), Some((CMD, Key::D))) {
+                app.duplicate_selection();
+            }
+            if item(ui, has, icon::TRASH, tr("edit-delete"), Some((Modifiers::NONE, Key::Delete))) {
+                app.delete_selection();
+            }
+            if item(ui, true, icon::SELECTION_ALL, tr("edit-select-all"), Some((CMD, Key::A))) {
+                app.select_all();
+            }
+        });
+        ui.menu_button(tr("menu-view"), |ui| {
+            ui.set_min_width(230.0);
+            if item(ui, true, icon::SQUARES_FOUR, tr(if app.settings.four_views { "view-single" } else { "view-four" }), Some((Modifiers::NONE, Key::Space))) {
+                app.settings.four_views = !app.settings.four_views;
+            }
+            if item(ui, true, icon::CUBE_FOCUS, tr("view-fit"), Some((Modifiers::NONE, Key::F))) {
+                app.zoom_fit();
+            }
+            ui.separator();
+            for kind in ViewKind::ALL {
+                let active = app.active_view;
+                if ui.selectable_label(app.views[active].kind == kind, tr(kind.key())).clicked() {
+                    app.views[active].kind = kind;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.checkbox(&mut app.settings.show_grid, tr("view-grid"));
+            ui.checkbox(&mut app.settings.show_edges, tr("view-edges"));
+            ui.checkbox(&mut app.settings.snap, tr("view-snap"));
+        });
+        ui.menu_button(tr("menu-add"), |ui| {
+            ui.set_min_width(230.0);
+            let mut group = TOOLS.iter().find(|t| t.group > 0).map_or(1, |t| t.group);
+            for t in TOOLS.iter().filter(|t| t.group > 0) {
+                if t.group != group {
+                    ui.separator();
+                    group = t.group;
+                }
+                if item(ui, true, t.icon, tr(t.key), t.shortcut.map(|k| (Modifiers::NONE, k))) {
+                    app.set_tool(t.tool);
+                }
+            }
+            ui.separator();
+            if item(ui, true, icon::GEAR, tr("add-gear"), Some((Modifiers::NONE, Key::G))) {
+                open_gear_dialog(app);
+            }
+        });
+        ui.menu_button(tr("menu-tools"), |ui| {
+            ui.set_min_width(250.0);
+            let many = app.selection.len() >= 2;
+            let one = app.selection.len() == 1;
+            if item(ui, many, icon::UNITE, tr("bool-union"), Some((CMD, Key::U))) {
+                app.combine(BoolOp::Add);
+            }
+            if item(ui, many, icon::SUBTRACT, tr("bool-subtract"), Some((CMD, Key::Minus))) {
+                app.combine(BoolOp::Subtract);
+            }
+            if item(ui, many, icon::INTERSECT, tr("bool-intersect"), Some((CMD, Key::I))) {
+                app.combine(BoolOp::Intersect);
+            }
+            if item(ui, !app.selection.is_empty(), icon::EXCLUDE, tr("bool-separate"), Some((CMD_SHIFT, Key::U))) {
+                app.separate();
+            }
+            ui.separator();
+            if item(ui, one, icon::ARROWS_CLOCKWISE, tr("joint-add-hinge"), None) {
+                app.add_joint(JointKind::Hinge);
+            }
+            if item(ui, one, icon::ARROWS_HORIZONTAL, tr("joint-add-slider"), None) {
+                app.add_joint(JointKind::Slider);
+            }
+            ui.checkbox(&mut app.check_clashes, tr("clash-check"));
+            ui.separator();
+            if item(ui, !app.selection.is_empty(), icon::DOWNLOAD_SIMPLE, tr("tool-drop"), None) {
+                app.drop_to_plate();
+            }
+            if item(ui, true, icon::RULER, tr("tool-measure"), Some((Modifiers::NONE, Key::M))) {
+                app.set_tool(Tool::Measure);
+            }
+        });
+        ui.menu_button(tr("menu-window"), |ui| {
+            ui.set_min_width(230.0);
+            ui.checkbox(&mut app.settings.show_right_panel, tr("window-side-panel"));
+            ui.checkbox(&mut app.settings.float_parts, tr("window-float-parts"));
+            ui.checkbox(&mut app.settings.float_properties, tr("window-float-properties"));
+            ui.checkbox(&mut app.settings.float_motion, tr("window-float-motion"));
+            ui.separator();
+            ui.checkbox(&mut app.settings.accept_files, tr("window-accept-files")).on_hover_text(tr("window-accept-files-hint"));
+            ui.separator();
+            ui.menu_button(tr("window-theme"), |ui| {
+                for (id, name) in app.themes.iter().map(|t| (t.id.clone(), t.name.clone())).collect::<Vec<_>>() {
+                    if ui.selectable_label(app.settings.theme == id, name).clicked() {
+                        app.set_theme(&ctx, &id);
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button(tr("window-language"), |ui| {
+                for (code, name, _) in LANGUAGES {
+                    if ui.selectable_label(app.settings.language == code, name).clicked() {
+                        app.set_language(code);
+                        ui.close();
+                    }
+                }
+            });
+        });
+        ui.menu_button(tr("menu-help"), |ui| {
+            if item(ui, true, icon::INFO, tr("help-shortcuts"), Some((Modifiers::NONE, Key::F1))) {
+                app.show_shortcuts = true;
+            }
+            if item(ui, true, icon::INFO, tr("help-about"), None) {
+                app.show_about = true;
+            }
+        });
+    });
+}
+
+fn open_gear_dialog(app: &mut App) {
+    app.gear_dialog = Some(GearDialog { spec: GearSpec::default(), mate_teeth: 40, pair: true });
+}
+
+/// Keyboard shortcuts. Ignored while a text field has the keyboard.
+pub fn shortcuts(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
+    if hit(CMD_SHIFT, Key::S) {
+        app.save(true);
+    }
+    if hit(CMD, Key::S) {
+        app.save(false);
+    }
+    if hit(CMD, Key::N) {
+        app.guarded(Pending::New, &ctx);
+    }
+    if hit(CMD, Key::O) {
+        app.guarded(Pending::Open, &ctx);
+    }
+    if hit(CMD, Key::Q) {
+        app.guarded(Pending::Quit, &ctx);
+    }
+    if hit(CMD_SHIFT, Key::E) {
+        app.send_to_meshwright();
+    }
+    if hit(CMD, Key::E) {
+        app.export(false);
+    }
+    if ctx.egui_wants_keyboard_input() {
+        return;
+    }
+    if hit(CMD_SHIFT, Key::Z) || hit(CMD, Key::Y) {
+        app.redo();
+    }
+    if hit(CMD, Key::Z) {
+        app.undo();
+    }
+    if hit(CMD, Key::D) {
+        app.duplicate_selection();
+    }
+    if hit(CMD, Key::A) {
+        app.select_all();
+    }
+    if hit(CMD_SHIFT, Key::U) {
+        app.separate();
+    }
+    if hit(CMD, Key::U) {
+        app.combine(BoolOp::Add);
+    }
+    if hit(CMD, Key::Minus) {
+        app.combine(BoolOp::Subtract);
+    }
+    if hit(CMD, Key::I) {
+        app.combine(BoolOp::Intersect);
+    }
+    let plain = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+    if plain(Key::Delete) || plain(Key::Backspace) {
+        match &mut app.draft {
+            Draft::Points { pts, .. } if !pts.is_empty() => {
+                pts.pop();
+            }
+            Draft::None => app.delete_selection(),
+            _ => {}
+        }
+    }
+    if plain(Key::Escape) {
+        if app.draft != Draft::None {
+            app.draft = Draft::None;
+        } else if app.tool != Tool::Select {
+            app.set_tool(Tool::Select);
+        } else {
+            app.selection.clear();
+        }
+    }
+    if plain(Key::Enter) {
+        match app.draft {
+            Draft::Pull { .. } => app.commit_draft(),
+            Draft::Points { .. } => {
+                let (index, at) = (app.active_view, ctx.pointer_hover_pos().unwrap_or_default());
+                let cam = app.views[index];
+                crate::viewport::finish_points(app, at, &cam, app.view_rects[index]);
+            }
+            _ => {}
+        }
+    }
+    if plain(Key::Space) {
+        app.settings.four_views = !app.settings.four_views;
+    }
+    if plain(Key::F) {
+        app.zoom_fit();
+    }
+    if plain(Key::G) {
+        open_gear_dialog(app);
+    }
+    if plain(Key::F1) {
+        app.show_shortcuts = true;
+    }
+    for t in TOOLS {
+        if t.shortcut.is_some_and(plain) {
+            app.set_tool(t.tool);
+        }
+    }
+}
+
+/// Left toolbar: one button per tool.
+pub fn toolbar(app: &mut App, ui: &mut Ui) {
+    ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+    ui.add_space(6.0);
+    let mut group = 0;
+    for t in TOOLS {
+        if t.group != group {
+            group = t.group;
+            ui.add_space(3.0);
+            ui.separator();
+            ui.add_space(3.0);
+        }
+        let active = app.tool == t.tool;
+        let tip = match t.shortcut {
+            Some(k) => format!("{}  ({})", tr(t.key), k.name()),
+            None => tr(t.key),
+        };
+        if tool_button(app, ui, t.icon, active).on_hover_text(tip).clicked() {
+            app.set_tool(t.tool);
+        }
+    }
+    ui.add_space(3.0);
+    ui.separator();
+    ui.add_space(3.0);
+    if tool_button(app, ui, icon::GEAR, app.gear_dialog.is_some()).on_hover_text(format!("{}  (G)", tr("add-gear"))).clicked() {
+        open_gear_dialog(app);
+    }
+}
+
+fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::Response {
+    let skin = &app.skin;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, 36.0), egui::Sense::click());
+    let rect = rect.shrink2(Vec2::new(4.0, 0.0));
+    let painter = ui.painter();
+    if active {
+        painter.rect_filled(rect, skin.radius, skin.tint());
+        // The accent bar marks the tool in use.
+        let bar = egui::Rect::from_min_size(rect.left_top() + Vec2::new(-4.0, 6.0), Vec2::new(3.0, rect.height() - 12.0));
+        painter.rect_filled(bar, 2.0, skin.accent);
+    } else if response.hovered() {
+        painter.rect_filled(rect, skin.radius, skin.hover);
+    }
+    let color = if active { skin.accent_2 } else if response.hovered() { skin.text } else { skin.muted };
+    painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(19.0), color);
+    response
+}
+
+fn divider(ui: &mut Ui) {
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(4.0);
+}
+
+fn fill_controls(app: &mut App, ui: &mut Ui) {
+    let p = &mut app.settings.params;
+    ui.label(RichText::new(tr("label-wall")).weak());
+    ui.add(egui::DragValue::new(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm"))
+        .on_hover_text(tr("hint-wall"));
+    if p.wall > 0.0 {
+        ui.checkbox(&mut p.open_top, tr("label-open-top"));
+        ui.label(RichText::new(tr("label-infill")).weak());
+        ui.add(egui::DragValue::new(&mut p.infill).speed(1.0).range(0.0..=100.0).max_decimals(0).suffix(" %"))
+            .on_hover_text(tr("hint-infill"));
+    }
+}
+
+/// Top bar: quick actions, then the options of the tool in use.
+pub fn options_bar(app: &mut App, ui: &mut Ui) {
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let quick = |ui: &mut Ui, enabled: bool, glyph: &str, tip: String| {
+            ui.add_enabled(enabled, egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(tip).clicked()
+        };
+        if quick(ui, true, icon::FLOPPY_DISK, tr("file-save")) {
+            app.save(false);
+        }
+        if quick(ui, app.can_undo(), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo")) {
+            app.undo();
+        }
+        if quick(ui, app.can_redo(), icon::ARROW_CLOCKWISE, tr("edit-redo")) {
+            app.redo();
+        }
+        divider(ui);
+        let info = tool_info(app.tool);
+        let pill = format!("{}  {}", info.icon, tr(info.key));
+        egui::Frame::new().fill(app.skin.tint()).corner_radius(app.skin.radius).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+            ui.label(RichText::new(pill).color(app.skin.accent_2));
+        });
+        ui.add_space(4.0);
+        egui::ScrollArea::horizontal().show(ui, |ui| tool_options(app, ui));
+    });
+}
+
+fn tool_options(app: &mut App, ui: &mut Ui) {
+    // A shape being pulled up shows its live numbers, which can be typed.
+    if let Draft::Pull { height, wall, height_locked, profile, .. } = &mut app.draft {
+        if labelled_mm(ui, &tr("label-height"), height).changed() {
+            *height_locked = true;
+        }
+        match profile {
+            Profile::Path { width, .. } => {
+                labelled_mm(ui, &tr("label-wall"), width);
+            }
+            Profile::Rect { w, h, radius } => {
+                labelled_mm(ui, &tr("label-width"), w);
+                labelled_mm(ui, &tr("label-depth"), h);
+                labelled_mm(ui, &tr("label-corner"), radius);
+                labelled_mm(ui, &tr("label-wall"), wall);
+            }
+            Profile::Ellipse { rx, ry } => {
+                let mut d = *rx * 2.0;
+                if labelled_mm(ui, &tr("label-diameter"), &mut d).changed() {
+                    *rx = d / 2.0;
+                    *ry = d / 2.0;
+                }
+                labelled_mm(ui, &tr("label-wall"), wall);
+            }
+            _ => {
+                labelled_mm(ui, &tr("label-wall"), wall);
+            }
+        }
+        divider(ui);
+        if ui.button(format!("{}  {}", icon::CHECK_CIRCLE, tr("action-done"))).clicked() {
+            app.commit_draft();
+        }
+        if ui.button(tr("action-cancel")).clicked() {
+            app.draft = Draft::None;
+        }
+        return;
+    }
+    let tool = app.tool;
+    match tool {
+        Tool::Select => {
+            let has = !app.selection.is_empty();
+            let many = app.selection.len() >= 2;
+            let act = |ui: &mut Ui, enabled: bool, glyph: &str, key: &str| {
+                ui.add_enabled(enabled, egui::Button::new(format!("{glyph}  {}", tr(key)))).clicked()
+            };
+            if act(ui, many, icon::UNITE, "bool-union") {
+                app.combine(BoolOp::Add);
+            }
+            if act(ui, many, icon::SUBTRACT, "bool-subtract") {
+                app.combine(BoolOp::Subtract);
+            }
+            if act(ui, many, icon::INTERSECT, "bool-intersect") {
+                app.combine(BoolOp::Intersect);
+            }
+            if act(ui, has, icon::EXCLUDE, "bool-separate") {
+                app.separate();
+            }
+            divider(ui);
+            ui.label(RichText::new(tr("label-rotate")).weak());
+            for (axis, name) in ["X", "Y", "Z"].iter().enumerate() {
+                if ui.add_enabled(has, egui::Button::new(format!("{name} 90°"))).clicked() {
+                    app.rotate_selection(axis, 90.0);
+                }
+            }
+            if act(ui, has, icon::DOWNLOAD_SIMPLE, "tool-drop") {
+                app.drop_to_plate();
+            }
+            if act(ui, has, icon::COPY, "edit-duplicate") {
+                app.duplicate_selection();
+            }
+        }
+        Tool::Measure => {
+            ui.label(RichText::new(tr("tool-measure-hint")).weak());
+            if let [a, b] = app.measure[..] {
+                divider(ui);
+                ui.label(strong(format!("{:.3} mm", (b - a).length()), 13.0));
+            }
+        }
+        Tool::Rect | Tool::Circle | Tool::Polygon => {
+            fill_controls(app, ui);
+            if tool == Tool::Circle {
+                segments(app, ui);
+            }
+        }
+        Tool::Wall => {
+            let p = &mut app.settings.params;
+            if p.wall <= 0.0 {
+                p.wall = 1.2;
+            }
+            labelled_mm(ui, &tr("label-wall"), &mut p.wall);
+            labelled_mm(ui, &tr("label-height"), &mut p.height);
+        }
+        Tool::Box => {
+            let p = &mut app.settings.params;
+            labelled_mm(ui, &tr("label-width"), &mut p.size[0]);
+            labelled_mm(ui, &tr("label-depth"), &mut p.size[1]);
+            labelled_mm(ui, &tr("label-height"), &mut p.size[2]);
+            divider(ui);
+            fill_controls(app, ui);
+        }
+        Tool::Cylinder | Tool::Cone | Tool::Pyramid | Tool::Prism | Tool::Sphere => {
+            let p = &mut app.settings.params;
+            let mut d = p.radius * 2.0;
+            if labelled_mm(ui, &tr("label-diameter"), &mut d).changed() {
+                p.radius = d / 2.0;
+            }
+            if tool == Tool::Cone {
+                let mut d = p.top_radius * 2.0;
+                if labelled_mm(ui, &tr("label-top-diameter"), &mut d).changed() {
+                    p.top_radius = d / 2.0;
+                }
+            }
+            if tool != Tool::Sphere {
+                labelled_mm(ui, &tr("label-height"), &mut p.height);
+            }
+            if matches!(tool, Tool::Pyramid | Tool::Prism) {
+                ui.label(RichText::new(tr("label-sides")).weak());
+                ui.add(egui::DragValue::new(&mut p.sides).range(3..=64));
+            } else {
+                segments(app, ui);
+            }
+            divider(ui);
+            fill_controls(app, ui);
+        }
+        Tool::Ellipsoid => {
+            let p = &mut app.settings.params;
+            for (i, key) in ["label-width", "label-depth", "label-height"].iter().enumerate() {
+                let mut d = p.radii[i] * 2.0;
+                if labelled_mm(ui, &tr(key), &mut d).changed() {
+                    p.radii[i] = d / 2.0;
+                }
+            }
+            segments(app, ui);
+            divider(ui);
+            fill_controls(app, ui);
+        }
+        Tool::Text => text_controls(ui, &app.fonts, &mut app.settings.params.text, &mut app.settings.params.font, &mut app.settings.params.text_size, &mut app.settings.params.text_height),
+    }
+}
+
+fn segments(app: &mut App, ui: &mut Ui) {
+    ui.label(RichText::new(tr("label-segments")).weak());
+    ui.add(egui::DragValue::new(&mut app.settings.params.segments).range(6..=360)).on_hover_text(tr("hint-segments"));
+}
+
+pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut String, font: &mut String, size: &mut f64, height: &mut f64) {
+    ui.add(egui::TextEdit::singleline(text).desired_width(160.0));
+    egui::ComboBox::from_id_salt("font").selected_text(font.clone()).width(150.0).show_ui(ui, |ui| {
+        for name in fonts.names() {
+            ui.selectable_value(font, name.to_owned(), name);
+        }
+    });
+    labelled_mm(ui, &tr("label-size"), size);
+    labelled_mm(ui, &tr("label-height"), height);
+}
+
+pub fn status_bar(app: &mut App, ui: &mut Ui) {
+    ui.horizontal_centered(|ui| {
+        let skin = &app.skin;
+        let hint = match (&app.draft, app.tool) {
+            (Draft::Pull { .. }, _) => tr("hint-pull"),
+            (Draft::Points { .. }, _) => tr("hint-points"),
+            (_, tool) => tr(&format!("{}-hint", tool_info(tool).key)),
+        };
+        ui.label(RichText::new(hint).color(skin.muted));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let tris = app.scene.triangle_count();
+            ui.label(RichText::new(trf("status-counts", &[&app.doc.parts.len(), &tris])).color(skin.muted));
+            ui.separator();
+            let broken = app.doc.parts.iter().filter(|p| app.scene.built(p.id).is_some_and(|b| !b.report.is_printable())).count();
+            if app.doc.parts.is_empty() {
+                // Nothing to judge yet.
+            } else if broken > 0 {
+                ui.label(RichText::new(format!("{}  {}", icon::WARNING, trf("status-broken", &[&broken]))).color(skin.danger));
+                ui.separator();
+            } else {
+                ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("status-printable"))).color(skin.success));
+                ui.separator();
+            }
+            if !app.scene.clashes.is_empty() {
+                let volume: f64 = app.scene.clashes.iter().map(|c| c.volume).sum();
+                ui.label(RichText::new(format!("{}  {}", icon::WARNING, trf("status-clash", &[&app.scene.clashes.len(), &format!("{volume:.1}")]))).color(skin.danger));
+                ui.separator();
+            }
+            if let Some(c) = app.cursor {
+                ui.label(RichText::new(format!("X {:8.2}   Y {:8.2}   Z {:8.2}", c.x, c.y, c.z)).monospace().color(skin.muted));
+                ui.separator();
+            }
+            ui.label(RichText::new(format!("{} {} mm", icon::MAGNET, app.settings.grid_step)).color(if app.settings.snap { skin.accent_2 } else { skin.muted }));
+        });
+    });
+}
+
+pub fn dialogs(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let frame = app.skin.window();
+    if app.gear_dialog.is_some() {
+        let mut open = true;
+        let mut add = false;
+        egui::Window::new(format!("{}  {}", icon::GEAR, tr("gear-title"))).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
+            let Some(d) = app.gear_dialog.as_mut() else { return };
+            gear_fields(ui, &mut d.spec);
+            let meshable = matches!(d.spec.kind, GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. });
+            ui.add_space(6.0);
+            ui.add_enabled(meshable, egui::Checkbox::new(&mut d.pair, tr("gear-pair")));
+            if d.pair && meshable {
+                egui::Grid::new("gear_pair").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+                    ui.label(tr("gear-mate-teeth"));
+                    ui.add(egui::DragValue::new(&mut d.mate_teeth).range(4..=400));
+                    ui.end_row();
+                    let mut mate = d.spec.clone();
+                    mate.teeth = d.mate_teeth;
+                    ui.label(tr("gear-ratio"));
+                    ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), 13.0));
+                    ui.end_row();
+                    ui.label(tr("gear-distance"));
+                    let distance = gp_kernel::gears::mesh_pair(&d.spec, &mate).map(|m| m.center_distance).unwrap_or(0.0);
+                    ui.label(strong(format!("{distance:.3} mm"), 13.0));
+                    ui.end_row();
+                });
+            }
+            if d.spec.teeth < d.spec.min_teeth_without_undercut() && meshable {
+                ui.label(RichText::new(tr("gear-shift-note")).weak().small());
+            }
+            ui.add_space(10.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = if d.pair && meshable { tr("gear-add-pair") } else { tr("gear-add") };
+                if primary_button(ui, &app.skin, &label).clicked() {
+                    if !meshable {
+                        d.pair = false;
+                    }
+                    add = true;
+                }
+            });
+        });
+        if add {
+            app.add_gear();
+        } else if !open {
+            app.gear_dialog = None;
+        }
+    }
+    if let Some(pending) = app.confirm_discard.clone() {
+        egui::Modal::new(egui::Id::unique("discard")).frame(frame).show(&ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(strong(tr("discard-title"), 15.0));
+            ui.add_space(4.0);
+            ui.label(tr("discard-body"));
+            ui.add_space(12.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if primary_button(ui, &app.skin, &tr("discard-save")).clicked() {
+                    app.confirm_discard = None;
+                    if app.save(false) {
+                        app.run_pending(pending.clone(), &ctx);
+                    }
+                }
+                if ui.button(tr("discard-drop")).clicked() {
+                    app.confirm_discard = None;
+                    app.dirty = false;
+                    app.run_pending(pending.clone(), &ctx);
+                }
+                if ui.button(tr("action-cancel")).clicked() {
+                    app.confirm_discard = None;
+                }
+            });
+        });
+    }
+    if app.show_about {
+        egui::Window::new(tr("help-about")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_about).show(&ctx, |ui| {
+            ui.label(strong(tr("app-name"), 18.0));
+            ui.label(RichText::new(format!("{} {}", tr("about-version"), env!("CARGO_PKG_VERSION"))).weak());
+            ui.add_space(6.0);
+            ui.label(tr("about-body"));
+            ui.label(RichText::new("© 2026 Geekatplay Studio. MIT License.").weak());
+        });
+    }
+    if app.show_shortcuts {
+        egui::Window::new(tr("help-shortcuts")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_shortcuts).show(&ctx, |ui| {
+            egui::Grid::new("keys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
+                for (keys, what) in [
+                    ("keys-orbit", "keys-orbit-what"),
+                    ("keys-pan", "keys-pan-what"),
+                    ("keys-zoom", "keys-zoom-what"),
+                    ("keys-shift", "keys-shift-what"),
+                    ("keys-alt", "keys-alt-what"),
+                    ("keys-ctrl", "keys-ctrl-what"),
+                    ("keys-enter", "keys-enter-what"),
+                    ("keys-esc", "keys-esc-what"),
+                    ("keys-space", "keys-space-what"),
+                    ("keys-f", "keys-f-what"),
+                ] {
+                    ui.label(RichText::new(tr(keys)).monospace().color(app.skin.accent_2));
+                    ui.label(tr(what));
+                    ui.end_row();
+                }
+                for t in TOOLS.iter().filter(|t| t.shortcut.is_some()) {
+                    ui.label(RichText::new(t.shortcut.map_or("", |k| k.name())).monospace().color(app.skin.accent_2));
+                    ui.label(tr(t.key));
+                    ui.end_row();
+                }
+            });
+        });
+    }
+}
+
+pub fn gear_fields(ui: &mut Ui, spec: &mut GearSpec) {
+    let kinds: [(&str, GearKind); 6] = [
+        ("gear-spur", GearKind::Spur),
+        ("gear-helical", GearKind::Helical { helix_deg: 20.0 }),
+        ("gear-herringbone", GearKind::Herringbone { helix_deg: 25.0 }),
+        ("gear-rack", GearKind::Rack),
+        ("gear-worm", GearKind::Worm { diameter_factor: 10.0, length: 30.0 }),
+        ("gear-bevel", GearKind::Bevel { mate_teeth: 20 }),
+    ];
+    let same = |a: &GearKind, b: &GearKind| std::mem::discriminant(a) == std::mem::discriminant(b);
+    egui::Grid::new("gear").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+        ui.label(tr("gear-kind"));
+        let current = kinds.iter().find(|k| same(&k.1, &spec.kind)).map_or("gear-spur", |k| k.0);
+        egui::ComboBox::from_id_salt("gear_kind").selected_text(tr(current)).show_ui(ui, |ui| {
+            for (key, kind) in kinds {
+                if ui.selectable_label(same(&kind, &spec.kind), tr(key)).clicked() {
+                    spec.kind = kind;
+                    if matches!(kind, GearKind::Worm { .. }) {
+                        spec.teeth = spec.teeth.min(4);
+                    } else {
+                        spec.teeth = spec.teeth.max(8);
+                    }
+                }
+            }
+        });
+        ui.end_row();
+        ui.label(tr("gear-module")).on_hover_text(tr("gear-module-hint"));
+        ui.add(egui::DragValue::new(&mut spec.module).speed(0.05).range(0.3..=50.0).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        let worm = matches!(spec.kind, GearKind::Worm { .. });
+        ui.label(tr(if worm { "gear-starts" } else { "gear-teeth" }));
+        ui.add(egui::DragValue::new(&mut spec.teeth).range(if worm { 1..=8 } else { 4..=400 }));
+        ui.end_row();
+        match &mut spec.kind {
+            GearKind::Helical { helix_deg } | GearKind::Herringbone { helix_deg } => {
+                ui.label(tr("gear-helix"));
+                ui.add(egui::DragValue::new(helix_deg).speed(0.5).range(-45.0..=45.0).suffix("°"));
+                ui.end_row();
+            }
+            GearKind::Worm { diameter_factor, length } => {
+                ui.label(tr("gear-worm-q"));
+                ui.add(egui::DragValue::new(diameter_factor).speed(0.1).range(5.0..=20.0));
+                ui.end_row();
+                ui.label(tr("label-length"));
+                mm(ui, length);
+                ui.end_row();
+            }
+            GearKind::Bevel { mate_teeth } => {
+                ui.label(tr("gear-mate-teeth"));
+                ui.add(egui::DragValue::new(mate_teeth).range(4..=400));
+                ui.end_row();
+            }
+            _ => {}
+        }
+        ui.label(tr("gear-thickness"));
+        mm(ui, &mut spec.thickness);
+        ui.end_row();
+        ui.label(tr("gear-bore"));
+        mm(ui, &mut spec.bore);
+        ui.end_row();
+        ui.label(tr("gear-pressure"));
+        ui.add(egui::DragValue::new(&mut spec.pressure_angle_deg).speed(0.5).range(14.5..=30.0).suffix("°"));
+        ui.end_row();
+        ui.label(tr("gear-backlash")).on_hover_text(tr("gear-backlash-hint"));
+        ui.add(egui::DragValue::new(&mut spec.backlash).speed(0.01).range(0.0..=1.0).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        ui.label(tr("gear-flank")).on_hover_text(tr("gear-flank-hint"));
+        ui.add(egui::DragValue::new(&mut spec.flank_points).range(2..=16));
+        ui.end_row();
+    });
+}
+
+pub fn primary_button(ui: &mut Ui, skin: &crate::skin::Skin, label: &str) -> egui::Response {
+    ui.add(egui::Button::new(RichText::new(label).color(skin.on_accent)).fill(skin.accent))
+}
+
+/// Messages in the bottom-right corner; they leave on their own.
+pub fn toasts(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|i| i.time);
+    for t in &mut app.toasts {
+        if t.until == 0.0 {
+            t.until = now + if t.kind == ToastKind::Bad { 8.0 } else { 3.5 };
+        }
+    }
+    app.toasts.retain(|t| t.until > now);
+    if app.toasts.is_empty() {
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    let screen = ctx.content_rect();
+    egui::Area::new(egui::Id::unique("toasts"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .fixed_pos(screen.right_bottom() - Vec2::new(16.0, 44.0))
+        .show(&ctx, |ui| {
+            for t in &app.toasts {
+                let (glyph, color) = match t.kind {
+                    ToastKind::Info => (icon::INFO, app.skin.accent_2),
+                    ToastKind::Good => (icon::CHECK_CIRCLE, app.skin.success),
+                    ToastKind::Bad => (icon::WARNING, app.skin.danger),
+                };
+                egui::Frame::new()
+                    .fill(app.skin.elevated)
+                    .stroke(egui::Stroke::new(1.0, faded(color, 0.6)))
+                    .corner_radius(app.skin.panel_radius)
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .shadow(app.skin.cast(Depth::Float))
+                    .show(ui, |ui| {
+                        ui.set_max_width(380.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(glyph).color(color).size(16.0));
+                            ui.label(&t.text);
+                        });
+                    });
+                ui.add_space(6.0);
+            }
+        });
+}

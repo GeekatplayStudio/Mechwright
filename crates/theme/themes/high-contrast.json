@@ -1,0 +1,32 @@
+{
+  "id": "high-contrast",
+  "name": "High Contrast",
+  "author": "Geekatplay Studio",
+  "dark": true,
+  "colors": {
+    "background": "#000000",
+    "panel": "#000000",
+    "elevated": "#141414",
+    "hover": "#262626",
+    "input": "#000000",
+    "border": "#ffffff",
+    "text": "#ffffff",
+    "text_muted": "#dcdcdc",
+    "accent": "#ffd400",
+    "on_accent": "#000000",
+    "success": "#5dff9b",
+    "warning": "#ffb000",
+    "danger": "#ff9a9a",
+    "canvas": "#000000",
+    "mask": "#ff00c8",
+    "accent_2": null
+  },
+  "shape": {
+    "corner_radius": 6.0,
+    "spacing": 8.0,
+    "border_width": 1.5,
+    "text_size": 14.0,
+    "panel_radius": 8.0,
+    "shadow": 0.0
+  }
+}

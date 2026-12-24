@@ -1,0 +1,8 @@
+/target
+*.log
+
+# Internal working documents: kept on the developer's machine only.
+/prd.txt
+/docs/ROADMAP.md
+/docs/ARCHITECTURE.md
+/docs/ECOSYSTEM.md

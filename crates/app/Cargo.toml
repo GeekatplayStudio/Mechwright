@@ -1,0 +1,21 @@
+[package]
+name = "mechwright"
+description = "Mechwright Studio: simple mechanical design for 3D printing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mechwright"
+path = "src/main.rs"
+
+[dependencies]
+gp_kernel = { path = "../kernel" }
+gp_theme = { path = "../theme" }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11", "clipboard", "system_fonts"] }
+egui-phosphor = "0.15"
+bytemuck = { version = "1", features = ["derive"] }
+rfd = "0.18"
+getrandom = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

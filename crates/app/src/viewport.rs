@@ -1,0 +1,565 @@
+//! The 3D views: navigation, the drawing tools, selection and the overlays
+//! (dimensions, handles, labels) drawn on top of the rendered scene.
+
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use gp_kernel::glam::DVec3;
+use gp_kernel::profile::Profile;
+
+use crate::app::{App, Draft, MoveDrag, Tool};
+use crate::camera::{Camera, ViewKind, ray_plane};
+use crate::i18n::tr;
+use crate::skin::{faded, mix};
+
+/// Pixels within which the pointer snaps to a corner or closes an outline.
+const SNAP_PX: f32 = 10.0;
+
+fn fmt_mm(v: f64) -> String {
+    let s = format!("{v:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    format!("{s} mm")
+}
+
+/// Lay out one or four views in the central area.
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let area = ui.available_rect_before_wrap();
+    ui.allocate_rect(area, Sense::hover());
+    if !app.gpu_ok {
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("no-gpu"), FontId::proportional(15.0), app.skin.danger);
+        return;
+    }
+    if app.settings.four_views {
+        let gap = 2.0;
+        let (w, h) = ((area.width() - gap) / 2.0, (area.height() - gap) / 2.0);
+        // Top-left is the plan, as on an engineering drawing; the free view
+        // sits top-right.
+        let cells = [(1, 0.0, 0.0), (0, w + gap, 0.0), (2, 0.0, h + gap), (3, w + gap, h + gap)];
+        for (index, x, y) in cells {
+            let rect = Rect::from_min_size(area.min + Vec2::new(x, y), Vec2::new(w, h));
+            view(app, ui, rect, index);
+        }
+    } else {
+        let index = app.active_view;
+        view(app, ui, area, index);
+    }
+}
+
+/// The plane new things are drawn on, for a given camera.
+fn work_plane(cam: &Camera) -> (DVec3, DVec3) {
+    match cam.kind {
+        ViewKind::Perspective | ViewKind::Top | ViewKind::Bottom => (DVec3::ZERO, DVec3::Z),
+        _ => (DVec3::ZERO, cam.to_eye()),
+    }
+}
+
+fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
+    app.view_rects[index] = rect;
+    if rect.width() < 8.0 || rect.height() < 8.0 {
+        return;
+    }
+    let id = ui.scope_id().with(("view", index));
+    let response = ui.interact(rect, id, Sense::click_and_drag());
+    let cam = app.views[index];
+    let aspect = f64::from(rect.width() / rect.height());
+    let vp = cam.view_proj(aspect).as_mat4().to_cols_array_2d();
+    let eye = cam.to_eye().as_vec3().to_array();
+    crate::render::paint(ui, rect, index as u32, vp, eye, app.scene.geometry.clone(), app.skin.background);
+
+    if response.hovered() || response.dragged() {
+        if ui.input(|i| i.pointer.any_pressed()) {
+            app.active_view = index;
+        }
+        navigate(app, ui, rect, index, &response);
+        tools(app, ui, rect, index, &response);
+    }
+
+    let painter = ui.painter_at(rect);
+    overlays(app, &painter, rect, index);
+    chrome(app, ui, rect, index);
+    if app.settings.four_views && app.active_view == index {
+        painter.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, faded(app.skin.accent, 0.7)), egui::StrokeKind::Inside);
+    }
+}
+
+fn navigate(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response) {
+    let cam = &mut app.views[index];
+    let delta = response.drag_delta();
+    let (shift, scroll, hover) = ui.input(|i| (i.modifiers.shift, i.smooth_scroll_delta.y, i.pointer.hover_pos()));
+    if response.dragged_by(egui::PointerButton::Middle) || (response.dragged_by(egui::PointerButton::Secondary) && (shift || cam.is_flat())) {
+        cam.pan(delta.x, delta.y, rect);
+    } else if response.dragged_by(egui::PointerButton::Secondary) {
+        cam.orbit(delta.x, delta.y);
+    }
+    if scroll != 0.0 && response.hovered() {
+        let anchor = hover.and_then(|p| {
+            let (o, d) = cam.ray(rect, p);
+            let (point, normal) = if cam.is_flat() { (cam.target, cam.to_eye()) } else { (DVec3::ZERO, DVec3::Z) };
+            ray_plane(o, d, point, normal).filter(|hit| (*hit - cam.target).length() < cam.distance * 4.0)
+        });
+        cam.zoom((-f64::from(scroll) * 0.0015).exp(), anchor);
+    }
+}
+
+/// The pointer's position in the world: on a part's corner if one is close,
+/// on a part's surface if one is under it, otherwise on the work plane.
+fn locate(app: &App, rect: Rect, index: usize, at: Pos2, on_parts: bool) -> Option<(DVec3, Option<u64>)> {
+    let cam = &app.views[index];
+    let (o, d) = cam.ray(rect, at);
+    if on_parts {
+        if let Some((id, hit)) = app.scene.pick(&app.doc, o, d) {
+            let part = app.doc.part(id)?;
+            let corner = app
+                .scene
+                .vertices(&app.doc, part)
+                .filter_map(|v| cam.project(rect, v).map(|s| (v, s.distance(at))))
+                .filter(|(_, dist)| *dist < SNAP_PX)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            return Some((corner.map_or(hit, |c| c.0), Some(id)));
+        }
+    }
+    let (point, normal) = work_plane(cam);
+    ray_plane(o, d, point, normal).map(|p| (p, None))
+}
+
+fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response) {
+    let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) else { return };
+    let (shift, alt, free) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command));
+    let primary = egui::PointerButton::Primary;
+    let cam = app.views[index];
+    let on_plane = locate(app, rect, index, at, false).map(|p| app.snap_point(p.0, free));
+    app.cursor = on_plane;
+
+    match app.tool {
+        Tool::Select => {
+            let picked = locate(app, rect, index, at, true);
+            app.hover = picked.and_then(|p| p.1);
+            if response.drag_started_by(primary) {
+                if let Some((hit, Some(id))) = picked {
+                    if !app.selection.contains(&id) {
+                        if shift {
+                            app.selection.push(id);
+                        } else {
+                            app.selection = vec![id];
+                        }
+                    }
+                    let ids = app.selection.clone();
+                    app.drag = Some(MoveDrag {
+                        start: hit,
+                        originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos))).collect(),
+                        joint_origins: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin)).collect(),
+                        moved: false,
+                    });
+                }
+            }
+            if response.dragged_by(primary) {
+                if let Some(drag) = &mut app.drag {
+                    let (o, d) = cam.ray(rect, at);
+                    // Flat views move in their own plane. The free view moves
+                    // along the plate, or straight up and down with Shift.
+                    let delta = if cam.is_flat() {
+                        ray_plane(o, d, drag.start, cam.to_eye()).map(|p| p - drag.start)
+                    } else if shift {
+                        let facing = DVec3::new(cam.to_eye().x, cam.to_eye().y, 0.0).normalize_or(DVec3::Y);
+                        ray_plane(o, d, drag.start, facing).map(|p| DVec3::new(0.0, 0.0, (p - drag.start).z))
+                    } else {
+                        ray_plane(o, d, drag.start, DVec3::Z).map(|p| p - drag.start)
+                    };
+                    if let Some(delta) = delta {
+                        let step = app.settings.grid_step;
+                        let snap = |v: f64| if app.settings.snap && !free && step > 0.0 { (v / step).round() * step } else { v };
+                        let delta = DVec3::new(snap(delta.x), snap(delta.y), snap(delta.z));
+                        drag.moved |= delta.length() > 1e-9;
+                        for (id, pos) in &drag.originals {
+                            if let Some(p) = app.doc.part_mut(*id) {
+                                p.transform.pos = (DVec3::from_array(*pos) + delta).to_array();
+                            }
+                        }
+                        for (id, origin) in &drag.joint_origins {
+                            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+                                j.origin = (DVec3::from_array(*origin) + delta).to_array();
+                            }
+                        }
+                    }
+                }
+            }
+            if response.drag_stopped_by(primary) {
+                app.drag = None;
+            }
+            if response.clicked_by(primary) {
+                match picked.and_then(|p| p.1) {
+                    Some(id) if shift => {
+                        if let Some(i) = app.selection.iter().position(|s| *s == id) {
+                            app.selection.remove(i);
+                        } else {
+                            app.selection.push(id);
+                        }
+                    }
+                    Some(id) => app.selection = vec![id],
+                    None => app.selection.clear(),
+                }
+            }
+        }
+        Tool::Measure => {
+            if response.clicked_by(primary) {
+                if let Some((p, _)) = locate(app, rect, index, at, true) {
+                    if app.measure.len() >= 2 {
+                        app.measure.clear();
+                    }
+                    app.measure.push(p);
+                }
+            }
+        }
+        Tool::Rect | Tool::Circle => draw_footprint(app, response, at, on_plane, shift, alt, free, &cam, rect),
+        Tool::Polygon | Tool::Wall => draw_points(app, response, at, on_plane, shift, alt, free, &cam, rect),
+        tool => {
+            if response.clicked_by(primary) {
+                if let Some(p) = on_plane {
+                    app.place(tool, p);
+                }
+            }
+        }
+    }
+}
+
+/// While pulling: the pointer's height above the anchor sets the height, and
+/// with Alt held its sideways distance sets the wall thickness.
+fn pull(app: &mut App, response: &egui::Response, at: Pos2, alt: bool, free: bool, cam: &Camera, rect: Rect) {
+    let k = cam.mm_per_pixel(rect);
+    let step = app.settings.grid_step.max(0.1);
+    let snap = app.settings.snap && !free;
+    let clicked = response.clicked_by(egui::PointerButton::Primary);
+    if let Draft::Pull { height, wall, anchor, height_locked, profile, .. } = &mut app.draft {
+        let round = |v: f64, s: f64| if snap { (v / s).round() * s } else { v };
+        if alt {
+            let w = round(f64::from((at.x - anchor.x).abs()) * k, 0.2).max(0.0);
+            if let Profile::Path { width, .. } = profile {
+                *width = w.max(0.4);
+            } else {
+                *wall = w;
+            }
+        } else if !*height_locked {
+            *height = round(f64::from(anchor.y - at.y) * k, step).max(step);
+        }
+    }
+    if clicked {
+        app.commit_draft();
+    }
+}
+
+fn start_pull(app: &mut App, profile: Profile, origin: DVec3, at: Pos2) {
+    let p = &app.settings.params;
+    // Start from the last height so repeating a shape is one click.
+    app.draft = Draft::Pull {
+        profile,
+        origin,
+        height: p.height.max(app.settings.grid_step),
+        wall: p.wall,
+        // Put the anchor below the pointer so the current height is where the
+        // pointer already is: no jump when the pull begins.
+        anchor: at,
+        height_locked: false,
+    };
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_footprint(app: &mut App, response: &egui::Response, at: Pos2, on_plane: Option<DVec3>, shift: bool, alt: bool, free: bool, cam: &Camera, rect: Rect) {
+    let primary = egui::PointerButton::Primary;
+    if matches!(app.draft, Draft::Pull { .. }) {
+        pull(app, response, at, alt, free, cam, rect);
+        return;
+    }
+    let Some(p) = on_plane else { return };
+    if response.drag_started_by(primary) {
+        app.draft = Draft::Footprint { start: p, cur: p };
+    }
+    if let Draft::Footprint { start, cur } = &mut app.draft {
+        let mut d = p - *start;
+        if shift && app.tool == Tool::Rect {
+            // Shift keeps it square.
+            let s = d.x.abs().max(d.y.abs());
+            d = DVec3::new(s.copysign(d.x), s.copysign(d.y), 0.0);
+        }
+        *cur = *start + d;
+        if response.drag_stopped_by(primary) {
+            let (start, cur) = (*start, *cur);
+            let d = cur - start;
+            let made = if app.tool == Tool::Rect {
+                (d.x.abs() > 1e-6 && d.y.abs() > 1e-6)
+                    .then(|| (Profile::rect(d.x.abs(), d.y.abs()), (start + cur) / 2.0))
+            } else {
+                (d.length() > 1e-6).then(|| (Profile::circle(d.length()), start))
+            };
+            match made {
+                Some((profile, origin)) => {
+                    start_pull(app, profile, origin, at);
+                    offset_anchor(app, cam, rect);
+                }
+                None => app.draft = Draft::None,
+            }
+        }
+    }
+}
+
+/// Move the pull anchor down so the starting height matches the pointer.
+fn offset_anchor(app: &mut App, cam: &Camera, rect: Rect) {
+    let k = cam.mm_per_pixel(rect);
+    if let Draft::Pull { anchor, height, .. } = &mut app.draft {
+        anchor.y += (*height / k) as f32;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_points(app: &mut App, response: &egui::Response, at: Pos2, on_plane: Option<DVec3>, shift: bool, alt: bool, free: bool, cam: &Camera, rect: Rect) {
+    let primary = egui::PointerButton::Primary;
+    if matches!(app.draft, Draft::Pull { .. }) {
+        pull(app, response, at, alt, free, cam, rect);
+        return;
+    }
+    let Some(mut p) = on_plane else { return };
+    let closing = app.tool == Tool::Polygon;
+    if let Draft::Points { pts, cur } = &mut app.draft {
+        if let (true, Some(last)) = (shift, pts.last()) {
+            // Shift locks the segment to the nearest 45°.
+            let d = p - *last;
+            let angle = (d.y.atan2(d.x) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
+            let len = d.length();
+            p = *last + DVec3::new(angle.cos() * len, angle.sin() * len, 0.0);
+            if app.settings.snap && !free {
+                let s = app.settings.grid_step.max(1e-6);
+                p = *last + DVec3::new((angle.cos() * len / s).round() * s, (angle.sin() * len / s).round() * s, 0.0);
+            }
+        }
+        *cur = p;
+    }
+    let near_first = match &app.draft {
+        Draft::Points { pts, .. } if closing && pts.len() >= 3 => {
+            cam.project(rect, pts[0]).is_some_and(|s| s.distance(at) < SNAP_PX)
+        }
+        _ => false,
+    };
+    if response.double_clicked_by(primary) || (response.clicked_by(primary) && near_first) {
+        finish_points(app, at, cam, rect);
+    } else if response.clicked_by(primary) {
+        match &mut app.draft {
+            Draft::Points { pts, .. } => {
+                if pts.last().is_none_or(|l| (*l - p).length() > 1e-6) {
+                    pts.push(p);
+                }
+            }
+            _ => app.draft = Draft::Points { pts: vec![p], cur: p },
+        }
+    }
+}
+
+/// Turn the clicked points into an outline and start pulling it up.
+pub fn finish_points(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
+    let Draft::Points { pts, .. } = &app.draft else { return };
+    let closing = app.tool == Tool::Polygon;
+    if pts.len() < if closing { 3 } else { 2 } {
+        app.draft = Draft::None;
+        return;
+    }
+    let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+    for p in pts {
+        lo = lo.min(*p);
+        hi = hi.max(*p);
+    }
+    let origin = DVec3::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, 0.0);
+    let points: Vec<[f64; 2]> = pts.iter().map(|p| [p.x - origin.x, p.y - origin.y]).collect();
+    let profile = if closing {
+        Profile::Polygon { points }
+    } else {
+        Profile::Path { points, width: app.settings.params.wall.max(1.2), closed: false }
+    };
+    start_pull(app, profile, origin, at);
+    offset_anchor(app, cam, rect);
+}
+
+fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
+    let cam = &app.views[index];
+    let skin = &app.skin;
+    let line = Stroke::new(1.5, skin.accent_2);
+    let seg = |a: DVec3, b: DVec3, stroke: Stroke| {
+        if let (Some(a), Some(b)) = (cam.project(rect, a), cam.project(rect, b)) {
+            painter.line_segment([a, b], stroke);
+        }
+    };
+    let label = |at: DVec3, text: String| {
+        if let Some(p) = cam.project(rect, at) {
+            let font = FontId::monospace(12.0);
+            let galley = painter.layout_no_wrap(text, font, skin.text);
+            let r = Rect::from_center_size(p + Vec2::new(0.0, -14.0), galley.size() + Vec2::new(10.0, 4.0));
+            painter.rect_filled(r, 4.0, faded(skin.panel, 0.92));
+            painter.rect_stroke(r, 4.0, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
+            painter.galley(r.min + Vec2::new(5.0, 2.0), galley, skin.text);
+        }
+    };
+    let dot = |at: DVec3, color: Color32| {
+        if let Some(p) = cam.project(rect, at) {
+            painter.circle_filled(p, 3.5, color);
+            painter.circle_stroke(p, 3.5, Stroke::new(1.0, skin.background));
+        }
+    };
+
+    // Overlapping material between parts, tinted so it cannot be missed.
+    for clash in &app.scene.clashes {
+        let mut mesh = egui::Mesh::default();
+        let color = faded(skin.danger, 0.55);
+        for t in clash.region.tris.iter().take(4000) {
+            let pts: Vec<Pos2> = t.iter().filter_map(|i| cam.project(rect, clash.region.p(*i))).collect();
+            if pts.len() == 3 {
+                let base = mesh.vertices.len() as u32;
+                for p in pts {
+                    mesh.colored_vertex(p, color);
+                }
+                mesh.add_triangle(base, base + 1, base + 2);
+            }
+        }
+        painter.add(egui::Shape::mesh(mesh));
+    }
+
+    // Joint axes of the selection.
+    for joint in app.doc.joints.iter().filter(|j| app.selection.contains(&j.part)) {
+        let o = DVec3::from_array(joint.origin);
+        let axis = DVec3::from_array(joint.axis).normalize_or(DVec3::Z);
+        let reach = cam.mm_per_pixel(rect) * 60.0;
+        let stroke = Stroke::new(1.5, mix(skin.accent, Color32::WHITE, 0.2));
+        seg(o - axis * reach, o + axis * reach, stroke);
+        dot(o, skin.accent);
+    }
+
+    match &app.draft {
+        Draft::None => {}
+        Draft::Footprint { start, cur } => {
+            let d = *cur - *start;
+            if app.tool == Tool::Rect {
+                let c = [*start, *start + DVec3::X * d.x, *cur, *start + DVec3::Y * d.y];
+                for i in 0..4 {
+                    seg(c[i], c[(i + 1) % 4], line);
+                }
+                label((*start + *cur) / 2.0, format!("{} × {}", fmt_mm(d.x.abs()), fmt_mm(d.y.abs())));
+            } else {
+                let r = d.length();
+                let n = 48;
+                for i in 0..n {
+                    let a = |k: usize| std::f64::consts::TAU * k as f64 / n as f64;
+                    seg(*start + DVec3::new(a(i).cos(), a(i).sin(), 0.0) * r, *start + DVec3::new(a(i + 1).cos(), a(i + 1).sin(), 0.0) * r, line);
+                }
+                seg(*start, *cur, Stroke::new(1.0, skin.muted));
+                label(*cur, format!("⌀ {}", fmt_mm(r * 2.0)));
+            }
+        }
+        Draft::Points { pts, cur } => {
+            for w in pts.windows(2) {
+                seg(w[0], w[1], line);
+            }
+            if let Some(last) = pts.last() {
+                seg(*last, *cur, Stroke::new(1.5, faded(skin.accent_2, 0.7)));
+                let d = *cur - *last;
+                if d.length() > 1e-6 {
+                    label((*last + *cur) / 2.0, format!("{}  {:.1}°", fmt_mm(d.length()), d.y.atan2(d.x).to_degrees()));
+                }
+            }
+            for p in pts {
+                dot(*p, skin.accent_2);
+            }
+        }
+        Draft::Pull { profile, origin, height, wall, .. } => {
+            let up = DVec3::Z * *height;
+            let mut loops = profile.outline(app.settings.params.segments);
+            if *wall > 0.0 && !matches!(profile, Profile::Path { .. }) {
+                // Show the inside face of the wall too.
+                let inner = Profile::Path { points: loops.first().cloned().unwrap_or_default(), width: *wall * 2.0, closed: true };
+                loops.extend(inner.outline(app.settings.params.segments).into_iter().skip(1));
+            }
+            for l in &loops {
+                let n = l.len();
+                // Upright edges only where the outline turns a real corner.
+                let post_every = if n > 16 { n / 8 } else { 1 };
+                for i in 0..n {
+                    let a = *origin + DVec3::new(l[i][0], l[i][1], 0.0);
+                    let b = *origin + DVec3::new(l[(i + 1) % n][0], l[(i + 1) % n][1], 0.0);
+                    seg(a, b, Stroke::new(1.0, faded(skin.accent_2, 0.6)));
+                    seg(a + up, b + up, line);
+                    if i % post_every == 0 {
+                        seg(a, a + up, Stroke::new(1.0, faded(skin.accent_2, 0.6)));
+                    }
+                }
+            }
+            let text = match profile {
+                Profile::Path { width, .. } => format!("H {}   {} {}", fmt_mm(*height), tr("label-wall"), fmt_mm(*width)),
+                _ if *wall > 0.0 => format!("H {}   {} {}", fmt_mm(*height), tr("label-wall"), fmt_mm(*wall)),
+                _ => format!("H {}", fmt_mm(*height)),
+            };
+            label(*origin + up, text);
+        }
+    }
+
+    if app.tool == Tool::Measure {
+        for p in &app.measure {
+            dot(*p, skin.accent_2);
+        }
+        if let [a, b] = app.measure[..] {
+            seg(a, b, Stroke::new(2.0, skin.accent_2));
+            let d = b - a;
+            label((a + b) / 2.0, format!("{}   ΔX {:.2}  ΔY {:.2}  ΔZ {:.2}", fmt_mm(d.length()), d.x.abs(), d.y.abs(), d.z.abs()));
+        }
+    }
+
+    // Size of what is selected, along the edges of its bounding box.
+    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() {
+        if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
+            let dim = Stroke::new(1.0, faded(skin.accent_2, 0.75));
+            let s = hi - lo;
+            seg(lo, lo + DVec3::X * s.x, dim);
+            seg(lo, lo + DVec3::Y * s.y, dim);
+            seg(lo, lo + DVec3::Z * s.z, dim);
+            if s.x > 1e-6 {
+                label(lo + DVec3::X * s.x / 2.0, fmt_mm(s.x));
+            }
+            if s.y > 1e-6 {
+                label(lo + DVec3::Y * s.y / 2.0, fmt_mm(s.y));
+            }
+            if s.z > 1e-6 {
+                label(lo + DVec3::Z * s.z / 2.0, fmt_mm(s.z));
+            }
+        }
+    }
+
+    // Axis triad, bottom-left.
+    let (right, up) = cam.axes();
+    let centre = rect.left_bottom() + Vec2::new(34.0, -34.0);
+    let axes = [(DVec3::X, Color32::from_rgb(0xe5, 0x53, 0x4b), "X"), (DVec3::Y, skin.success, "Y"), (DVec3::Z, Color32::from_rgb(0x6e, 0xa8, 0xfe), "Z")];
+    for (axis, color, name) in axes {
+        let v = Vec2::new(axis.dot(right) as f32, -(axis.dot(up) as f32)) * 22.0;
+        if v.length() > 2.0 {
+            painter.line_segment([centre, centre + v], Stroke::new(2.0, color));
+            painter.text(centre + v * 1.3, Align2::CENTER_CENTER, name, FontId::proportional(11.0), color);
+        }
+    }
+}
+
+/// The view's name (a menu to change it) and the one/four views switch.
+fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
+    let bar = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(rect.width() - 16.0, 26.0));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    let ui = &mut child;
+    ui.spacing_mut().button_padding = Vec2::new(8.0, 3.0);
+    let name = tr(app.views[index].kind.key());
+    ui.menu_button(format!("{name}  {}", egui_phosphor::regular::CARET_DOWN), |ui| {
+        for kind in ViewKind::ALL {
+            if ui.selectable_label(app.views[index].kind == kind, tr(kind.key())).clicked() {
+                app.views[index].kind = kind;
+                ui.close();
+            }
+        }
+    });
+    let (icon, tip) = if app.settings.four_views {
+        (egui_phosphor::regular::CORNERS_OUT, tr("view-single"))
+    } else {
+        (egui_phosphor::regular::SQUARES_FOUR, tr("view-four"))
+    };
+    if ui.button(icon).on_hover_text(tip).clicked() {
+        app.settings.four_views = !app.settings.four_views;
+        app.active_view = index;
+    }
+}

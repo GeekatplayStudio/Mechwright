@@ -1,0 +1,15 @@
+[package]
+name = "gp_kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Geometry kernel: parametric solids, booleans, gears, text, joints, export"
+
+[dependencies]
+glam = { version = "0.34.4", features = ["serde"] }
+manifold-rust = "0.19.10"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+stl_io = "0.11.1"
+threemf = "0.8.1"
+ttf-parser = "0.25.1"

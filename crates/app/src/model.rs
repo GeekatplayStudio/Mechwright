@@ -1,0 +1,231 @@
+//! Built solids for the document's parts, kept until a part changes, and the
+//! geometry the viewport draws from them.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
+
+use eframe::egui::Color32;
+use gp_kernel::glam::{DMat4, DVec3};
+use gp_kernel::scene::{Clash, Document, Id, Part, find_clashes};
+use gp_kernel::shape::build;
+use gp_kernel::text::FontProvider;
+use gp_kernel::{MeshReport, Solid, TriMesh};
+
+use crate::render::{Geometry, LineVertex, Vertex};
+
+pub struct Built {
+    key: u64,
+    pub solid: Result<Solid, String>,
+    pub mesh: TriMesh,
+    edges: Vec<[[f64; 3]; 2]>,
+    pub report: MeshReport,
+}
+
+fn hash_of(value: &impl serde::Serialize) -> u64 {
+    let mut h = DefaultHasher::new();
+    serde_json::to_string(value).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// Colours the viewport needs from the theme.
+#[derive(Clone, Copy, PartialEq)]
+pub struct ViewColors {
+    pub grid: Color32,
+    pub grid_major: Color32,
+    pub edge: Color32,
+    pub selected: Color32,
+    pub hover: Color32,
+    pub clash: Color32,
+    pub axis_x: Color32,
+    pub axis_y: Color32,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct DrawOptions {
+    pub selection: Vec<Id>,
+    pub hover: Option<Id>,
+    pub show_grid: bool,
+    pub show_edges: bool,
+    pub grid_step: f64,
+    pub check_clashes: bool,
+    pub colors: ViewColors,
+}
+
+#[derive(Default)]
+pub struct Scene {
+    built: HashMap<Id, Built>,
+    pub geometry: Arc<Geometry>,
+    pub clashes: Vec<Clash>,
+    last_key: u64,
+    version: u64,
+}
+
+fn rgba(c: Color32) -> [f32; 4] {
+    [f32::from(c.r()) / 255.0, f32::from(c.g()) / 255.0, f32::from(c.b()) / 255.0, 1.0]
+}
+
+fn f3(v: DVec3) -> [f32; 3] {
+    [v.x as f32, v.y as f32, v.z as f32]
+}
+
+impl Scene {
+    pub fn built(&self, id: Id) -> Option<&Built> {
+        self.built.get(&id)
+    }
+
+    /// Bring the cache and the drawn geometry up to date with the document.
+    pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
+        self.built.retain(|id, _| doc.part(*id).is_some());
+        for part in &doc.parts {
+            let key = hash_of(&(&part.shape, &part.fill));
+            if self.built.get(&part.id).is_some_and(|b| b.key == key) {
+                continue;
+            }
+            let solid = build(&part.shape, &part.fill, fonts).map_err(|e| e.to_string());
+            let mesh = solid.as_ref().map(Solid::mesh).unwrap_or_default();
+            let edges = mesh.feature_edges(28.0);
+            let report = mesh.report();
+            self.built.insert(part.id, Built { key, solid, mesh, edges, report });
+        }
+
+        let mut h = DefaultHasher::new();
+        hash_of(doc).hash(&mut h);
+        opts.selection.hash(&mut h);
+        opts.hover.hash(&mut h);
+        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits()).hash(&mut h);
+        let c = &opts.colors;
+        [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
+        let key = h.finish();
+        if key == self.last_key && self.version > 0 {
+            return;
+        }
+        self.last_key = key;
+
+        self.clashes = if opts.check_clashes {
+            let posed: Vec<(Id, Solid)> = doc
+                .parts
+                .iter()
+                .filter(|p| p.visible)
+                .filter_map(|p| {
+                    let solid = self.built.get(&p.id)?.solid.as_ref().ok()?;
+                    Some((p.id, solid.transformed(&doc.pose(p))))
+                })
+                .collect();
+            find_clashes(&posed, 0.01)
+        } else {
+            Vec::new()
+        };
+
+        self.version += 1;
+        let mut g = Geometry { version: self.version, ..Default::default() };
+        if opts.show_grid {
+            grid(&mut g.lines, opts);
+        }
+        for part in doc.parts.iter().filter(|p| p.visible) {
+            let Some(b) = self.built.get(&part.id) else { continue };
+            let pose = doc.pose(part);
+            let selected = opts.selection.contains(&part.id);
+            let clashing = self.clashes.iter().any(|c| c.a == part.id || c.b == part.id);
+            let base = Color32::from_rgb(part.color[0], part.color[1], part.color[2]);
+            let face = if selected {
+                crate::skin::mix(base, opts.colors.selected, 0.28)
+            } else if opts.hover == Some(part.id) {
+                crate::skin::mix(base, Color32::WHITE, 0.12)
+            } else {
+                base
+            };
+            let color = rgba(face);
+            for t in &b.mesh.tris {
+                let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
+                let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+                g.tris.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
+            }
+            if opts.show_edges || selected || clashing {
+                let edge = rgba(if clashing {
+                    opts.colors.clash
+                } else if selected {
+                    opts.colors.selected
+                } else {
+                    opts.colors.edge
+                });
+                for e in &b.edges {
+                    for v in e {
+                        g.lines.push(LineVertex { pos: f3(pose.transform_point3(DVec3::from_array(*v))), color: edge });
+                    }
+                }
+            }
+        }
+        self.geometry = Arc::new(g);
+    }
+
+    /// The nearest part under a ray, with the world point that was hit.
+    pub fn pick(&self, doc: &Document, origin: DVec3, dir: DVec3) -> Option<(Id, DVec3)> {
+        let mut best: Option<(Id, DVec3, f64)> = None;
+        for part in doc.parts.iter().filter(|p| p.visible) {
+            let Some(Ok(solid)) = self.built.get(&part.id).map(|b| b.solid.as_ref()) else { continue };
+            let pose = doc.pose(part);
+            let inv = pose.inverse();
+            let (lo, lf) = (inv.transform_point3(origin), inv.transform_point3(origin + dir * 200_000.0));
+            if let Some((hit, _)) = solid.ray_cast(lo, lf) {
+                let world = pose.transform_point3(hit);
+                let dist = (world - origin).dot(dir);
+                if best.is_none_or(|b| dist < b.2) {
+                    best = Some((part.id, world, dist));
+                }
+            }
+        }
+        best.map(|b| (b.0, b.1))
+    }
+
+    /// World-space corners of everything visible, for snapping and framing.
+    pub fn vertices<'a>(&'a self, doc: &'a Document, part: &'a Part) -> impl Iterator<Item = DVec3> + 'a {
+        let pose: DMat4 = doc.pose(part);
+        self.built
+            .get(&part.id)
+            .into_iter()
+            .flat_map(move |b| b.mesh.positions.iter().map(move |p| pose.transform_point3(DVec3::from_array(*p))))
+    }
+
+    /// Bounding box of the given parts in world space.
+    pub fn bounds(&self, doc: &Document, ids: Option<&[Id]>) -> Option<(DVec3, DVec3)> {
+        let mut any = false;
+        let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+        for part in doc.parts.iter().filter(|p| p.visible && ids.is_none_or(|l| l.contains(&p.id))) {
+            for v in self.vertices(doc, part) {
+                lo = lo.min(v);
+                hi = hi.max(v);
+                any = true;
+            }
+        }
+        any.then_some((lo, hi))
+    }
+
+    pub fn triangle_count(&self) -> usize {
+        self.built.values().map(|b| b.mesh.tris.len()).sum()
+    }
+}
+
+fn grid(lines: &mut Vec<LineVertex>, opts: &DrawOptions) {
+    // A 256 mm plate, like a common printer bed, with 10 mm major lines.
+    let half = 128.0_f64;
+    let step = if opts.grid_step >= 2.0 { opts.grid_step } else { 10.0 };
+    let n = (half / step).floor() as i32;
+    let mut push = |a: [f64; 2], b: [f64; 2], c: Color32| {
+        // Just below the plate so parts resting on it do not flicker.
+        lines.push(LineVertex { pos: [a[0] as f32, a[1] as f32, -0.01], color: rgba(c) });
+        lines.push(LineVertex { pos: [b[0] as f32, b[1] as f32, -0.01], color: rgba(c) });
+    };
+    for i in -n..=n {
+        let v = f64::from(i) * step;
+        let major = i % 5 == 0;
+        let c = if major { opts.colors.grid_major } else { opts.colors.grid };
+        if i == 0 {
+            push([-half, 0.0], [half, 0.0], opts.colors.axis_x);
+            push([0.0, -half], [0.0, half], opts.colors.axis_y);
+        } else {
+            push([-half, v], [half, v], c);
+            push([v, -half], [v, half], c);
+        }
+    }
+}
