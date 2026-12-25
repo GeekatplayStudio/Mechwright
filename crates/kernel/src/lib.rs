@@ -15,6 +15,8 @@ pub mod materials;
 pub mod mesh;
 pub mod profile;
 pub mod scene;
+pub mod script;
+pub mod snapshot;
 pub mod shape;
 pub mod text;
 

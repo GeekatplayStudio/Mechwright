@@ -162,13 +162,41 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 ## Saving and exporting
 
-Projects are saved as `.gpb` files. File → Export writes 3MF (recommended: it records millimetres and keeps parts separate) or STL. If parts are selected, only those are exported.
+Projects are saved as `.gpb` files. If parts are selected, only those are exported; otherwise every visible part is. To export a single part, select it first.
+
+| Format | Good for | Notes |
+|---|---|---|
+| 3MF | Slicers | Recommended. Records millimetres and keeps parts separate. |
+| STL | Anything | One merged mesh, no units or names. |
+| OBJ | Modelling programs | Keeps part names. Millimetres, Z up. |
+| GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
+| PLY | Scanning and mesh tools | One merged mesh. |
+
+The File menu offers three ways to write them:
+
+- **Export 3MF / Export STL / Export as**: all the parts in one file.
+- **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.
+- **Export a pack (ZIP)**: the same files, together in one ZIP archive that is easy to send or upload.
+
+### Laying parts out for printing
+
+Tools → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. One Undo takes it back.
+
+A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
 
 Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last.
 
 With "Save automatically" on (File menu), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
 
 **Workspaces** are saved window layouts: one view or four, and which panels are docked or floating. Design, Drafting and Assembly come ready-made. Right-click a workspace to rename or remove it, or save the current layout as a new one.
+
+## Build scripts
+
+A design can be kept as a build script: a text file of the steps that make it, with named dimensions at the top. File → Run build script… runs one on top of the open project; Undo takes the whole script back in one step. See [SCRIPTING.md](SCRIPTING.md) for the language and for recording a script from an assistant's work.
+
+## Attached parts and ball joints
+
+A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. For now, attaching and ball joints are made through the API, an assistant or a script (`set_parent`, `add_ball_joint`), not from a menu.
 
 ## Working with other Geekatplay apps
 

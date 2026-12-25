@@ -1,0 +1,16 @@
+# A case for an ESP32-S3 DevKitC with a 0.96" OLED mounted beside it.
+# Run:  mechwright --run samples/esp32-case.mws --out esp32-case.gpb
+# or File > Run build script… in the window.
+
+wall = 2
+gap = 12
+
+# The board's case: base and lid, laid out for printing.
+case = add_enclosure device="esp32-s3-devkitc-1" wall=wall lid="lipped" vents=true
+
+# A tray for the display, sized by the library, with its board as a stand-in.
+tray = add_box width=30 depth=30 height=12 name="oled tray" position=[0, 60 + gap, 0]
+oled = fit_device id=tray.id device="oled-ssd1306-096-i2c" resize=true
+
+set_material ids=[case.parts[0], case.parts[1], oled.id] material="petg"
+check_fit

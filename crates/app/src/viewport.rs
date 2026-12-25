@@ -222,7 +222,15 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
                         app.selection = vec![id];
                     }
                 }
-                let ids = app.selection.clone();
+                // What is attached to a part moves with it.
+                let mut ids = app.selection.clone();
+                for id in app.selection.clone() {
+                    for child in app.doc.descendants(id) {
+                        if !ids.contains(&child) {
+                            ids.push(child);
+                        }
+                    }
+                }
                 app.drag = Some(MoveDrag {
                     start: hit,
                     originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos))).collect(),

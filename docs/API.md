@@ -53,7 +53,24 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`estimate_strength`](#estimate_strength) | no | Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak |
 | [`check_fit`](#check_fit) | no | Find parts that overlap at the current joint positions, and parts that are not print ready |
 | [`measure_gap`](#measure_gap) | no | Smallest distance between the surfaces of two parts, in mm |
-| [`export`](#export) | yes | Write parts to a 3MF (preferred: keeps millimetres and separate parts) or STL file, chosen by the file extension |
+| [`export`](#export) | yes | Write parts to a file; the extension of `path` chooses the format |
+| [`split_parts`](#split_parts) | yes | Prepare a model for printing piece by piece |
+| [`list_export_formats`](#list_export_formats) | no | The file formats `export` can write, and what each is for |
+| [`add_hull`](#add_hull) | yes | Add the smallest convex solid around a set of points: wedges, crystals, facets, any shape without hollows |
+| [`add_rock`](#add_rock) | yes | Add an irregular rock-like solid resting on Z = 0 |
+| [`set_parent`](#set_parent) | yes | Attach parts to another part, so that they follow every joint of it and of the parts above it: a foot follows its shin, the shin its thigh |
+| [`add_ball_joint`](#add_ball_joint) | yes | Join two parts with a printable ball joint in one step |
+| [`mirror_parts`](#mirror_parts) | yes | Make mirror images of parts across a plane |
+| [`circular_copy`](#circular_copy) | yes | Make copies of parts turned about an axis: four legs from one, spokes, bolt circles |
+| [`arrange_plate`](#arrange_plate) | yes | Lay parts out side by side on the print plate, each resting on Z = 0, with a gap between them |
+| [`snapshot`](#snapshot) | no | A picture of the model, to check the work by eye |
+| [`undo`](#undo) | yes | Take back the last change to the project |
+| [`redo`](#redo) | yes | Bring back the change that undo took away |
+| [`checkpoint`](#checkpoint) | yes | Remember the project as it is now under a name, to return to with restore_checkpoint |
+| [`restore_checkpoint`](#restore_checkpoint) | yes | Put the project back to a named checkpoint |
+| [`batch`](#batch) | yes | Run many tool calls as one step: either all of them happen or none |
+| [`run_script`](#run_script) | yes | Run a build script: a text file of tool calls with names and arithmetic, one statement a line (`wall = 2`, `tray = add_box width=60 depth=40 height=wall*10`, `set_material ids=[tray.id] material="petg"`) |
+| [`save_script`](#save_script) | no | Write down every change made to the project since it was new or opened, as a build script that rebuilds it |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -99,8 +116,10 @@ Add a box resting on Z = 0 at `position`.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `depth` | number | yes | Size along Y, mm. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `height` | number | yes | Size along Z, mm. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
@@ -116,8 +135,10 @@ Add a cylinder, or a cone when `top_diameter` differs from `diameter` (0 gives a
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter` | number | yes | Diameter at the base, mm. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `height` | number | yes | Height, mm. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
@@ -134,8 +155,10 @@ Add a sphere or, with `size`, an ellipsoid.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter` | number |  | Diameter, mm. Ignored when `size` is given. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
 | `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
@@ -151,8 +174,10 @@ Add a regular pyramid, or a prism when `top_scale` is 1.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter` | number | yes | Corner-to-corner diameter of the base, mm. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `height` | number | yes | Height, mm. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
@@ -169,9 +194,11 @@ Pull a 2D outline up into a solid. Give exactly one of `rect`, `circle_diameter`
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `circle_diameter` | number |  | Diameter of a centred circle, mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `corner_radius` | number |  | With `rect`: rounds the corners, mm. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `height` | number | yes | Height, mm. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
@@ -194,7 +221,9 @@ Add raised text. Use `list_fonts` for font names.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `font` | string |  | Font name from `list_fonts`. Default: a bold sans serif. |
 | `height` | number |  | How far the text stands up, mm. Default 2. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
@@ -220,7 +249,9 @@ Add a metric bolt, nut, washer or standoff with a real printable thread. A bolt'
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `head` | string |  | For a bolt: socket_cap (default), hex, countersunk, pan, or none (threaded rod). |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `kind` | string |  | bolt (default), nut, washer or standoff. |
@@ -450,6 +481,7 @@ Move a joint to a value (degrees for a hinge, mm for a slider). Linked joints, s
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `axis` | [number, …] |  | Change what the joint turns about or slides along, before moving it. For a ball joint this is how to lean it any way: the axis to turn about, then the angle. |
 | `joint` | integer | yes | Joint id. |
 | `value` | number | yes | Degrees or mm. |
 
@@ -490,8 +522,10 @@ Add a board from the library as a stand-in part to design around. It is not mean
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `device` | string | yes | Device id or name from list_devices. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
 | `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
@@ -594,6 +628,8 @@ Find parts that overlap at the current joint positions, and parts that are not p
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `ignore` | [[x, y], …] |  | Pairs of part ids, [[a, b], …], that are allowed to overlap. |
+| `ignore_attached` | boolean |  | Leave out overlaps between a part and the parts attached to it with set_parent. Default true. |
 | `steps` | integer |  | Positions to test during a sweep. Default 24. |
 | `sweep_joint` | integer |  | Joint id to move through its limits (or 0-360 for an unlimited hinge). |
 
@@ -609,12 +645,203 @@ Smallest distance between the surfaces of two parts, in mm. 0 means they touch o
 
 ## `export`
 
-Write parts to a 3MF (preferred: keeps millimetres and separate parts) or STL file, chosen by the file extension. Parts are exported where they are in the scene.
+Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres and separate parts), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `ids` | [integer, …] |  | Part ids. Default: every visible part. |
-| `path` | string | yes | Absolute path ending in .3mf or .stl. |
+| `format` | string |  | For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb or ply. |
+| `ids` | [integer, …] |  | Part ids. Default: every visible part except stand-in boards. Give one id to export a single part. |
+| `path` | string | yes | Absolute path ending in .3mf, .stl, .obj, .glb, .ply or .zip. |
+| `separate` | boolean |  | Write one file per part next to each other, named after `path` with the part's number and name added. Default false. |
+
+## `split_parts`
+
+Prepare a model for printing piece by piece. Every part made of bodies that do not touch becomes one part per body, and then all the parts are laid side by side on the plate, each resting on Z = 0. A part that is split loses its shape history and its joint; the pieces keep its colour and material.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `arrange` | boolean |  | Lay the parts out on the plate afterwards. Default true. With false the pieces stay where they are. |
+| `gap` | number |  | Space between parts on the plate, mm. Default 5. |
+| `ids` | [integer, …] |  | Parts to split and lay out. Default: every visible part except stand-in boards. |
+| `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
+
+## `list_export_formats`
+
+The file formats `export` can write, and what each is for.
+
+No arguments.
+
+## `add_hull`
+
+Add the smallest convex solid around a set of points: wedges, crystals, facets, any shape without hollows.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
+| `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
+| `points` | [[x, y], …] | yes | At least four [x, y, z] points in mm, not all in one plane, in the part's own axes. |
+| `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+
+## `add_rock`
+
+Add an irregular rock-like solid resting on Z = 0. The same seed always gives the same rock.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `depth` | number | yes | Size along Y, mm. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
+| `facets` | integer |  | How many corner points, 8-400. Fewer gives bigger flat faces. Default 40. |
+| `height` | number | yes | Size along Z, mm. |
+| `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
+| `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `roughness` | number |  | 0 is a smooth pebble, 0.9 very jagged. Default 0.35. |
+| `seed` | integer |  | Any whole number; change it for a different rock. Default 1. |
+| `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+| `width` | number | yes | Size along X, mm. |
+
+## `set_parent`
+
+Attach parts to another part, so that they follow every joint of it and of the parts above it: a foot follows its shin, the shin its thigh. Attached parts are not reported as colliding with each other. Omit `parent` to detach.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] | yes | Parts to attach. |
+| `parent` | integer |  | The part they follow. Omit to detach. |
+
+## `add_ball_joint`
+
+Join two parts with a printable ball joint in one step. A ball on a stem is added to `ball_part`; a matching socket with an opening and flex slots is cut into `socket_part`. Both parts get new ids. The moving side gets a joint at the ball's centre and is attached to the other side. Pose it with set_joint: `axis` is what it turns about, `value` the angle.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ball_part` | integer | yes | Part that gets the ball. |
+| `center` | [number, …] | yes | Middle of the ball, [x, y, z] in mm. |
+| `clearance` | number |  | Gap between ball and socket all round, mm. Default 0.15; less grips harder. |
+| `diameter` | number |  | Ball diameter, mm. Default 8. |
+| `direction` | [number, …] |  | From the socket out along the stem, toward the ball's part. Default [0, 0, 1]. |
+| `opening_deg` | number |  | Half-angle of the socket's mouth, degrees. Smaller holds the ball tighter and lets it tilt less. Default 55. |
+| `slot_width` | number |  | mm. Default 0.8. |
+| `slots` | integer |  | Flex slots across the socket's rim, 0-6. Default 2 (four fingers). |
+| `socket_moves` | boolean |  | true if the socket's part is the one that moves. Default false: the ball's part moves. |
+| `socket_part` | integer | yes | Part that gets the socket. The ball's centre must be inside it, with at least 1.5 mm of material around. |
+| `stem_diameter` | number |  | Default half the ball. |
+| `stem_length` | number |  | Stem beyond the ball's surface, mm. Default half the ball. 0 for no stem, when the part already reaches the ball. |
+
+## `mirror_parts`
+
+Make mirror images of parts across a plane. The copies are free-form parts.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] | yes | Parts to mirror. |
+| `keep_original` | boolean |  | Default true. false replaces the parts with their mirror images. |
+| `normal` | [number, …] | yes | Direction square to the mirror plane. [1, 0, 0] mirrors left to right. |
+| `point` | [number, …] |  | A point on the mirror plane. Default [0, 0, 0]. |
+
+## `circular_copy`
+
+Make copies of parts turned about an axis: four legs from one, spokes, bolt circles. With `angle` 360 the copies and the original are spaced evenly round the circle. Returns the new ids.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `angle` | number |  | Degrees covered. Default 360. |
+| `axis` | [number, …] |  | Direction of the axis. Default [0, 0, 1]. |
+| `count` | integer | yes | How many copies to add (3 copies of one leg make four legs). |
+| `ids` | [integer, …] | yes | Parts to copy. |
+| `origin` | [number, …] |  | A point on the axis. Default [0, 0, 0]. |
+
+## `arrange_plate`
+
+Lay parts out side by side on the print plate, each resting on Z = 0, with a gap between them. Parts keep the way up they have.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `gap` | number |  | Space between parts, mm. Default 5. |
+| `ids` | [integer, …] |  | Parts to arrange. Default: every visible part except stand-in boards. |
+| `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
+
+## `snapshot`
+
+A picture of the model, to check the work by eye. Parts are drawn in their colours with parallel projection. A cut plane shows the inside. Returns the picture and, with `path`, also writes a PNG file. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `azimuth` | number |  | Instead of `view`: turn around the vertical axis, degrees. 0 looks from +X, 90 from +Y. |
+| `cut_at` | number |  | Where the cut is along that axis, mm. Default 0. |
+| `cut_axis` | string |  | x, y or z: cut the model open square to this axis. |
+| `cut_keep_above` | boolean |  | Keep the side above the cut instead of the side below. Default false. |
+| `elevation` | number |  | Instead of `view`: height of the eye, degrees. 90 looks straight down. |
+| `height` | integer |  | Pixels, 64-1024. Default 480. |
+| `ids` | [integer, …] |  | Only these parts. Default: every visible part. |
+| `path` | string |  | Absolute path ending in .png to write the picture to. |
+| `view` | string |  | iso (default), front, back, left, right, top or bottom. |
+| `width` | integer |  | Pixels, 64-1024. Default 640. |
+| `zoom` | number |  | 1 fits the parts in the picture (default); 2 is twice as close. |
+
+## `undo`
+
+Take back the last change to the project.
+
+No arguments.
+
+## `redo`
+
+Bring back the change that undo took away.
+
+No arguments.
+
+## `checkpoint`
+
+Remember the project as it is now under a name, to return to with restore_checkpoint. Kept until the session ends.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | A name of your choice. |
+
+## `restore_checkpoint`
+
+Put the project back to a named checkpoint. Undo takes this back.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | The checkpoint's name. |
+
+## `batch`
+
+Run many tool calls as one step: either all of them happen or none. An argument may use the result of an earlier call in the batch: the text "$0.id" stands for the `id` in the result of the first call, "$3.cut.0" for the first item of `cut` in the fourth. Undo takes the whole batch back at once.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `calls` | array | yes | The calls in order, each {"tool": name, "args": {…}}. |
+
+## `run_script`
+
+Run a build script: a text file of tool calls with names and arithmetic, one statement a line (`wall = 2`, `tray = add_box width=60 depth=40 height=wall*10`, `set_material ids=[tray.id] material="petg"`). Either everything in the script happens or nothing. Undo takes the whole script back at once.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `fresh` | boolean |  | Start from an empty project first. Default false: build on top of what is there. |
+| `path` | string |  | Absolute path of the script file (.mws). |
+| `text` | string |  | The script itself, instead of `path`. |
+
+## `save_script`
+
+Write down every change made to the project since it was new or opened, as a build script that rebuilds it. Returns the script; with `path`, also writes it to a file. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `path` | string |  | Absolute path to write, ending in .mws. |
 
 ## `show_in_window`
 

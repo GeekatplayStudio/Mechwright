@@ -25,6 +25,10 @@ pub struct Part {
     /// Id of the material the part is printed in (see `materials`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
+    /// The part this one is attached to. It follows every joint of that
+    /// part and of the parts above it, the way a foot follows a thigh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +37,46 @@ pub enum JointKind {
     Hinge,
     /// Slides along the axis; `value` is in millimetres.
     Slider,
+}
+
+/// The measurements of a printable ball joint.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BallJoint {
+    /// Ball diameter, mm.
+    pub diameter: f64,
+    /// Gap between ball and socket all round, mm.
+    pub clearance: f64,
+    pub stem_diameter: f64,
+    /// Stem length beyond the ball's surface, mm.
+    pub stem_length: f64,
+    /// Half-angle of the socket's opening, degrees from the stem. Smaller
+    /// grips the ball harder and lets it tilt less.
+    pub opening_deg: f64,
+    /// Flex slots across the socket's rim (each one makes two cuts).
+    pub slots: u32,
+    pub slot_width: f64,
+    pub segments: u32,
+    /// The socket side is the one that moves.
+    pub socket_moves: bool,
+}
+
+impl Default for BallJoint {
+    fn default() -> Self {
+        BallJoint { diameter: 8.0, clearance: 0.15, stem_diameter: 4.0, stem_length: 4.0, opening_deg: 55.0, slots: 2, slot_width: 0.8, segments: 32, socket_moves: false }
+    }
+}
+
+impl BallJoint {
+    /// How far the stem can lean from straight before it meets the rim.
+    pub fn tilt_deg(&self) -> f64 {
+        self.opening_deg - (self.stem_diameter / self.diameter).clamp(0.0, 1.0).asin().to_degrees()
+    }
+
+    /// How much wider the ball is than the mouth of the socket: what the
+    /// rim has to spring open by when the ball is pushed in.
+    pub fn snap_mm(&self) -> f64 {
+        self.diameter - (self.diameter + 2.0 * self.clearance) * self.opening_deg.to_radians().sin()
+    }
 }
 
 /// Lets one part move relative to the world along a single axis.
@@ -107,7 +151,7 @@ const PALETTE: [[u8; 3]; 8] = [
     [222, 122, 142],
 ];
 
-fn to_transform(m: &DMat4) -> Transform {
+pub(crate) fn to_transform(m: &DMat4) -> Transform {
     let (_, rot, pos) = m.to_scale_rotation_translation();
     let (z, y, x) = rot.to_euler(EulerRot::ZYX);
     let clean = |v: f64| {
@@ -148,12 +192,18 @@ impl Document {
             color: PALETTE[(id as usize - 1) % PALETTE.len()],
             visible: true,
             material: None,
+            parent: None,
         });
         id
     }
 
     pub fn remove(&mut self, ids: &[Id]) {
         self.parts.retain(|p| !ids.contains(&p.id));
+        for p in &mut self.parts {
+            if p.parent.is_some_and(|parent| ids.contains(&parent)) {
+                p.parent = None;
+            }
+        }
         let gone: Vec<Id> = self.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| j.id).collect();
         self.joints.retain(|j| !gone.contains(&j.id));
         self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
@@ -193,14 +243,168 @@ impl Document {
             })
             .collect();
         let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
+        // What was attached to a member stays attached to the result, and
+        // the result stays attached to what the body was attached to.
+        let parent = members[0].parent.filter(|p| !ids.contains(p));
+        let attached: Vec<Id> = self.parts.iter().filter(|p| !ids.contains(&p.id) && p.parent.is_some_and(|x| ids.contains(&x))).map(|p| p.id).collect();
+        let joint = self.joints.iter().find(|j| j.part == members[0].id).cloned();
+        let links = self.links.clone();
         self.remove(ids);
         let id = self.add(Shape::Group { op, children }, Fill::Solid, anchor);
         if let Some(p) = self.part_mut(id) {
             p.name = name;
             p.color = color;
             p.material = material;
+            p.parent = parent;
+        }
+        for p in &mut self.parts {
+            if attached.contains(&p.id) {
+                p.parent = Some(id);
+            }
+        }
+        // The body keeps its joint, so a limb can be reshaped without
+        // losing how it moves.
+        if let Some(mut j) = joint {
+            j.part = id;
+            let kept = j.id;
+            self.joints.push(j);
+            for l in links {
+                let alive = |x: Id| self.joints.iter().any(|j| j.id == x);
+                if (l.driver == kept || l.driven == kept) && alive(l.driver) && alive(l.driven) {
+                    self.links.push(l);
+                }
+            }
         }
         Ok(id)
+    }
+
+    /// Every part attached to `id`, directly or through other parts.
+    pub fn descendants(&self, id: Id) -> Vec<Id> {
+        let mut out: Vec<Id> = Vec::new();
+        let mut frontier = vec![id];
+        while let Some(at) = frontier.pop() {
+            for p in &self.parts {
+                if p.parent == Some(at) && p.id != id && !out.contains(&p.id) {
+                    out.push(p.id);
+                    frontier.push(p.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// Attach a part to another, or detach it with `None`. Refused when it
+    /// would make a part its own ancestor.
+    pub fn set_parent(&mut self, id: Id, parent: Option<Id>) -> Result<()> {
+        let bad = |s: &str| KernelError::InvalidDimension(s.into());
+        if self.part(id).is_none() {
+            return Err(bad("there is no such part"));
+        }
+        if let Some(parent) = parent {
+            if self.part(parent).is_none() {
+                return Err(bad("the parent part does not exist"));
+            }
+            if parent == id || self.descendants(id).contains(&parent) {
+                return Err(bad("a part cannot be attached to itself or to something attached to it"));
+            }
+        }
+        if let Some(p) = self.part_mut(id) {
+            p.parent = parent;
+        }
+        Ok(())
+    }
+
+    /// Copies of parts turned about an axis: `count` copies spread over
+    /// `total_deg` (360 spaces them evenly around a full circle, the
+    /// originals being the first position). Returns the new ids.
+    pub fn circular_copy(&mut self, ids: &[Id], origin: [f64; 3], axis: [f64; 3], count: u32, total_deg: f64) -> Result<Vec<Id>> {
+        let axis = DVec3::from_array(axis).try_normalize().ok_or_else(|| KernelError::InvalidDimension("the axis has no direction".into()))?;
+        let o = DVec3::from_array(origin);
+        let full = (total_deg.abs() - 360.0).abs() < 1e-9;
+        let step = if full { total_deg / f64::from(count + 1) } else { total_deg / f64::from(count.max(1)) };
+        let mut out = Vec::new();
+        for k in 1..=count {
+            let turn = DMat4::from_translation(o) * DMat4::from_quat(DQuat::from_axis_angle(axis, (step * f64::from(k)).to_radians())) * DMat4::from_translation(-o);
+            for id in ids {
+                let Some(mut p) = self.part(*id).cloned() else { continue };
+                p.id = self.fresh_id();
+                p.name = format!("{} {}", p.name, k + 1);
+                p.transform = to_transform(&(turn * p.transform.matrix()));
+                out.push(p.id);
+                self.parts.push(p);
+            }
+        }
+        if out.is_empty() {
+            return Err(KernelError::InvalidDimension("nothing to copy: give part ids and a count of at least 1".into()));
+        }
+        Ok(out)
+    }
+
+    /// Join two parts with a printable ball joint. A ball on a stem is
+    /// added to `ball_part`; a matching socket, with an opening for the
+    /// stem and slots that let it flex, is cut into `socket_part`. `center`
+    /// is the middle of the ball and `direction` points from the socket
+    /// out along the stem. The moving side gets a joint at the ball's
+    /// centre and is attached to the other side. Returns the new ids of
+    /// the ball part and the socket part, and the joint.
+    pub fn add_ball_joint(&mut self, ball_part: Id, socket_part: Id, center: [f64; 3], direction: [f64; 3], spec: &BallJoint) -> Result<(Id, Id, Id)> {
+        let bad = |s: String| KernelError::InvalidDimension(s);
+        if ball_part == socket_part || self.part(ball_part).is_none() || self.part(socket_part).is_none() {
+            return Err(bad("a ball joint needs two different parts that exist".into()));
+        }
+        let r = spec.diameter / 2.0;
+        let stem_r = spec.stem_diameter / 2.0;
+        if !(r > 0.5) || !(spec.clearance >= 0.0) || !(stem_r > 0.0) || !(spec.stem_length >= 0.0) {
+            return Err(bad("the ball must be more than 1 mm across, and the stem and clearance must not be negative".into()));
+        }
+        if stem_r >= r * 0.9 {
+            return Err(bad(format!("the stem ({} mm) must be clearly thinner than the ball ({} mm)", spec.stem_diameter, spec.diameter)));
+        }
+        let stem_half_angle = (stem_r / r).asin().to_degrees();
+        if !(spec.opening_deg > stem_half_angle + 1.0 && spec.opening_deg < 85.0) {
+            return Err(bad(format!("the opening half-angle must be between {:.0} and 85 degrees: wider than the stem, narrower than the ball", stem_half_angle + 1.0)));
+        }
+        let dir = DVec3::from_array(direction).try_normalize().ok_or_else(|| bad("the direction has no length".into()))?;
+        let c = DVec3::from_array(center);
+        let q = DQuat::from_rotation_arc(DVec3::Z, dir);
+        // A child shape whose own Z runs along the stem, with its base at `p`.
+        let at = |p: DVec3| to_transform(&DMat4::from_rotation_translation(q, p));
+        let seg = spec.segments.clamp(8, 96);
+
+        // The ball and its stem. Spheres rest on their lowest point.
+        let ball = self.add(Shape::Sphere { radius: r, segments: seg }, Fill::Solid, at(c - dir * r));
+        let mut add = vec![ball_part, ball];
+        if spec.stem_length > 0.0 {
+            add.push(self.add(Shape::Cylinder { radius: stem_r, top_radius: stem_r, height: r * 0.5 + spec.stem_length, segments: seg }, Fill::Solid, at(c + dir * (r * 0.5))));
+        }
+        let ball_id = self.combine(&add, BoolOp::Add)?;
+
+        // The socket: room for the ball, a cone for the stem to swing in,
+        // and slots so the rim can spring open when the ball is pushed in.
+        let room = r + spec.clearance;
+        let reach = 2.0 * room + spec.stem_length;
+        let mut cut = vec![socket_part];
+        cut.push(self.add(Shape::Sphere { radius: room, segments: seg }, Fill::Solid, at(c - dir * room)));
+        cut.push(self.add(Shape::Cylinder { radius: 0.05, top_radius: 0.05 + reach * spec.opening_deg.to_radians().tan(), height: reach, segments: seg }, Fill::Solid, at(c)));
+        for k in 0..spec.slots.min(6) {
+            let turn = DQuat::from_axis_angle(DVec3::Z, std::f64::consts::PI * f64::from(k) / f64::from(spec.slots.max(1)));
+            let m = DMat4::from_rotation_translation(q * turn, c - dir * (room * 0.35));
+            cut.push(self.add(Shape::Box { size: [spec.slot_width.max(0.2), room * 3.2, room * 0.35 + reach] }, Fill::Solid, to_transform(&m)));
+        }
+        let socket_id = self.combine(&cut, BoolOp::Subtract)?;
+
+        let (moving, fixed) = if spec.socket_moves { (socket_id, ball_id) } else { (ball_id, socket_id) };
+        let joint = self.add_joint(moving, JointKind::Hinge, center, dir.to_array());
+        if let Some(j) = self.joints.iter_mut().find(|j| j.id == joint) {
+            j.name = "ball".into();
+            j.limited = true;
+            j.min = -180.0;
+            j.max = 180.0;
+        }
+        // A joint already on the fixed side would now be on a part that is
+        // attached to the moving one; attaching checks for that loop.
+        self.set_parent(moving, Some(fixed))?;
+        Ok((ball_id, socket_id, joint))
     }
 
     /// Add a board from the device library as a stand-in part.
@@ -395,11 +599,19 @@ impl Document {
 
     /// Where a part is right now, with its joint's motion applied.
     pub fn pose(&self, part: &Part) -> DMat4 {
-        let base = part.transform.matrix();
-        match self.joint_of(part.id) {
-            Some(j) => j.motion() * base,
-            None => base,
+        let mut m = part.transform.matrix();
+        // The part's own joint acts first, then those of the parts it is
+        // attached to, outward. Joints are described in the rest position,
+        // so a hip carries the knee's axis along with the leg.
+        let mut at = Some(part);
+        for _ in 0..64 {
+            let Some(p) = at else { break };
+            if let Some(j) = self.joint_of(p.id) {
+                m = j.motion() * m;
+            }
+            at = p.parent.and_then(|id| self.part(id));
         }
+        m
     }
 
     /// Set a joint and carry the motion through every link that depends on it.

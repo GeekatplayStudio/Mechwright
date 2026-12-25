@@ -754,7 +754,7 @@ impl App {
 
     /// The selection, or everything visible when nothing is selected, as
     /// meshes in world space, and the names of parts that are not printable.
-    fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<String>) {
+    fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<[u8; 3]>, Vec<String>) {
         let ids: Vec<Id> = if self.selection.is_empty() {
             // Stand-in boards are for designing around, not for printing.
             self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect()
@@ -762,6 +762,7 @@ impl App {
             self.selection.clone()
         };
         let mut meshes: Vec<(String, TriMesh)> = Vec::new();
+        let mut colors = Vec::new();
         let mut broken = Vec::new();
         for id in ids {
             let (Some(part), Some(built)) = (self.doc.part(id), self.scene.built(id)) else { continue };
@@ -774,29 +775,90 @@ impl App {
                 broken.push(part.name.clone());
             }
             meshes.push((part.name.clone(), mesh));
+            colors.push(part.color);
         }
-        (meshes, broken)
+        (meshes, colors, broken)
     }
 
-    pub fn export(&mut self, stl: bool) {
-        let (meshes, broken) = self.export_meshes();
+    /// What an export has to offer: the meshes with their colours, the
+    /// project's name for the file, and the parts that are not printable.
+    fn export_ready(&mut self) -> Option<(Vec<(String, TriMesh)>, Vec<[u8; 3]>, Vec<String>, String)> {
+        let (meshes, colors, broken) = self.export_meshes();
         if meshes.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
-            return;
+            return None;
         }
-        let (ext, name) = if stl { ("stl", "STL") } else { ("3mf", "3MF") };
         let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
-        let Some(path) = rfd::FileDialog::new().add_filter(name, &[ext]).set_file_name(format!("{stem}.{ext}")).save_file() else {
-            return;
-        };
-        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        match export::export(&path, &refs) {
+        Some((meshes, colors, broken, stem))
+    }
+
+    fn export_done(&mut self, result: gp_kernel::Result<()>, meshes: &[(String, TriMesh)], broken: &[String]) {
+        match result {
             Ok(()) if broken.is_empty() => {
                 let tris: usize = meshes.iter().map(|m| m.1.tris.len()).sum();
                 self.toast(trf("toast-exported", &[&meshes.len(), &tris]), ToastKind::Good);
             }
             Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
             Err(e) => self.fail(trf("toast-save-failed", &[&e])),
+        }
+    }
+
+    /// Everything (or the selection) in one file.
+    pub fn export(&mut self, format: export::Format) {
+        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
+        let ext = format.extension();
+        let Some(path) = rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(format!("{stem}.{ext}")).save_file() else {
+            return;
+        };
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let result = export::export_colored(&path, &refs, &colors);
+        self.export_done(result, &meshes, &broken);
+    }
+
+    /// One file per part, into a folder the user picks.
+    pub fn export_each(&mut self, format: export::Format) {
+        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
+        let Some(dir) = rfd::FileDialog::new().pick_folder() else { return };
+        let ext = format.extension();
+        let mut result = Ok(());
+        for (i, (name, mesh)) in meshes.iter().enumerate() {
+            let file = dir.join(format!("{stem}_{:02}_{}.{ext}", i + 1, export::safe_name(name)));
+            result = export::export_colored(&file, &[(name.clone(), mesh)], &colors[i..=i]);
+            if result.is_err() {
+                break;
+            }
+        }
+        self.export_done(result, &meshes, &broken);
+    }
+
+    /// One file per part, together in one ZIP archive.
+    pub fn export_pack(&mut self, format: export::Format) {
+        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
+        let Some(path) = rfd::FileDialog::new().add_filter("ZIP", &["zip"]).set_file_name(format!("{stem}_{}.zip", format.extension())).save_file() else {
+            return;
+        };
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let result = export::pack(format, &refs, &colors).and_then(|bytes| export::write_atomic(&path, &bytes));
+        self.export_done(result, &meshes, &broken);
+    }
+
+    /// Split parts made of separate bodies and lay everything (or the
+    /// selection) out on the plate, as one undo step.
+    pub fn split_parts(&mut self) {
+        let fonts = SystemFonts::scan();
+        let names = fonts.names().map(str::to_owned).collect();
+        let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+        session.doc = self.doc.clone();
+        let args = if self.selection.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "ids": self.selection }) };
+        match session.call("split_parts", &args) {
+            Ok(done) => {
+                self.doc = session.doc;
+                self.selection.clear();
+                self.zoom_fit();
+                let parts = done["parts"].as_u64().unwrap_or(0);
+                self.toast(trf("toast-split-done", &[&parts]), ToastKind::Good);
+            }
+            Err(e) => self.fail(e),
         }
     }
 
@@ -1120,7 +1182,7 @@ impl App {
     /// Write the design as 3MF and hand it to Meshwright for checking.
     pub fn send_to_meshwright(&mut self) {
         use crate::link::{MeshwrightError, Sent};
-        let (meshes, _) = self.export_meshes();
+        let (meshes, _, _) = self.export_meshes();
         if meshes.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
             return;
@@ -1313,6 +1375,26 @@ impl App {
             self.selection = vec![id];
         }
         self.zoom_fit();
+    }
+
+    /// Run a build script on top of the open project, as one undo step.
+    pub fn run_script(&mut self) {
+        let Some(path) = rfd::FileDialog::new().add_filter(tr("file-script-filter"), &["mws", "txt"]).pick_file() else {
+            return;
+        };
+        let fonts = SystemFonts::scan();
+        let names = fonts.names().map(str::to_owned).collect();
+        let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+        session.doc = self.doc.clone();
+        match session.call("run_script", &serde_json::json!({ "path": path })) {
+            Ok(_) => {
+                self.doc = session.doc;
+                self.selection.clear();
+                self.zoom_fit();
+                self.toast(tr("toast-script-done"), ToastKind::Good);
+            }
+            Err(e) => self.fail(e),
+        }
     }
 
     pub fn zoom_fit(&mut self) {

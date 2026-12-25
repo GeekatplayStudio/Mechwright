@@ -141,6 +141,10 @@ Usage:
                                 `mechwright mcp` does the same
   mechwright --call TOOL [JSON] [--project FILE.gpb] [--save]
                                 Run one API tool and print its JSON result
+  mechwright --run SCRIPT.mws [--project FILE.gpb] [--out FILE.gpb]
+                                Run a build script, on an empty project or on
+                                FILE.gpb, and save the result to --out (or back
+                                to --project)
   mechwright --tools               Print every tool with its JSON schema
   mechwright --api-docs            Print the API reference as Markdown
   mechwright --version             Print the version
@@ -191,6 +195,25 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             let value = mcp::call(&mut s, tool, &arguments)?;
             if args.iter().any(|a| a == "--save") {
                 s.call("save_project", &serde_json::json!({})).map_err(|e| e.to_string())?;
+            }
+            println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            Ok(())
+        })(),
+        "--run" => (|| {
+            let file = args.get(1).filter(|a| !a.starts_with("--")).ok_or("--run needs a script file")?;
+            let script = std::path::absolute(file).map_err(|e| e.to_string())?;
+            let mut s = session(after("--project"))?;
+            let value = s.call("run_script", &serde_json::json!({ "path": script })).map_err(|e| e.to_string())?;
+            if let Some(out) = after("--out") {
+                let out = std::path::absolute(out).map_err(|e| e.to_string())?;
+                s.call("save_project", &serde_json::json!({ "path": out })).map_err(|e| e.to_string())?;
+            } else if after("--project").is_some() {
+                s.call("save_project", &serde_json::json!({})).map_err(|e| e.to_string())?;
+            }
+            let mut value = value;
+            // A picture is megabytes of text; it is no use on a terminal.
+            if let Some(last) = value.get_mut("last_result").and_then(|v| v.as_object_mut()) {
+                last.remove("image_png_base64");
             }
             println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
             Ok(())

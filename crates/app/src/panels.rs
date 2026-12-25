@@ -337,6 +337,9 @@ fn properties(app: &mut App, ui: &mut Ui) {
             row(ui, &tr("fastener-size"), |ui| drop(ui.label(spec.size.name())));
             row(ui, &tr("label-length"), |ui| drop(mm(ui, length)));
         }
+        Shape::Hull { points } => {
+            row(ui, &tr("label-points"), |ui| drop(ui.label(points.len().to_string())));
+        }
         Shape::Fixed(mesh) => {
             row(ui, &tr("props-mesh"), |ui| drop(ui.label(trf("props-fixed-counts", &[&mesh.tris.len()]))));
         }

@@ -86,6 +86,9 @@ pub enum Shape {
     /// The shape to cut out of a part for a screw: only useful as a member
     /// of a group that subtracts it.
     Hole { spec: HoleSpec, length: f64 },
+    /// The smallest convex solid around a set of points: rocks, crystals,
+    /// wedges and other shapes without hollows.
+    Hull { points: Vec<[f64; 3]> },
     /// A finished solid kept as plain triangles, for generated parts too
     /// intricate to be edited point by point.
     Fixed(crate::mesh::TriMesh),
@@ -143,6 +146,7 @@ impl Shape {
             Shape::Hole { .. } => "hole",
             Shape::Mesh(_) | Shape::Fixed(_) => "mesh",
             Shape::Device(_) => "device",
+            Shape::Hull { .. } => "hull",
             Shape::Group { .. } => "group",
         }
     }
@@ -209,6 +213,13 @@ impl Shape {
             Shape::Hole { spec, length } => spec.cutter(*length)?.0,
             Shape::Mesh(mesh) => mesh.to_solid()?.0,
             Shape::Fixed(mesh) => Solid::from_mesh(mesh)?.0,
+            Shape::Hull { points } => {
+                if points.len() < 4 || points.iter().flatten().any(|c| !c.is_finite()) {
+                    return Err(KernelError::InvalidDimension("a hull needs at least four points that are not all in one plane".into()));
+                }
+                let points: Vec<Vec3> = points.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect();
+                Manifold::hull(&points)
+            }
             Shape::Device(id) => {
                 let device = crate::devices::find(id).ok_or_else(|| KernelError::InvalidDimension(format!("there is no device called `{id}` in the library")))?;
                 crate::devices::device_solid(device)?.0
@@ -274,7 +285,7 @@ impl Shape {
 
     /// Whether a wall thickness means anything for this shape.
     pub fn supports_shell(&self) -> bool {
-        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Device(_) | Shape::Group { .. })
+        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::Group { .. })
     }
 }
 

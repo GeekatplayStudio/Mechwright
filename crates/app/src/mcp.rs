@@ -155,14 +155,16 @@ pub fn handle(session: &mut Session, message: &Value) -> Option<Value> {
             let outcome = catch_unwind(AssertUnwindSafe(|| call(session, name, &args)))
                 .unwrap_or_else(|_| Err("Mechwright Studio hit an internal error running this tool. Nothing else was changed.".to_owned()));
             match outcome {
-                Ok(value) => result(
-                    id,
-                    json!({
-                        "content": [{"type": "text", "text": value.to_string()}],
-                        "structuredContent": value,
-                        "isError": false,
-                    }),
-                ),
+                Ok(mut value) => {
+                    // A picture goes out as an image the model can look at,
+                    // not as a wall of text.
+                    let picture = value.as_object_mut().and_then(|o| o.remove("image_png_base64")).and_then(|p| p.as_str().map(str::to_owned));
+                    let mut content = vec![json!({"type": "text", "text": value.to_string()})];
+                    if let Some(data) = picture {
+                        content.push(json!({"type": "image", "data": data, "mimeType": "image/png"}));
+                    }
+                    result(id, json!({"content": content, "structuredContent": value, "isError": false}))
+                }
                 Err(e) => result(id, json!({"content": [{"type": "text", "text": e}], "isError": true})),
             }
         }

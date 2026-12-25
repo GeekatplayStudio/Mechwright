@@ -3,6 +3,7 @@
 
 use eframe::egui::{self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
+use gp_kernel::export::{FORMATS, Format};
 use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
@@ -96,13 +97,42 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             ui.checkbox(&mut app.settings.autosave, tr("file-autosave")).on_hover_text(tr("file-autosave-hint"));
             ui.separator();
             if item(ui, true, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
-                app.export(false);
+                app.export(Format::ThreeMf);
             }
             if item(ui, true, icon::EXPORT, tr("file-export-stl"), None) {
-                app.export(true);
+                app.export(Format::Stl);
             }
+            // The other formats, and the two ways to get one file per part.
+            ui.menu_button(format!("{}   {}", icon::EXPORT, tr("file-export-other")), |ui| {
+                for (format, ext, _) in FORMATS.iter().skip(2) {
+                    if ui.button(trf("file-export-as", &[&ext.to_uppercase()])).on_hover_text(tr(&format!("format-{ext}"))).clicked() {
+                        app.export(*format);
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button(format!("{}   {}", icon::FILES, tr("file-export-each")), |ui| {
+                for (format, ext, _) in &FORMATS {
+                    if ui.button(ext.to_uppercase()).on_hover_text(tr("file-export-each-hint")).clicked() {
+                        app.export_each(*format);
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button(format!("{}   {}", icon::PACKAGE, tr("file-export-pack")), |ui| {
+                for (format, ext, _) in &FORMATS {
+                    if ui.button(ext.to_uppercase()).on_hover_text(tr("file-export-pack-hint")).clicked() {
+                        app.export_pack(*format);
+                        ui.close();
+                    }
+                }
+            });
             if item(ui, true, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
                 app.send_to_meshwright();
+            }
+            ui.separator();
+            if item(ui, true, icon::PLAY, tr("file-run-script"), None) {
+                app.run_script();
             }
             ui.separator();
             if item(ui, true, icon::X, tr("file-quit"), Some((CMD, Key::Q))) {
@@ -195,6 +225,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, !app.selection.is_empty(), icon::DOWNLOAD_SIMPLE, tr("tool-drop"), None) {
                 app.drop_to_plate();
             }
+            if item(ui, !app.doc.parts.is_empty(), icon::SQUARES_FOUR, tr("tool-split"), None) {
+                app.split_parts();
+            }
             if item(ui, true, icon::RULER, tr("tool-measure"), Some((Modifiers::NONE, Key::M))) {
                 app.set_tool(Tool::Measure);
             }
@@ -276,7 +309,7 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
         app.send_to_meshwright();
     }
     if hit(CMD, Key::E) {
-        app.export(false);
+        app.export(Format::ThreeMf);
     }
     if ctx.egui_wants_keyboard_input() {
         return;

@@ -82,10 +82,20 @@ mechwright --call list_parts --project samples/demo.gpb
 mechwright --call export "{\"path\": \"D:/prints/demo.3mf\"}" --project samples/demo.gpb
 ```
 
+## Working in bigger steps
+
+| Tool | Use |
+|---|---|
+| `batch` | Many calls as one step: all happen or none. `"$0.id"` in an argument stands for the `id` in the first call's result. |
+| `undo`, `redo`, `checkpoint`, `restore_checkpoint` | Take back a wrong step without rebuilding |
+| `snapshot` | A picture of the model, optionally cut open. Over MCP it arrives as an image. |
+| `save_script`, `run_script` | Write the session down as a build script, and replay one |
+
 ## Other options
 
 | Command | Prints |
 |---|---|
+| `mechwright --run SCRIPT.mws [--project FILE.gpb] [--out FILE.gpb]` | Runs a [build script](SCRIPTING.md) and prints its result; saves to `--out`, or back to `--project` |
 | `mechwright --tools` | Every tool with its JSON Schema, as JSON |
 | `mechwright --api-docs` | The API reference as Markdown (this is how `docs/API.md` is produced) |
 | `mechwright --version` | The version number |
@@ -96,4 +106,5 @@ mechwright --call export "{\"path\": \"D:/prints/demo.3mf\"}" --project samples/
 - The MCP server and the window are separate processes, each with its own copy of the project. `show_in_window` hands the saved file to the window; it does not keep the two in step afterwards, and edits made in the window do not flow back to the server.
 - `show_in_window` and `send_to_meshwright` start or contact other programs on this computer. The window asks the user before replacing unsaved work.
 - `export` and `save_project` write wherever the path says. Give absolute paths.
+- `export` chooses the format from the extension: `.3mf`, `.stl`, `.obj`, `.glb` or `.ply`. A path ending in `.zip` writes a pack with one file per part (`format` chooses the files inside); `separate: true` writes loose files instead; `ids` with one id exports one part. `split_parts` turns parts made of separate bodies into one part each and lays everything out on the plate.
 - Fonts for `add_text` are the font files installed on the computer, named by file name (`arial`, `segoeui`). `list_fonts` shows them.

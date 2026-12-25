@@ -17,8 +17,12 @@ Written in Rust. Windows is the main platform; the code is also meant to build o
 - Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
-- Export to 3MF and STL, with a printability check on every part.
+- Export to 3MF, STL, OBJ, GLB and PLY: everything in one file, one file per part, or a ZIP pack. A printability check runs on every part.
+- Split a model into its pieces and lay them out on the print plate in one step.
 - Control from AI assistants over MCP, and from scripts over the command line.
+- Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.
+- For posable figures: ball joints made in one step, parts attached to parts, mirror and circular copies, rock and hull shapes.
+- For assistants: pictures of the model with cutaways, undo and checkpoints, many steps in one all-or-nothing call.
 - Several projects in tabs, saved window layouts, automatic saving, and the last session restored on start.
 - Themes, English and Russian, floating panels, automatic recovery after a crash.
 
@@ -60,6 +64,7 @@ The program is `target/release/mechwright` (`mechwright.exe` on Windows).
 |---|---|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Using the program |
 | [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
+| [docs/SCRIPTING.md](docs/SCRIPTING.md) | Build scripts: the language, running and recording |
 | [docs/API.md](docs/API.md) | Every tool and its arguments (generated from the program) |
 
 ## Develop

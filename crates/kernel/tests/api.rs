@@ -103,7 +103,7 @@ fn errors_explain_themselves_and_change_nothing() {
         ("combine", json!({"ids": [1, 1], "operation": "melt"}), "join, cut or intersect"),
         ("add_gear", json!({"teeth": 20, "kind": "cycloid"}), "spur"),
         ("add_text", json!({"text": "hi"}), "font"),
-        ("export", json!({"path": "x.obj"}), ".3mf"),
+        ("export", json!({"path": "x.doc"}), ".3mf"),
         ("update_part", json!({"id": 1, "shape": {"Box": {"size": [0, 1, 1]}}}), "greater than 0"),
         ("no_such_tool", json!({}), "unknown tool"),
     ] {
@@ -197,4 +197,172 @@ fn a_device_fits_into_a_box_and_gets_a_case() {
     for id in case["parts"].as_array().unwrap() {
         assert_eq!(ok(&mut s, "get_part", json!({"id": id}))["print_ready"], true);
     }
+}
+
+#[test]
+fn undo_checkpoints_batch_and_scripts() {
+    let mut s = session();
+    ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10}));
+    ok(&mut s, "checkpoint", json!({"name": "one box"}));
+    ok(&mut s, "add_cylinder", json!({"diameter": 6, "height": 20}));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 2);
+    ok(&mut s, "undo", json!({}));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 1);
+    ok(&mut s, "redo", json!({}));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 2);
+    ok(&mut s, "restore_checkpoint", json!({"name": "one box"}));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 1);
+    assert!(s.call("restore_checkpoint", &json!({"name": "nope"})).is_err());
+
+    // A batch is all or nothing, and later calls can use earlier results.
+    let failed = s.call("batch", &json!({"calls": [
+        {"tool": "add_box", "args": {"width": 5, "depth": 5, "height": 5}},
+        {"tool": "add_box", "args": {"width": -1, "depth": 5, "height": 5}},
+    ]}));
+    assert!(failed.unwrap_err().to_string().contains("call 1"));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 1);
+    let done = ok(&mut s, "batch", json!({"calls": [
+        {"tool": "add_box", "args": {"width": 30, "depth": 30, "height": 4, "name": "plate"}},
+        {"tool": "add_cylinder", "args": {"diameter": 6, "height": 10, "position": [0, 0, -1]}},
+        {"tool": "combine", "args": {"ids": ["$0.id", "$1.id"], "operation": "cut"}},
+    ]}));
+    assert_eq!(done["calls"], 3);
+    ok(&mut s, "undo", json!({}));
+    assert_eq!(ok(&mut s, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 1, "undo takes the whole batch back");
+    ok(&mut s, "redo", json!({}));
+
+    // The recorded script rebuilds the same project from nothing.
+    let script = ok(&mut s, "save_script", json!({}))["script"].as_str().unwrap().to_owned();
+    let before = ok(&mut s, "list_parts", json!({}));
+    let mut again = session();
+    ok(&mut again, "run_script", json!({"text": script}));
+    assert_eq!(ok(&mut again, "list_parts", json!({})), before);
+
+    // A script with names and arithmetic; a failing line changes nothing.
+    let mut t = session();
+    let ran = ok(&mut t, "run_script", json!({"text": "wall = 2\nbox = add_box width=40 depth=30 height=wall*10 wall=wall name=\"tray\"\nset_material ids=[box.id] material=\"petg\"\n"}));
+    assert_eq!(ran["calls"], 2);
+    assert_eq!(ok(&mut t, "get_part", json!({"id": 1}))["size"], json!([40.0, 30.0, 20.0]));
+    let bad = t.call("run_script", &json!({"text": "add_box width=5 depth=5 height=5\nadd_box width=0 depth=5 height=5\n"}));
+    assert!(bad.unwrap_err().to_string().contains("line 2"));
+    assert_eq!(ok(&mut t, "list_parts", json!({}))["parts"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn placement_by_centre_and_direction() {
+    let mut s = session();
+    let rod = ok(&mut s, "add_cylinder", json!({"diameter": 4, "height": 20, "center": [10, 0, 5], "direction": [1, 0, 0]}));
+    let (lo, hi) = (&rod["bounds"]["min"], &rod["bounds"]["max"]);
+    assert!((lo[0].as_f64().unwrap() - 0.0).abs() < 1e-6 && (hi[0].as_f64().unwrap() - 20.0).abs() < 1e-6, "lies along X, centred on x = 10");
+    assert!((lo[2].as_f64().unwrap() - 3.0).abs() < 1e-6 && (hi[2].as_f64().unwrap() - 7.0).abs() < 1e-6);
+    assert!(s.call("add_box", &json!({"width": 1, "depth": 1, "height": 1, "center": [0, 0, 0], "position": [0, 0, 0]})).is_err());
+}
+
+#[test]
+fn attached_parts_follow_and_ball_joints_pose() {
+    let mut s = session();
+    let thigh = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 30, "name": "thigh"}));
+    let foot = ok(&mut s, "add_box", json!({"width": 10, "depth": 20, "height": 5, "position": [0, 0, 40], "name": "foot"}));
+    ok(&mut s, "set_parent", json!({"ids": [foot["id"]], "parent": thigh["id"]}));
+    assert!(s.call("set_parent", &json!({"ids": [thigh["id"]], "parent": foot["id"]})).is_err(), "no loops");
+    let hip = ok(&mut s, "add_joint", json!({"part": thigh["id"], "kind": "hinge", "pivot": [0, 0, 0], "axis": [1, 0, 0]}));
+    let joint = hip["joint"].as_u64().or(hip["id"].as_u64()).unwrap();
+    ok(&mut s, "set_joint", json!({"joint": joint, "value": 90}));
+    let moved = ok(&mut s, "get_part", json!({"id": foot["id"]}));
+    assert!(moved["bounds"]["max"][2].as_f64().unwrap() < 30.0, "the foot swung down with the thigh");
+
+    // A ball joint between a body and a head.
+    let mut b = session();
+    let body = ok(&mut b, "add_box", json!({"width": 30, "depth": 30, "height": 20, "name": "body"}));
+    let head = ok(&mut b, "add_sphere", json!({"diameter": 20, "position": [0, 0, 20], "name": "head"}));
+    let made = ok(&mut b, "add_ball_joint", json!({"ball_part": head["id"], "socket_part": body["id"], "center": [0, 0, 14], "diameter": 8}));
+    for key in ["ball_part", "socket_part"] {
+        assert_eq!(ok(&mut b, "get_part", json!({"id": made[key]}))["print_ready"], true, "{key}");
+    }
+    assert!(made["snap_mm"].as_f64().unwrap() > 0.0);
+    assert_eq!(ok(&mut b, "check_fit", json!({"ignore_attached": false}))["collisions"], json!([]), "the ball has clearance in its socket");
+    ok(&mut b, "set_joint", json!({"joint": made["joint"], "axis": [1, 0, 0], "value": 15}));
+}
+
+#[test]
+fn copies_shapes_and_pictures() {
+    let mut s = session();
+    let leg = ok(&mut s, "add_box", json!({"width": 4, "depth": 4, "height": 20, "position": [15, 0, 0]}));
+    let legs = ok(&mut s, "circular_copy", json!({"ids": [leg["id"]], "count": 3}));
+    assert_eq!(legs["ids"].as_array().unwrap().len(), 3);
+    let last = ok(&mut s, "get_part", json!({"id": legs["ids"][1]}));
+    assert!((last["position"][0].as_f64().unwrap() + 15.0).abs() < 1e-6, "the second copy is opposite the original");
+    let mirrored = ok(&mut s, "mirror_parts", json!({"ids": [leg["id"]], "normal": [1, 0, 0]}));
+    let m = ok(&mut s, "get_part", json!({"id": mirrored["ids"][0]}));
+    assert_eq!(m["print_ready"], true);
+    assert!(m["bounds"]["max"][0].as_f64().unwrap() < 0.0);
+
+    let rock = ok(&mut s, "add_rock", json!({"width": 30, "depth": 20, "height": 15, "seed": 7, "position": [60, 0, 0]}));
+    assert_eq!(rock["print_ready"], true);
+    let same = ok(&mut s, "add_rock", json!({"width": 30, "depth": 20, "height": 15, "seed": 7, "position": [100, 0, 0]}));
+    assert_eq!(rock["volume_mm3"], same["volume_mm3"], "a seed always gives the same rock");
+    let wedge = ok(&mut s, "add_hull", json!({"points": [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], "position": [0, 60, 0]}));
+    assert!((wedge["volume_mm3"].as_f64().unwrap() - 1000.0 / 6.0).abs() < 1e-3);
+
+    let shot = ok(&mut s, "snapshot", json!({"view": "iso", "width": 160, "height": 120, "cut_axis": "z", "cut_at": 5}));
+    assert_eq!(shot["width"], 160);
+    assert!(shot["image_png_base64"].as_str().unwrap().starts_with("iVBOR"), "a PNG, base64 encoded");
+    ok(&mut s, "arrange_plate", json!({}));
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+}
+
+#[test]
+fn exports_every_format_packs_and_splits() {
+    let mut s = session();
+    let a = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10}));
+    let b = ok(&mut s, "add_box", json!({"width": 6, "depth": 6, "height": 6, "position": [40, 0, 0]}));
+    let dir = std::env::temp_dir().join(format!("gp_api_formats_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    for (ext, magic) in [("3mf", &b"PK"[..]), ("stl", &b""[..]), ("obj", &b"# Mech"[..]), ("glb", &b"glTF"[..]), ("ply", &b"ply\n"[..])] {
+        let path = dir.join(format!("two.{ext}"));
+        let out = ok(&mut s, "export", json!({"path": path}));
+        assert_eq!(out["parts"], 2, "{ext}");
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(bytes.starts_with(magic) && bytes.len() > 80, "{ext} looks like {ext}");
+    }
+    // A GLB says how long it is, and its text part names both boxes.
+    let glb = std::fs::read(dir.join("two.glb")).unwrap();
+    assert_eq!(u32::from_le_bytes([glb[8], glb[9], glb[10], glb[11]]) as usize, glb.len());
+    let text = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+    let doc: Value = serde_json::from_slice(&glb[20..20 + text]).unwrap();
+    assert_eq!(doc["meshes"].as_array().unwrap().len(), 2);
+    // An OBJ has every corner and every triangle of both boxes.
+    let obj = String::from_utf8(std::fs::read(dir.join("two.obj")).unwrap()).unwrap();
+    assert_eq!(obj.lines().filter(|l| l.starts_with("v ")).count(), 16);
+    assert_eq!(obj.lines().filter(|l| l.starts_with("f ")).count(), 24);
+
+    // A pack is a ZIP with one file a part; one id exports one part.
+    let pack = dir.join("two.zip");
+    let out = ok(&mut s, "export", json!({"path": pack, "format": "stl"}));
+    assert_eq!(out["pack_of"], "stl");
+    let zip = std::fs::read(&pack).unwrap();
+    assert!(zip.starts_with(b"PK\x03\x04"));
+    let end = zip.len() - 22;
+    assert_eq!(&zip[end..end + 4], b"PK\x05\x06");
+    assert_eq!(u16::from_le_bytes([zip[end + 10], zip[end + 11]]), 2, "two files in the pack");
+    let one = ok(&mut s, "export", json!({"path": dir.join("one.obj"), "ids": [a["id"]]}));
+    assert_eq!(one["parts"], 1);
+    assert!(s.call("export", &json!({"path": dir.join("x.stl"), "format": "obj"})).is_err());
+    assert_eq!(ok(&mut s, "list_export_formats", json!({}))["formats"].as_array().unwrap().len(), 5);
+
+    // Two bodies joined without touching are one part; splitting gives them back, side by side.
+    let joined = ok(&mut s, "combine", json!({"ids": [a["id"], b["id"]], "operation": "join"}));
+    let split = ok(&mut s, "split_parts", json!({"gap": 5}));
+    assert_eq!(split["parts_split"], 1);
+    let ids = split["ids"].as_array().unwrap();
+    assert_eq!(ids.len(), 2);
+    assert!(s.call("get_part", &json!({"id": joined["id"]})).is_err(), "the joined part is replaced by its pieces");
+    for id in ids {
+        let part = ok(&mut s, "get_part", json!({"id": id}));
+        assert_eq!(part["print_ready"], true);
+        assert!(part["bounds"]["min"][2].as_f64().unwrap().abs() < 1e-6, "each piece rests on the plate");
+    }
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+    std::fs::remove_dir_all(&dir).ok();
 }

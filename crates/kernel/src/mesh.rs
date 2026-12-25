@@ -86,6 +86,12 @@ impl Solid {
         Solid::checked(self.0.boolean(&other.0, op))
     }
 
+    /// The separate bodies this solid is made of: one entry for an ordinary
+    /// part, several when it holds pieces that do not touch.
+    pub fn pieces(&self) -> Vec<Solid> {
+        self.0.decompose().into_iter().filter(|m| !m.is_empty()).map(Solid).collect()
+    }
+
     /// Like [`Solid::boolean`], but an empty result is `None`, not an error.
     pub fn intersection_opt(&self, other: &Solid) -> Option<Solid> {
         let m = self.0.intersection(&other.0);
