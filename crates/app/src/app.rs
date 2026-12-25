@@ -730,10 +730,15 @@ impl App {
     pub fn save(&mut self, save_as: bool) -> bool {
         let path = match (&self.path, save_as) {
             (Some(p), false) => Some(p.clone()),
-            _ => rfd::FileDialog::new()
-                .add_filter(tr("file-filter"), &[FILE_EXT])
-                .set_file_name(format!("{}.{FILE_EXT}", tr("untitled")))
-                .save_file(),
+            _ => {
+                // Save As starts from the project's own name and folder.
+                let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+                let mut dialog = rfd::FileDialog::new().add_filter(tr("file-filter"), &[FILE_EXT]).set_file_name(format!("{stem}.{FILE_EXT}"));
+                if let Some(folder) = self.path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()) {
+                    dialog = dialog.set_directory(folder);
+                }
+                dialog.save_file()
+            }
         };
         let Some(path) = path else { return false };
         match self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {

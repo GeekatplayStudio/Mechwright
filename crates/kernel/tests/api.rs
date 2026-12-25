@@ -76,6 +76,29 @@ fn cutting_a_hole_gives_the_exact_volume() {
 }
 
 #[test]
+fn linked_joints_follow_with_a_ratio_and_a_rocking_motion() {
+    let mut s = session();
+    let mut joints = Vec::new();
+    for x in [0, 40, 80] {
+        let part = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10, "position": [x, 0, 0]}));
+        joints.push(ok(&mut s, "add_joint", json!({"part": part["id"], "kind": "hinge"}))["joint"].clone());
+    }
+    ok(&mut s, "set_joint", json!({"joint": joints[1], "value": 7}));
+    ok(&mut s, "link_joints", json!({"driver": joints[0], "driven": joints[1], "ratio": -2}));
+    ok(&mut s, "link_joints", json!({"driver": joints[1], "driven": joints[2], "ratio": 0, "swing": 5, "cycles": 3}));
+    let value = |s: &mut Session, i: usize| ok(s, "list_joints", json!({}))["joints"][i]["value"].as_f64().unwrap();
+    assert_eq!(value(&mut s, 1), 7.0, "making a link moves nothing");
+    ok(&mut s, "set_joint", json!({"joint": joints[0], "value": 15}));
+    assert_eq!(value(&mut s, 1), -23.0, "7 - 2 x 15");
+    let rock = 5.0 * ((3.0 * -23.0_f64).to_radians().sin() - (3.0 * 7.0_f64).to_radians().sin());
+    assert!((value(&mut s, 2) - rock).abs() < 1e-3, "the third joint rocks three times per turn of the second");
+    assert!(s.call("link_joints", &json!({"driver": joints[2], "driven": joints[0]})).is_err(), "a loop is refused");
+    ok(&mut s, "unlink_joint", json!({"joint": joints[1]}));
+    ok(&mut s, "set_joint", json!({"joint": joints[0], "value": 90}));
+    assert_eq!(value(&mut s, 1), -23.0, "an unlinked joint stays put");
+}
+
+#[test]
 fn a_gear_pair_meshes_and_turns_together() {
     let mut s = session();
     let info = ok(&mut s, "gear_info", json!({"teeth": 20, "module": 2, "mate_teeth": 40}));

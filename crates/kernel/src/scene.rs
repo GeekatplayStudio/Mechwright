@@ -130,6 +130,21 @@ pub struct Link {
     pub driven: Id,
     pub ratio: f64,
     pub offset: f64,
+    /// Rocking motion added on top, for cams, cranks and escapements:
+    /// swing * sin(cycles * driver + phase), with the angle in degrees.
+    #[serde(default)]
+    pub swing: f64,
+    #[serde(default)]
+    pub cycles: f64,
+    #[serde(default)]
+    pub phase: f64,
+}
+
+impl Link {
+    /// Where the driven joint stands when the driver is at `driver`.
+    pub fn at(&self, driver: f64) -> f64 {
+        self.offset + self.ratio * driver + self.swing * (self.cycles * driver + self.phase).to_radians().sin()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -633,7 +648,7 @@ impl Document {
             for l in self.links.clone() {
                 let Some(src) = self.joints.iter().find(|j| j.id == l.driver).map(|j| j.value) else { continue };
                 if let Some(dst) = self.joints.iter_mut().find(|j| j.id == l.driven) {
-                    let v = l.offset + l.ratio * src;
+                    let v = l.at(src);
                     if (dst.value - v).abs() > 1e-12 {
                         dst.value = v;
                         changed = true;
@@ -659,7 +674,7 @@ impl Document {
         );
         let ja = self.add_joint(a, JointKind::Hinge, at, [0.0, 0.0, 1.0]);
         let jb = self.add_joint(b, JointKind::Hinge, second, [0.0, 0.0, 1.0]);
-        self.links.push(Link { driver: ja, driven: jb, ratio: m.ratio, offset: 0.0 });
+        self.links.push(Link { driver: ja, driven: jb, ratio: m.ratio, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0 });
         Ok((ja, [a, b]))
     }
 

@@ -199,6 +199,17 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], out: &Path)
         };
         let machine = presets.flat("machine", &printer, 0).ok_or_else(|| format!("the printer preset \"{printer}\" was not found in Bambu Studio"))?;
         let settings_preset = presets.flat("process", &process, 0).ok_or_else(|| format!("the print settings \"{process}\" were not found in Bambu Studio"))?;
+        // The plate in use decides which filaments are allowed: take the one
+        // chosen in Bambu Studio, or else the printer's own.
+        let plate = match settings["app"]["curr_bed_type"].as_str() {
+            Some("1") => "Cool Plate".to_string(),
+            Some("2") => "Engineering Plate".to_string(),
+            Some("3") => "High Temp Plate".to_string(),
+            Some("4") => "Textured PEI Plate".to_string(),
+            _ => machine.get("default_bed_type").and_then(Value::as_str).unwrap_or("Textured PEI Plate").to_string(),
+        };
+        let mut settings_preset = settings_preset;
+        settings_preset.insert("curr_bed_type".into(), Value::String(plate.clone()));
         let machine = save("machine.json", machine)?;
         let settings_preset = save("process.json", settings_preset)?;
         let (mut files, mut names) = (Vec::new(), Vec::new());
@@ -229,9 +240,10 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], out: &Path)
             .arg(format!("{};{}", machine.display(), settings_preset.display()))
             .arg("--load-filaments")
             .arg(files.join(";"))
-            .args(["--allow-newer-file", "--export-3mf", "project.3mf", "--outputdir"])
+            .args(["--allow-newer-file", "--curr-bed-type", &plate, "--export-3mf", "project.3mf", "--outputdir"])
             .arg(&work)
             .arg(&input)
+            .current_dir(&work)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());

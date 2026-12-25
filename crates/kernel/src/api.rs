@@ -299,6 +299,16 @@ pub fn tools() -> Vec<ToolSpec> {
             ("axis", "vec3", "Change what the joint turns about or slides along, before moving it. For a ball joint this is how to lean it any way: the axis to turn about, then the angle.", false),
         ]), false),
         t("remove_joint", "Remove a joint and any links to it.", schema(&[("joint", "integer", "Joint id.", true)]), false),
+        t("link_joints", "Make one joint follow another, so that moving the driver moves the driven joint too: `driven = offset + ratio * driver + swing * sin(cycles * driver + phase)`. `ratio` alone couples gears, belts and racks (two meshed gears: minus the driver's teeth over the driven gear's teeth). `swing` adds a rocking motion for cams, cranks and escapements, `cycles` times per turn of the driver. Replaces any link that already drives the driven joint. Without `offset` nothing moves when the link is made.", schema(&[
+            ("driver", "integer", "Joint id that leads.", true),
+            ("driven", "integer", "Joint id that follows.", true),
+            ("ratio", "number", "Driven movement per unit of driver movement. Negative turns the other way. Default 1; use 0 for a pure rocking link.", false),
+            ("offset", "number", "Driven value when the driver is at 0 (degrees or mm). Default: chosen so that nothing moves now.", false),
+            ("swing", "number", "Size of the rocking motion, degrees or mm to each side. Default 0.", false),
+            ("cycles", "number", "Rocks per full turn of the driver. Default 1.", false),
+            ("phase", "number", "Where in its rock the driven joint is when the driver is at 0, degrees. Default 0.", false),
+        ]), false),
+        t("unlink_joint", "Remove the link that drives a joint, so that it moves on its own again.", schema(&[("joint", "integer", "The driven joint id.", true)]), false),
         t("list_joints", "List joints with their part, kind, axis, limits, current value and links.", schema(&[]), true),
         t("list_devices", "Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…). Each entry gives the board size, mounting holes and how trustworthy the dimensions are. Changes nothing.", schema(&[
             ("search", "string", "Words to look for in the name, maker or aliases. Omit for everything.", false),
@@ -1305,6 +1315,54 @@ impl Session {
                 self.doc.links.retain(|l| l.driver != joint && l.driven != joint);
                 Ok(json!({"joints": self.doc.joints.len()}))
             }
+            "link_joints" => {
+                let (driver, driven): (Id, Id) = (need(args, "driver")?, need(args, "driven")?);
+                if driver == driven {
+                    return Err(bad("a joint cannot drive itself"));
+                }
+                for id in [driver, driven] {
+                    if !self.doc.joints.iter().any(|j| j.id == id) {
+                        return Err(bad(format!("there is no joint with id {id}; call list_joints")));
+                    }
+                }
+                // Walking back from the driver must never arrive at the driven joint.
+                let mut at = driver;
+                for _ in 0..self.doc.links.len() {
+                    match self.doc.links.iter().find(|l| l.driven == at) {
+                        Some(l) if l.driver == driven => return Err(bad("that would make a loop: the driver already follows the driven joint")),
+                        Some(l) => at = l.driver,
+                        None => break,
+                    }
+                }
+                let value = |id: Id| self.doc.joints.iter().find(|j| j.id == id).map_or(0.0, |j| j.value);
+                let (lead, follow) = (value(driver), value(driven));
+                let mut link = crate::scene::Link {
+                    driver,
+                    driven,
+                    ratio: arg(args, "ratio")?.unwrap_or(1.0),
+                    offset: 0.0,
+                    swing: arg(args, "swing")?.unwrap_or(0.0),
+                    cycles: arg(args, "cycles")?.unwrap_or(1.0),
+                    phase: arg(args, "phase")?.unwrap_or(0.0),
+                };
+                link.offset = match arg::<f64>(args, "offset")? {
+                    Some(o) => o,
+                    None => follow - link.at(lead),
+                };
+                self.doc.links.retain(|l| l.driven != driven);
+                self.doc.links.push(link);
+                self.doc.drive(driver, lead);
+                Ok(json!({"driver": driver, "driven": driven, "links": self.doc.links.len()}))
+            }
+            "unlink_joint" => {
+                let joint: Id = need(args, "joint")?;
+                let before = self.doc.links.len();
+                self.doc.links.retain(|l| l.driven != joint);
+                if self.doc.links.len() == before {
+                    return Err(bad(format!("joint {joint} is not driven by another joint")));
+                }
+                Ok(json!({"links": self.doc.links.len()}))
+            }
             "list_joints" => {
                 let joints: Vec<Value> = self
                     .doc
@@ -1322,6 +1380,10 @@ impl Session {
                         }
                         if let Some(l) = self.doc.links.iter().find(|l| l.driven == j.id) {
                             v["driven_by"] = json!({"joint": l.driver, "ratio": round(l.ratio)});
+                            if l.swing != 0.0 {
+                                v["driven_by"]["swing"] = json!(round(l.swing));
+                                v["driven_by"]["cycles"] = json!(round(l.cycles));
+                            }
                         }
                         v
                     })

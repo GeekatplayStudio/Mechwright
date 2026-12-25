@@ -41,6 +41,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_joint`](#add_joint) | yes | Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested |
 | [`set_joint`](#set_joint) | yes | Move a joint to a value (degrees for a hinge, mm for a slider) |
 | [`remove_joint`](#remove_joint) | yes | Remove a joint and any links to it |
+| [`link_joints`](#link_joints) | yes | Make one joint follow another, so that moving the driver moves the driven joint too: `driven = offset + ratio * driver + swing * sin(cycles * driver + phase)` |
+| [`unlink_joint`](#unlink_joint) | yes | Remove the link that drives a joint, so that it moves on its own again |
 | [`list_joints`](#list_joints) | no | List joints with their part, kind, axis, limits, current value and links |
 | [`list_devices`](#list_devices) | no | Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…) |
 | [`device_info`](#device_info) | no | Everything known about one device: outline, mounting holes, every connector, button, light and screen with its position and size, the source of the dimensions and their accuracy |
@@ -492,6 +494,28 @@ Remove a joint and any links to it.
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `joint` | integer | yes | Joint id. |
+
+## `link_joints`
+
+Make one joint follow another, so that moving the driver moves the driven joint too: `driven = offset + ratio * driver + swing * sin(cycles * driver + phase)`. `ratio` alone couples gears, belts and racks (two meshed gears: minus the driver's teeth over the driven gear's teeth). `swing` adds a rocking motion for cams, cranks and escapements, `cycles` times per turn of the driver. Replaces any link that already drives the driven joint. Without `offset` nothing moves when the link is made.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `cycles` | number |  | Rocks per full turn of the driver. Default 1. |
+| `driven` | integer | yes | Joint id that follows. |
+| `driver` | integer | yes | Joint id that leads. |
+| `offset` | number |  | Driven value when the driver is at 0 (degrees or mm). Default: chosen so that nothing moves now. |
+| `phase` | number |  | Where in its rock the driven joint is when the driver is at 0, degrees. Default 0. |
+| `ratio` | number |  | Driven movement per unit of driver movement. Negative turns the other way. Default 1; use 0 for a pure rocking link. |
+| `swing` | number |  | Size of the rocking motion, degrees or mm to each side. Default 0. |
+
+## `unlink_joint`
+
+Remove the link that drives a joint, so that it moves on its own again.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `joint` | integer | yes | The driven joint id. |
 
 ## `list_joints`
 
