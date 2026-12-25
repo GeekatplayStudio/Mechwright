@@ -815,6 +815,29 @@ impl App {
         self.export_done(result, &meshes, &broken);
     }
 
+    /// A project for Bambu Studio: its printer and settings, and each part
+    /// on a filament of its own material and colour.
+    pub fn export_bambu(&mut self) {
+        let Some((meshes, finishes, broken, stem)) = self.export_ready() else { return };
+        if crate::bambu::find_exe().is_none() {
+            self.toast(tr("toast-bambu-missing"), ToastKind::Info);
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new().add_filter("3MF", &["3mf"]).set_file_name(format!("{stem} - Bambu Studio.3mf")).save_file() else {
+            return;
+        };
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        match crate::bambu::export(&refs, &finishes, &path) {
+            Ok(written) if broken.is_empty() => {
+                let mut names = written.filaments.clone();
+                names.dedup();
+                self.toast(trf("toast-bambu-done", &[&written.printer, &written.filaments.len(), &names.join(", ")]), ToastKind::Good);
+            }
+            Ok(_) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
+            Err(e) => self.fail(trf("toast-bambu-failed", &[&e])),
+        }
+    }
+
     /// One file per part, into a folder the user picks.
     pub fn export_each(&mut self, format: export::Format) {
         let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };

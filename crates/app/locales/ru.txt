@@ -416,3 +416,7 @@ format-glb = Для просмотра, веба и игровых движко�
 format-ply = Для сканирования и работы с сетками. Одна общая сетка.
 tool-split = Разделить и разложить для печати
 toast-split-done = На столе разложено деталей: {0}. Отмена вернёт всё назад.
+file-export-bambu = Экспорт для Bambu Studio…
+toast-bambu-done = Проект записан для {0}: филаментов — {1} ({2}). Откройте его в Bambu Studio.
+toast-bambu-missing = Bambu Studio не найдена на этом компьютере. Используйте «Экспорт 3MF».
+toast-bambu-failed = Проект Bambu Studio не записан: {0}

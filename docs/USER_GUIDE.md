@@ -176,7 +176,15 @@ The File menu offers three ways to write them:
 
 - **Export 3MF / Export STL / Export as**: all the parts in one file.
 
-**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from the file, so check that filament 1, 2, 3 and so on are the materials named. Give parts a material before exporting if you want it written.
+**Export for Bambu Studio** (File menu) writes a Bambu Studio project instead of a plain 3MF. It opens in Bambu Studio without the notice "The 3mf is not from Bambu Lab", with:
+
+- the printer and print settings you last chose in Bambu Studio;
+- one filament for each colour and material in the design, in the part's colour;
+- the filament preset of the part's material for your printer: a part set to PETG gets a PETG filament, a part set to PLA a PLA one. A part with no material gets the first filament loaded in Bambu Studio.
+
+Give each part its material in the Materials panel first. Bambu Studio must be installed and have been started once, because Mechwright asks Bambu Studio itself to write the project (this takes a few seconds, with no window). Resin and powder materials cannot go into a Bambu Studio project. From the command line: `mechwright --bambu OUT.3mf --project FILE.gpb`.
+
+**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use Export for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
 
 Every file for printing is tidied as it is written: points closer than a millionth of a millimetre are merged and triangles with no area removed, so that programs which check meshes strictly do not report holes.
 - **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.

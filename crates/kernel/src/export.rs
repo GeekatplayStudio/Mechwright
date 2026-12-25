@@ -82,6 +82,30 @@ fn xml(text: &str) -> String {
     out
 }
 
+/// One filament for each colour and material in use, in order of first
+/// use, and the filament of each part.
+fn slots(parts: &[(usize, &(String, &TriMesh))], finishes: &[Finish]) -> (Vec<Finish>, Vec<usize>) {
+    let grey = Finish { color: Finish::GREY, material: None };
+    let mut filaments: Vec<Finish> = Vec::new();
+    let mut slot_of = Vec::with_capacity(parts.len());
+    for (i, _) in parts {
+        let finish = finishes.get(*i).unwrap_or(&grey);
+        let slot = filaments.iter().position(|f| f == finish).unwrap_or_else(|| {
+            filaments.push(finish.clone());
+            filaments.len() - 1
+        });
+        slot_of.push(slot);
+    }
+    (filaments, slot_of)
+}
+
+/// The filaments a 3MF of these parts is written with, in the file's order:
+/// filament 1 first.
+pub fn filaments(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<Finish> {
+    let parts: Vec<(usize, &(String, &TriMesh))> = parts.iter().enumerate().filter(|(_, p)| !p.1.tris.is_empty()).collect();
+    slots(&parts, finishes).0
+}
+
 /// 3MF without colours: every part grey, no material named.
 pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
     threemf_finished(parts, &[])
@@ -101,18 +125,7 @@ pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Re
     if parts.is_empty() {
         return Err(KernelError::Empty);
     }
-    let grey = Finish { color: Finish::GREY, material: None };
-    // One filament for each colour and material in use, in order of first use.
-    let mut filaments: Vec<&Finish> = Vec::new();
-    let mut slot_of = Vec::with_capacity(parts.len());
-    for (i, _) in &parts {
-        let finish = finishes.get(*i).unwrap_or(&grey);
-        let slot = filaments.iter().position(|f| *f == finish).unwrap_or_else(|| {
-            filaments.push(finish);
-            filaments.len() - 1
-        });
-        slot_of.push(slot);
-    }
+    let (filaments, slot_of) = slots(&parts, finishes);
     let assembly = parts.len() + 1;
     let materials = parts.len() + 2;
 
@@ -120,7 +133,7 @@ pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Re
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n<resources>\n",
     );
     let _ = writeln!(model, "<basematerials id=\"{materials}\">");
-    for f in &filaments {
+    for f in filaments.iter() {
         let hex = format!("#{:02X}{:02X}{:02X}", f.color[0], f.color[1], f.color[2]);
         let name = match &f.material {
             Some(material) => format!("{material} {hex}"),

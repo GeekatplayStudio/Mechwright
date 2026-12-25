@@ -416,3 +416,7 @@ format-glb = For viewers, the web and game engines. Keeps colours. Metres, Y up.
 format-ply = For scanning and mesh tools. One merged mesh.
 tool-split = Split and lay out for printing
 toast-split-done = Laid out {0} parts on the plate. Undo takes it back.
+file-export-bambu = Export for Bambu Studio…
+toast-bambu-done = Project written for {0}: {1} filaments ({2}). Open it in Bambu Studio.
+toast-bambu-missing = Bambu Studio was not found on this computer. Use Export 3MF instead.
+toast-bambu-failed = The Bambu Studio project was not written: {0}

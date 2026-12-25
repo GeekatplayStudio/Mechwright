@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod bambu;
 mod camera;
 mod edit;
 mod fonts;
@@ -145,6 +146,10 @@ Usage:
                                 Run a build script, on an empty project or on
                                 FILE.gpb, and save the result to --out (or back
                                 to --project)
+  mechwright --bambu OUT.3mf --project FILE.gpb
+                                Write a project for Bambu Studio: your printer
+                                and settings from Bambu Studio, each part on a
+                                filament of its material and colour
   mechwright --tools               Print every tool with its JSON schema
   mechwright --api-docs            Print the API reference as Markdown
   mechwright --version             Print the version
@@ -197,6 +202,16 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
                 s.call("save_project", &serde_json::json!({})).map_err(|e| e.to_string())?;
             }
             println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            Ok(())
+        })(),
+        "--bambu" => (|| {
+            let out = args.get(1).filter(|a| !a.starts_with("--")).ok_or("--bambu needs the file to write")?;
+            let out = std::path::absolute(out).map_err(|e| e.to_string())?;
+            let s = session(Some(after("--project").ok_or("--bambu needs --project FILE.gpb")?))?;
+            let (meshes, finishes) = s.print_parts().map_err(|e| e.to_string())?;
+            let refs: Vec<(String, &gp_kernel::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+            let written = bambu::export(&refs, &finishes, &out)?;
+            println!("{}", serde_json::json!({"path": out, "printer": written.printer, "process": written.process, "filaments": written.filaments}));
             Ok(())
         })(),
         "--run" => (|| {

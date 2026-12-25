@@ -675,6 +675,24 @@ impl Session {
         Ok([round(widest), round(y + row)])
     }
 
+    /// Every visible part that can be printed, as it is written to a file
+    /// (stand-in boards left out), with its colour and material.
+    pub fn print_parts(&self) -> Result<(Vec<(String, crate::TriMesh)>, Vec<export::Finish>)> {
+        let (mut meshes, mut finishes) = (Vec::new(), Vec::new());
+        for part in self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))) {
+            let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
+            if !mesh.report().is_printable() {
+                return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", part.id, part.name)));
+            }
+            meshes.push((part.name.clone(), mesh));
+            finishes.push(part.finish());
+        }
+        if meshes.is_empty() {
+            return Err(KernelError::Empty);
+        }
+        Ok((meshes, finishes))
+    }
+
     fn solid(&self, part: &Part) -> Result<Solid> {
         build(&part.shape, &part.fill, self.fonts.as_ref())
     }

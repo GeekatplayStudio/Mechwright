@@ -102,6 +102,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, true, icon::EXPORT, tr("file-export-stl"), None) {
                 app.export(Format::Stl);
             }
+            if item(ui, true, icon::PRINTER, tr("file-export-bambu"), None) {
+                app.export_bambu();
+            }
             // The other formats, and the two ways to get one file per part.
             ui.menu_button(format!("{}   {}", icon::EXPORT, tr("file-export-other")), |ui| {
                 for (format, ext, _) in FORMATS.iter().skip(2) {
