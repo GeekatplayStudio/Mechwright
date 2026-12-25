@@ -261,6 +261,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ("add-dovetail", "add_dovetail", json!({"length": 30})),
                     ("add-boss", "add_boss", json!({"size": "M3"})),
                     ("add-escapement", "add_escapement", json!({"diameter": 40, "teeth": 30})),
+                    ("add-four-bar", "add_four_bar", json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65})),
+                    ("add-crank-slider", "add_crank_slider", json!({"crank": 12, "rod": 50})),
+                    ("add-cam-follower", "add_cam_follower", json!({"direction": [1, 0, 0]})),
                 ];
                 // Each opens its form with the usual sizes filled in.
                 for (key, tool, args) in all {
@@ -1064,7 +1067,8 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
             (Draft::Points { .. }, _) => tr("hint-points"),
             (_, tool) => tr(&format!("{}-hint", tool_info(tool).key)),
         };
-        ui.label(RichText::new(hint).color(skin.muted));
+        // The counts on the right come first; the hint gets what is left
+        // and is cut short when a long language does not fit.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let tris = app.scene.triangle_count();
             ui.label(RichText::new(trf("status-counts", &[&app.doc.parts.len(), &tris])).color(skin.muted));
@@ -1089,6 +1093,10 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 ui.separator();
             }
             ui.label(RichText::new(format!("{} {} mm", icon::MAGNET, app.settings.grid_step)).color(if app.settings.snap { skin.accent_2 } else { skin.muted }));
+            ui.separator();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(hint.as_str()).color(skin.muted)).truncate()).on_hover_text(hint.as_str());
+            });
         });
     });
 }

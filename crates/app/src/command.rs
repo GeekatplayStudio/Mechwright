@@ -2,6 +2,9 @@
 //! from the window: every field of the command's description becomes an
 //! input, so mechanisms, checks and exports all get a dialog.
 
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use eframe::egui::{self, Align, Key, Layout, RichText, Ui};
 use egui_phosphor::regular as icon;
 use serde_json::{Map, Value, json};
@@ -25,6 +28,8 @@ enum Kind {
     Json,
     File,
     Folder,
+    /// One of a fixed set of values, listed in the input's `options`.
+    Choice,
 }
 
 struct Input {
@@ -35,6 +40,8 @@ struct Input {
     text: String,
     /// For yes/no inputs: 0 leaves it out, 1 yes, 2 no.
     choice: u8,
+    /// For an input with a fixed set of values: the values.
+    options: Vec<String>,
 }
 
 pub struct Form {
@@ -100,17 +107,41 @@ const ACTIONS: [(&str, Action); 35] = [
 ];
 
 /// `add_planetary_gears` → "Add planetary gears".
-fn title(tool: &str) -> String {
-    let mut s = tool.replace('_', " ");
+fn label(name: &str) -> String {
+    let mut s = name.replace('_', " ");
     if let Some(first) = s.get_mut(0..1) {
         first.make_ascii_uppercase();
     }
     s
 }
 
+/// Names and short descriptions of the commands in Russian.
+fn russian() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
+    static NAMES: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        crate::i18n::parse(include_str!("../locales/commands.ru.txt")).into_iter().filter_map(|(tool, text)| {
+            let (name, about) = text.split_once('|')?;
+            Some((tool, (name.trim(), about.trim())))
+        }).collect()
+    })
+}
+
+/// A command's name and what it does, in the language of the window.
+fn named(tool: &str, about: &'static str) -> (String, &'static str) {
+    match russian().get(tool) {
+        Some((name, text)) if crate::i18n::language() == "ru" => ((*name).to_string(), text),
+        _ => (label(tool), about),
+    }
+}
+
+fn title(tool: &str) -> String {
+    named(tool, "").0
+}
+
 fn kind_of(name: &str, prop: &Value) -> Kind {
     let about = prop["description"].as_str().unwrap_or("");
     match prop["type"].as_str().unwrap_or("") {
+        _ if prop["enum"].is_array() => Kind::Choice,
         "number" => Kind::Number,
         "integer" => Kind::Integer,
         "boolean" => Kind::Flag,
@@ -153,6 +184,7 @@ pub fn open_form(app: &mut App, tool: &str, defaults: &Value) {
                     Some(Value::Bool(false)) => 2,
                     _ => 0,
                 },
+                options: prop["enum"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
             };
             // What is selected is what the command most likely means.
             if input.text.is_empty() && !app.selection.is_empty() {
@@ -166,7 +198,7 @@ pub fn open_form(app: &mut App, tool: &str, defaults: &Value) {
         })
         .collect();
     inputs.sort_by_key(|i| !i.required);
-    app.command.form = Some(Form { tool: spec.name, about: spec.description, reads: spec.read_only, inputs, result: String::new() });
+    app.command.form = Some(Form { tool: spec.name, about: named(spec.name, spec.description).1, reads: spec.read_only, inputs, result: String::new() });
     app.command.open = false;
 }
 
@@ -192,7 +224,7 @@ fn arguments(form: &Form) -> Result<Value, String> {
             Kind::Vec3 => Some(json!(numbers(text).filter(|n| n.len() == 3).ok_or_else(|| input.name.clone())?)),
             Kind::Ids => Some(json!(numbers(text).filter(|n| n.iter().all(|v| *v >= 0.0 && v.fract() == 0.0)).ok_or_else(|| input.name.clone())?.iter().map(|n| *n as u64).collect::<Vec<_>>())),
             Kind::Json => Some(serde_json::from_str(text).map_err(|_| input.name.clone())?),
-            Kind::Text | Kind::File | Kind::Folder => Some(json!(text)),
+            Kind::Text | Kind::File | Kind::Folder | Kind::Choice => Some(json!(text)),
         };
         match value {
             Some(v) => {
@@ -251,9 +283,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 if HIDDEN.contains(&spec.name) {
                     continue;
                 }
-                let label = title(spec.name);
-                if fits(&format!("{} {}", label.to_lowercase(), spec.description.to_lowercase())) {
-                    rows.push((format!("{label}…"), spec.description.to_string(), Err(spec.name)));
+                let (name, about) = named(spec.name, spec.description);
+                // The English name is found in every language.
+                if fits(&format!("{} {} {} {}", name.to_lowercase(), about.to_lowercase(), spec.name.replace('_', " "), spec.description.to_lowercase())) {
+                    rows.push((format!("{name}…"), about.to_string(), Err(spec.name)));
                 }
             }
             let (up, down, enter, esc) = ui.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown), i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
@@ -309,7 +342,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
             egui::Grid::new("command-inputs").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 for input in &mut form.inputs {
-                    let name = title(&input.name);
+                    let name = label(&input.name);
                     let label = if input.required { RichText::new(format!("{name} *")).strong() } else { RichText::new(name) };
                     ui.label(label).on_hover_text(input.about.as_str());
                     ui.horizontal(|ui| match input.kind {
@@ -317,6 +350,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                             for (value, key) in [(0, "cmd-default"), (1, "cmd-yes"), (2, "cmd-no")] {
                                 ui.selectable_value(&mut input.choice, value, tr(key));
                             }
+                        }
+                        Kind::Choice => {
+                            let shown = if input.text.is_empty() { tr("cmd-default") } else { input.text.clone() };
+                            egui::ComboBox::from_id_salt(("command-choice", input.name.as_str())).width(150.0).selected_text(shown).show_ui(ui, |ui| {
+                                if !input.required {
+                                    ui.selectable_value(&mut input.text, String::new(), tr("cmd-default"));
+                                }
+                                for option in input.options.iter().filter(|o| !o.is_empty()) {
+                                    ui.selectable_value(&mut input.text, option.clone(), option.as_str());
+                                }
+                            }).response.on_hover_text(input.about.as_str());
                         }
                         Kind::File | Kind::Folder => {
                             ui.add(egui::TextEdit::singleline(&mut input.text).desired_width(200.0));
@@ -360,7 +404,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     });
     if run {
         match arguments(&form) {
-            Err(name) => app.toast(trf("cmd-bad-input", &[&title(&name)]), ToastKind::Bad),
+            Err(name) => app.toast(trf("cmd-bad-input", &[&label(&name)]), ToastKind::Bad),
             Ok(args) => {
                 if let Some(done) = app.run_command(form.tool, args) {
                     form.result = serde_json::to_string_pretty(&done).unwrap_or_default();
@@ -401,12 +445,22 @@ mod tests {
                 let _ = kind_of(name, prop);
             }
         }
-        assert_eq!(title("add_planetary_gears"), "Add planetary gears");
+        assert_eq!(label("add_planetary_gears"), "Add planetary gears");
+        // Every command the search offers has a Russian name, and no name is left over.
+        let offered: Vec<&str> = gp_kernel::api::tools().iter().map(|t| t.name).filter(|n| !HIDDEN.contains(n)).collect();
+        let missing: Vec<&&str> = offered.iter().filter(|n| !russian().contains_key(**n)).collect();
+        assert!(missing.is_empty(), "no Russian name for {missing:?}");
+        let extra: Vec<&&str> = russian().keys().filter(|n| !offered.contains(*n)).collect();
+        assert!(extra.is_empty(), "Russian names for unknown commands {extra:?}");
+        // An input with a fixed set of values becomes a drop-down.
+        let tools = gp_kernel::api::tools();
+        let cam = tools.iter().find(|t| t.name == "add_cam").unwrap();
+        assert!(kind_of("kind", &cam.input_schema["properties"]["kind"]) == Kind::Choice);
     }
 
     #[test]
     fn inputs_become_arguments() {
-        let input = |name: &str, kind, required, text: &str, choice| Input { name: name.into(), about: String::new(), kind, required, text: text.into(), choice };
+        let input = |name: &str, kind, required, text: &str, choice| Input { name: name.into(), about: String::new(), kind, required, text: text.into(), choice, options: Vec::new() };
         let mut form = Form {
             tool: "x",
             about: "",

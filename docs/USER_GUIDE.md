@@ -36,7 +36,7 @@ A selected part shows three arrows and up to three rings at its middle. Drag an 
 
 ### Command search
 
-Ctrl+K (or Help → Search commands) opens a search box. Type a few letters of what you want, such as "gear", "hinge", "usb" or "check", move with the arrow keys and press Enter. Menu commands run straight away. Every command of the API is in the list too, marked with "…": choosing one opens a form with an input for each of its settings. Inputs marked * must be filled in; hover over a name to read what it means. What is selected is filled in for you where a command asks for parts. Apply runs the command as one step that Undo takes back and closes the form; commands that only report keep it open and show the result under it. The names and explanations of these commands are in English in every language.
+Ctrl+K (or Help → Search commands) opens a search box. Type a few letters of what you want, such as "gear", "hinge", "usb" or "check", move with the arrow keys and press Enter. Menu commands run straight away. Every command of the API is in the list too, marked with "…": choosing one opens a form with an input for each of its settings. Inputs marked * must be filled in; hover over a name to read what it means. What is selected is filled in for you where a command asks for parts. Apply runs the command as one step that Undo takes back and closes the form; commands that only report keep it open and show the result under it. An input with a fixed set of values, such as the kind of cam or the side to snap to, is a drop-down list. In Russian the commands have Russian names and explanations, and are found by their English names as well; the names of the inputs are in English in every language.
 
 The first time the program starts it shows a short tour; it is in the Help menu afterwards.
 
@@ -187,8 +187,11 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 | Screw boss | A post with a hole sized for an M3 heat-set insert. |
 
 | Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
+| Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. The crank has to be able to go all the way round: the shortest bar and the longest together must be shorter than the other two. |
+| Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
+| Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
-Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
 ### Checks before printing
 
@@ -199,7 +202,7 @@ The Tools menu has four checks. Each shows its result as a message and selects t
 - **Check wall thickness** measures the wall behind every face and reports walls under 0.8 mm (two lines of a 0.4 mm nozzle), with the thinnest place of each part. Edges that taper to nothing by design are not counted. For another limit use the command search: "check thin walls".
 - **Weigh the parts** estimates the filament weight and print time from the parts' volume, with 15 % infill. The slicer's own figures replace it once the model is sliced.
 
-**Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per degree of the leader. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
+**Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
 ### Electronics and enclosures
 
@@ -208,7 +211,7 @@ These are in the command search (Ctrl+K):
 - **Cut connector** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Give the middle of the opening and the direction through the wall.
 - **Cut fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
 - **Add path bar** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
-- **Import board outline** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around.
+- **Import board outline** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
 - **Cut plane** cuts a part in two along a flat plane, to print a tall part as pieces.
 
 For pockets that another part must fit into, `cut_with_clearance` cuts the body with space left all round, and `fit_clearance` lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).

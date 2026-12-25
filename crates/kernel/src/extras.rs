@@ -217,20 +217,29 @@ impl Sexp {
 
     fn point(&self, name: &str) -> Option<DVec2> {
         let n = self.child(name)?.numbers();
-        (n.len() >= 2).then(|| DVec2::new(n[0], -n[1]))
+        (n.len() >= 2).then(|| DVec2::new(n[0], n[1]))
     }
 
     fn on_layer(&self, layer: &str) -> bool {
         self.child("layer").is_some_and(|l| matches!(l, Sexp::List(items) if items.iter().skip(1).any(|i| matches!(i, Sexp::Atom(a) if a == layer))))
     }
 
-    fn walk<'a>(&'a self, out: &mut Vec<&'a Sexp>) {
+    /// Everything drawn on Edge.Cuts, each with the place and turn of the
+    /// footprint it is drawn in, if any.
+    fn walk<'a>(&'a self, inside: Option<(DVec2, f64)>, out: &mut Vec<(&'a Sexp, Option<(DVec2, f64)>)>) {
         if let Sexp::List(items) = self {
+            let inside = match self.head() {
+                "footprint" | "module" => {
+                    let n = self.child("at").map(Sexp::numbers).unwrap_or_default();
+                    Some(if n.len() >= 2 { (DVec2::new(n[0], n[1]), n.get(2).copied().unwrap_or(0.0)) } else { (DVec2::ZERO, 0.0) })
+                }
+                _ => inside,
+            };
             if self.on_layer("Edge.Cuts") {
-                out.push(self);
+                out.push((self, inside));
             }
             for i in items {
-                i.walk(out);
+                i.walk(inside, out);
             }
         }
     }
@@ -280,37 +289,58 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
     let thickness = positive("thickness", thickness)?;
     let root = parse_sexp(text)?;
     let mut edges = Vec::new();
-    root.walk(&mut edges);
+    root.walk(None, &mut edges);
     let mut loops: Vec<Vec<DVec2>> = Vec::new();
     let mut chains: Vec<Vec<DVec2>> = Vec::new();
-    for e in edges {
-        match e.head() {
-            "gr_line" => {
+    for (e, inside) in edges {
+        // From the file's axes (Y down, footprints with their own origin
+        // and turn) to the board's, Y up.
+        let place = |p: DVec2| {
+            let q = match inside {
+                Some((at, turn)) => {
+                    let (s, c) = turn.to_radians().sin_cos();
+                    at + DVec2::new(p.x * c + p.y * s, -p.x * s + p.y * c)
+                }
+                None => p,
+            };
+            DVec2::new(q.x, -q.y)
+        };
+        let head = e.head();
+        match head.strip_prefix("gr_").or_else(|| head.strip_prefix("fp_")).unwrap_or("") {
+            "line" => {
                 if let (Some(a), Some(b)) = (e.point("start"), e.point("end")) {
-                    chains.push(vec![a, b]);
+                    chains.push(vec![place(a), place(b)]);
                 }
             }
-            "gr_arc" => {
+            "arc" => {
                 if let (Some(a), Some(m), Some(b)) = (e.point("start"), e.point("mid"), e.point("end")) {
-                    chains.push(arc_points(a, m, b));
+                    chains.push(arc_points(place(a), place(m), place(b)));
+                } else if let (Some(c), Some(from), Some(sweep)) = (e.point("start"), e.point("end"), e.child("angle").and_then(|a| a.numbers().first().copied())) {
+                    // KiCad 5: the centre, where the arc begins, and how far it goes round.
+                    let steps = ((sweep.abs() / 15.0).ceil() as usize).max(2);
+                    chains.push((0..=steps).map(|i| {
+                        let (s, co) = (sweep * i as f64 / steps as f64).to_radians().sin_cos();
+                        let d = from - c;
+                        place(c + DVec2::new(d.x * co - d.y * s, d.x * s + d.y * co))
+                    }).collect());
                 }
             }
-            "gr_rect" => {
+            "rect" => {
                 if let (Some(a), Some(b)) = (e.point("start"), e.point("end")) {
-                    loops.push(vec![a, DVec2::new(b.x, a.y), b, DVec2::new(a.x, b.y)]);
+                    loops.push([a, DVec2::new(b.x, a.y), b, DVec2::new(a.x, b.y)].map(place).to_vec());
                 }
             }
-            "gr_circle" => {
+            "circle" => {
                 if let (Some(c), Some(p)) = (e.point("center"), e.point("end")) {
                     let r = (p - c).length();
-                    loops.push((0..48).map(|i| c + DVec2::from_angle(TAU * f64::from(i) / 48.0) * r).collect());
+                    loops.push((0..48).map(|i| place(c + DVec2::from_angle(TAU * f64::from(i) / 48.0) * r)).collect());
                 }
             }
-            "gr_poly" => {
+            "poly" => {
                 if let Some(Sexp::List(items)) = e.child("pts") {
                     let pts: Vec<DVec2> = items.iter().filter(|i| i.head() == "xy").filter_map(|i| {
                         let n = i.numbers();
-                        (n.len() >= 2).then(|| DVec2::new(n[0], -n[1]))
+                        (n.len() >= 2).then(|| place(DVec2::new(n[0], n[1])))
                     }).collect();
                     if pts.len() >= 3 {
                         loops.push(pts);
@@ -330,7 +360,7 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
                 break;
             }
             let Some(i) = chains.iter().position(|c| (c[0] - end).length() < NEAR || (c[c.len() - 1] - end).length() < NEAR) else {
-                return bad("the board outline on Edge.Cuts is not closed. Outlines drawn inside footprints, curves, and arcs from KiCad 5 are not read: draw the outline with lines and arcs on the board itself and save it with KiCad 6 or later");
+                return bad("the board outline on Edge.Cuts is not closed: a line or arc ends where no other begins. Curves (splines) are not read; draw the outline with lines and arcs");
             };
             let mut next = chains.swap_remove(i);
             if (next[0] - end).length() >= NEAR {
@@ -423,8 +453,8 @@ pub fn escapement(teeth: u32, diameter: f64, thickness: f64, bore: f64) -> Resul
         anchor = anchor.union(&CrossSection::hull_points(&hull));
     }
     anchor = anchor.difference(&CrossSection::new(vec![ring(pivot.x, pivot.y, (arm * 0.5).min(1.6), 24)]));
-    let wheel = Piece { name: "Escape wheel".into(), solid: Solid::checked(pull(&wheel_cs, t))?, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([0.0; 3], [0.0, 0.0, 1.0], false)), ratio: None };
-    let anchor = Piece { name: "Anchor".into(), solid: Solid::checked(pull(&anchor, t))?, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([pivot.x, pivot.y, 0.0], [0.0, 0.0, 1.0], false)), ratio: Some(0.0) };
+    let wheel = Piece { name: "Escape wheel".into(), solid: Solid::checked(pull(&wheel_cs, t))?, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([0.0; 3], [0.0, 0.0, 1.0], false)), ratio: None, curve: Vec::new(), parent: None };
+    let anchor = Piece { name: "Anchor".into(), solid: Solid::checked(pull(&anchor, t))?, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([pivot.x, pivot.y, 0.0], [0.0, 0.0, 1.0], false)), ratio: Some(0.0), curve: Vec::new(), parent: None };
     // Far enough for a pallet to dip a third of a tooth into the wheel.
     let sway = (depth * 0.33 / (pivot.y * half.sin()).max(1.0)).atan().to_degrees().clamp(1.0, 12.0);
     Ok((vec![wheel, anchor], sway))
@@ -753,6 +783,26 @@ mod tests {
         let tool = fan_cutter(40.0, 3.0, DVec3::ZERO, DVec3::Z, false).unwrap();
         assert_eq!(tool.pieces().len(), 5);
         assert!(fan_cutter(45.0, 3.0, DVec3::ZERO, DVec3::Z, false).is_err());
+    }
+
+    #[test]
+    fn outlines_in_footprints_and_old_arcs_are_read() {
+        // A 20 x 10 outline drawn in a footprint that is turned a quarter.
+        let file = r#"(kicad_pcb (footprint "Outline" (layer "F.Cu") (at 50 50 90)
+            (fp_line (start 0 0) (end 20 0) (layer "Edge.Cuts"))
+            (fp_line (start 20 0) (end 20 10) (layer "Edge.Cuts"))
+            (fp_line (start 20 10) (end 0 10) (layer "Edge.Cuts"))
+            (fp_line (start 0 10) (end 0 0) (layer "Edge.Cuts"))))"#;
+        let board = board_outline(file, 1.6).unwrap();
+        assert!((board.size[0] - 10.0).abs() < 1e-6 && (board.size[1] - 20.0).abs() < 1e-6, "{:?}", board.size);
+        // KiCad 5 writes an arc as its centre, its first point and an angle.
+        let old = r#"(kicad_pcb (version 20171130)
+            (gr_line (start 0 0) (end 10 0) (layer Edge.Cuts))
+            (gr_line (start 10 0) (end 10 5) (layer Edge.Cuts))
+            (gr_arc (start 5 5) (end 10 5) (angle 180) (layer Edge.Cuts))
+            (gr_line (start 0 5) (end 0 0) (layer Edge.Cuts)))"#;
+        let board = board_outline(old, 1.6).unwrap();
+        assert!((board.size[0] - 10.0).abs() < 1e-6 && (board.size[1] - 10.0).abs() < 1e-6, "{:?}", board.size);
     }
 
     #[test]

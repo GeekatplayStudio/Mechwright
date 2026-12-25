@@ -138,12 +138,33 @@ pub struct Link {
     pub cycles: f64,
     #[serde(default)]
     pub phase: f64,
+    /// For linkages and cam followers, whose motion is no simple formula:
+    /// what to add for each step of one full turn of the driver, evenly
+    /// spaced from 0 degrees and repeating every turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curve: Vec<f64>,
 }
 
 impl Link {
     /// Where the driven joint stands when the driver is at `driver`.
     pub fn at(&self, driver: f64) -> f64 {
-        self.offset + self.ratio * driver + self.swing * (self.cycles * driver + self.phase).to_radians().sin()
+        self.offset + self.ratio * driver + self.swing * (self.cycles * driver + self.phase).to_radians().sin() + self.table(driver)
+    }
+
+    /// A plain link: a ratio, with nothing added.
+    pub fn plain(driver: Id, driven: Id, ratio: f64) -> Link {
+        Link { driver, driven, ratio, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0, curve: Vec::new() }
+    }
+
+    fn table(&self, driver: f64) -> f64 {
+        let n = self.curve.len();
+        if n == 0 {
+            return 0.0;
+        }
+        let x = driver.rem_euclid(360.0) / 360.0 * n as f64;
+        let i = (x.floor() as usize).min(n - 1);
+        let (a, b) = (self.curve[i], self.curve[(i + 1) % n]);
+        a + (b - a) * (x - i as f64)
     }
 }
 
@@ -674,7 +695,7 @@ impl Document {
         );
         let ja = self.add_joint(a, JointKind::Hinge, at, [0.0, 0.0, 1.0]);
         let jb = self.add_joint(b, JointKind::Hinge, second, [0.0, 0.0, 1.0]);
-        self.links.push(Link { driver: ja, driven: jb, ratio: m.ratio, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0 });
+        self.links.push(Link::plain(ja, jb, m.ratio));
         Ok((ja, [a, b]))
     }
 

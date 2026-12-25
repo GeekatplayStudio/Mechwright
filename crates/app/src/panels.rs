@@ -566,6 +566,9 @@ fn links(app: &mut App, ui: &mut Ui) {
             if ui.small_button(icon::TRASH).on_hover_text(tr("motion-link-remove")).clicked() {
                 remove = Some(i);
             }
+            if !link.curve.is_empty() {
+                ui.label(icon::WAVE_SINE).on_hover_text(tr("motion-link-curve"));
+            }
         });
     }
     if let Some(i) = remove {
@@ -616,7 +619,7 @@ fn links(app: &mut App, ui: &mut Ui) {
     };
     if ui.add_enabled(ready, egui::Button::new(format!("{}  {}", icon::LINK, tr("motion-link-add")))).on_disabled_hover_text(tr("motion-link-hint")).clicked() {
         if let (Some(driver), Some(driven)) = (app.new_link.0, app.new_link.1) {
-            app.doc.links.push(gp_kernel::scene::Link { driver, driven, ratio: app.new_link.2, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0 });
+            app.doc.links.push(gp_kernel::scene::Link::plain(driver, driven, app.new_link.2));
             if let Some(value) = app.doc.joints.iter().find(|j| j.id == driver).map(|j| j.value) {
                 app.doc.drive(driver, value);
             }

@@ -98,6 +98,9 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`cut_fan_mount`](#cut_fan_mount) | yes | Cut the air opening and four screw holes for a fan through a wall of a part |
 | [`import_board_outline`](#import_board_outline) | yes | Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.Cuts layer) as a flat plate, to build an enclosure around |
 | [`add_escapement`](#add_escapement) | yes | Add an anchor escapement, as in a clock: an escape wheel and the anchor that lets it on by one tooth per swing |
+| [`add_four_bar`](#add_four_bar) | yes | Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots |
+| [`add_crank_slider`](#add_crank_slider) | yes | Add a crank and slider lying flat: a crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump |
+| [`add_cam_follower`](#add_cam_follower) | yes | Add a flat-faced follower that rides on a cam: a bar on a slider, linked to the cam's joint so that it moves in and out exactly as the cam's outline pushes it |
 | [`cut_plane`](#cut_plane) | yes | Cut a part in two along a flat plane, to print a tall or overhanging part as pieces |
 | [`check_thin_walls`](#check_thin_walls) | no | Find walls too thin to print well: for each part the thinnest wall, where it is, and the surface area whose wall is under the limit |
 | [`drawing_sheet`](#drawing_sheet) | no | Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale |
@@ -1208,6 +1211,49 @@ Add an anchor escapement, as in a clock: an escape wheel and the anchor that let
 | `position` | [number, …] |  | Where the wheel's centre goes. Default [0, 0, 0]. |
 | `teeth` | integer |  | Teeth on the escape wheel, 8-60. Default 30. |
 | `thickness` | number |  | Thickness, mm. Default 4. |
+
+## `add_four_bar`
+
+Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. Lengths are between pin centres.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `coupler` | number | yes | Length of the bar joining crank and rocker, mm. |
+| `crank` | number | yes | Length of the crank, the bar that is driven, mm. The shortest bar. |
+| `ground` | number | yes | Distance between the two fixed pivots, mm. |
+| `pin_diameter` | number |  | Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3. |
+| `position` | [number, …] |  | Where the crank's pivot goes. Default [0, 0, 0]. |
+| `rocker` | number | yes | Length of the bar that swings, mm. |
+| `thickness` | number |  | Thickness of the bars, mm. Default 4. |
+| `width` | number |  | Width of the bars, mm. Default 8. |
+
+## `add_crank_slider`
+
+Add a crank and slider lying flat: a crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. Turning the crank's joint moves the block to and fro by twice the crank length.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `crank` | number | yes | Length of the crank between pin centres, mm. The block travels twice this. |
+| `pin_diameter` | number |  | Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3. |
+| `position` | [number, …] |  | Where the crank's pivot goes. Default [0, 0, 0]. |
+| `rod` | number | yes | Length of the connecting rod between pin centres, mm. |
+| `thickness` | number |  | Thickness of the bars, mm. Default 4. |
+| `width` | number |  | Width of the bars and the block, mm. Default 8. |
+
+## `add_cam_follower`
+
+Add a flat-faced follower that rides on a cam: a bar on a slider, linked to the cam's joint so that it moves in and out exactly as the cam's outline pushes it. Works for any part on a hinge, not only those from `add_cam`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `cam` | integer | yes | The cam: a part with a hinge joint. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `direction` | [number, …] |  | The way the follower slides, away from the shaft. Default [1, 0, 0]. |
+| `length` | number |  | Length of the follower, mm. Default 30. |
+| `name` | string |  | Name shown in the parts list. |
+| `width` | number |  | Width of the follower's face, mm. Default 6. |
 
 ## `cut_plane`
 

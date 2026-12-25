@@ -576,3 +576,57 @@ fn parts_are_cut_in_two_walls_are_measured_and_escapements_rock() {
     assert!((value(&mut s, 3.0) - swing).abs() < 0.01, "a quarter of a tooth is the end of the swing");
     assert!(value(&mut s, 12.0).abs() < 0.01, "a whole tooth brings it back");
 }
+
+#[test]
+fn linkages_and_followers_move_as_the_real_ones_do() {
+    let mut s = session();
+    let value = |s: &mut Session, joint: &Value| {
+        let joints = ok(s, "list_joints", json!({}));
+        joints["joints"].as_array().unwrap().iter().find(|j| j["id"] == *joint).unwrap()["value"].as_f64().unwrap()
+    };
+    // A crank-rocker: the bars never pass through each other, wherever the crank stands.
+    let bars = ok(&mut s, "add_four_bar", json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65}));
+    assert_eq!(bars["parts"].as_array().unwrap().len(), 4);
+    let crank = bars["joints"][0].clone();
+    for angle in [0, 70, 150, 230, 310] {
+        ok(&mut s, "set_joint", json!({"joint": crank, "value": angle}));
+        let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+        assert_eq!(fit["collisions"], json!([]), "bars meet at {angle}: {fit}");
+    }
+    let swing = bars["rocker_swing_deg"].as_f64().unwrap();
+    assert!(swing > 30.0 && swing < 90.0, "swing {swing}");
+    assert!(s.call("add_four_bar", &json!({"crank": 50, "coupler": 30, "rocker": 30, "ground": 40})).is_err());
+
+    // A crank and slider: half a turn of the crank brings the block back by the stroke.
+    let mut s = session();
+    let made = ok(&mut s, "add_crank_slider", json!({"crank": 12, "rod": 50}));
+    assert_eq!(made["stroke_mm"], json!(24.0));
+    let (crank, block) = (made["joints"][0].clone(), made["joints"][2].clone());
+    ok(&mut s, "set_joint", json!({"joint": crank, "value": 180}));
+    assert!((value(&mut s, &block) + 24.0).abs() < 1e-3);
+    for angle in [0, 90, 180, 270] {
+        ok(&mut s, "set_joint", json!({"joint": crank, "value": angle}));
+        let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+        assert_eq!(fit["collisions"], json!([]), "pieces meet at {angle}: {fit}");
+    }
+
+    // A follower on a cam moves by the cam's lift and never digs into it.
+    let mut s = session();
+    let cam = ok(&mut s, "add_cam", json!({"kind": "eccentric", "base_radius": 10, "lift": 6}));
+    let follower = ok(&mut s, "add_cam_follower", json!({"cam": cam["parts"][0]["id"], "direction": [0, 1, 0]}));
+    assert!((follower["lift_mm"].as_f64().unwrap() - 6.0).abs() < 0.05);
+    for angle in [0, 45, 90, 180, 300] {
+        ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": angle}));
+        let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+        assert_eq!(fit["collisions"], json!([]), "the follower digs in at {angle}: {fit}");
+    }
+    // An eccentric pointing along X is at its lowest for a follower on Y three quarters round... and highest a quarter round.
+    ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": 90}));
+    let high = value(&mut s, &follower["joint"]);
+    ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": 270}));
+    assert!((high - value(&mut s, &follower["joint"]) - 6.0).abs() < 0.05);
+    // The project keeps the worked-out motion when saved and opened again.
+    let text = s.doc.to_json().unwrap();
+    assert_eq!(gp_kernel::scene::Document::from_json(&text).unwrap().links, s.doc.links);
+    assert!(s.call("add_cam_follower", &json!({"cam": follower["id"]})).is_err(), "a part without a hinge is no cam");
+}

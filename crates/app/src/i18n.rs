@@ -10,6 +10,7 @@ pub const LANGUAGES: [(&str, &str, &str); 2] = [
 ];
 
 struct State {
+    code: &'static str,
     current: HashMap<&'static str, &'static str>,
     english: HashMap<&'static str, &'static str>,
 }
@@ -26,7 +27,7 @@ fn state() -> &'static RwLock<State> {
     static S: OnceLock<RwLock<State>> = OnceLock::new();
     S.get_or_init(|| {
         let english = parse(LANGUAGES[0].2);
-        RwLock::new(State { current: english.clone(), english })
+        RwLock::new(State { code: "en", current: english.clone(), english })
     })
 }
 
@@ -34,6 +35,12 @@ pub fn set_language(code: &str) {
     let Some(found) = LANGUAGES.iter().find(|l| l.0 == code) else { return };
     let mut s = state().write().unwrap_or_else(|e| e.into_inner());
     s.current = parse(found.2);
+    s.code = found.0;
+}
+
+/// The code of the language in use, such as "en".
+pub fn language() -> &'static str {
+    state().read().unwrap_or_else(|e| e.into_inner()).code
 }
 
 

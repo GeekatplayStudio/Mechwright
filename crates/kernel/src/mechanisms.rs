@@ -24,10 +24,15 @@ pub struct Piece {
     pub joint: Option<([f64; 3], [f64; 3], bool)>,
     /// Movement per unit of movement of the first piece's joint.
     pub ratio: Option<f64>,
+    /// With `ratio`: what to add through one turn of the first piece's
+    /// joint, for motion that is not a plain ratio (see `Link::curve`).
+    pub curve: Vec<f64>,
+    /// The piece (by its place in the list) that carries this one.
+    pub parent: Option<usize>,
 }
 
 fn piece(name: &str, solid: Solid) -> Piece {
-    Piece { name: name.to_string(), solid, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None }
+    Piece { name: name.to_string(), solid, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None, curve: Vec::new(), parent: None }
 }
 
 fn bad<T>(text: impl Into<String>) -> Result<T> {

@@ -510,3 +510,7 @@ tour-5 = Ctrl+K finds every command: gears, hinges, cams, connector openings, ch
 tour-6 = Before printing run the checks in Tools, then File → Open in slicer sends the model with its colours.
 tour-again = This tour is in the Help menu.
 file-record-video = Record turntable video (MP4)…
+add-four-bar = Four-bar linkage
+add-crank-slider = Crank and slider
+add-cam-follower = Cam follower
+motion-link-curve = This link also follows the worked-out motion of a linkage or cam. Removing it frees the joint.

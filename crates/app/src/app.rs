@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 use gp_kernel::gears::{GearKind, GearSpec};
-use gp_kernel::glam::DVec3;
+use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Document, Id, JointKind};
@@ -161,9 +161,11 @@ pub struct HandleDrag {
     pub start: f64,
     /// How far it has gone: mm, or degrees.
     pub value: f64,
-    pub originals: Vec<(Id, Transform)>,
-    /// Joints of the parts that move: (joint, origin, axis).
-    pub joints: Vec<(Id, [f64; 3], [f64; 3])>,
+    /// The parts that move: where each rested, and the motion that the
+    /// joints above it give it.
+    pub originals: Vec<(Id, Transform, DMat4)>,
+    /// Joints of the parts that move: (joint, origin, axis, motion above).
+    pub joints: Vec<(Id, [f64; 3], [f64; 3], DMat4)>,
 }
 
 pub struct MoveDrag {

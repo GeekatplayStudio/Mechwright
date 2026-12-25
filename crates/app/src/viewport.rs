@@ -2,7 +2,7 @@
 //! (dimensions, handles, labels) drawn on top of the rendered scene.
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use gp_kernel::glam::DVec3;
+use gp_kernel::glam::{DMat4, DQuat, DVec3};
 use gp_kernel::profile::Profile;
 
 use crate::app::{App, Draft, HandleDrag, Mode, MoveDrag, SelectDrag, Tool};
@@ -115,15 +115,21 @@ fn start_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, axis: usize, 
             }
         }
     }
-    app.handle_drag = Some(HandleDrag {
-        axis,
-        turn,
-        pivot,
-        start,
-        value: 0.0,
-        originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform))).collect(),
-        joints: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis)).collect(),
-    });
+    // The motion the joints above a part give it. Parts dragged together
+    // share that of the topmost one, so they keep their places among themselves.
+    let above = |id: gp_kernel::scene::Id| {
+        let mut top = id;
+        for _ in 0..64 {
+            match app.doc.part(top).and_then(|p| p.parent) {
+                Some(up) if ids.contains(&up) => top = up,
+                _ => break,
+            }
+        }
+        app.doc.part(top).and_then(|p| p.parent).and_then(|up| app.doc.part(up)).map_or(DMat4::IDENTITY, |up| app.doc.pose(up) * up.transform.matrix().inverse())
+    };
+    let originals = ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform, above(*i)))).collect();
+    let joints = app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis, above(j.part))).collect();
+    app.handle_drag = Some(HandleDrag { axis, turn, pivot, start, value: 0.0, originals, joints });
 }
 
 /// Move or turn the parts of a handle drag to where the pointer is now.
@@ -132,26 +138,15 @@ fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
     let Some(now) = handle_value(cam, rect, at, drag.pivot, drag.axis, drag.turn) else { return };
     let axis = AXES[drag.axis];
     let snapping = app.settings.snap && !free;
-    if drag.turn {
+    // What the drag does in the world.
+    let world = if drag.turn {
         let mut degrees = (now - drag.start).to_degrees();
         degrees = (degrees + 180.0).rem_euclid(360.0) - 180.0;
         if snapping {
             degrees = (degrees / 5.0).round() * 5.0;
         }
         drag.value = degrees;
-        let turn = gp_kernel::glam::DQuat::from_axis_angle(axis, degrees.to_radians());
-        let about = gp_kernel::glam::DMat4::from_translation(drag.pivot) * gp_kernel::glam::DMat4::from_quat(turn) * gp_kernel::glam::DMat4::from_translation(-drag.pivot);
-        for (id, original) in &drag.originals {
-            if let Some(p) = app.doc.part_mut(*id) {
-                p.transform = gp_kernel::scene::to_transform(&(about * original.matrix()));
-            }
-        }
-        for (id, origin, dir) in &drag.joints {
-            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
-                j.origin = about.transform_point3(DVec3::from_array(*origin)).to_array();
-                j.axis = (turn * DVec3::from_array(*dir)).to_array();
-            }
-        }
+        DMat4::from_translation(drag.pivot) * DMat4::from_quat(DQuat::from_axis_angle(axis, degrees.to_radians())) * DMat4::from_translation(-drag.pivot)
     } else {
         let mut delta = now - drag.start;
         let step = app.settings.grid_step;
@@ -159,15 +154,24 @@ fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
             delta = (delta / step).round() * step;
         }
         drag.value = delta;
-        for (id, original) in &drag.originals {
-            if let Some(p) = app.doc.part_mut(*id) {
-                p.transform.pos = (DVec3::from_array(original.pos) + axis * delta).to_array();
-            }
+        DMat4::from_translation(axis * delta)
+    };
+    for (id, original, above) in &drag.originals {
+        let Some(p) = app.doc.part_mut(*id) else { continue };
+        if !drag.turn && above.abs_diff_eq(DMat4::IDENTITY, 1e-12) {
+            // A plain move keeps the typed angles exactly as they were.
+            p.transform.pos = (DVec3::from_array(original.pos) + axis * drag.value).to_array();
+        } else {
+            // Parts and joints are kept as they rest: a drag in the world
+            // is carried back through the joints above the part.
+            p.transform = gp_kernel::scene::to_transform(&(above.inverse() * world * *above * original.matrix()));
         }
-        for (id, origin, _) in &drag.joints {
-            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
-                j.origin = (DVec3::from_array(*origin) + axis * delta).to_array();
-            }
+    }
+    for (id, origin, dir, above) in &drag.joints {
+        if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+            let rest = above.inverse() * world * *above;
+            j.origin = rest.transform_point3(DVec3::from_array(*origin)).to_array();
+            j.axis = rest.transform_vector3(DVec3::from_array(*dir)).to_array();
         }
     }
 }

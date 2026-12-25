@@ -475,7 +475,49 @@ pub fn tools() -> Vec<ToolSpec> {
     ];
     all.extend(more::tools());
     all.extend(extra::tools());
+    // Inputs with a fixed set of values say so, for forms and for checking.
+    for spec in &mut all {
+        let name = spec.name;
+        for (field, prop) in spec.input_schema["properties"].as_object_mut().into_iter().flatten() {
+            let values = choices(name, field);
+            if !values.is_empty() {
+                prop["enum"] = json!(values);
+            }
+        }
+    }
     all
+}
+
+/// The values an input can take, when there is a fixed set of them.
+fn choices(tool: &str, field: &str) -> Vec<String> {
+    let list = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    let materials = || crate::materials::library().iter().map(|m| m.id.clone());
+    match (tool, field) {
+        ("add_fastener", "head") => list("socket_cap hex countersunk pan none"),
+        ("add_fastener", "kind") => list("bolt nut washer standoff"),
+        ("add_fastener" | "fastener_info", "size") => list("M1.6 M2 M2.5 M3 M4 M5 M6 M8 M10 M12"),
+        ("add_gear" | "add_gear_pair" | "gear_info", "kind") => list("spur helical herringbone rack worm bevel"),
+        ("list_elements", "kind") => list("vertex edge face"),
+        ("combine", "operation") => list("join cut intersect"),
+        ("add_joint", "kind") => list("hinge slider"),
+        ("list_devices", "family") => list("raspberry_pi arduino esp32 esp8266 pico display sensor module other"),
+        ("add_enclosure", "lid") => list("lipped flat none"),
+        ("add_enclosure" | "fit_device", "posts") => list("pilot bolt peg"),
+        ("list_materials" | "recommend_material", "process") => list("fdm resin sls"),
+        ("estimate_strength", "axis" | "layer_direction" | "load_dir") | ("snapshot", "cut_axis") => list("x y z"),
+        ("estimate_strength", "fixed_end") => list("min max"),
+        ("estimate_strength", "load") => list("tension compression cantilever supported"),
+        ("export", "format") => list("3mf stl obj glb ply"),
+        ("snapshot", "view") => list("iso front back left right top bottom"),
+        ("snap_parts", "side") => list("top bottom left right front back"),
+        ("add_cam", "kind") => list("eccentric harmonic snail"),
+        ("add_boss", "kind") => list("heat_set self_tap through"),
+        ("spring_info", "kind") => list("coil spiral leaf"),
+        ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
+        ("estimate_strength" | "spring_info", "material") => materials().collect(),
+        ("set_material", "material") => std::iter::once(String::new()).chain(materials()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 const GEAR: [Field; 12] = [
@@ -1368,6 +1410,7 @@ impl Session {
                     swing: arg(args, "swing")?.unwrap_or(0.0),
                     cycles: arg(args, "cycles")?.unwrap_or(1.0),
                     phase: arg(args, "phase")?.unwrap_or(0.0),
+                    curve: Vec::new(),
                 };
                 link.offset = match arg::<f64>(args, "offset")? {
                     Some(o) => o,
@@ -1404,6 +1447,9 @@ impl Session {
                         }
                         if let Some(l) = self.doc.links.iter().find(|l| l.driven == j.id) {
                             v["driven_by"] = json!({"joint": l.driver, "ratio": round(l.ratio)});
+                            if !l.curve.is_empty() {
+                                v["driven_by"]["follows_a_curve"] = json!(true);
+                            }
                             if l.swing != 0.0 {
                                 v["driven_by"]["swing"] = json!(round(l.swing));
                                 v["driven_by"]["cycles"] = json!(round(l.cycles));

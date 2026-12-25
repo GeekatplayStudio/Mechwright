@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_color, r3, round, schema};
 use crate::mesh::{BoolOp, Solid};
-use crate::scene::Id;
+use crate::scene::{Id, JointKind, Link};
 use crate::shape::{Fill, Shape, Transform};
-use crate::{Result, export, extras};
+use crate::{Result, export, extras, linkage};
 
 const OPENING: [Field; 3] = [
     ("body", "integer", "Part to cut the opening into.", true),
@@ -56,6 +56,34 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("thickness", "number", "Thickness, mm. Default 4.", false),
             ("bore", "number", "Shaft hole diameter, mm. Default 3; 0 for none.", false),
             ("position", "vec3", "Where the wheel's centre goes. Default [0, 0, 0].", false),
+            ("color", "string", "Display colour as #rrggbb.", false),
+        ]), false),
+        t("add_four_bar", "Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. Lengths are between pin centres.", schema(&[
+            ("crank", "number", "Length of the crank, the bar that is driven, mm. The shortest bar.", true),
+            ("coupler", "number", "Length of the bar joining crank and rocker, mm.", true),
+            ("rocker", "number", "Length of the bar that swings, mm.", true),
+            ("ground", "number", "Distance between the two fixed pivots, mm.", true),
+            ("width", "number", "Width of the bars, mm. Default 8.", false),
+            ("thickness", "number", "Thickness of the bars, mm. Default 4.", false),
+            ("pin_diameter", "number", "Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3.", false),
+            ("position", "vec3", "Where the crank's pivot goes. Default [0, 0, 0].", false),
+            ("color", "string", "Display colour as #rrggbb.", false),
+        ]), false),
+        t("add_crank_slider", "Add a crank and slider lying flat: a crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. Turning the crank's joint moves the block to and fro by twice the crank length.", schema(&[
+            ("crank", "number", "Length of the crank between pin centres, mm. The block travels twice this.", true),
+            ("rod", "number", "Length of the connecting rod between pin centres, mm.", true),
+            ("width", "number", "Width of the bars and the block, mm. Default 8.", false),
+            ("thickness", "number", "Thickness of the bars, mm. Default 4.", false),
+            ("pin_diameter", "number", "Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3.", false),
+            ("position", "vec3", "Where the crank's pivot goes. Default [0, 0, 0].", false),
+            ("color", "string", "Display colour as #rrggbb.", false),
+        ]), false),
+        t("add_cam_follower", "Add a flat-faced follower that rides on a cam: a bar on a slider, linked to the cam's joint so that it moves in and out exactly as the cam's outline pushes it. Works for any part on a hinge, not only those from `add_cam`.", schema(&[
+            ("cam", "integer", "The cam: a part with a hinge joint.", true),
+            ("direction", "vec3", "The way the follower slides, away from the shaft. Default [1, 0, 0].", false),
+            ("width", "number", "Width of the follower's face, mm. Default 6.", false),
+            ("length", "number", "Length of the follower, mm. Default 30.", false),
+            ("name", "string", "Name shown in the parts list.", false),
             ("color", "string", "Display colour as #rrggbb.", false),
         ]), false),
         t("cut_plane", "Cut a part in two along a flat plane, to print a tall or overhanging part as pieces. Both pieces stay where they are; the second is a new part.", schema(&[
@@ -127,6 +155,20 @@ impl Session {
             "cut_fan_mount" => self.cut_opening(args, true),
             "import_board_outline" => self.import_board_outline(args),
             "add_escapement" => self.add_escapement(args),
+            "add_four_bar" => (|| {
+                let made = linkage::four_bar(need(args, "crank")?, need(args, "coupler")?, need(args, "rocker")?, need(args, "ground")?, arg(args, "width")?.unwrap_or(8.0), arg(args, "thickness")?.unwrap_or(4.0), arg(args, "pin_diameter")?.unwrap_or(3.0))?;
+                let mut out = self.add_pieces(made.pieces, args)?;
+                out["rocker_swing_deg"] = json!(round(made.rocker_swing));
+                Ok(out)
+            })(),
+            "add_crank_slider" => (|| {
+                let crank: f64 = need(args, "crank")?;
+                let pieces = linkage::crank_slider(crank, need(args, "rod")?, arg(args, "width")?.unwrap_or(8.0), arg(args, "thickness")?.unwrap_or(4.0), arg(args, "pin_diameter")?.unwrap_or(3.0))?;
+                let mut out = self.add_pieces(pieces, args)?;
+                out["stroke_mm"] = json!(round(2.0 * crank));
+                Ok(out)
+            })(),
+            "add_cam_follower" => self.add_cam_follower(args),
             "cut_plane" => self.cut_plane(args),
             "check_thin_walls" => self.check_thin_walls(args),
             "drawing_sheet" => self.drawing_sheet(args),
@@ -195,6 +237,27 @@ impl Session {
         }
         out["anchor_swing_deg"] = json!(round(sway));
         Ok(out)
+    }
+
+    fn add_cam_follower(&mut self, args: &Value) -> Result<Value> {
+        let cam: Id = need(args, "cam")?;
+        let part = self.part(cam)?.clone();
+        let Some(joint) = self.doc.joint_of(cam).filter(|j| j.kind == JointKind::Hinge).cloned() else {
+            return Err(bad("the cam needs a hinge joint to turn on: add one with `add_joint`"));
+        };
+        // The cam as it stands with its own joint at zero.
+        let rest = joint.motion().inverse() * self.doc.pose(&part);
+        let mesh = self.solid(&part)?.transformed(&rest).mesh();
+        let direction = DVec3::from_array(arg(args, "direction")?.unwrap_or([1.0, 0.0, 0.0]));
+        let made = linkage::cam_follower(&mesh, DVec3::from_array(joint.origin), DVec3::from_array(joint.axis), direction, arg(args, "width")?.unwrap_or(6.0), arg(args, "length")?.unwrap_or(30.0))?;
+        let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
+        let id = self.add_fixed(&made.solid, [0.0; 3], Some(arg::<String>(args, "name")?.unwrap_or_else(|| "Follower".into())), color);
+        let slider = self.doc.add_joint(id, JointKind::Slider, joint.origin, made.direction.to_array());
+        let mut link = Link::plain(joint.id, slider, 0.0);
+        link.curve = made.curve.iter().map(|v| (v * 1e4).round() / 1e4).collect();
+        self.doc.links.push(link);
+        self.doc.drive(joint.id, joint.value);
+        Ok(json!({"parts": [{"id": id}], "id": id, "joint": slider, "lift_mm": round(made.lift)}))
     }
 
     fn cut_plane(&mut self, args: &Value) -> Result<Value> {

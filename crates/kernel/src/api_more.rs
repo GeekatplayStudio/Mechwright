@@ -238,6 +238,7 @@ impl Session {
         let at = DVec3::from_array(arg::<[f64; 3]>(args, "position")?.unwrap_or_default());
         let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
         let (mut parts, mut joints) = (Vec::new(), Vec::new());
+        let mut ids: Vec<(Id, Option<usize>)> = Vec::new();
         let mut driver: Option<Id> = None;
         for piece in pieces {
             let pos = (at + DVec3::from_array(piece.pos)).to_array();
@@ -256,14 +257,27 @@ impl Session {
                 joints.push(joint);
                 match (driver, piece.ratio) {
                     (Some(lead), Some(ratio)) => {
-                        self.doc.links.push(Link { driver: lead, driven: joint, ratio, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0 });
-                        entry["turns_per_turn_of_first"] = json!(round(ratio));
+                        let mut link = Link::plain(lead, joint, ratio);
+                        if piece.curve.is_empty() {
+                            entry["turns_per_turn_of_first"] = json!(round(ratio));
+                        } else {
+                            link.curve = piece.curve.iter().map(|v| (v * 1e4).round() / 1e4).collect();
+                            entry["follows_first"] = json!(true);
+                        }
+                        self.doc.links.push(link);
                     }
                     (None, _) => driver = Some(joint),
                     _ => {}
                 }
             }
+            ids.push((id, piece.parent));
             parts.push(entry);
+        }
+        // A piece carried by another follows that one's joint.
+        for (id, parent) in &ids {
+            if let (Some(up), Some(part)) = (parent.and_then(|i| ids.get(i)).map(|p| p.0), self.doc.part_mut(*id)) {
+                part.parent = Some(up);
+            }
         }
         Ok(json!({"parts": parts, "joints": joints}))
     }
@@ -326,7 +340,7 @@ impl Session {
             "add_cam" => (|| {
                 let kind = arg::<String>(args, "kind")?.unwrap_or_else(|| "harmonic".into());
                 let solid = mechanisms::cam(&kind, need(args, "base_radius")?, need(args, "lift")?, arg(args, "lobes")?.unwrap_or(1), arg(args, "thickness")?.unwrap_or(6.0), arg(args, "bore")?.unwrap_or(5.0))?;
-                let piece = mechanisms::Piece { name: "Cam".into(), solid, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([0.0; 3], [0.0, 0.0, 1.0], false)), ratio: None };
+                let piece = mechanisms::Piece { name: "Cam".into(), solid, pos: [0.0; 3], turn_deg: 0.0, joint: Some(([0.0; 3], [0.0, 0.0, 1.0], false)), ratio: None, curve: Vec::new(), parent: None };
                 self.add_pieces(vec![piece], args)
             })(),
             "add_ratchet" => (|| {
@@ -364,7 +378,7 @@ impl Session {
                 let height = arg::<f64>(args, "height")?.unwrap_or(if depth.is_finite() { depth + 2.0 } else { 10.0 });
                 let wall = arg::<f64>(args, "wall")?.unwrap_or(1.6);
                 let solid = mechanisms::boss(hole + 2.0 * wall, height, hole, depth)?;
-                let piece = mechanisms::Piece { name: format!("{} boss", info.name), solid, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None };
+                let piece = mechanisms::Piece { name: format!("{} boss", info.name), solid, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None, curve: Vec::new(), parent: None };
                 let mut out = self.add_pieces(vec![piece], args)?;
                 out["hole_diameter"] = json!(hole);
                 out["hole_depth"] = json!(depth.min(height));

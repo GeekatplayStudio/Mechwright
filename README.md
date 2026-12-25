@@ -21,6 +21,7 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 - Checks before printing: places that start in mid-air and steep overhangs, gaps too small to stay open on a print-in-place model, and an estimate of filament weight and print time.
 - Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One STL per colour for single-nozzle printers.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
+- Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
 - Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
 - Wall-thickness check, cutting a part in two for printing, drawing sheets as SVG, MP4 recordings.
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
