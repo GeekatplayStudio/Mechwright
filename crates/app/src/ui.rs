@@ -1039,7 +1039,7 @@ fn tool_options(app: &mut App, ui: &mut Ui) {
             divider(ui);
             fill_controls(app, ui);
         }
-        Tool::Text => text_controls(ui, &app.fonts, &mut app.settings.params.text, &mut app.settings.params.font, &mut app.settings.params.text_size, &mut app.settings.params.text_height),
+        Tool::Text => text_controls(ui, &app.fonts, &mut app.settings.params.text, &mut app.settings.params.font, &mut app.settings.params.text_size, &mut app.settings.params.text_height, &mut app.settings.params.text_style),
     }
 }
 
@@ -1048,7 +1048,7 @@ fn segments(app: &mut App, ui: &mut Ui) {
     ui.add(egui::DragValue::new(&mut app.settings.params.segments).range(6..=360)).on_hover_text(tr("hint-segments"));
 }
 
-pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut String, font: &mut String, size: &mut f64, height: &mut f64) {
+pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut String, font: &mut String, size: &mut f64, height: &mut f64, style: &mut gp_kernel::text::TextStyle) {
     ui.add(egui::TextEdit::singleline(text).desired_width(160.0));
     egui::ComboBox::from_id_salt("font").selected_text(font.clone()).width(150.0).show_ui(ui, |ui| {
         for name in fonts.names() {
@@ -1056,7 +1056,20 @@ pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut 
         }
     });
     labelled_mm(ui, &tr("label-size"), size);
-    labelled_mm(ui, &tr("label-height"), height);
+    labelled_mm(ui, &tr("label-text-thickness"), height).on_hover_text(tr("hint-text-thickness"));
+    let small = |ui: &mut Ui, key: &str, hint: &str, value: &mut f64, low: f64| {
+        ui.label(RichText::new(tr(key)).weak());
+        ui.add(egui::DragValue::new(value).speed(0.05).range(low..=20.0).max_decimals(2).suffix(" mm")).on_hover_text(tr(hint));
+    };
+    small(ui, "label-text-bevel", "hint-text-bevel", &mut style.bevel, 0.0);
+    small(ui, "label-text-round", "hint-text-round", &mut style.round, 0.0);
+    small(ui, "label-text-weight", "hint-text-weight", &mut style.weight, -5.0);
+    ui.label(RichText::new(tr("label-text-bend")).weak());
+    ui.horizontal(|ui| {
+        for (axis, hint) in ["hint-text-bend-x", "hint-text-bend-y", "hint-text-bend-z"].into_iter().enumerate() {
+            ui.add(egui::DragValue::new(&mut style.bend[axis]).speed(1.0).range(-360.0..=360.0).max_decimals(0).prefix(["X ", "Y ", "Z "][axis]).suffix("°")).on_hover_text(tr(hint));
+        }
+    });
 }
 
 pub fn status_bar(app: &mut App, ui: &mut Ui) {

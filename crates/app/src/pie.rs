@@ -19,6 +19,8 @@ pub enum Action {
     Separate,
     Delete,
     Duplicate,
+    /// Copies in a row, by the values typed in Properties.
+    Copies,
     DropToPlate,
     ToggleMode,
     ZoomFit,
@@ -37,6 +39,8 @@ pub struct Item {
     pub label: String,
     pub action: Action,
     pub enabled: bool,
+    /// The tool in hand, or the setting that is on: drawn lit.
+    pub active: bool,
 }
 
 pub struct Pie {
@@ -48,14 +52,14 @@ pub struct Pie {
 }
 
 fn item(icon: &'static str, key: &str, action: Action) -> Item {
-    Item { icon, label: tr(key), action, enabled: true }
+    Item { icon, label: tr(key), action, enabled: true, active: false }
 }
 
 /// The buttons for the current situation.
 fn items_for(app: &App) -> (Vec<Item>, String) {
     let tool = |t: Tool| {
         let info = tool_info(t);
-        item(info.icon, info.key, Action::Tool(t))
+        Item { active: app.tool == t, ..item(info.icon, info.key, Action::Tool(t)) }
     };
     // Mid-drawing: only what finishes or abandons the shape.
     match &app.draft {
@@ -85,15 +89,13 @@ fn items_for(app: &App) -> (Vec<Item>, String) {
     }
     let n = app.selection.len();
     if n == 0 {
-        let mut list: Vec<Item> = [Tool::Select, Tool::Lasso, Tool::Rect, Tool::Circle, Tool::Wall, Tool::Polygon, Tool::Box, Tool::Cylinder, Tool::Text, Tool::Measure]
-            .into_iter()
-            .map(tool)
-            .collect();
+        // Every tool of the toolbar, in its order, with the one in hand lit.
+        let mut list: Vec<Item> = crate::app::TOOLS.iter().map(|info| tool(info.tool)).collect();
         list.push(item(icon::SELECTION_ALL, "edit-select-all", Action::SelectAll));
         list.push(item(icon::CORNERS_OUT, "view-fit", Action::ZoomFit));
         return (list, tr("pie-nothing-selected"));
     }
-    let mut list = vec![item(icon::PENCIL_SIMPLE, "mode-edit", Action::ToggleMode)];
+    let mut list = vec![tool(Tool::Select), tool(Tool::Lasso), item(icon::PENCIL_SIMPLE, "mode-edit", Action::ToggleMode)];
     if n >= 2 {
         list.push(item(icon::UNITE, "bool-union", Action::Combine(BoolOp::Add)));
         list.push(item(icon::SUBTRACT, "bool-subtract", Action::Combine(BoolOp::Subtract)));
@@ -101,6 +103,7 @@ fn items_for(app: &App) -> (Vec<Item>, String) {
     }
     list.push(item(icon::EXCLUDE, "bool-separate", Action::Separate));
     list.push(item(icon::COPY, "edit-duplicate", Action::Duplicate));
+    list.push(item(icon::DOTS_THREE_OUTLINE, "props-copies-make", Action::Copies));
     list.push(item(icon::ARROW_CLOCKWISE, "pie-turn", Action::TurnZ));
     list.push(item(icon::DOWNLOAD_SIMPLE, "tool-drop", Action::DropToPlate));
     if n == 1 {
@@ -130,6 +133,7 @@ fn run(app: &mut App, action: Action, ctx: &egui::Context) {
         Action::Separate => app.separate(),
         Action::Delete => app.delete_selection(),
         Action::Duplicate => app.duplicate_selection(),
+        Action::Copies => app.make_copies(),
         Action::DropToPlate => app.drop_to_plate(),
         Action::ToggleMode => app.toggle_mode(),
         Action::ZoomFit => app.zoom_fit(),
@@ -193,13 +197,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let size = if hot { BUTTON * 1.1 } else { BUTTON } * grow / 2.0;
             let (fill, ink) = if hot {
                 (skin.accent, skin.on_accent)
+            } else if it.active {
+                (crate::skin::faded(skin.accent, 0.28), skin.accent_2)
             } else if it.enabled {
                 (skin.elevated, skin.text)
             } else {
                 (skin.panel, crate::skin::faded(skin.muted, 0.5))
             };
             painter.circle_filled(pos + Vec2::new(0.0, 2.0), size + 1.0, Color32::from_black_alpha(70));
-            painter.circle(pos, size, fill, Stroke::new(1.0, if hot { skin.accent_2 } else { skin.border }));
+            painter.circle(pos, size, fill, Stroke::new(if it.active { 2.0 } else { 1.0 }, if hot || it.active { skin.accent_2 } else { skin.border }));
             painter.text(pos, Align2::CENTER_CENTER, it.icon, FontId::proportional(18.0), ink);
             if response.hovered() {
                 hovered_label = Some((pos + Vec2::new(0.0, BUTTON / 2.0 + 6.0), it.label.clone()));

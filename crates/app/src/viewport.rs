@@ -10,6 +10,35 @@ use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
 use crate::skin::{faded, mix};
 
+/// Tools whose base is drawn from corner to corner; the others are drawn
+/// from the centre out.
+fn by_corners(tool: Tool) -> bool {
+    matches!(tool, Tool::Rect | Tool::Box | Tool::Ellipsoid)
+}
+
+/// Whether Alt is held. Windows keeps the key press to itself when Alt was
+/// tapped just before (it opens the window menu), so the key is also read
+/// directly while the window has the keyboard.
+pub(crate) fn alt_held(ui: &Ui) -> bool {
+    let (alt, focused) = ui.input(|i| (i.modifiers.alt, i.focused));
+    alt || (focused && os_alt())
+}
+
+#[cfg(windows)]
+fn os_alt() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+    }
+    // 0x12 is the Alt key; the top bit says it is down now.
+    unsafe { GetAsyncKeyState(0x12) < 0 }
+}
+
+#[cfg(not(windows))]
+fn os_alt() -> bool {
+    false
+}
+
 /// Pixels within which the pointer snaps to a corner or closes an outline.
 const SNAP_PX: f32 = 10.0;
 
@@ -19,8 +48,8 @@ fn fmt_mm(v: f64) -> String {
     format!("{s} mm")
 }
 
-const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
-const AXIS_COLORS: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
+pub(crate) const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
+pub(crate) const AXIS_COLORS: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
 
 /// Where the move and turn handles sit in a view, and how long they are
 /// in mm: on the middle of what is selected, a fixed size on screen.
@@ -40,7 +69,7 @@ fn handle_frame(app: &App, cam: &Camera, rect: Rect) -> Option<(DVec3, f64)> {
 }
 
 /// The turn ring around one axis, as points in the world.
-fn ring_points(pivot: DVec3, axis: usize, len: f64) -> Vec<DVec3> {
+pub(crate) fn ring_points(pivot: DVec3, axis: usize, len: f64) -> Vec<DVec3> {
     let (u, v) = (AXES[(axis + 1) % 3], AXES[(axis + 2) % 3]);
     (0..=48).map(|i| {
         let a = std::f64::consts::TAU * f64::from(i) / 48.0;
@@ -49,11 +78,11 @@ fn ring_points(pivot: DVec3, axis: usize, len: f64) -> Vec<DVec3> {
 }
 
 /// A ring seen nearly edge-on is a line across the arrows: leave it out.
-fn ring_shown(cam: &Camera, axis: usize) -> bool {
+pub(crate) fn ring_shown(cam: &Camera, axis: usize) -> bool {
     AXES[axis].dot(cam.to_eye().normalize_or(DVec3::Z)).abs() > 0.25
 }
 
-fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+pub(crate) fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
     let t = if ab.length_sq() > 0.0 { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
     p.distance(a + ab * t)
@@ -87,7 +116,7 @@ fn handle_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(usize, bo
 
 /// Where the pointer is along a handle: mm along the axis for an arrow,
 /// radians around it for a ring.
-fn handle_value(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, axis: usize, turn: bool) -> Option<f64> {
+pub(crate) fn handle_value(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, axis: usize, turn: bool) -> Option<f64> {
     let (o, d) = cam.ray(rect, at);
     let d = d.normalize_or(DVec3::Z);
     let a = AXES[axis];
@@ -220,7 +249,9 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
     if !ui.input(|i| i.pointer.primary_down()) {
         // A drag that ended outside the view ends here.
         app.orbiting = false;
-        app.handle_drag = None;
+        if let Some(drag) = app.handle_drag.take() {
+            app.settle_copy(drag.value.abs() > 1e-9);
+        }
     }
     let cam = app.views[index];
     let aspect = f64::from(rect.width() / rect.height());
@@ -360,7 +391,8 @@ fn finish_select_drag(app: &mut App, drag: &SelectDrag, rect: Rect) {
 /// remove, drag a part to move it, drag empty space (or Shift-drag anywhere)
 /// for a rectangle, and the lasso tool for a freehand loop.
 fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response, at: Pos2) {
-    let (shift, alt, ctrl) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command));
+    let (shift, ctrl) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+    let alt = alt_held(ui);
     let primary = egui::PointerButton::Primary;
     let cam = app.views[index];
     let picked = locate(app, rect, index, at, true);
@@ -387,13 +419,11 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
 
     if app.mode == Mode::Edit {
         // Holding Alt lets a click pick a different part to edit.
-        if alt {
-            if response.clicked_by(primary) {
-                if let Some(id) = picked.and_then(|p| p.1) {
-                    app.enter_edit(id);
-                }
+        if alt && response.clicked_by(primary) {
+            if let Some(id) = picked.and_then(|p| p.1).filter(|id| app.focus != Some(*id)) {
+                app.enter_edit(id);
+                return;
             }
-            return;
         }
         app.hover = None;
         crate::edit::pointer(app, ui, rect, index, response, at);
@@ -403,6 +433,10 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
     if response.drag_started_by(primary) {
         let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
         if let Some((axis, turn)) = handle_at(app, &cam, rect, start) {
+            // With Alt the handle moves a copy and the part stays.
+            if alt {
+                app.copy_for_drag();
+            }
             start_handle(app, &cam, rect, start, axis, turn);
             return;
         }
@@ -414,6 +448,10 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
                     } else {
                         app.selection = vec![id];
                     }
+                }
+                // With Alt a copy is dragged away and the part stays.
+                if alt {
+                    app.copy_for_drag();
                 }
                 // What is attached to a part moves with it.
                 let mut ids = app.selection.clone();
@@ -447,10 +485,10 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
         } else if let Some(drag) = &mut app.drag {
             let (o, d) = cam.ray(rect, at);
             // Flat views move in their own plane. The free view moves along
-            // the plate, or straight up and down with Alt.
+            // the plate, or straight up and down with Shift.
             let delta = if cam.is_flat() {
                 ray_plane(o, d, drag.start, cam.to_eye()).map(|p| p - drag.start)
-            } else if alt {
+            } else if shift {
                 let facing = DVec3::new(cam.to_eye().x, cam.to_eye().y, 0.0).normalize_or(DVec3::Y);
                 ray_plane(o, d, drag.start, facing).map(|p| DVec3::new(0.0, 0.0, (p - drag.start).z))
             } else {
@@ -475,7 +513,8 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
         }
     }
     if response.drag_stopped_by(primary) {
-        app.drag = None;
+        let moved = app.drag.take().is_none_or(|d| d.moved);
+        app.settle_copy(moved);
         if let Some(drag) = app.select_drag.take() {
             finish_select_drag(app, &drag, rect);
         }
@@ -522,7 +561,8 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
     if app.pie.is_some() {
         return;
     }
-    let (shift, alt, free) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.command));
+    let (shift, free) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+    let alt = alt_held(ui);
     let primary = egui::PointerButton::Primary;
     let cam = app.views[index];
     let on_plane = locate(app, rect, index, at, false).map(|p| app.snap_point(p.0, free));
@@ -540,7 +580,9 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
                 }
             }
         }
-        Tool::Rect | Tool::Circle => draw_footprint(app, response, at, on_plane, shift, alt, free, &cam, rect),
+        // Shapes are drawn the same way: drag out the base, move up for the
+        // height. A plain click still places one of the usual size.
+        Tool::Rect | Tool::Circle | Tool::Box | Tool::Cylinder | Tool::Cone | Tool::Sphere | Tool::Ellipsoid | Tool::Pyramid | Tool::Prism => draw_footprint(app, response, at, on_plane, shift, alt, free, &cam, rect),
         Tool::Polygon | Tool::Wall => draw_points(app, response, at, on_plane, shift, alt, free, &cam, rect),
         tool => {
             if response.clicked_by(primary) {
@@ -589,7 +631,13 @@ fn start_pull(app: &mut App, profile: Profile, origin: DVec3, at: Pos2) {
         // pointer already is: no jump when the pull begins.
         anchor: at,
         height_locked: false,
+        kind: app.tool,
     };
+    // A ball is as tall as it is wide: only its wall is left to set.
+    if let (Tool::Sphere, Draft::Pull { profile: Profile::Ellipse { rx, .. }, height, height_locked, .. }) = (app.tool, &mut app.draft) {
+        *height = *rx * 2.0;
+        *height_locked = true;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -600,12 +648,16 @@ fn draw_footprint(app: &mut App, response: &egui::Response, at: Pos2, on_plane: 
         return;
     }
     let Some(p) = on_plane else { return };
+    if response.clicked_by(primary) && app.draft == Draft::None && app.shape_for(app.tool).is_some() {
+        app.place(app.tool, p);
+        return;
+    }
     if response.drag_started_by(primary) {
         app.draft = Draft::Footprint { start: p, cur: p };
     }
     if let Draft::Footprint { start, cur } = &mut app.draft {
         let mut d = p - *start;
-        if shift && app.tool == Tool::Rect {
+        if shift && by_corners(app.tool) {
             // Shift keeps it square.
             let s = d.x.abs().max(d.y.abs());
             d = DVec3::new(s.copysign(d.x), s.copysign(d.y), 0.0);
@@ -614,7 +666,9 @@ fn draw_footprint(app: &mut App, response: &egui::Response, at: Pos2, on_plane: 
         if response.drag_stopped_by(primary) {
             let (start, cur) = (*start, *cur);
             let d = cur - start;
-            let made = if app.tool == Tool::Rect {
+            let made = if app.tool == Tool::Ellipsoid {
+                (d.x.abs() > 1e-6 && d.y.abs() > 1e-6).then(|| (Profile::Ellipse { rx: d.x.abs() / 2.0, ry: d.y.abs() / 2.0 }, (start + cur) / 2.0))
+            } else if by_corners(app.tool) {
                 (d.x.abs() > 1e-6 && d.y.abs() > 1e-6)
                     .then(|| (Profile::rect(d.x.abs(), d.y.abs()), (start + cur) / 2.0))
             } else {
@@ -831,7 +885,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         Draft::None => {}
         Draft::Footprint { start, cur } => {
             let d = *cur - *start;
-            if app.tool == Tool::Rect {
+            if by_corners(app.tool) {
                 let c = [*start, *start + DVec3::X * d.x, *cur, *start + DVec3::Y * d.y];
                 for i in 0..4 {
                     seg(c[i], c[(i + 1) % 4], line);

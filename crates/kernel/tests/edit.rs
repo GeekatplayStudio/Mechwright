@@ -721,3 +721,22 @@ fn a_face_with_a_hole_can_be_bent() {
     assert_printable(&s, "holed plate with corner slid in");
     assert!(s.volume() < before);
 }
+
+#[test]
+fn faces_move_turn_and_stretch() {
+    let m = cube();
+    for f in 0..6u32 {
+        let n = m.faces()[f as usize].normal;
+        for delta in [DVec3::Z * 3.0, DVec3::X * 3.0, DVec3::Y * -2.0] {
+            let moved = m.translate(&[Element::Face(f)], delta);
+            assert!(moved.is_ok(), "face {f} (normal {n}) by {delta}: {:?}", moved.err());
+        }
+        // Stretched to half as wide again about its own middle.
+        let ids = m.element_vertices(&[Element::Face(f)]).unwrap();
+        let mid = ids.iter().map(|i| m.vertices()[*i as usize]).sum::<DVec3>() / ids.len() as f64;
+        let wide = m.reshape(&[Element::Face(f)], &|p| mid + (p - mid) * 1.5).unwrap();
+        assert!(wide.to_solid().unwrap().volume() > 1000.0, "face {f} grew");
+        let turn = gp_kernel::glam::DQuat::from_axis_angle(n, 0.3);
+        assert!(m.reshape(&[Element::Face(f)], &|p| mid + turn * (p - mid)).is_ok(), "face {f} turns in its own plane");
+    }
+}

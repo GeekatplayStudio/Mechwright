@@ -9,6 +9,7 @@ mod command;
 mod edit;
 mod fonts;
 mod i18n;
+mod play;
 mod library;
 mod link;
 mod mcp;
@@ -29,6 +30,10 @@ use app::{App, Pending};
 use model::{DrawOptions, ViewColors};
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        play::feed(self, ctx, raw);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let skin = self.skin.clone();
@@ -40,6 +45,7 @@ impl eframe::App for App {
         }
 
         ui::shortcuts(self, ui);
+        self.take_dropped(ui.ctx());
         self.link(&ctx);
         let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
         self.tick(dt);
@@ -99,6 +105,13 @@ impl eframe::App for App {
         pie::show(self, ui);
         ui::dialogs(self, ui);
         command::show(self, ui);
+        // Say what a drop will do while files hang over the window.
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            let rect = ui.ctx().content_rect();
+            let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop-hint")));
+            painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(170));
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::tr("drop-hint"), egui::FontId::proportional(20.0), egui::Color32::WHITE);
+        }
         library::dialogs(self, ui);
         ui::toasts(self, ui);
         self.end_frame(&ctx);
@@ -257,10 +270,12 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     install_crash_log();
+    play::start();
     let open = std::env::args_os().nth(1).map(PathBuf::from).map(|p| std::path::absolute(&p).unwrap_or(p));
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Mechwright Studio")
         .with_app_id("mechwright")
+        .with_drag_and_drop(true)
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([960.0, 600.0]);
     // Put the window back where it was, unless that is somewhere odd (a

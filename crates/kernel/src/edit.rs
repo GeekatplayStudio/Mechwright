@@ -829,10 +829,22 @@ impl EditMesh {
     /// Refused when the part would pass through itself, fold over, be
     /// squashed flat or turn inside out.
     pub fn translate(&self, elements: &[Element], delta: DVec3) -> Result<EditMesh> {
+        if !delta.is_finite() {
+            return say("the move distance is not a number");
+        }
+        if delta.length() <= 1e-12 * self.extent() {
+            let mut out = self.clone();
+            out.renumbered = false;
+            return Ok(out);
+        }
+        self.reshape(elements, &|p| p + delta)
+    }
+
+    /// Move the vertices of the given elements each to where `map` sends
+    /// it: a turn or a stretch as well as a plain move. The same rules as
+    /// for [`Self::translate`] apply.
+    pub fn reshape(&self, elements: &[Element], map: &dyn Fn(DVec3) -> DVec3) -> Result<EditMesh> {
         guarded(|| {
-            if !delta.is_finite() {
-                return say("the move distance is not a number");
-            }
             let ids = self.element_vertices(elements)?;
             if ids.is_empty() {
                 return say("select a point, an edge or a face to move");
@@ -840,14 +852,20 @@ impl EditMesh {
             let scale = self.extent();
             let mut out = self.clone();
             out.renumbered = false;
-            if delta.length() <= 1e-12 * scale {
-                return Ok(out);
-            }
             let mut moved = vec![false; self.verts.len()];
             let mut verts = self.verts.clone();
+            let mut furthest = 0.0f64;
             for &v in &ids {
+                let to = map(verts[v as usize]);
+                if !to.is_finite() {
+                    return say("the move distance is not a number");
+                }
+                furthest = furthest.max((to - verts[v as usize]).length());
                 moved[v as usize] = true;
-                verts[v as usize] += delta;
+                verts[v as usize] = to;
+            }
+            if furthest <= 1e-12 * scale {
+                return Ok(out);
             }
             let mut tris = self.tris.clone();
             for face in &self.faces {

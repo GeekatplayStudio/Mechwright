@@ -174,7 +174,26 @@ fn group_title(skin: &crate::skin::Skin, ui: &mut Ui, key: &str) {
     ui.label(RichText::new(tr(key).to_uppercase()).small().color(skin.accent_2));
 }
 
+/// Copies in a row, by typed step, turn and number.
+fn copies(app: &mut App, ui: &mut Ui) {
+    group_title(&app.skin, ui, "props-copies");
+    egui::Grid::new("props_copies").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        row(ui, &tr("props-copies-step"), |ui| vec3(ui, &mut app.copy_offset, "", 0.5));
+        row(ui, &tr("props-copies-turn"), |ui| vec3(ui, &mut app.copy_turn, "°", 1.0));
+        row(ui, &tr("props-copies-count"), |ui| drop(ui.add(egui::DragValue::new(&mut app.copy_count).range(1..=200))));
+    });
+    if ui.button(format!("{}  {}", icon::COPY, tr("props-copies-make"))).on_hover_text(tr("props-copies-hint")).clicked() {
+        app.make_copies();
+    }
+}
+
 fn properties(app: &mut App, ui: &mut Ui) {
+    if app.mode == crate::app::Mode::Edit {
+        group_title(&app.skin, ui, "mode-edit");
+        crate::edit::panel(app, ui);
+        ui.add_space(4.0);
+        ui.separator();
+    }
     let id = match app.selection[..] {
         [] => {
             ui.label(RichText::new(tr("props-none")).weak());
@@ -201,6 +220,7 @@ fn properties(app: &mut App, ui: &mut Ui) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(format!("{:.2} × {:.2} × {:.2} mm", s.x, s.y, s.z)).monospace());
             }
+            copies(app, ui);
             return;
         }
     };
@@ -318,9 +338,9 @@ fn properties(app: &mut App, ui: &mut Ui) {
             row(ui, &tr("label-twist"), |ui| drop(ui.add(egui::DragValue::new(twist_deg).speed(1.0).suffix("°"))));
             row(ui, &tr("label-segments"), |ui| drop(ui.add(egui::DragValue::new(segments).range(6..=360))));
         }
-        Shape::Text { text, font, size, height } => {
+        Shape::Text { text, font, size, height, style } => {
             ui.label("");
-            ui.vertical(|ui| text_controls(ui, fonts, text, font, size, height));
+            ui.vertical(|ui| text_controls(ui, fonts, text, font, size, height, style));
             ui.end_row();
         }
         Shape::Gear(spec) => {
@@ -423,6 +443,9 @@ fn properties(app: &mut App, ui: &mut Ui) {
         }
     }
 
+    if app.mode == crate::app::Mode::Object {
+        copies(app, ui);
+    }
     crate::library::part_section(app, ui, id);
 
     group_title(&skin, ui, "props-joint");

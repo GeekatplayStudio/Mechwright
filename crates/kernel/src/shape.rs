@@ -79,7 +79,15 @@ pub enum Shape {
     Ellipsoid { radii: [f64; 3], segments: u32 },
     /// A drawn profile pulled up to `height`.
     Extrude { profile: Profile, height: f64, top_scale: f64, twist_deg: f64, segments: u32 },
-    Text { text: String, font: String, size: f64, height: f64 },
+    Text {
+        text: String,
+        font: String,
+        size: f64,
+        height: f64,
+        /// Bevel, rounding, weight and bend; plain when left out.
+        #[serde(default, skip_serializing_if = "crate::text::TextStyle::is_plain")]
+        style: crate::text::TextStyle,
+    },
     Gear(GearSpec),
     /// A bolt, nut, washer or standoff.
     Fastener(FastenerSpec),
@@ -199,14 +207,14 @@ impl Shape {
                     .scale(Vec3::new(radii[0], radii[1], radii[2]))
                     .translate(up(radii[2]))
             }
-            Shape::Text { text, font, size, height } => {
+            Shape::Text { text, font, size, height, style } => {
                 let bytes = fonts
                     .font(font)
                     .ok_or_else(|| KernelError::Font(format!("font “{font}” was not found")))?;
                 let cs = text_section(text, &bytes, *size, 3)?;
                 let b = cs.bounds();
                 let centre = Vec2::new(-(b.min.x + b.max.x) / 2.0, -(b.min.y + b.max.y) / 2.0);
-                prism(&cs.translate(centre), positive("height", *height)?, 1.0, 0.0)
+                crate::text::styled(&cs.translate(centre), *height, style)?
             }
             Shape::Gear(spec) => spec.build()?.0,
             Shape::Fastener(spec) => spec.build()?.0,

@@ -12,8 +12,19 @@ Written in Rust. Windows is the main platform; the code is also meant to build o
 
 The model in the pictures is Klikko, a wind-up robot that prints in one piece with no supports: 27 parts, six colours, gears, cams, a spring and an escapement.
 
+| | |
+| --- | --- |
+| ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![Edit mode with the typed changes in Properties and the right-click ring](docs/images/edit.png) |
+| Draw a shape in any view: drag the base, move up for the height, hold Alt for a hollow wall. | Edit mode: arrows, rings and squares on the selection, the same changes typed in Properties, and the right-click ring. |
+| ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage, a crank and slider, and a cam with its follower](docs/images/linkages.png) |
+| Text with a bevel, rounded corners, and a bend about each axis. | Linkages placed assembled: four-bar, crank and slider, cam and follower. |
+
 ## What it does
 
+- Drop a project, a mesh (STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
+- Hold Alt while dragging a part or a handle to pull a copy off it; in Edit mode, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
+- Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
+- A right-click ring of commands that follows what is selected and shows the tool in use.
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
 - Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
@@ -28,13 +39,13 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 - Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
-- Ready-made boxes, cylinders, cones, spheres, ovals, pyramids and prisms, solid or hollow with a set wall thickness, with optional modelled infill.
+- Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
-- Edit mode for points, edges and faces: move them, chamfer and round edges, push and pull faces.
+- Edit mode for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
 - Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
 - A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and connector openings.
 - A printing-materials table and a quick strength estimate that suggests wall, infill or material changes.
-- Raised text from any installed font.
+- Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
 - Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.

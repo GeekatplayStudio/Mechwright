@@ -254,6 +254,8 @@ Add raised text. Use `list_fonts` for font names.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `bend` | [number, …] |  | Bend of the whole line in degrees: about X it curls from bottom to top, about Y it wraps as round a column, about Z it arches in its own plane. Default [0, 0, 0]. |
+| `bevel` | number |  | Width of a slope cut along the front edges of the letters, mm. Default 0. |
 | `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
@@ -264,9 +266,11 @@ Add raised text. Use `list_fonts` for font names.
 | `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
 | `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
 | `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `round` | number |  | Radius the corners of the letters are rounded to, mm. Default 0. |
 | `size` | number |  | Letter height (em size), mm. Default 16. |
 | `text` | string | yes | The text (one line). |
 | `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+| `weight` | number |  | Makes every stroke thicker by this much on each side, mm; negative makes it thinner. Default 0. |
 
 ## `list_fonts`
 

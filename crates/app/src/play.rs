@@ -1,0 +1,140 @@
+//! Scripted pointer input for checking the views without a hand on the
+//! mouse: `MECHWRIGHT_PLAY` names a text file, one step a line, played one
+//! step a frame. Nothing here runs unless that variable is set.
+//!
+//!   tool rect | move X Y | down | up | alt on | alt off | shift on | wait N
+//!   log TEXT   (appends TEXT and the state of the drawing to FILE.log)
+
+use std::sync::Mutex;
+
+use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2};
+
+use crate::app::{App, Draft, Tool};
+
+struct Play {
+    steps: Vec<String>,
+    next: usize,
+    wait: u32,
+    at: Pos2,
+    mods: Modifiers,
+    log: std::path::PathBuf,
+}
+
+static PLAY: Mutex<Option<Play>> = Mutex::new(None);
+
+pub fn start() {
+    let Some(path) = std::env::var_os("MECHWRIGHT_PLAY").map(std::path::PathBuf::from) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let steps = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_owned).collect();
+    let log = path.with_extension("log");
+    let _ = std::fs::remove_file(&log);
+    *PLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Play { steps, next: 0, wait: 0, at: Pos2::ZERO, mods: Modifiers::NONE, log });
+}
+
+/// Put the next step of the script into this frame's input.
+pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    let mut guard = PLAY.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(play) = guard.as_mut() else { return };
+    ctx.request_repaint();
+    raw.focused = true;
+    if play.wait > 0 {
+        play.wait -= 1;
+        return;
+    }
+    let Some(step) = play.steps.get(play.next).cloned() else { return };
+    play.next += 1;
+    let words: Vec<&str> = step.split_whitespace().collect();
+    let on = words.get(1) == Some(&"on");
+    match words[0] {
+        "tool" => {
+            let tool = match words.get(1).copied().unwrap_or("") {
+                "rect" => Tool::Rect,
+                "circle" => Tool::Circle,
+                "polygon" => Tool::Polygon,
+                "wall" => Tool::Wall,
+                "box" => Tool::Box,
+                "sphere" => Tool::Sphere,
+                "cylinder" => Tool::Cylinder,
+                "ellipsoid" => Tool::Ellipsoid,
+                "text" => Tool::Text,
+                _ => Tool::Select,
+            };
+            app.set_tool(tool);
+        }
+        "move" => {
+            let n: Vec<f32> = words[1..].iter().filter_map(|w| w.parse().ok()).collect();
+            if n.len() == 2 {
+                play.at = Pos2::new(n[0], n[1]);
+                raw.events.push(Event::PointerMoved(play.at));
+            }
+        }
+        "down" | "up" => raw.events.push(Event::PointerButton { pos: play.at, button: PointerButton::Primary, pressed: words[0] == "down", modifiers: play.mods }),
+        "rdown" | "rup" => raw.events.push(Event::PointerButton { pos: play.at, button: PointerButton::Secondary, pressed: words[0] == "rdown", modifiers: play.mods }),
+        // Type a move for the edit selection and apply it: typed 0 0 5
+        "typed" => {
+            let n: Vec<f64> = words[1..].iter().filter_map(|w| w.parse().ok()).collect();
+            if n.len() == 3 {
+                app.edit.typed_move = [n[0], n[1], n[2]];
+                crate::edit::apply(app, crate::edit::Op::Typed);
+            }
+        }
+        "copies" => {
+            app.copy_count = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1);
+            app.make_copies();
+        }
+        "edit" => {
+            if let Some(id) = app.doc.parts.last().map(|p| p.id) {
+                app.enter_edit(id);
+            }
+        }
+        "kind" => {
+            use gp_kernel::edit::ElementKind;
+            let kind = match words.get(1).copied().unwrap_or("") {
+                "vertex" => ElementKind::Vertex,
+                "edge" => ElementKind::Edge,
+                _ => ElementKind::Face,
+            };
+            crate::edit::apply(app, crate::edit::Op::Kind(kind));
+        }
+        // Put the pointer on a handle of the edit gizmo: gizmo move 0
+        "gizmo" => {
+            let axis = words.get(2).and_then(|w| w.parse().ok()).unwrap_or(0);
+            if let Some(at) = crate::edit::gizmo_point(app, words.get(1).copied().unwrap_or("move"), axis) {
+                play.at = at;
+                raw.events.push(Event::PointerMoved(at));
+            }
+        }
+        "nudge" => {
+            let n: Vec<f32> = words[1..].iter().filter_map(|w| w.parse().ok()).collect();
+            if n.len() == 2 {
+                play.at += egui::Vec2::new(n[0], n[1]);
+                raw.events.push(Event::PointerMoved(play.at));
+            }
+        }
+        "alt" | "shift" => {
+            if words[0] == "alt" {
+                play.mods.alt = on;
+            } else {
+                play.mods.shift = on;
+            }
+            raw.events.push(Event::ModifiersChanged(play.mods));
+        }
+        "wait" => play.wait = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1),
+        "log" => {
+            let draft = match &app.draft {
+                Draft::None => "none".to_string(),
+                Draft::Footprint { start, cur } => format!("footprint {start:.1} to {cur:.1}"),
+                Draft::Pull { height, wall, .. } => format!("pull height {height:.2} wall {wall:.2}"),
+                Draft::Points { pts, .. } => format!("points {}", pts.len()),
+            };
+            let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
+            let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} | alt {} handle {} | edit {} picked, gizmo {} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app));
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+        _ => {}
+    }
+}

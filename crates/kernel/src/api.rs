@@ -211,6 +211,10 @@ pub fn tools() -> Vec<ToolSpec> {
             ("size", "number", "Letter height (em size), mm. Default 16.", false),
             ("height", "number", "How far the text stands up, mm. Default 2.", false),
             ("font", "string", "Font name from `list_fonts`. Default: a bold sans serif.", false),
+            ("bevel", "number", "Width of a slope cut along the front edges of the letters, mm. Default 0.", false),
+            ("round", "number", "Radius the corners of the letters are rounded to, mm. Default 0.", false),
+            ("weight", "number", "Makes every stroke thicker by this much on each side, mm; negative makes it thinner. Default 0.", false),
+            ("bend", "vec3", "Bend of the whole line in degrees: about X it curls from bottom to top, about Y it wraps as round a column, about Z it arches in its own plane. Default [0, 0, 0].", false),
         ]), false),
         t("list_fonts", "Names of the fonts available for `add_text`.", schema(&[("contains", "string", "Only names containing this text.", false)]), true),
         t("add_fastener", "Add a metric bolt, nut, washer or standoff with a real printable thread. A bolt's axis is Z: the underside of its head is at the part's position and the shank points down (-Z); a countersunk bolt's top is flush at the position. Place the bolt where it should sit, then call cut_fastener_holes.", with_place(&[
@@ -1068,6 +1072,12 @@ impl Session {
                     font,
                     size: arg(args, "size")?.unwrap_or(16.0),
                     height: arg(args, "height")?.unwrap_or(2.0),
+                    style: crate::text::TextStyle {
+                        bevel: arg(args, "bevel")?.unwrap_or(0.0),
+                        round: arg(args, "round")?.unwrap_or(0.0),
+                        weight: arg(args, "weight")?.unwrap_or(0.0),
+                        bend: arg(args, "bend")?.unwrap_or_default(),
+                    },
                 };
                 self.place(shape, args)
             }

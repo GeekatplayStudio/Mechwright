@@ -97,6 +97,8 @@ pub struct Params {
     pub font: String,
     pub text_size: f64,
     pub text_height: f64,
+    #[serde(default)]
+    pub text_style: gp_kernel::text::TextStyle,
     pub radii: [f64; 3],
 }
 
@@ -116,6 +118,7 @@ impl Default for Params {
             font: String::new(),
             text_size: 16.0,
             text_height: 2.0,
+            text_style: gp_kernel::text::TextStyle::default(),
             radii: [20.0, 14.0, 10.0],
         }
     }
@@ -148,6 +151,8 @@ pub enum Draft {
         anchor: egui::Pos2,
         /// The user typed a value, so the pointer no longer changes it.
         height_locked: bool,
+        /// The tool that drew it: a box, a cylinder, or a plain outline.
+        kind: Tool,
     },
 }
 
@@ -360,6 +365,12 @@ pub struct App {
     pub draft: Draft,
     pub drag: Option<MoveDrag>,
     pub handle_drag: Option<HandleDrag>,
+    /// The parts an Alt-drag left behind while their copies are dragged.
+    pub drag_copy: Option<Vec<Id>>,
+    /// The typed "make copies" values of the Properties panel.
+    pub copy_offset: [f64; 3],
+    pub copy_turn: [f64; 3],
+    pub copy_count: u32,
     /// The handle under the pointer: (axis, true for a turn ring).
     pub handle_hover: Option<(usize, bool)>,
     /// Alt-drag on empty space is turning the view.
@@ -541,6 +552,10 @@ impl App {
             draft: Draft::None,
             drag: None,
             handle_drag: None,
+            drag_copy: None,
+            copy_offset: [20.0, 0.0, 0.0],
+            copy_turn: [0.0; 3],
+            copy_count: 1,
             handle_hover: None,
             orbiting: false,
             marks: Vec::new(),
@@ -989,11 +1004,36 @@ impl App {
         done["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect()
     }
 
+    /// Open whatever was dropped on the window: projects in tabs, meshes
+    /// and board outlines into the open project, build scripts run.
+    pub fn take_dropped(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files)).into_iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
+        for path in dropped {
+            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            match ext.as_str() {
+                FILE_EXT => self.guarded(Pending::OpenFile(path), ctx),
+                "mws" => self.run_script_file(&path),
+                "kicad_pcb" => {
+                    if let Some(done) = self.api("import_board_outline", serde_json::json!({ "path": path })) {
+                        self.selection = Self::added(&done);
+                        self.zoom_fit();
+                    }
+                }
+                e if gp_kernel::import::EXTENSIONS.contains(&e) => self.import_mesh_file(&path),
+                _ => self.fail(trf("toast-drop-unknown", &[&path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())])),
+            }
+        }
+    }
+
     /// Bring in a mesh made elsewhere.
     pub fn import_mesh(&mut self) {
         let Some(path) = rfd::FileDialog::new().add_filter(tr("file-import-filter"), &gp_kernel::import::EXTENSIONS).pick_file() else {
             return;
         };
+        self.import_mesh_file(&path);
+    }
+
+    pub fn import_mesh_file(&mut self, path: &Path) {
         if let Some(done) = self.api("import_mesh", serde_json::json!({ "path": path })) {
             self.selection = Self::added(&done);
             let mended = done["parts"].as_array().map_or(0, |a| a.iter().filter(|p| p["repaired"] == true).count());
@@ -1631,7 +1671,7 @@ impl App {
             Tool::Ellipsoid => Shape::Ellipsoid { radii: p.radii, segments: p.segments },
             Tool::Pyramid => Shape::Pyramid { sides: p.sides.max(3), radius: p.radius, top_scale: 0.0, height: p.height },
             Tool::Prism => Shape::Pyramid { sides: p.sides.max(3), radius: p.radius, top_scale: 1.0, height: p.height },
-            Tool::Text => Shape::Text { text: p.text.clone(), font: p.font.clone(), size: p.text_size, height: p.text_height },
+            Tool::Text => Shape::Text { text: p.text.clone(), font: p.font.clone(), size: p.text_size, height: p.text_height, style: p.text_style },
             _ => return None,
         })
     }
@@ -1646,18 +1686,32 @@ impl App {
 
     /// Finish the shape being drawn.
     pub fn commit_draft(&mut self) {
-        let Draft::Pull { profile, origin, height, wall, .. } = std::mem::replace(&mut self.draft, Draft::None) else {
+        let Draft::Pull { profile, origin, height, wall, kind, .. } = std::mem::replace(&mut self.draft, Draft::None) else {
             return;
         };
         let is_wall = matches!(profile, Profile::Path { .. });
-        let shape = Shape::Extrude {
+        let tall = height.max(0.01);
+        // A shape tool makes its own kind of part with the sizes drawn, so
+        // the sizes stay editable as a box, a cylinder and so on.
+        let drawn = match (self.shape_for(kind), &profile) {
+            (Some(Shape::Box { .. }), Profile::Rect { w, h, .. }) => Some(Shape::Box { size: [*w, *h, tall] }),
+            (Some(Shape::Cylinder { radius, top_radius, segments, .. }), Profile::Ellipse { rx, .. }) => {
+                let top = if radius > 0.0 { rx * top_radius / radius } else { *rx };
+                Some(Shape::Cylinder { radius: *rx, top_radius: top, height: tall, segments })
+            }
+            (Some(Shape::Sphere { segments, .. }), Profile::Ellipse { rx, .. }) => Some(Shape::Sphere { radius: *rx, segments }),
+            (Some(Shape::Ellipsoid { segments, .. }), Profile::Ellipse { rx, ry }) => Some(Shape::Ellipsoid { radii: [*rx, *ry, tall / 2.0], segments }),
+            (Some(Shape::Pyramid { sides, top_scale, .. }), Profile::Ellipse { rx, .. }) => Some(Shape::Pyramid { sides, radius: *rx, top_scale, height: tall }),
+            _ => None,
+        };
+        let shape = drawn.unwrap_or(Shape::Extrude {
             profile,
-            height: height.max(0.01),
+            height: tall,
             top_scale: 1.0,
             twist_deg: 0.0,
             segments: self.settings.params.segments,
-        };
-        let fill = if wall > 0.0 && !is_wall {
+        });
+        let fill = if wall > 0.0 && !is_wall && shape.supports_shell() {
             Fill::Shell { wall, open_top: self.settings.params.open_top, infill: self.settings.params.infill / 100.0 }
         } else {
             Fill::Solid
@@ -1681,6 +1735,53 @@ impl App {
             let step = self.settings.grid_step.max(1.0) * 10.0;
             self.selection = self.doc.duplicate(&self.selection, [step, step, 0.0]);
         }
+    }
+
+    /// Alt on a drag: leave the selected parts where they are and carry
+    /// on with copies of them.
+    pub fn copy_for_drag(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let from = self.selection.clone();
+        self.selection = self.doc.duplicate(&from, [0.0; 3]);
+        self.drag_copy = Some(from);
+    }
+
+    /// The drag is over. Copies that never left their originals are taken
+    /// away again, so a stray Alt-click leaves no hidden twin.
+    pub fn settle_copy(&mut self, moved: bool) {
+        let Some(from) = self.drag_copy.take() else { return };
+        if moved {
+            self.toast(trf("toast-copied", &[&self.selection.len()]), ToastKind::Info);
+        } else {
+            self.doc.remove(&self.selection);
+            self.selection = from;
+        }
+    }
+
+    /// Copies of the selected parts in a row: each one `offset` further
+    /// and turned `turn` more than the one before.
+    pub fn make_copies(&mut self) {
+        let (offset, turn, count) = (self.copy_offset, self.copy_turn, self.copy_count.clamp(1, 200));
+        if self.selection.is_empty() {
+            return;
+        }
+        let from = self.selection.clone();
+        let mut last = Vec::new();
+        for n in 1..=count {
+            let k = f64::from(n);
+            last = self.doc.duplicate(&from, [offset[0] * k, offset[1] * k, offset[2] * k]);
+            for id in &last {
+                if let Some(p) = self.doc.part_mut(*id) {
+                    for a in 0..3 {
+                        p.transform.rot_deg[a] += turn[a] * k;
+                    }
+                }
+            }
+        }
+        self.selection = last;
+        self.toast(trf("toast-copied", &[&(from.len() * count as usize)]), ToastKind::Info);
     }
 
     pub fn select_all(&mut self) {
@@ -1772,6 +1873,10 @@ impl App {
         let Some(path) = rfd::FileDialog::new().add_filter(tr("file-script-filter"), &["mws", "txt"]).pick_file() else {
             return;
         };
+        self.run_script_file(&path);
+    }
+
+    pub fn run_script_file(&mut self, path: &Path) {
         let fonts = SystemFonts::scan();
         let names = fonts.names().map(str::to_owned).collect();
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);

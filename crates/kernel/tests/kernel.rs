@@ -245,7 +245,7 @@ fn text_becomes_a_printable_solid() {
         return;
     };
     let fonts = SystemFont(Some(Arc::new(bytes)));
-    let shape = Shape::Text { text: "Böx 8".into(), font: "any".into(), size: 12.0, height: 2.0 };
+    let shape = Shape::Text { text: "Böx 8".into(), font: "any".into(), size: 12.0, height: 2.0, style: Default::default() };
     let s = build(&shape, &Fill::Solid, &fonts).unwrap();
     assert_printable(&s, "text");
     // The holes in B, ö and 8 must be holes: less material than the outlines.

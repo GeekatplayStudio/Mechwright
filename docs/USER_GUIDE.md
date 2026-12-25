@@ -42,7 +42,7 @@ The first time the program starts it shows a short tour; it is in the Help menu 
 
 ## Making parts
 
-**Ready-made shapes.** Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism, set the sizes in the options bar, and click on the plate.
+**Ready-made shapes.** Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism and draw it in any view: drag out the base (its size is shown as you drag), release, move the pointer up for the height, and click to finish. Before that click, hold Alt and move sideways to make the shape hollow with a wall of that thickness; without Alt it is solid. A box and an oval are drawn from corner to corner, the others from the centre out. A plain click instead places one with the sizes in the options bar.
 
 **Drawn shapes.** Rectangle and Circle: drag out the base, release, then move the pointer up to set the height and click. Outline: click each corner, then click the first corner again or press Enter. Wall: click along a line and press Enter; the line becomes a wall of the thickness you set.
 
@@ -61,11 +61,11 @@ At any point while pulling a shape up you can type exact numbers in the options 
 
 **Hollow parts.** A wall thickness above 0 makes a part hollow. "Open top" turns it into a container. "Infill" adds a grid of ribs inside. Slicers normally add infill themselves, so leave it at 0 unless you want the ribs to be part of the model.
 
-**Text.** Choose Text, type the words and pick a font in the options bar, then click on the plate.
+**Text.** Choose Text, type the words and pick a font in the options bar, then click on the plate. The options bar and Properties also set the thickness, a bevel along the front edges, roundness of the corners, weight (thicker or thinner strokes) and a bend about each axis: X curls the line from bottom to top, Y wraps it as round a column, Z arches it like a rainbow. Text is a part like any other: it can be moved, turned, coloured, joined to or cut out of other parts, mirrored, copied and exported.
 
 ## Editing parts
 
-Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is print ready.
+Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The Copies section makes a row of copies from typed numbers: the step between them, how much each is turned more than the one before, and how many. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is print ready.
 
 After you make a part, the Select tool takes over so you can move it straight away.
 
@@ -75,8 +75,9 @@ After you make a part, the Select tool takes over so you can move it straight aw
 | Ctrl-click or Shift-click | Add a part to the selection, or take it out |
 | Drag on empty space, or Shift-drag anywhere | Select with a rectangle. Dragged to the right it takes parts that are wholly inside; dragged to the left, everything it touches. Hold Ctrl to add to the selection. |
 | Lasso tool (Q) | Draw a loop around the parts you want |
-| Drag a selected part | Move it along the plate. Hold Alt to move it straight up and down. In a flat view it moves in the plane of that view. |
-| Right-click | A ring of commands for what is selected and the tool in use. Click the centre, press Esc or click elsewhere to close it. |
+| Drag a selected part | Move it along the plate. Press Shift while dragging to move it straight up and down (or drag the blue arrow). In a flat view it moves in the plane of that view. |
+| Alt + drag a part, an arrow or a ring | Pull a copy off the part: the part stays and the copy moves or turns. The copy stays selected, so doing it again makes the next one. |
+| Right-click | A ring of commands for what is selected. With nothing selected it holds every tool of the toolbar, with the one in use lit. Click the centre, press Esc or click elsewhere to close it. |
 
 **Object and Edit mode.** The switch in the options bar (or the Tab key) changes between working with whole parts and working on one part. In Edit mode the other parts fade to a ghost so the part you are working on stands out. Hold Alt and click another part to carry on with that one instead. Esc returns to Object mode.
 
@@ -108,8 +109,10 @@ Select a part and switch to Edit mode (Tab). The options bar now chooses what yo
 | Click | Select the point, edge or face under the pointer |
 | Ctrl-click or Shift-click | Add to the selection, or take out |
 | Drag on empty space | Select with a rectangle; with the Lasso tool, with a loop |
-| Drag a selected element | Move it. A single face moves straight in or out. Otherwise the move follows the plate; hold Alt for up and down. |
-| Right-click | The ring of edit commands |
+| Drag a selected element | Move it. A single face moves straight in or out. Otherwise the move follows the plate; press Shift while dragging for up and down. |
+| Alt + drag one face, or one of its arrows | Grow a new section out of the face, a copy of the face moved out with straight walls. The new end stays selected, so the next Alt-drag adds another section. |
+| Drag an arrow, a ring or a square at the selection | Move the selected points, edges or faces along an axis, turn them about it, or stretch them along it. The square in the middle makes them bigger or smaller every way. Moves snap to the grid, turns to 5° and stretches to 0.05; hold Ctrl for free movement. |
+| Right-click | The ring of edit commands, with the element kind and the tool in use lit |
 
 | Command | Works on | Result |
 |---|---|---|
@@ -118,6 +121,8 @@ Select a part and switch to Edit mode (Tab). The options bar now chooses what yo
 | Split | One edge | A new point in the middle, ready to drag |
 | Select the whole run | Edges | Extends the selection along a rim or a chain of edges |
 | Pull out / Push in | One face | Adds or removes material by the set distance. With a margin above 0, only the middle of the face moves: a boss or a pocket. |
+
+**Typing an edit.** In Edit mode the Properties panel shows the same commands and three rows of numbers: Move by, Turn by and Stretch by, each along X, Y and Z. Type the amounts and press Apply typed change; the selection moves, turns and stretches about its own middle. Pressing it again repeats the same step.
 
 On an inner corner, Chamfer and Round add material instead of removing it. Rounding inner corners is worth doing on any part that carries load: sharp inner corners are where printed parts crack.
 
@@ -263,7 +268,7 @@ Tools → Split and lay out for printing prepares a model that prints in pieces.
 
 A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
 
-Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last.
+Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
 
 With "Save automatically" on (File menu), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
 
