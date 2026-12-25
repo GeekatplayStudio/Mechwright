@@ -99,6 +99,29 @@ fn linked_joints_follow_with_a_ratio_and_a_rocking_motion() {
 }
 
 #[test]
+fn a_model_is_checked_and_packaged_for_publishing() {
+    let mut s = session();
+    ok(&mut s, "add_box", json!({"width": 30, "depth": 20, "height": 10, "name": "Base"}));
+    ok(&mut s, "add_cylinder", json!({"diameter": 8, "height": 12, "position": [0, 0, 10], "name": "Knob", "color": "#cc3322"}));
+    let health = ok(&mut s, "check_mesh", json!({}));
+    assert_eq!(health["ok"], true);
+    assert_eq!(health["parts"][0]["open_edges"], 0);
+    assert_eq!(health["parts"][0]["inside_out"], false);
+    let folder = std::env::temp_dir().join(format!("mechwright_package_{}", std::process::id()));
+    let made = ok(&mut s, "export_package", json!({"folder": folder, "title": "Test Knob", "summary": "A knob on a base.", "tags": ["knob", "test"], "price": "$3"}));
+    assert_eq!(made["parts"], 2);
+    for file in ["LISTING.md", "listing.json", "files/Test Knob.3mf", "images/01_iso.png", "images/05_top.png"] {
+        let path = folder.join(file);
+        let alt = folder.join(file.replace("Test Knob", "Test_Knob"));
+        assert!(path.exists() || alt.exists(), "{file} is missing");
+    }
+    assert_eq!(std::fs::read_dir(folder.join("files").join("parts")).unwrap().count(), 2);
+    let listing = std::fs::read_to_string(folder.join("LISTING.md")).unwrap();
+    assert!(listing.contains("# Test Knob") && listing.contains("| Knob |") && listing.contains("$3"));
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
 fn a_gear_pair_meshes_and_turns_together() {
     let mut s = session();
     let info = ok(&mut s, "gear_info", json!({"teeth": 20, "module": 2, "mate_teeth": 40}));

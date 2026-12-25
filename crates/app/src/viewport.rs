@@ -516,6 +516,22 @@ pub fn finish_points(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
 fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
     let cam = &app.views[index];
     let skin = &app.skin;
+    // Scale bar: a round number of millimetres as long as it is on screen
+    // (in a perspective view, at the point being looked at).
+    let mm_px = cam.mm_per_pixel(rect);
+    if mm_px.is_finite() && mm_px > 0.0 && rect.width() > 160.0 {
+        let want = mm_px * 120.0;
+        let pow = 10f64.powf(want.log10().floor());
+        let len = [5.0, 2.0, 1.0].iter().map(|m| m * pow).find(|l| *l <= want).unwrap_or(pow);
+        let a = egui::pos2(rect.left() + 84.0, rect.bottom() - 14.0);
+        let b = egui::pos2(a.x + (len / mm_px) as f32, a.y);
+        let stroke = Stroke::new(1.5, skin.accent_2);
+        painter.line_segment([a, b], stroke);
+        for p in [a, b] {
+            painter.line_segment([egui::pos2(p.x, p.y - 5.0), p], stroke);
+        }
+        painter.text(egui::pos2(a.x, a.y - 7.0), Align2::LEFT_BOTTOM, fmt_mm(len), FontId::proportional(12.0), skin.accent_2);
+    }
     if let Some(drag) = app.select_drag.as_ref().filter(|d| d.view == index) {
         let outline = drag_outline(drag);
         if outline.len() >= 2 {

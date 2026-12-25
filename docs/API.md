@@ -54,6 +54,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`set_material`](#set_material) | yes | Assign a material to parts, or clear it with an empty string |
 | [`estimate_strength`](#estimate_strength) | no | Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak |
 | [`check_fit`](#check_fit) | no | Find parts that overlap at the current joint positions, and parts that are not print ready |
+| [`check_mesh`](#check_mesh) | no | Look for broken surfaces: holes (open edges), edges shared by more than two faces or wound both ways, faces with no area, and surfaces that are inside out |
+| [`export_package`](#export_package) | yes | Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, pictures from five sides, and a listing text (title, summary, description, parts table, sizes, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad |
 | [`measure_gap`](#measure_gap) | no | Smallest distance between the surfaces of two parts, in mm |
 | [`export`](#export) | yes | Write parts to a file; the extension of `path` chooses the format |
 | [`split_parts`](#split_parts) | yes | Prepare a model for printing piece by piece |
@@ -656,6 +658,30 @@ Find parts that overlap at the current joint positions, and parts that are not p
 | `ignore_attached` | boolean |  | Leave out overlaps between a part and the parts attached to it with set_parent. Default true. |
 | `steps` | integer |  | Positions to test during a sweep. Default 24. |
 | `sweep_joint` | integer |  | Joint id to move through its limits (or 0-360 for an unlimited hinge). |
+
+## `check_mesh`
+
+Look for broken surfaces: holes (open edges), edges shared by more than two faces or wound both ways, faces with no area, and surfaces that are inside out. Says in plain words what is wrong with each part and what to do. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to check. Default: every visible part. |
+
+## `export_package`
+
+Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, pictures from five sides, and a listing text (title, summary, description, parts table, sizes, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `author` | string |  | Designer or studio name. |
+| `description` | string |  | The full description. Left out, the listing holds a prompt to fill in. |
+| `folder` | string | yes | Absolute path of the folder to write. It is created if missing. |
+| `license` | string |  | Licence line. Default: personal use, no resale of the files. |
+| `price` | string |  | Price for a shop listing, such as "$6". Left out for free models. |
+| `print_notes` | string |  | Printer, material, layer height, supports and other advice for whoever prints it. |
+| `summary` | string |  | One sentence for the top of the listing. |
+| `tags` | array |  | Search tags. |
+| `title` | string |  | Name of the model as buyers see it. |
 
 ## `measure_gap`
 

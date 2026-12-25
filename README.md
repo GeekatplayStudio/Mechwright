@@ -4,8 +4,19 @@ Engineering design for 3D printing: containers, brackets, gears, hinged assembli
 
 Written in Rust. Windows is the main platform; the code is also meant to build on macOS and Linux.
 
+![Mechwright Studio with the four engineering views](docs/images/window.png)
+
+| | |
+| --- | --- |
+| ![A six-colour wind-up robot designed in Mechwright](docs/images/klikko_top.png) | ![The same model from the front](docs/images/klikko_front.png) |
+
+The model in the pictures is Klikko, a wind-up robot that prints in one piece with no supports: 27 parts, six colours, gears, cams, a spring and an escapement.
+
 ## What it does
 
+- A scale bar in every view, so the real size of what is on screen can be read at a glance.
+- Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
+- Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
 - Ready-made boxes, cylinders, cones, spheres, ovals, pyramids and prisms, solid or hollow with a set wall thickness, with optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.

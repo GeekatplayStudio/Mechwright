@@ -358,6 +358,20 @@ pub fn tools() -> Vec<ToolSpec> {
             ("ignore", "pairs", "Pairs of part ids, [[a, b], …], that are allowed to overlap.", false),
             ("ignore_attached", "boolean", "Leave out overlaps between a part and the parts attached to it with set_parent. Default true.", false),
         ]), true),
+        t("check_mesh", "Look for broken surfaces: holes (open edges), edges shared by more than two faces or wound both ways, faces with no area, and surfaces that are inside out. Says in plain words what is wrong with each part and what to do. Changes nothing.", schema(&[
+            ("ids", "ids", "Parts to check. Default: every visible part.", false),
+        ]), true),
+        t("export_package", "Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, pictures from five sides, and a listing text (title, summary, description, parts table, sizes, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.", schema(&[
+            ("folder", "string", "Absolute path of the folder to write. It is created if missing.", true),
+            ("title", "string", "Name of the model as buyers see it.", false),
+            ("summary", "string", "One sentence for the top of the listing.", false),
+            ("description", "string", "The full description. Left out, the listing holds a prompt to fill in.", false),
+            ("author", "string", "Designer or studio name.", false),
+            ("license", "string", "Licence line. Default: personal use, no resale of the files.", false),
+            ("price", "string", "Price for a shop listing, such as \"$6\". Left out for free models.", false),
+            ("tags", "strings", "Search tags.", false),
+            ("print_notes", "string", "Printer, material, layer height, supports and other advice for whoever prints it.", false),
+        ]), false),
         t("measure_gap", "Smallest distance between the surfaces of two parts, in mm. 0 means they touch or overlap.", schema(&[
             ("a", "integer", "First part id.", true),
             ("b", "integer", "Second part id.", true),
@@ -1793,6 +1807,133 @@ impl Session {
                 }
                 export::export_colored(&path, &refs, &colors)?;
                 Ok(json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
+            }
+            "check_mesh" => {
+                let ids: Vec<Id> = match arg(args, "ids")? {
+                    Some(ids) => ids,
+                    None => self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect(),
+                };
+                let (mut parts, mut broken) = (Vec::new(), 0);
+                for id in ids {
+                    let part = self.part(id)?;
+                    let mut v = json!({"id": id, "name": part.name});
+                    let mut problems: Vec<String> = Vec::new();
+                    match self.solid(part) {
+                        Ok(solid) => {
+                            let r = solid.mesh().report();
+                            if r.open_edges > 0 {
+                                problems.push(format!("{} open edges: the surface has holes, so it has no inside; close them or rebuild the shape", r.open_edges));
+                            }
+                            if r.non_manifold_edges > 0 {
+                                problems.push(format!("{} edges are shared by more than two faces or wound both ways; separate the touching pieces or join them properly", r.non_manifold_edges));
+                            }
+                            if r.degenerate_triangles > 0 {
+                                problems.push(format!("{} faces have no area; they are harmless for printing but can confuse other programs", r.degenerate_triangles));
+                            }
+                            if r.volume < 0.0 {
+                                problems.push("the surface is inside out: its faces point inward; flip the normals".to_string());
+                            }
+                            v["triangles"] = json!(r.triangles);
+                            v["open_edges"] = json!(r.open_edges);
+                            v["non_manifold_edges"] = json!(r.non_manifold_edges);
+                            v["faces_without_area"] = json!(r.degenerate_triangles);
+                            v["inside_out"] = json!(r.volume < 0.0);
+                            v["pieces"] = json!(solid.pieces().len());
+                            v["print_ready"] = json!(r.is_printable());
+                        }
+                        Err(e) => problems.push(format!("the shape cannot be built: {e}")),
+                    }
+                    // Faces without area alone do not stop a print.
+                    if problems.iter().any(|p| !p.contains("no area")) {
+                        broken += 1;
+                    }
+                    v["problems"] = json!(problems);
+                    parts.push(v);
+                }
+                Ok(json!({"ok": broken == 0, "parts_with_problems": broken, "parts": parts}))
+            }
+            "export_package" => {
+                use crate::snapshot::{View, png, render};
+                let folder: PathBuf = need::<String>(args, "folder")?.into();
+                let text = |key: &str| arg::<String>(args, key).map(Option::unwrap_or_default);
+                let title = arg::<String>(args, "title")?.unwrap_or_else(|| "Untitled model".to_string());
+                let (summary, description, author, price, notes) = (text("summary")?, text("description")?, text("author")?, text("price")?, text("print_notes")?);
+                let license = arg::<String>(args, "license")?.unwrap_or_else(|| "Personal use only. Do not share or resell the files.".to_string());
+                let tags: Vec<String> = arg(args, "tags")?.unwrap_or_default();
+                let (mut rows, mut meshes, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                let (mut lo, mut hi, mut volume) = (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN), 0.0);
+                let mut shades = std::collections::BTreeSet::new();
+                for part in self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))) {
+                    let world = self.solid(part)?.transformed(&self.doc.pose(part));
+                    let mesh = world.print_mesh();
+                    if !mesh.report().is_printable() {
+                        return Err(bad(format!("part {} ({}) is not a closed solid; run check_mesh and fix it before packaging", part.id, part.name)));
+                    }
+                    let (a, b) = world.bounds();
+                    lo = lo.min(a);
+                    hi = hi.max(b);
+                    volume += world.volume();
+                    let shade = format!("#{:02x}{:02x}{:02x}", part.color[0], part.color[1], part.color[2]);
+                    shades.insert(shade.clone());
+                    rows.push(json!({"name": part.name, "size_mm": r3((b - a).to_array()), "color": shade, "material": part.material.clone().unwrap_or_default()}));
+                    drawn.push((world.mesh(), part.color));
+                    meshes.push((part.name.clone(), mesh));
+                    colors.push(part.finish());
+                }
+                if meshes.is_empty() {
+                    return Err(KernelError::Empty);
+                }
+                let make = |p: &Path| std::fs::create_dir_all(p).map_err(|e| bad(format!("cannot make the folder {}: {e}", p.display())));
+                let (pictures, files) = (folder.join("images"), folder.join("files"));
+                make(&pictures)?;
+                make(&files.join("parts"))?;
+                let slug = export::safe_name(&title);
+                let refs: Vec<(String, &crate::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+                export::export_colored(&files.join(format!("{slug}.3mf")), &refs, &colors)?;
+                for (i, part) in refs.iter().enumerate() {
+                    let file = files.join("parts").join(format!("{:02}_{}.stl", i + 1, export::safe_name(&part.0)));
+                    export::export_colored(&file, std::slice::from_ref(part), &colors[i..=i])?;
+                }
+                let mut images = Vec::new();
+                for (i, name) in ["iso", "front", "right", "back", "top"].iter().enumerate() {
+                    let (az, el) = View::named(name).unwrap_or((35.0, 25.0));
+                    let view = View { azimuth_deg: az, elevation_deg: el, width: 1024, height: 768, ..View::default() };
+                    let file = pictures.join(format!("{:02}_{name}.png", i + 1));
+                    export::write_atomic(&file, &png(&render(&drawn, &view), view.width, view.height))?;
+                    images.push(file);
+                }
+                let size = hi - lo;
+                let mut md = format!("# {title}\n\n");
+                if !summary.is_empty() {
+                    md += &format!("{summary}\n\n");
+                }
+                if !author.is_empty() {
+                    md += &format!("By {author}\n\n");
+                }
+                md += "## Description\n\n";
+                md += if description.is_empty() { "(Say what it is, who it is for, and what makes it worth printing.)" } else { description.as_str() };
+                md += &format!("\n\n## At a glance\n\n- Size: {:.0} x {:.0} x {:.0} mm\n- Parts: {}\n- Colours: {}\n- Solid volume: {:.0} cm3\n", size.x, size.y, size.z, rows.len(), shades.len(), volume / 1000.0);
+                if !price.is_empty() {
+                    md += &format!("- Price: {price}\n");
+                }
+                md += "\n## Printing\n\n";
+                md += if notes.is_empty() { "(Printer, material, layer height, supports, anything to watch for.)" } else { notes.as_str() };
+                md += "\n\n## Parts\n\n| Part | Size, mm | Colour | Material |\n| --- | --- | --- | --- |\n";
+                for r in &rows {
+                    let s = &r["size_mm"];
+                    md += &format!("| {} | {} x {} x {} | {} | {} |\n", r["name"].as_str().unwrap_or(""), s[0], s[1], s[2], r["color"].as_str().unwrap_or(""), r["material"].as_str().unwrap_or(""));
+                }
+                md += &format!("\n## In this package\n\n- `files/{slug}.3mf`: the whole model with colours, for slicers\n- `files/parts/`: one STL per part\n- `images/`: five pictures; use `01_iso.png` as the cover\n");
+                if !tags.is_empty() {
+                    md += &format!("\n## Tags\n\n{}\n", tags.join(", "));
+                }
+                md += &format!("\n## Licence\n\n{license}\n");
+                md += "\n## Posting it\n\n- MakerWorld, Printables, Thingiverse, Cults3D: paste the title, summary and description, upload the 3MF and the pictures, add the tags.\n- Gumroad or another shop: zip the `files` folder as the product, use the pictures as cover and gallery, and paste the description.\n- Add at least one photo of a real print before you publish: buyers trust photos more than renders.\n";
+                export::write_atomic(&folder.join("LISTING.md"), md.as_bytes())?;
+                let data = json!({"title": title, "summary": summary, "description": description, "author": author, "license": license, "price": price, "tags": tags, "print_notes": notes,
+                    "size_mm": r3(size.to_array()), "volume_cm3": round(volume / 1000.0), "colors": shades, "parts": rows});
+                export::write_atomic(&folder.join("listing.json"), serde_json::to_string_pretty(&data).unwrap_or_default().as_bytes())?;
+                Ok(json!({"folder": folder, "model": files.join(format!("{slug}.3mf")), "parts": rows.len(), "images": images, "listing": folder.join("LISTING.md")}))
             }
             "list_export_formats" => {
                 let formats: Vec<Value> = export::FORMATS.iter().map(|f| json!({"extension": f.1, "about": f.2})).collect();
