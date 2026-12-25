@@ -514,3 +514,65 @@ fn meshes_come_back_in_and_lists_colours_and_animations_go_out() {
     assert!(spring["rate"].as_f64().unwrap() > 0.0 && spring["safety_factor"].as_f64().unwrap() > 0.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn enclosures_get_openings_channels_and_boards() {
+    let mut s = session();
+    // A box 60 x 40 x 30 with 2 mm walls; its back wall is at y = 20.
+    let case = ok(&mut s, "add_box", json!({"width": 60, "depth": 40, "height": 30, "wall": 2}))["id"].as_u64().unwrap();
+    let usb = ok(&mut s, "cut_connector", json!({"body": case, "kind": "usb-c", "position": [0, 19, 10], "depth": 6}));
+    assert_eq!(usb["opening_mm"], json!([9.54, 3.86]));
+    assert!(usb["removed_mm3"].as_f64().unwrap() > 50.0, "{usb}");
+    let fan = ok(&mut s, "cut_fan_mount", json!({"body": case, "size": 25, "position": [-29, 0, 15], "direction": [1, 0, 0], "depth": 6, "grille": true}));
+    assert!(fan["removed_mm3"].as_f64().unwrap() > 200.0, "{fan}");
+    assert!(s.call("cut_connector", &json!({"body": case, "kind": "usb-c", "position": [0, 200, 10]})).is_err(), "a cut that misses is refused");
+    let channel = ok(&mut s, "add_path_bar", json!({"points": [[-20, 0, 0], [20, 0, 0]], "diameter": 3, "cut_from": case}));
+    assert!(channel["removed_mm3"].as_f64().unwrap() > 10.0);
+    let cable = ok(&mut s, "add_path_bar", json!({"points": [[0, 0, 40], [0, 20, 40], [10, 20, 60]], "diameter": 3}));
+    assert!((cable["length"].as_f64().unwrap() - (20.0 + 500f64.sqrt())).abs() < 0.01);
+    assert_eq!(ok(&mut s, "check_mesh", json!({}))["parts_with_problems"], 0, "cut parts stay closed solids");
+
+    let dir = std::env::temp_dir().join(format!("mw_board_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("demo.kicad_pcb");
+    std::fs::write(&file, "(kicad_pcb (gr_rect (start 10 10) (end 60 40) (layer \"Edge.Cuts\")) (gr_circle (center 14 14) (end 15.6 14) (layer \"Edge.Cuts\")))").unwrap();
+    let board = ok(&mut s, "import_board_outline", json!({"path": file}));
+    assert_eq!(board["size_mm"], json!([50.0, 30.0]));
+    assert_eq!(board["holes"], 1);
+
+    let sheet = dir.join("sheet.svg");
+    let drawn = ok(&mut s, "drawing_sheet", json!({"path": sheet, "ids": [case], "title": "Case"}));
+    assert!(drawn["scale"].as_f64().unwrap() >= 1.0);
+    assert!(std::fs::read_to_string(&sheet).unwrap().contains("Third-angle"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn parts_are_cut_in_two_walls_are_measured_and_escapements_rock() {
+    let mut s = session();
+    let block = ok(&mut s, "add_box", json!({"width": 20, "depth": 20, "height": 30, "position": [5, 0, 0], "rotation": [0, 0, 30]}))["id"].as_u64().unwrap();
+    let cut = ok(&mut s, "cut_plane", json!({"part": block, "offset": 10}));
+    assert_eq!(cut["parts"][0]["volume"], 4000.0);
+    assert_eq!(cut["parts"][1]["volume"], 8000.0);
+    assert!(s.call("cut_plane", &json!({"part": block, "offset": 100})).is_err());
+    assert_eq!(ok(&mut s, "check_thin_walls", json!({}))["thin_parts"], 0);
+    let fin = ok(&mut s, "add_box", json!({"width": 30, "depth": 0.4, "height": 20, "position": [60, 0, 0]}))["id"].as_u64().unwrap();
+    let thin = ok(&mut s, "check_thin_walls", json!({}));
+    assert_eq!(thin["thin_parts"], 1);
+    assert_eq!(thin["parts"][0]["id"], fin);
+    assert_eq!(thin["parts"][0]["thinnest_mm"], 0.4);
+
+    let mut s = session();
+    let esc = ok(&mut s, "add_escapement", json!({"diameter": 40}));
+    assert_eq!(esc["parts"].as_array().unwrap().len(), 2);
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["clashes"].as_array().map_or(0, Vec::len), 0);
+    // The anchor rocks and comes back as the wheel goes on by one tooth.
+    let (wheel, anchor) = (esc["joints"][0].as_u64().unwrap(), esc["joints"][1].as_u64().unwrap());
+    let value = |s: &mut Session, at: f64| {
+        ok(s, "set_joint", json!({"joint": wheel, "value": at}));
+        ok(s, "list_joints", json!({}))["joints"].as_array().unwrap().iter().find(|j| j["id"] == anchor).unwrap()["value"].as_f64().unwrap()
+    };
+    let swing = esc["anchor_swing_deg"].as_f64().unwrap();
+    assert!((value(&mut s, 3.0) - swing).abs() < 0.01, "a quarter of a tooth is the end of the swing");
+    assert!(value(&mut s, 12.0).abs() < 0.01, "a whole tooth brings it back");
+}

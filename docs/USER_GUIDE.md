@@ -27,6 +27,18 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 | 0 | Look from the corner again |
 | H, Shift+H, Alt+H | Hide the selection, show everything, show only the selection |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste parts. Paste also works in another project tab. |
+| Alt + left-drag on empty space | Turn the view, for a mouse or pad without a right button. With Shift it moves the view. |
+| Ctrl+K | Search every command (see below) |
+
+### Move and turn handles
+
+A selected part shows three arrows and up to three rings at its middle. Drag an arrow to move the selection along that axis; drag a ring to turn it about that axis. The amount is shown while you drag. Moves snap to the grid step and turns to 5°; hold Ctrl for free movement. Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
+
+### Command search
+
+Ctrl+K (or Help → Search commands) opens a search box. Type a few letters of what you want, such as "gear", "hinge", "usb" or "check", move with the arrow keys and press Enter. Menu commands run straight away. Every command of the API is in the list too, marked with "…": choosing one opens a form with an input for each of its settings. Inputs marked * must be filled in; hover over a name to read what it means. What is selected is filled in for you where a command asks for parts. Apply runs the command as one step that Undo takes back and closes the form; commands that only report keep it open and show the result under it. The names and explanations of these commands are in English in every language.
+
+The first time the program starts it shows a short tour; it is in the Help menu afterwards.
 
 ## Making parts
 
@@ -174,15 +186,30 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 | Dovetail slide | A rail and the block that slides along it. |
 | Screw boss | A post with a hole sized for an M3 heat-set insert. |
 
-Other sizes are set through the command API (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`), from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+| Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
+
+Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
 ### Checks before printing
 
-The Tools menu has three checks. Each shows its result as a message and selects the parts concerned.
+The Tools menu has four checks. Each shows its result as a message and selects the parts concerned. Overhang and wall checks also ring the places in red in every view; Esc with nothing selected, or Tools → Clear check marks, removes the rings.
 
 - **Check overhangs** finds what a slicer calls a floating cantilever: places that would start printing in mid-air with the model standing as it is, and steep overhangs. Turn on supports in the slicer, turn the model, or put a chamfer under the place.
 - **Check gaps between parts** is for models printed already assembled. It lists every pair of parts closer together than a 0.4 mm nozzle can keep apart, which would print as one piece. Parts meant to be joined can be ignored.
+- **Check wall thickness** measures the wall behind every face and reports walls under 0.8 mm (two lines of a 0.4 mm nozzle), with the thinnest place of each part. Edges that taper to nothing by design are not counted. For another limit use the command search: "check thin walls".
 - **Weigh the parts** estimates the filament weight and print time from the parts' volume, with 15 % infill. The slicer's own figures replace it once the model is sliced.
+
+**Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per degree of the leader. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
+
+### Electronics and enclosures
+
+These are in the command search (Ctrl+K):
+
+- **Cut connector** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Give the middle of the opening and the direction through the wall.
+- **Cut fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
+- **Add path bar** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
+- **Import board outline** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around.
+- **Cut plane** cuts a part in two along a flat plane, to print a tall part as pieces.
 
 For pockets that another part must fit into, `cut_with_clearance` cuts the body with space left all round, and `fit_clearance` lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).
 
@@ -220,7 +247,8 @@ Every file for printing is tidied as it is written: points closer than a million
 - **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.
 - **Export a pack (ZIP)**: the same files, together in one ZIP archive that is easy to send or upload.
 - **One STL per colour**: for a printer with one nozzle. Pick a folder; each colour is written as one STL, all in the same position so they line up in the slicer, with `colours.txt` saying which is which and between which heights each colour is used.
-- **Record turntable GIF**: a short animation of the model turning all the way round, for a listing or a message.
+- **Record turntable GIF** and **Record turntable video (MP4)**: the model turning all the way round, for a listing or a message. The video needs ffmpeg installed.
+- **Drawing sheet (SVG)**: an A4 drawing of the selection, or of everything: front, top and right views, a pictorial view, the overall sizes and a title block, at a standard scale. Hidden edges are dashed on simple models and left out on busy ones. The file opens in a browser or Inkscape and prints to scale.
 
 **Open in slicer** (File menu) lists the slicers found on this computer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca. Choosing one writes the model and opens it there. For Bambu Studio that is the full project described above. The others get the 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. `mechwright --slicers` lists what was found.
 

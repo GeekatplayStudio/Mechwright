@@ -128,7 +128,13 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 app.export_by_colour();
             }
             if item(ui, !app.doc.parts.is_empty(), icon::PLAY, tr("file-record-turntable"), None) {
-                app.record_turntable();
+                app.record_turntable("gif");
+            }
+            if item(ui, !app.doc.parts.is_empty(), icon::PLAY, tr("file-record-video"), None) {
+                app.record_turntable("mp4");
+            }
+            if item(ui, !app.doc.parts.is_empty(), icon::RULER, tr("file-drawing"), None) {
+                app.drawing_sheet();
             }
             // The other formats, and the two ways to get one file per part.
             ui.menu_button(format!("{}   {}", icon::EXPORT, tr("file-export-other")), |ui| {
@@ -226,6 +232,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             ui.checkbox(&mut app.settings.show_grid, tr("view-grid"));
             ui.checkbox(&mut app.settings.show_edges, tr("view-edges"));
             ui.checkbox(&mut app.settings.snap, tr("view-snap"));
+            ui.checkbox(&mut app.settings.show_handles, tr("view-handles")).on_hover_text(tr("view-handles-hint"));
         });
         ui.menu_button(tr("menu-add"), |ui| {
             ui.set_min_width(230.0);
@@ -253,10 +260,12 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ("add-pin-hinge", "add_pin_hinge", json!({"length": 40})),
                     ("add-dovetail", "add_dovetail", json!({"length": 30})),
                     ("add-boss", "add_boss", json!({"size": "M3"})),
+                    ("add-escapement", "add_escapement", json!({"diameter": 40, "teeth": 30})),
                 ];
+                // Each opens its form with the usual sizes filled in.
                 for (key, tool, args) in all {
-                    if ui.button(tr(key)).clicked() {
-                        app.add_mechanism(tool, args);
+                    if ui.button(format!("{}…", tr(key))).clicked() {
+                        crate::command::open_form(app, tool, &args);
                         ui.close();
                     }
                 }
@@ -304,8 +313,18 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, any, icon::RULER, tr("tool-check-clearance"), None) {
                 app.check_clearance();
             }
+            if item(ui, any, icon::RULER, tr("tool-check-walls"), None) {
+                app.check_walls();
+            }
             if item(ui, any, icon::PACKAGE, tr("tool-parts-list"), None) {
                 app.parts_list();
+            }
+            if item(ui, !app.marks.is_empty(), icon::X, tr("tool-clear-marks"), None) {
+                app.marks.clear();
+            }
+            ui.separator();
+            if item(ui, true, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
+                crate::command::toggle(app);
             }
         });
         ui.menu_button(tr("menu-window"), |ui| {
@@ -335,6 +354,12 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             });
         });
         ui.menu_button(tr("menu-help"), |ui| {
+            if item(ui, true, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
+                crate::command::toggle(app);
+            }
+            if item(ui, true, icon::INFO, tr("help-tour"), None) {
+                app.show_tour = true;
+            }
             if item(ui, true, icon::INFO, tr("help-shortcuts"), Some((Modifiers::NONE, Key::F1))) {
                 app.show_shortcuts = true;
             }
@@ -387,7 +412,11 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if hit(CMD, Key::E) {
         app.export(Format::ThreeMf);
     }
-    if ctx.egui_wants_keyboard_input() {
+    if hit(CMD, Key::K) {
+        crate::command::toggle(app);
+    }
+    // The search and the command form have the keyboard to themselves.
+    if ctx.egui_wants_keyboard_input() || app.command.open || app.command.form.is_some() {
         return;
     }
     if hit(CMD_SHIFT, Key::Z) || hit(CMD, Key::Y) {
@@ -476,6 +505,7 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
             app.set_tool(Tool::Select);
         } else {
             app.selection.clear();
+            app.marks.clear();
         }
     }
     if plain(Key::Enter) {
@@ -1145,6 +1175,21 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             ui.label(RichText::new("© 2026 Geekatplay Studio. MIT License.").weak());
         });
     }
+    if app.show_tour {
+        egui::Window::new(tr("help-tour")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_tour).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+            ui.set_max_width(460.0);
+            ui.label(strong(tr("tour-title"), 16.0));
+            ui.add_space(6.0);
+            for (glyph, key) in [(icon::CURSOR, "tour-1"), (icon::CUBE, "tour-2"), (icon::ARROWS_OUT_CARDINAL, "tour-3"), (icon::UNITE, "tour-4"), (icon::MAGNIFYING_GLASS, "tour-5"), (icon::PRINTER, "tour-6")] {
+                ui.horizontal_top(|ui| {
+                    ui.label(RichText::new(glyph).color(app.skin.accent_2).size(16.0));
+                    ui.add(egui::Label::new(tr(key)).wrap());
+                });
+                ui.add_space(4.0);
+            }
+            ui.label(RichText::new(tr("tour-again")).weak().small());
+        });
+    }
     if app.show_shortcuts {
         egui::Window::new(tr("help-shortcuts")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_shortcuts).show(&ctx, |ui| {
             egui::Grid::new("keys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
@@ -1162,6 +1207,9 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     ("keys-copy", "keys-copy-what"),
                     ("keys-hide", "keys-hide-what"),
                     ("keys-views", "keys-views-what"),
+                    ("keys-search", "keys-search-what"),
+                    ("keys-handles", "keys-handles-what"),
+                    ("keys-alt-orbit", "keys-alt-orbit-what"),
                 ] {
                     ui.label(RichText::new(tr(keys)).monospace().color(app.skin.accent_2));
                     ui.label(tr(what));

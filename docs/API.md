@@ -84,7 +84,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`set_visibility`](#set_visibility) | yes | Hide or show parts |
 | [`parts_list`](#parts_list) | no | A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model |
 | [`export_by_colour`](#export_by_colour) | yes | For printers with one nozzle: write one STL per colour into a folder, all in the same position so they line up in the slicer, with a text file listing which colour is which and between which heights each colour is used |
-| [`animate`](#animate) | no | Record a GIF of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following |
+| [`animate`](#animate) | no | Record a GIF or MP4 of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following |
 | [`add_cam`](#add_cam) | yes | Add a plate cam: `eccentric` (a round disc off its centre), `harmonic` (smooth rise and fall) or `snail` (slow rise, sudden drop) |
 | [`add_ratchet`](#add_ratchet) | yes | Add a ratchet wheel with its pawl, each on its own hinge |
 | [`add_geneva`](#add_geneva) | yes | Add a Geneva drive: each full turn of the driver moves the wheel on by one slot and then holds it still |
@@ -93,6 +93,14 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_boss`](#add_boss) | yes | Add a round post with a hole for a screw: sized for a brass heat-set insert, for a screw that cuts its own thread, or for a screw that passes through |
 | [`add_planetary_gears`](#add_planetary_gears) | yes | Add a planetary gear set, meshed and linked: a sun gear, planets around it and a ring gear outside, with the planets' carrier held still |
 | [`spring_info`](#spring_info) | no | Work out a printed or metal spring: its stiffness, the load and stress at a given movement, and how far it can move before the material gives |
+| [`add_path_bar`](#add_path_bar) | yes | Add a round bar that follows a path through points: a cable, a pipe or a handle |
+| [`cut_connector`](#cut_connector) | yes | Cut an opening for a connector through a wall of a part: usb-c, micro-usb, mini-usb, usb-a, hdmi, mini-hdmi, micro-hdmi, rj45, sd, micro-sd, audio-3.5 or barrel-5.5 |
+| [`cut_fan_mount`](#cut_fan_mount) | yes | Cut the air opening and four screw holes for a fan through a wall of a part |
+| [`import_board_outline`](#import_board_outline) | yes | Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.Cuts layer) as a flat plate, to build an enclosure around |
+| [`add_escapement`](#add_escapement) | yes | Add an anchor escapement, as in a clock: an escape wheel and the anchor that lets it on by one tooth per swing |
+| [`cut_plane`](#cut_plane) | yes | Cut a part in two along a flat plane, to print a tall or overhanging part as pieces |
+| [`check_thin_walls`](#check_thin_walls) | no | Find walls too thin to print well: for each part the thinnest wall, where it is, and the surface area whose wall is under the limit |
+| [`drawing_sheet`](#drawing_sheet) | no | Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -1005,7 +1013,7 @@ For printers with one nozzle: write one STL per colour into a folder, all in the
 
 ## `animate`
 
-Record a GIF of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following. Changes nothing.
+Record a GIF or MP4 of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following. Changes nothing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -1017,7 +1025,7 @@ Record a GIF of the model: a turntable all the way round, or one joint moving th
 | `from` | number |  | Joint value in the first frame, degrees or mm. Default 0. |
 | `height` | integer |  | Pixels, 64-640. Default 300. |
 | `joint` | integer |  | Joint to move. Left out, the model turns on a turntable instead. |
-| `path` | string | yes | Absolute path ending in .gif. |
+| `path` | string | yes | Absolute path ending in .gif, or in .mp4 when ffmpeg is installed. |
 | `to` | number |  | Joint value in the last frame. Default 360. |
 | `width` | integer |  | Pixels, 64-640. Default 400. |
 
@@ -1139,6 +1147,97 @@ Work out a printed or metal spring: its stiffness, the load and stress at a give
 | `thickness` | number | yes | Wire diameter (coil) or strip thickness (spiral, leaf), mm. |
 | `turns` | number |  | Active turns (coil). |
 | `width` | number |  | Strip width, mm (spiral, leaf). |
+
+## `add_path_bar`
+
+Add a round bar that follows a path through points: a cable, a pipe or a handle. With `cut_from` the bar is cut out of that part instead, leaving a channel for a cable to lie in.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `cut_from` | integer |  | Part to cut the channel out of. Left out, the bar is added as a part. |
+| `diameter` | number | yes | Diameter of the bar or channel, mm. |
+| `name` | string |  | Name shown in the parts list. |
+| `points` | [[x, y], …] | yes | The path, [[x, y, z], ...] in mm, at least two points. |
+
+## `cut_connector`
+
+Cut an opening for a connector through a wall of a part: usb-c, micro-usb, mini-usb, usb-a, hdmi, mini-hdmi, micro-hdmi, rj45, sd, micro-sd, audio-3.5 or barrel-5.5.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer | yes | Part to cut the opening into. |
+| `clearance` | number |  | Space left around the plug, mm per side. Default 0.3. |
+| `depth` | number |  | How far the cut reaches along `direction`, centred on `position`, mm. Default 20. |
+| `direction` | [number, …] |  | The way through the wall, as a vector. Default [0, 1, 0]. The opening stands upright for a side wall. |
+| `kind` | string | yes | Which connector. |
+| `position` | [number, …] | yes | Middle of the opening, [x, y, z] in mm, in the wall it goes through. |
+
+## `cut_fan_mount`
+
+Cut the air opening and four screw holes for a fan through a wall of a part. Sizes 25, 30, 40, 50, 60, 80, 92, 120 and 140 mm.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer | yes | Part to cut the opening into. |
+| `depth` | number |  | How far the cut reaches along `direction`, centred on `position`, mm. Default 20. |
+| `direction` | [number, …] |  | The way through the wall, as a vector. Default [0, 1, 0]. The opening stands upright for a side wall. |
+| `grille` | boolean |  | Leave rings and spokes in the opening as a finger guard. Default false. |
+| `position` | [number, …] | yes | Middle of the opening, [x, y, z] in mm, in the wall it goes through. |
+| `size` | number | yes | Fan frame size, mm. |
+
+## `import_board_outline`
+
+Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.Cuts layer) as a flat plate, to build an enclosure around. Cut-outs and drilled outlines inside the board become holes.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `path` | string | yes | Absolute path of the .kicad_pcb file. |
+| `position` | [number, …] |  | Where the middle of the board's underside goes. Default [0, 0, 0]. |
+| `thickness` | number |  | Board thickness, mm. Default 1.6. |
+
+## `add_escapement`
+
+Add an anchor escapement, as in a clock: an escape wheel and the anchor that lets it on by one tooth per swing. Each on its own hinge; the anchor rocks as the wheel turns.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 3; 0 for none. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number | yes | Outside diameter of the wheel, mm. |
+| `position` | [number, …] |  | Where the wheel's centre goes. Default [0, 0, 0]. |
+| `teeth` | integer |  | Teeth on the escape wheel, 8-60. Default 30. |
+| `thickness` | number |  | Thickness, mm. Default 4. |
+
+## `cut_plane`
+
+Cut a part in two along a flat plane, to print a tall or overhanging part as pieces. Both pieces stay where they are; the second is a new part.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `normal` | [number, …] |  | Direction the plane faces. Default [0, 0, 1], a level cut. |
+| `offset` | number | yes | Where the plane is along `normal`, mm from the origin: for a level cut, its height. |
+| `part` | integer | yes | Part to cut. |
+
+## `check_thin_walls`
+
+Find walls too thin to print well: for each part the thinnest wall, where it is, and the surface area whose wall is under the limit. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to check. Default: every visible part except stand-in boards. |
+| `min_wall` | number |  | Thinnest wall that is fine, mm. Default 0.8 (two lines of a 0.4 nozzle). |
+
+## `drawing_sheet`
+
+Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale. Opens in a browser or Inkscape and prints to scale.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to draw. Default: every visible part except stand-in boards. |
+| `note` | string |  | A second line for the title block: material, author, revision. |
+| `path` | string | yes | Absolute path ending in .svg. |
+| `title` | string |  | Title for the title block. Default: the name of the first part. |
 
 ## `show_in_window`
 

@@ -151,6 +151,21 @@ pub enum Draft {
     },
 }
 
+/// A move or turn handle being dragged in a view.
+pub struct HandleDrag {
+    /// 0, 1, 2 for X, Y, Z.
+    pub axis: usize,
+    pub turn: bool,
+    pub pivot: DVec3,
+    /// Where along the axis (mm) or around it (radians) the drag began.
+    pub start: f64,
+    /// How far it has gone: mm, or degrees.
+    pub value: f64,
+    pub originals: Vec<(Id, Transform)>,
+    /// Joints of the parts that move: (joint, origin, axis).
+    pub joints: Vec<(Id, [f64; 3], [f64; 3])>,
+}
+
 pub struct MoveDrag {
     pub start: DVec3,
     pub originals: Vec<(Id, [f64; 3])>,
@@ -198,6 +213,10 @@ pub struct Settings {
     pub workspace: usize,
     /// Where Meshwright is, when it is not in a usual place.
     pub meshwright_exe: String,
+    /// Move and turn handles on what is selected.
+    pub show_handles: bool,
+    /// The short tour has been shown once.
+    pub tour_seen: bool,
     pub params: Params,
 }
 
@@ -222,6 +241,8 @@ impl Default for Settings {
             workspaces: Vec::new(),
             workspace: 0,
             meshwright_exe: String::new(),
+            show_handles: true,
+            tour_seen: false,
             params: Params::default(),
         }
     }
@@ -336,6 +357,17 @@ pub struct App {
     pub family_last: std::collections::HashMap<&'static str, Tool>,
     pub draft: Draft,
     pub drag: Option<MoveDrag>,
+    pub handle_drag: Option<HandleDrag>,
+    /// The handle under the pointer: (axis, true for a turn ring).
+    pub handle_hover: Option<(usize, bool)>,
+    /// Alt-drag on empty space is turning the view.
+    pub orbiting: bool,
+    /// Places the last check pointed at, ringed in the views.
+    pub marks: Vec<DVec3>,
+    pub command: crate::command::State,
+    /// The link being set up in the Motion panel: driver, driven, ratio.
+    pub new_link: (Option<Id>, Option<Id>, f64),
+    pub show_tour: bool,
     pub measure: Vec<DVec3>,
     pub cursor: Option<DVec3>,
 
@@ -376,6 +408,29 @@ pub enum Pending {
     /// A file named by another program or the command line.
     OpenFile(PathBuf),
     Quit,
+}
+
+/// Open a file with the program the system uses for it.
+pub fn open_with_system(path: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(path);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg(path);
+        c
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    command.spawn().map(|_| ())
 }
 
 pub fn data_dir() -> PathBuf {
@@ -483,6 +538,13 @@ impl App {
             family_last: std::collections::HashMap::new(),
             draft: Draft::None,
             drag: None,
+            handle_drag: None,
+            handle_hover: None,
+            orbiting: false,
+            marks: Vec::new(),
+            command: Default::default(),
+            new_link: (None, None, 1.0),
+            show_tour: false,
             measure: Vec::new(),
             cursor: None,
             views: [
@@ -517,8 +579,30 @@ impl App {
             app.settings.workspaces = default_workspaces();
         }
         app.restore_session();
+        if !app.settings.tour_seen {
+            app.settings.tour_seen = true;
+            app.show_tour = true;
+        }
         if let Some(path) = open {
             app.load(&path);
+        }
+        // For checking the interface by eye without touching the mouse:
+        // MECHWRIGHT_SHOW=select,search,walls,form:add_cam
+        for what in std::env::var("MECHWRIGHT_SHOW").unwrap_or_default().split(',') {
+            match what.trim() {
+                "select" => {
+                    app.selection = app.doc.parts.iter().take(1).map(|p| p.id).collect();
+                }
+                "search" => crate::command::toggle(&mut app),
+                "walls" => app.check_walls(),
+                "four" => app.settings.four_views = true,
+                "notour" => app.show_tour = false,
+                other => {
+                    if let Some(tool) = other.strip_prefix("form:") {
+                        crate::command::open_form(&mut app, tool, &serde_json::json!({}));
+                    }
+                }
+            }
         }
         app
     }
@@ -570,7 +654,7 @@ impl App {
     /// Called once per frame: when an edit has settled, record it for undo
     /// and save a recovery copy.
     pub fn end_frame(&mut self, ctx: &egui::Context) {
-        let busy = ctx.input(|i| i.pointer.any_down()) || self.drag.is_some();
+        let busy = ctx.input(|i| i.pointer.any_down()) || self.drag.is_some() || self.handle_drag.is_some();
         if !busy && !same_design(&self.doc, &self.committed) {
             self.undo.push(std::mem::replace(&mut self.committed, self.doc.clone()));
             if self.undo.len() > UNDO_LIMIT {
@@ -637,6 +721,7 @@ impl App {
     }
 
     pub fn undo(&mut self) {
+        self.marks.clear();
         if let Some(prev) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.committed, prev.clone()));
             self.doc = prev;
@@ -646,6 +731,7 @@ impl App {
     }
 
     pub fn redo(&mut self) {
+        self.marks.clear();
         if let Some(next) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.committed, next.clone()));
             self.doc = next;
@@ -657,6 +743,7 @@ impl App {
     // ---- files ---------------------------------------------------------
 
     fn reset(&mut self, doc: Document, path: Option<PathBuf>) {
+        self.marks.clear();
         self.doc = doc.clone();
         self.committed = doc;
         self.undo.clear();
@@ -922,9 +1009,9 @@ impl App {
     }
 
     /// A GIF of the model turning all the way round.
-    pub fn record_turntable(&mut self) {
+    pub fn record_turntable(&mut self, kind: &str) {
         let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
-        let Some(path) = rfd::FileDialog::new().add_filter("GIF", &["gif"]).set_file_name(format!("{stem}.gif")).save_file() else {
+        let Some(path) = rfd::FileDialog::new().add_filter(kind.to_uppercase(), &[kind]).set_file_name(format!("{stem}.{kind}")).save_file() else {
             return;
         };
         if let Some(done) = self.api("animate", serde_json::json!({ "path": path })) {
@@ -932,18 +1019,11 @@ impl App {
         }
     }
 
-    /// Add a ready-made mechanism with its usual sizes.
-    pub fn add_mechanism(&mut self, tool: &str, args: serde_json::Value) {
-        if let Some(done) = self.api(tool, args) {
-            self.selection = Self::added(&done);
-            self.zoom_fit();
-        }
-    }
-
     /// What a slicer would warn about: starts in mid-air and steep overhangs.
     pub fn check_print(&mut self) {
         let Some(found) = self.api("check_overhangs", serde_json::json!({})) else { return };
         let (floating, resting) = (found["floating"].as_u64().unwrap_or(0), found["resting_on_other_parts"].as_u64().unwrap_or(0));
+        self.marks = Self::points(&found, "at");
         if floating > 0 {
             self.selection = found["parts"].as_array().into_iter().flatten().filter(|p| p["starts_in_air"].as_u64().unwrap_or(0) > 0).filter_map(|p| p["id"].as_u64()).collect();
             self.toast(trf("toast-overhang-floating", &[&floating]), ToastKind::Bad);
@@ -968,6 +1048,81 @@ impl App {
             ids.dedup();
             self.selection = ids;
             self.toast(trf("toast-clearance-close", &[&close.len(), &found["min_gap"]]), ToastKind::Bad);
+        }
+    }
+
+    /// Walls too thin to print well, ringed in the views.
+    pub fn check_walls(&mut self) {
+        let Some(found) = self.api("check_thin_walls", serde_json::json!({})) else { return };
+        self.marks = Self::points(&found, "spots");
+        let thin: Vec<Id> = found["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
+        if thin.is_empty() {
+            self.toast(trf("toast-walls-ok", &[&found["min_wall"]]), ToastKind::Good);
+        } else {
+            let thinnest = found["parts"].as_array().into_iter().flatten().filter_map(|p| p["thinnest_mm"].as_f64()).fold(f64::MAX, f64::min);
+            self.toast(trf("toast-walls-thin", &[&thin.len(), &found["min_wall"], &thinnest]), ToastKind::Bad);
+            self.selection = thin;
+        }
+    }
+
+    /// Every [x, y, z] stored under `key` anywhere in a command's answer.
+    fn points(found: &serde_json::Value, key: &str) -> Vec<DVec3> {
+        fn walk(v: &serde_json::Value, key: &str, out: &mut Vec<DVec3>) {
+            let point = |v: &serde_json::Value| serde_json::from_value::<[f64; 3]>(v.clone()).ok().map(DVec3::from_array);
+            match v {
+                serde_json::Value::Object(map) => {
+                    for (k, v) in map {
+                        if k == key {
+                            match point(v) {
+                                Some(p) => out.push(p),
+                                None => out.extend(v.as_array().into_iter().flatten().filter_map(point)),
+                            }
+                        } else {
+                            walk(v, key, out);
+                        }
+                    }
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, key, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(found, key, &mut out);
+        out.truncate(400);
+        out
+    }
+
+    /// Run a command chosen in the command search. What it adds is selected.
+    pub fn run_command(&mut self, tool: &str, args: serde_json::Value) -> Option<serde_json::Value> {
+        let before = self.doc.parts.len();
+        let done = self.api(tool, args)?;
+        let added = Self::added(&done);
+        if !added.is_empty() && added.iter().all(|id| self.doc.part(*id).is_some()) {
+            self.selection = added;
+            if self.doc.parts.len() > before && (tool.starts_with("add_") || tool.starts_with("import_")) {
+                self.zoom_fit();
+            }
+        }
+        let marks = [Self::points(&done, "spots"), Self::points(&done, "at")].concat();
+        if !marks.is_empty() {
+            self.marks = marks;
+        }
+        Some(done)
+    }
+
+    /// A drawing sheet of what is selected, or of everything.
+    pub fn drawing_sheet(&mut self) {
+        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let Some(path) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name(format!("{stem}.svg")).save_file() else {
+            return;
+        };
+        let mut args = serde_json::json!({ "path": path, "title": stem });
+        if !self.selection.is_empty() {
+            args["ids"] = serde_json::json!(self.selection);
+        }
+        if self.api("drawing_sheet", args).is_some() {
+            self.toast(trf("toast-drawing-done", &[&path.display()]), ToastKind::Good);
+            let _ = open_with_system(&path);
         }
     }
 
@@ -1131,6 +1286,7 @@ impl App {
     }
 
     pub fn switch_tab(&mut self, index: usize) {
+        self.marks.clear();
         if index == self.active_tab || index >= self.tabs.len() {
             return;
         }

@@ -541,4 +541,87 @@ fn motion(app: &mut App, ui: &mut Ui) {
     if let Some((id, v)) = drive {
         app.doc.drive(id, v);
     }
+    links(app, ui);
 }
+
+/// The links between joints: which joint follows which, and how.
+fn links(app: &mut App, ui: &mut Ui) {
+    if app.doc.joints.len() < 2 {
+        return;
+    }
+    ui.add_space(8.0);
+    group_title(&app.skin, ui, "motion-links");
+    let name = |app: &App, joint: Id| app.doc.joints.iter().find(|j| j.id == joint).and_then(|j| app.doc.part(j.part)).map_or_else(|| format!("#{joint}"), |p| p.name.clone());
+    let mut remove = None;
+    let mut changed = false;
+    for i in 0..app.doc.links.len() {
+        let (driver, driven) = (name(app, app.doc.links[i].driver), name(app, app.doc.links[i].driven));
+        ui.label(RichText::new(format!("{driver}  {}  {driven}", icon::ARROW_RIGHT)).weak());
+        let link = &mut app.doc.links[i];
+        ui.horizontal(|ui| {
+            changed |= ui.add(egui::DragValue::new(&mut link.ratio).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio")).changed();
+            changed |= ui.add(egui::DragValue::new(&mut link.offset).speed(0.5).prefix("+ ")).on_hover_text(tr("motion-link-offset")).changed();
+            changed |= ui.add(egui::DragValue::new(&mut link.swing).speed(0.1).prefix("~ ")).on_hover_text(tr("motion-link-swing")).changed();
+            changed |= ui.add_enabled(link.swing != 0.0, egui::DragValue::new(&mut link.cycles).speed(0.1).prefix("n ")).on_hover_text(tr("motion-link-cycles")).changed();
+            if ui.small_button(icon::TRASH).on_hover_text(tr("motion-link-remove")).clicked() {
+                remove = Some(i);
+            }
+        });
+    }
+    if let Some(i) = remove {
+        app.doc.links.remove(i);
+    }
+    if changed {
+        // Carry the new numbers through from a joint that leads.
+        if let Some(lead) = app.doc.links.first().map(|l| l.driver) {
+            if let Some(value) = app.doc.joints.iter().find(|j| j.id == lead).map(|j| j.value) {
+                app.doc.drive(lead, value);
+            }
+        }
+    }
+    let joints: Vec<(Id, String)> = app.doc.joints.iter().map(|j| (j.id, name(app, j.id))).collect();
+    let text = |id: Option<Id>| id.and_then(|id| joints.iter().find(|j| j.0 == id)).map_or_else(|| "…".to_string(), |j| j.1.clone());
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_id_salt("link-driver").width(80.0).selected_text(text(app.new_link.0)).show_ui(ui, |ui| {
+            for (id, label) in &joints {
+                ui.selectable_value(&mut app.new_link.0, Some(*id), label);
+            }
+        }).response.on_hover_text(tr("motion-link-driver"));
+        ui.label(icon::ARROW_RIGHT);
+        egui::ComboBox::from_id_salt("link-driven").width(80.0).selected_text(text(app.new_link.1)).show_ui(ui, |ui| {
+            for (id, label) in &joints {
+                ui.selectable_value(&mut app.new_link.1, Some(*id), label);
+            }
+        }).response.on_hover_text(tr("motion-link-driven"));
+        ui.add(egui::DragValue::new(&mut app.new_link.2).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio"));
+    });
+    // A joint follows one other joint, and never, however indirectly, itself.
+    let ready = match (app.new_link.0, app.new_link.1) {
+        (Some(driver), Some(driven)) => {
+            let mut leads = vec![driver];
+            let mut at = driver;
+            for _ in 0..64 {
+                match app.doc.links.iter().find(|l| l.driven == at) {
+                    Some(l) => {
+                        at = l.driver;
+                        leads.push(at);
+                    }
+                    None => break,
+                }
+            }
+            driver != driven && !leads.contains(&driven) && !app.doc.links.iter().any(|l| l.driven == driven) && joints.iter().any(|j| j.0 == driver) && joints.iter().any(|j| j.0 == driven)
+        }
+        _ => false,
+    };
+    if ui.add_enabled(ready, egui::Button::new(format!("{}  {}", icon::LINK, tr("motion-link-add")))).on_disabled_hover_text(tr("motion-link-hint")).clicked() {
+        if let (Some(driver), Some(driven)) = (app.new_link.0, app.new_link.1) {
+            app.doc.links.push(gp_kernel::scene::Link { driver, driven, ratio: app.new_link.2, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0 });
+            if let Some(value) = app.doc.joints.iter().find(|j| j.id == driver).map(|j| j.value) {
+                app.doc.drive(driver, value);
+            }
+            app.new_link = (None, None, 1.0);
+        }
+    }
+}
+

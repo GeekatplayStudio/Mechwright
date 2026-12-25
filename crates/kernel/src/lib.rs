@@ -9,6 +9,7 @@ pub mod api;
 pub mod devices;
 pub mod edit;
 pub mod export;
+pub mod extras;
 pub mod fasteners;
 pub mod gears;
 pub mod gif;

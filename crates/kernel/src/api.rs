@@ -20,6 +20,8 @@ use crate::{KernelError, Result, export};
 
 #[path = "api_more.rs"]
 mod more;
+#[path = "api_extra.rs"]
+mod extra;
 
 /// One callable tool: its name, what it does, and its arguments as a JSON
 /// Schema object.
@@ -472,6 +474,7 @@ pub fn tools() -> Vec<ToolSpec> {
         ]), true),
     ];
     all.extend(more::tools());
+    all.extend(extra::tools());
     all
 }
 
@@ -1918,6 +1921,15 @@ impl Session {
                     export::write_atomic(&file, &png(&render(&drawn, &view), view.width, view.height))?;
                     images.push(file);
                 }
+                if drawn.len() > 1 {
+                    // The parts pushed apart, to show how it goes together.
+                    let mut apart = drawn.clone();
+                    more::explode(&mut apart, 0.6);
+                    let view = View { width: 1024, height: 768, ..View::default() };
+                    let file = pictures.join("06_exploded.png");
+                    export::write_atomic(&file, &png(&render(&apart, &view), view.width, view.height))?;
+                    images.push(file);
+                }
                 let size = hi - lo;
                 let mut md = format!("# {title}\n\n");
                 if !summary.is_empty() {
@@ -1939,7 +1951,7 @@ impl Session {
                     let s = &r["size_mm"];
                     md += &format!("| {} | {} x {} x {} | {} | {} |\n", r["name"].as_str().unwrap_or(""), s[0], s[1], s[2], r["color"].as_str().unwrap_or(""), r["material"].as_str().unwrap_or(""));
                 }
-                md += &format!("\n## In this package\n\n- `files/{slug}.3mf`: the whole model with colours, for slicers\n- `files/parts/`: one STL per part\n- `images/`: five pictures; use `01_iso.png` as the cover\n");
+                md += &format!("\n## In this package\n\n- `files/{slug}.3mf`: the whole model with colours, for slicers\n- `files/parts/`: one STL per part\n- `images/`: pictures from five sides, and the parts pushed apart when there are several; use `01_iso.png` as the cover\n");
                 if !tags.is_empty() {
                     md += &format!("\n## Tags\n\n{}\n", tags.join(", "));
                 }
@@ -1995,7 +2007,10 @@ impl Session {
                 }
                 Ok(result)
             }
-            other => self.dispatch_more(other, args).unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
+            other => match self.dispatch_more(other, args) {
+                Some(done) => done,
+                None => self.dispatch_extra(other, args).unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
+            },
         }
     }
 }

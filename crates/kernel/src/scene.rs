@@ -174,7 +174,7 @@ const PALETTE: [[u8; 3]; 8] = [
     [222, 122, 142],
 ];
 
-pub(crate) fn to_transform(m: &DMat4) -> Transform {
+pub fn to_transform(m: &DMat4) -> Transform {
     let (_, rot, pos) = m.to_scale_rotation_translation();
     let (z, y, x) = rot.to_euler(EulerRot::ZYX);
     let clean = |v: f64| {

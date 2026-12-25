@@ -5,6 +5,7 @@
 mod app;
 mod bambu;
 mod camera;
+mod command;
 mod edit;
 mod fonts;
 mod i18n;
@@ -97,6 +98,7 @@ impl eframe::App for App {
         panels::floating(self, ui);
         pie::show(self, ui);
         ui::dialogs(self, ui);
+        command::show(self, ui);
         library::dialogs(self, ui);
         ui::toasts(self, ui);
         self.end_frame(&ctx);

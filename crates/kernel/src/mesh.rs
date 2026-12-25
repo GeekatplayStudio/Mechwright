@@ -115,6 +115,13 @@ impl Solid {
         })
     }
 
+    /// Cut in two by a plane: (the piece on the side `normal` points to,
+    /// the piece behind it). A side with nothing on it is `None`.
+    pub fn split(&self, normal: DVec3, offset: f64) -> (Option<Solid>, Option<Solid>) {
+        let (a, b) = self.0.split_by_plane(v3(normal), offset);
+        (Solid::checked(a).ok(), Solid::checked(b).ok())
+    }
+
     pub fn transformed(&self, m: &DMat4) -> Solid {
         let c = m.to_cols_array_2d();
         let col = |i: usize| Vec3::new(c[i][0], c[i][1], c[i][2]);

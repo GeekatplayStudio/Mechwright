@@ -5,7 +5,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui,
 use gp_kernel::glam::DVec3;
 use gp_kernel::profile::Profile;
 
-use crate::app::{App, Draft, Mode, MoveDrag, SelectDrag, Tool};
+use crate::app::{App, Draft, HandleDrag, Mode, MoveDrag, SelectDrag, Tool};
 use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
 use crate::skin::{faded, mix};
@@ -19,9 +19,163 @@ fn fmt_mm(v: f64) -> String {
     format!("{s} mm")
 }
 
+const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
+const AXIS_COLORS: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
+
+/// Where the move and turn handles sit in a view, and how long they are
+/// in mm: on the middle of what is selected, a fixed size on screen.
+fn handle_frame(app: &App, cam: &Camera, rect: Rect) -> Option<(DVec3, f64)> {
+    if !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() {
+        return None;
+    }
+    let pivot = match &app.handle_drag {
+        Some(drag) => drag.pivot,
+        None => {
+            let (lo, hi) = app.scene.bounds(&app.doc, Some(&app.selection))?;
+            (lo + hi) / 2.0
+        }
+    };
+    let len = cam.mm_per_pixel(rect) * 78.0;
+    (len.is_finite() && len > 0.0).then_some((pivot, len))
+}
+
+/// The turn ring around one axis, as points in the world.
+fn ring_points(pivot: DVec3, axis: usize, len: f64) -> Vec<DVec3> {
+    let (u, v) = (AXES[(axis + 1) % 3], AXES[(axis + 2) % 3]);
+    (0..=48).map(|i| {
+        let a = std::f64::consts::TAU * f64::from(i) / 48.0;
+        pivot + (u * a.cos() + v * a.sin()) * len * 0.72
+    }).collect()
+}
+
+/// A ring seen nearly edge-on is a line across the arrows: leave it out.
+fn ring_shown(cam: &Camera, axis: usize) -> bool {
+    AXES[axis].dot(cam.to_eye().normalize_or(DVec3::Z)).abs() > 0.25
+}
+
+fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = if ab.length_sq() > 0.0 { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
+    p.distance(a + ab * t)
+}
+
+/// The handle under a point of the screen: (axis, true for a turn ring).
+fn handle_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(usize, bool)> {
+    let (pivot, len) = handle_frame(app, cam, rect)?;
+    let mut best: Option<(f32, usize, bool)> = None;
+    let mut offer = |dist: f32, axis: usize, turn: bool| {
+        if dist < 5.5 && best.is_none_or(|b| dist < b.0) {
+            best = Some((dist, axis, turn));
+        }
+    };
+    for axis in 0..3 {
+        if let (Some(a), Some(b)) = (cam.project(rect, pivot + AXES[axis] * len * 0.2), cam.project(rect, pivot + AXES[axis] * len)) {
+            if a.distance(b) > 12.0 {
+                // Arrows win over rings where they cross.
+                offer(segment_distance(at, a, b) - 2.0, axis, false);
+            }
+        }
+        if ring_shown(cam, axis) {
+            let pts: Vec<Pos2> = ring_points(pivot, axis, len).into_iter().filter_map(|p| cam.project(rect, p)).collect();
+            for w in pts.windows(2) {
+                offer(segment_distance(at, w[0], w[1]), axis, true);
+            }
+        }
+    }
+    best.map(|b| (b.1, b.2))
+}
+
+/// Where the pointer is along a handle: mm along the axis for an arrow,
+/// radians around it for a ring.
+fn handle_value(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, axis: usize, turn: bool) -> Option<f64> {
+    let (o, d) = cam.ray(rect, at);
+    let d = d.normalize_or(DVec3::Z);
+    let a = AXES[axis];
+    if turn {
+        let hit = ray_plane(o, d, pivot, a)?;
+        let v = hit - pivot;
+        return Some(v.dot(AXES[(axis + 2) % 3]).atan2(v.dot(AXES[(axis + 1) % 3])));
+    }
+    // The point of the axis line nearest to the ray under the pointer.
+    let w = pivot - o;
+    let b = a.dot(d);
+    let denom = 1.0 - b * b;
+    (denom > 1e-6).then(|| (b * d.dot(w) - a.dot(w)) / denom)
+}
+
+fn start_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, axis: usize, turn: bool) {
+    let Some((pivot, _)) = handle_frame(app, cam, rect) else { return };
+    let Some(start) = handle_value(cam, rect, at, pivot, axis, turn) else { return };
+    // What is attached to a part moves with it.
+    let mut ids = app.selection.clone();
+    for id in app.selection.clone() {
+        for child in app.doc.descendants(id) {
+            if !ids.contains(&child) {
+                ids.push(child);
+            }
+        }
+    }
+    app.handle_drag = Some(HandleDrag {
+        axis,
+        turn,
+        pivot,
+        start,
+        value: 0.0,
+        originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform))).collect(),
+        joints: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis)).collect(),
+    });
+}
+
+/// Move or turn the parts of a handle drag to where the pointer is now.
+fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
+    let Some(drag) = &mut app.handle_drag else { return };
+    let Some(now) = handle_value(cam, rect, at, drag.pivot, drag.axis, drag.turn) else { return };
+    let axis = AXES[drag.axis];
+    let snapping = app.settings.snap && !free;
+    if drag.turn {
+        let mut degrees = (now - drag.start).to_degrees();
+        degrees = (degrees + 180.0).rem_euclid(360.0) - 180.0;
+        if snapping {
+            degrees = (degrees / 5.0).round() * 5.0;
+        }
+        drag.value = degrees;
+        let turn = gp_kernel::glam::DQuat::from_axis_angle(axis, degrees.to_radians());
+        let about = gp_kernel::glam::DMat4::from_translation(drag.pivot) * gp_kernel::glam::DMat4::from_quat(turn) * gp_kernel::glam::DMat4::from_translation(-drag.pivot);
+        for (id, original) in &drag.originals {
+            if let Some(p) = app.doc.part_mut(*id) {
+                p.transform = gp_kernel::scene::to_transform(&(about * original.matrix()));
+            }
+        }
+        for (id, origin, dir) in &drag.joints {
+            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+                j.origin = about.transform_point3(DVec3::from_array(*origin)).to_array();
+                j.axis = (turn * DVec3::from_array(*dir)).to_array();
+            }
+        }
+    } else {
+        let mut delta = now - drag.start;
+        let step = app.settings.grid_step;
+        if snapping && step > 0.0 {
+            delta = (delta / step).round() * step;
+        }
+        drag.value = delta;
+        for (id, original) in &drag.originals {
+            if let Some(p) = app.doc.part_mut(*id) {
+                p.transform.pos = (DVec3::from_array(original.pos) + axis * delta).to_array();
+            }
+        }
+        for (id, origin, _) in &drag.joints {
+            if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+                j.origin = (DVec3::from_array(*origin) + axis * delta).to_array();
+            }
+        }
+    }
+}
+
 /// Lay out one or four views in the central area.
 pub fn show(app: &mut App, ui: &mut Ui) {
     crate::edit::sync(app);
+    app.handle_hover = None;
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
     if !app.gpu_ok {
@@ -59,6 +213,11 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
     }
     let id = ui.scope_id().with(("view", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
+    if !ui.input(|i| i.pointer.primary_down()) {
+        // A drag that ended outside the view ends here.
+        app.orbiting = false;
+        app.handle_drag = None;
+    }
     let cam = app.views[index];
     let aspect = f64::from(rect.width() / rect.height());
     let vp = cam.view_proj(aspect).as_mat4().to_cols_array_2d();
@@ -89,6 +248,13 @@ fn navigate(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::R
         cam.pan(delta.x, delta.y, rect);
     } else if response.dragged_by(egui::PointerButton::Secondary) {
         cam.orbit(delta.x, delta.y);
+    } else if app.orbiting && response.dragged_by(egui::PointerButton::Primary) {
+        // Alt with the left button, for mice and pads without a right one.
+        if shift || cam.is_flat() {
+            cam.pan(delta.x, delta.y, rect);
+        } else {
+            cam.orbit(delta.x, delta.y);
+        }
     }
     if scroll != 0.0 && response.hovered() {
         let anchor = hover.and_then(|p| {
@@ -196,6 +362,25 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
     let picked = locate(app, rect, index, at, true);
     app.hover = picked.and_then(|p| p.1);
 
+    // Alt-drag that starts on empty space turns the view.
+    if alt && response.drag_started_by(primary) && app.hover.is_none() {
+        app.orbiting = true;
+    }
+    if app.orbiting {
+        return;
+    }
+    if app.handle_drag.is_some() {
+        app.hover = None;
+        if response.dragged_by(primary) {
+            drag_handle(app, &cam, rect, at, ctrl);
+        }
+        return;
+    }
+    app.handle_hover = if response.dragged() { None } else { handle_at(app, &cam, rect, at) };
+    if app.handle_hover.is_some() {
+        app.hover = None;
+    }
+
     if app.mode == Mode::Edit {
         // Holding Alt lets a click pick a different part to edit.
         if alt {
@@ -213,6 +398,10 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
 
     if response.drag_started_by(primary) {
         let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
+        if let Some((axis, turn)) = handle_at(app, &cam, rect, start) {
+            start_handle(app, &cam, rect, start, axis, turn);
+            return;
+        }
         match picked {
             Some((hit, Some(id))) if app.tool == Tool::Select && !shift => {
                 if !app.selection.contains(&id) {
@@ -287,7 +476,7 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
             finish_select_drag(app, &drag, rect);
         }
     }
-    if response.clicked_by(primary) {
+    if response.clicked_by(primary) && app.handle_hover.is_none() {
         match picked.and_then(|p| p.1) {
             Some(id) if ctrl || shift => {
                 if let Some(i) = app.selection.iter().position(|s| *s == id) {
@@ -586,6 +775,44 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         painter.add(egui::Shape::mesh(mesh));
     }
 
+    // Places the last check pointed at.
+    for mark in &app.marks {
+        if let Some(p) = cam.project(rect, *mark) {
+            painter.circle_stroke(p, 8.0, Stroke::new(2.0, skin.danger));
+            painter.circle_filled(p, 2.5, skin.danger);
+        }
+    }
+
+    // Move and turn handles on what is selected.
+    if let Some((pivot, len)) = handle_frame(app, cam, rect) {
+        let active = app.handle_drag.as_ref().map(|d| (d.axis, d.turn)).or(app.handle_hover);
+        for axis in 0..3 {
+            let look = |turn: bool| {
+                let lit = active == Some((axis, turn));
+                let shown = app.handle_drag.is_none() || lit;
+                (shown, Stroke::new(if lit { 3.5 } else { 2.0 }, if lit { mix(AXIS_COLORS[axis], Color32::WHITE, 0.35) } else { AXIS_COLORS[axis] }))
+            };
+            let (shown, stroke) = look(false);
+            if let (true, Some(a), Some(b)) = (shown, cam.project(rect, pivot + AXES[axis] * len * 0.2), cam.project(rect, pivot + AXES[axis] * len)) {
+                if a.distance(b) > 12.0 {
+                    let along = (b - a).normalized();
+                    let across = Vec2::new(-along.y, along.x);
+                    painter.line_segment([a, b - along * 9.0], stroke);
+                    painter.add(egui::Shape::convex_polygon(vec![b, b - along * 11.0 + across * 4.5, b - along * 11.0 - across * 4.5], stroke.color, Stroke::NONE));
+                }
+            }
+            let (shown, stroke) = look(true);
+            if shown && ring_shown(cam, axis) {
+                let pts: Vec<Pos2> = ring_points(pivot, axis, len).into_iter().filter_map(|p| cam.project(rect, p)).collect();
+                painter.add(egui::Shape::line(pts, Stroke::new(stroke.width * 0.75, faded(stroke.color, 0.85))));
+            }
+        }
+        if let Some(drag) = &app.handle_drag {
+            let text = if drag.turn { format!("{:+.1}°", drag.value) } else { format!("{}{}", if drag.value >= 0.0 { "+" } else { "" }, fmt_mm(drag.value)) };
+            label(pivot, text);
+        }
+    }
+
     // Joint axes of the selection.
     for joint in app.doc.joints.iter().filter(|j| app.selection.contains(&j.part)) {
         let o = DVec3::from_array(joint.origin);
@@ -675,7 +902,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
     }
 
     // Size of what is selected, along the edges of its bounding box.
-    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() {
+    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && app.handle_drag.is_none() {
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
             let dim = Stroke::new(1.0, faded(skin.accent_2, 0.75));
             let s = hi - lo;

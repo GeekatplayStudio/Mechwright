@@ -73,8 +73,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
         t("export_by_colour", "For printers with one nozzle: write one STL per colour into a folder, all in the same position so they line up in the slicer, with a text file listing which colour is which and between which heights each colour is used.", schema(&[
             ("folder", "string", "Absolute path of the folder to write. It is created if missing.", true),
         ]), false),
-        t("animate", "Record a GIF of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following. Changes nothing.", schema(&[
-            ("path", "string", "Absolute path ending in .gif.", true),
+        t("animate", "Record a GIF or MP4 of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following. Changes nothing.", schema(&[
+            ("path", "string", "Absolute path ending in .gif, or in .mp4 when ffmpeg is installed.", true),
             ("joint", "integer", "Joint to move. Left out, the model turns on a turntable instead.", false),
             ("from", "number", "Joint value in the first frame, degrees or mm. Default 0.", false),
             ("to", "number", "Joint value in the last frame. Default 360.", false),
@@ -179,6 +179,43 @@ pub(super) fn explode(meshes: &mut [(TriMesh, [u8; 3])], factor: f64) {
     }
 }
 
+/// Write the pictures as an MP4 with ffmpeg, which must be installed and
+/// on the PATH. The pictures go to it as raw pixels; nothing else is read.
+fn video_file(path: &std::path::Path, pictures: &[Vec<u8>], width: u32, height: u32, frame_ms: u32) -> Result<u64> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    // Video sizes must be even.
+    let (w, h) = (width & !1, height & !1);
+    let rate = format!("{:.3}", 1000.0 / f64::from(frame_ms));
+    let size = format!("{width}x{height}");
+    let crop = format!("crop={w}:{h}:0:0");
+    let mut command = Command::new("ffmpeg");
+    // No console window flashing up beside the app.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let mut child = command
+        .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &size, "-r", &rate, "-i", "-", "-vf", &crop, "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| bad("an MP4 needs ffmpeg, which was not found on this computer; install it, or record a .gif instead"))?;
+    if let Some(mut pipe) = child.stdin.take() {
+        for p in pictures {
+            if pipe.write_all(p).is_err() {
+                break;
+            }
+        }
+    }
+    let done = child.wait_with_output().map_err(|e| bad(format!("ffmpeg did not finish: {e}")))?;
+    if !done.status.success() {
+        let _ = std::fs::remove_file(path);
+        return Err(bad("ffmpeg could not write the video; check that the folder can be written to"));
+    }
+    Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
+}
+
 fn hex(c: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
@@ -197,7 +234,7 @@ impl Session {
     }
 
     /// Add the pieces of a mechanism with their joints and links.
-    fn add_pieces(&mut self, pieces: Vec<mechanisms::Piece>, args: &Value) -> Result<Value> {
+    pub(super) fn add_pieces(&mut self, pieces: Vec<mechanisms::Piece>, args: &Value) -> Result<Value> {
         let at = DVec3::from_array(arg::<[f64; 3]>(args, "position")?.unwrap_or_default());
         let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
         let (mut parts, mut joints) = (Vec::new(), Vec::new());
@@ -649,8 +686,9 @@ impl Session {
     fn animate(&mut self, args: &Value) -> Result<Value> {
         use crate::snapshot::{View, render};
         let path: PathBuf = need::<String>(args, "path")?.into();
-        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif")) {
-            return Err(bad("`path` must end in .gif"));
+        let video = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+        if !video && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif")) {
+            return Err(bad("`path` must end in .gif or .mp4"));
         }
         let frames = arg::<u32>(args, "frames")?.unwrap_or(36).clamp(2, 120);
         let explode_by = arg::<f64>(args, "explode")?.unwrap_or(0.0);
@@ -682,7 +720,12 @@ impl Session {
                 self.doc = saved;
             }
         }
-        let file = crate::gif::animation(&pictures, view.width, view.height, arg::<u32>(args, "frame_ms")?.unwrap_or(80));
+        let frame_ms = arg::<u32>(args, "frame_ms")?.unwrap_or(80).clamp(10, 5000);
+        if video {
+            let bytes = video_file(&path, &pictures, view.width, view.height, frame_ms)?;
+            return Ok(json!({"path": path, "frames": frames, "width": view.width, "height": view.height, "bytes": bytes}));
+        }
+        let file = crate::gif::animation(&pictures, view.width, view.height, frame_ms);
         export::write_atomic(&path, &file)?;
         Ok(json!({"path": path, "frames": frames, "width": view.width, "height": view.height, "bytes": file.len()}))
     }
