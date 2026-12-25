@@ -645,7 +645,7 @@ Smallest distance between the surfaces of two parts, in mm. 0 means they touch o
 
 ## `export`
 
-Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres and separate parts), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.
+Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|

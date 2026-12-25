@@ -1369,8 +1369,8 @@ dependencies = [
  "serde",
  "serde_json",
  "stl_io",
- "threemf",
  "ttf-parser",
+ "zip",
 ]
 
 [[package]]
@@ -2559,16 +2559,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quick-xml"
-version = "0.42.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
-dependencies = [
- "memchr",
- "serde",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3109,18 +3099,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "threemf"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7bb9d8a02944be801b2d113eee6330f73b8669445fb5f3b28e842f06b16f73"
-dependencies = [
- "quick-xml 0.42.0",
- "serde",
- "thiserror 2.0.24",
- "zip",
-]
-
-[[package]]
 name = "tiff"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3504,7 +3482,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml 0.41.0",
+ "quick-xml",
  "quote",
 ]
 

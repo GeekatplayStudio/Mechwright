@@ -17,7 +17,7 @@ Written in Rust. Windows is the main platform; the code is also meant to build o
 - Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
-- Export to 3MF, STL, OBJ, GLB and PLY: everything in one file, one file per part, or a ZIP pack. A printability check runs on every part.
+- Export to 3MF, STL, OBJ, GLB and PLY: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer. A printability check runs on every part.
 - Split a model into its pieces and lay them out on the print plate in one step.
 - Control from AI assistants over MCP, and from scripts over the command line.
 - Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.

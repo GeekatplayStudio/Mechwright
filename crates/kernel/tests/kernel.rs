@@ -261,6 +261,31 @@ fn exports_are_well_formed() {
     assert_eq!(stl.len(), 84 + 12 * 50);
     let threemf = export::threemf_bytes(&[("a".into(), &mesh), ("b".into(), &mesh)]).unwrap();
     assert_eq!(&threemf[..2], b"PK");
+    // Colour and material travel with each part; equal ones share a filament.
+    let blue = export::Finish::new([30, 136, 229], Some("PETG"));
+    let red = export::Finish::new([229, 57, 53], Some("PLA"));
+    let parts = [("a <1>".to_string(), &mesh), ("b".to_string(), &mesh), ("c".to_string(), &mesh)];
+    let bytes = export::threemf_finished(&parts, &[blue.clone(), red, blue]).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut read = |name: &str| {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut text).unwrap();
+        text
+    };
+    let model = read("3D/3dmodel.model");
+    assert!(model.contains("unit=\"millimeter\""));
+    assert!(model.contains("<base name=\"PETG #1E88E5\" displaycolor=\"#1E88E5FF\"/>"));
+    assert!(model.contains("<base name=\"PLA #E53935\" displaycolor=\"#E53935FF\"/>"));
+    assert_eq!(model.matches("<base ").count(), 2);
+    assert!(model.contains("name=\"a &lt;1&gt;\" pid=\"5\" pindex=\"0\""));
+    assert!(model.contains("name=\"b\" pid=\"5\" pindex=\"1\""));
+    assert!(model.contains("name=\"c\" pid=\"5\" pindex=\"0\""));
+    assert_eq!(model.matches("<component ").count(), 3);
+    assert_eq!(model.matches("<item ").count(), 1);
+    assert_eq!(model.matches("<triangle ").count(), 36);
+    let settings = read("Metadata/model_settings.config");
+    assert_eq!(settings.matches("key=\"extruder\" value=\"1\"").count(), 3); // the assembly, a and c
+    assert_eq!(settings.matches("key=\"extruder\" value=\"2\"").count(), 1);
     let dir = std::env::temp_dir().join(format!("gp_kernel_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("out.3mf");
@@ -285,4 +310,73 @@ fn bad_dimensions_are_errors_not_panics() {
     ] {
         assert!(build(&sh, &Fill::Solid, &NoFonts).is_err());
     }
+}
+
+#[test]
+fn files_for_printing_have_no_triangles_without_area() {
+    use gp_kernel::TriMesh;
+    // A box whose top has a point a billionth of a millimetre from a corner
+    // and another in the middle of a side: closed, but with flat triangles.
+    let b = solid(&Shape::Box { size: [10.0; 3] }, Fill::Solid).mesh();
+    let top: Vec<u32> = (0..b.positions.len() as u32).filter(|&i| b.positions[i as usize][2] > 9.0).collect();
+    assert_eq!(top.len(), 4);
+    let mut m = b.clone();
+    // Split every triangle on one top side at a new point; give it no height.
+    let (a, c) = {
+        let t = b.tris.iter().find(|t| t.iter().filter(|i| top.contains(i)).count() == 3).unwrap();
+        (t[0], t[1])
+    };
+    let (pa, pc) = (b.positions[a as usize], b.positions[c as usize]);
+    let near = m.positions.len() as u32;
+    m.positions.push([pa[0] + (pc[0] - pa[0]) * 1e-10, pa[1] + (pc[1] - pa[1]) * 1e-10, pa[2]]);
+    let mid = m.positions.len() as u32;
+    m.positions.push([(pa[0] + pc[0]) / 2.0, (pa[1] + pc[1]) / 2.0, pa[2]]);
+    let mut tris = Vec::new();
+    for t in &b.tris {
+        let k = (0..3).find(|&k| (t[k] == a && t[(k + 1) % 3] == c) || (t[k] == c && t[(k + 1) % 3] == a));
+        match k {
+            None => tris.push(*t),
+            Some(k) => {
+                let (from, to, far) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                let chain = if from == a { [a, near, mid, c] } else { [c, mid, near, a] };
+                assert_eq!((chain[0], chain[3]), (from, to));
+                for w in chain.windows(2) {
+                    tris.push([w[0], w[1], far]);
+                }
+            }
+        }
+    }
+    m.tris = tris;
+    assert!(m.report().is_printable());
+    assert_eq!(m.slivers(1e-6), 2);
+    let welded = m.welded(1e-6);
+    assert!(welded.report().is_printable());
+    assert_eq!(welded.slivers(1e-6), 0);
+    assert_eq!(welded.tris.len(), m.tris.len() - 2);
+
+    // A point in the middle of a side that only one of the two triangles
+    // there uses, and a triangle of no area filling the gap: removed by
+    // turning the side, without moving anything.
+    let mut flat = b.clone();
+    let on = flat.positions.len() as u32;
+    flat.positions.push([(pa[0] + pc[0]) / 2.0, (pa[1] + pc[1]) / 2.0, pa[2]]);
+    let other = flat.tris.iter().position(|t| (0..3).any(|k| t[k] == c && t[(k + 1) % 3] == a)).unwrap();
+    let far = *flat.tris[other].iter().find(|&&i| i != a && i != c).unwrap();
+    flat.tris[other] = [c, on, far];
+    flat.tris.push([on, a, far]);
+    flat.tris.push([c, a, on]);
+    assert!(flat.report().is_printable());
+    assert_eq!(flat.slivers(1e-6), 1);
+    let turned = flat.without_flat_triangles(1e-6);
+    assert!(turned.report().is_printable());
+    assert_eq!(turned.slivers(1e-6), 0);
+    assert_eq!((turned.tris.len(), turned.positions.len()), (flat.tris.len(), flat.positions.len()));
+
+    // Every way out of the program goes through `print_mesh`.
+    let wheel = solid(&Shape::Cylinder { radius: 10.0, top_radius: 10.0, height: 5.0, segments: 48 }, Fill::Solid);
+    let cut = wheel.boolean(&solid(&Shape::Box { size: [4.0, 30.0, 10.0] }, Fill::Solid), gp_kernel::mesh::BoolOp::Subtract).unwrap();
+    let out = cut.print_mesh();
+    assert!(out.report().is_printable());
+    assert_eq!(out.slivers(gp_kernel::Solid::PRINT_TOLERANCE), 0);
+    let _: &TriMesh = &out;
 }

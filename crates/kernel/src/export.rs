@@ -50,45 +50,123 @@ pub fn stl_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
-    use threemf::model::{Item, Mesh, Model, Object, Triangle, Triangles, Vertex, Vertices};
-    let mut model: Option<Model> = None;
-    for (i, (name, m)) in parts.iter().enumerate() {
-        let mesh = Mesh {
-            vertices: Vertices {
-                vertex: m.positions.iter().map(|p| Vertex { x: p[0], y: p[1], z: p[2] }).collect(),
-            },
-            triangles: Triangles {
-                triangle: m
-                    .tris
-                    .iter()
-                    .map(|t| Triangle { v1: t[0] as usize, v2: t[1] as usize, v3: t[2] as usize })
-                    .collect(),
-            },
-        };
-        match &mut model {
-            None => {
-                let mut md: Model = mesh.into();
-                md.resources.object[0].name = Some(name.clone());
-                model = Some(md);
-            }
-            Some(md) => {
-                let id = i + 1;
-                md.resources.object.push(Object {
-                    id,
-                    name: Some(name.clone()),
-                    mesh: Some(mesh),
-                    ..Default::default()
-                });
-                let item = Item { objectid: id, transform: None, partnumber: None };
-                md.build.item.push(item);
-            }
+/// How a part is to be printed: its colour and, when one is set, the name
+/// of its material ("PLA", "PETG").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Finish {
+    pub color: [u8; 3],
+    pub material: Option<String>,
+}
+
+impl Finish {
+    /// The colour of a part with no colour of its own.
+    pub const GREY: [u8; 3] = [185, 190, 198];
+
+    pub fn new(color: [u8; 3], material: Option<&str>) -> Self {
+        Finish { color, material: material.map(str::to_string) }
+    }
+}
+
+fn xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
         }
     }
-    let model = model.ok_or(KernelError::Empty)?;
-    let mut buf = Cursor::new(Vec::new());
-    threemf::write(&mut buf, model).map_err(io)?;
-    Ok(buf.into_inner())
+    out
+}
+
+/// 3MF without colours: every part grey, no material named.
+pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
+    threemf_finished(parts, &[])
+}
+
+/// 3MF with each part's colour and material. Parts stay separate bodies of
+/// one assembly, so a slicer keeps them where the design put them.
+///
+/// Colours are written twice: as the standard's base materials, which every
+/// reader of colour understands, and as a filament number a part in
+/// `Metadata/model_settings.config`, which is what Bambu Studio and Orca
+/// Slicer go by. Parts of one colour and material share a filament; the
+/// material's name is in the base material's name ("PETG #1E88E5").
+pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
+    use std::fmt::Write as _;
+    let parts: Vec<(usize, &(String, &TriMesh))> = parts.iter().enumerate().filter(|(_, p)| !p.1.tris.is_empty()).collect();
+    if parts.is_empty() {
+        return Err(KernelError::Empty);
+    }
+    let grey = Finish { color: Finish::GREY, material: None };
+    // One filament for each colour and material in use, in order of first use.
+    let mut filaments: Vec<&Finish> = Vec::new();
+    let mut slot_of = Vec::with_capacity(parts.len());
+    for (i, _) in &parts {
+        let finish = finishes.get(*i).unwrap_or(&grey);
+        let slot = filaments.iter().position(|f| *f == finish).unwrap_or_else(|| {
+            filaments.push(finish);
+            filaments.len() - 1
+        });
+        slot_of.push(slot);
+    }
+    let assembly = parts.len() + 1;
+    let materials = parts.len() + 2;
+
+    let mut model = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n<resources>\n",
+    );
+    let _ = writeln!(model, "<basematerials id=\"{materials}\">");
+    for f in &filaments {
+        let hex = format!("#{:02X}{:02X}{:02X}", f.color[0], f.color[1], f.color[2]);
+        let name = match &f.material {
+            Some(material) => format!("{material} {hex}"),
+            None => hex.clone(),
+        };
+        let _ = writeln!(model, "<base name=\"{}\" displaycolor=\"{hex}FF\"/>", xml(&name));
+    }
+    model.push_str("</basematerials>\n");
+    let mut settings = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n<object id=\"{assembly}\">\n<metadata key=\"extruder\" value=\"{}\"/>\n",
+        slot_of[0] + 1
+    );
+    for (k, (_, (name, mesh))) in parts.iter().enumerate() {
+        let (id, name) = (k + 1, xml(name));
+        let _ = writeln!(model, "<object id=\"{id}\" type=\"model\" name=\"{name}\" pid=\"{materials}\" pindex=\"{}\"><mesh><vertices>", slot_of[k]);
+        for p in &mesh.positions {
+            let _ = writeln!(model, "<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>", p[0], p[1], p[2]);
+        }
+        model.push_str("</vertices><triangles>\n");
+        for t in &mesh.tris {
+            let _ = writeln!(model, "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>", t[0], t[1], t[2]);
+        }
+        model.push_str("</triangles></mesh></object>\n");
+        let _ = writeln!(
+            settings,
+            "<part id=\"{id}\" subtype=\"normal_part\">\n<metadata key=\"name\" value=\"{name}\"/>\n<metadata key=\"extruder\" value=\"{}\"/>\n</part>",
+            slot_of[k] + 1
+        );
+    }
+    settings.push_str("</object>\n</config>\n");
+    // The assembly has no name of its own, so a slicer shows the file's.
+    let _ = writeln!(model, "<object id=\"{assembly}\" type=\"model\"><components>");
+    for k in 0..parts.len() {
+        let _ = writeln!(model, "<component objectid=\"{}\"/>", k + 1);
+    }
+    let _ = writeln!(model, "</components></object>\n</resources>\n<build><item objectid=\"{assembly}\"/></build>\n</model>");
+
+    const TYPES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/><Default Extension=\"config\" ContentType=\"application/xml\"/></Types>\n";
+    const RELS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>\n";
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, text) in [("[Content_Types].xml", TYPES), ("_rels/.rels", RELS), ("3D/3dmodel.model", &model), ("Metadata/model_settings.config", &settings)] {
+        zip.start_file(name, options).map_err(io)?;
+        zip.write_all(text.as_bytes()).map_err(io)?;
+    }
+    Ok(zip.finish().map_err(io)?.into_inner())
 }
 
 /// Wavefront OBJ: text, one named object a part, millimetres, Z up.
@@ -174,7 +252,7 @@ pub fn glb_bytes(parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec
         let accessor = accessors.len();
         accessors.push(json!({"bufferView": view, "componentType": 5126, "count": m.positions.len(), "type": "VEC3", "min": lo, "max": hi}));
         accessors.push(json!({"bufferView": view + 1, "componentType": 5125, "count": m.tris.len() * 3, "type": "SCALAR"}));
-        let c = colors.get(i).copied().unwrap_or([185, 190, 198]);
+        let c = colors.get(i).copied().unwrap_or(Finish::GREY);
         // Colours are stored linear, not as the screen shows them.
         let linear = c.map(|v| (f64::from(v) / 255.0).powf(2.2));
         let material = materials.len();
@@ -282,7 +360,7 @@ pub enum Format {
 
 /// Every mesh format, with its file extension and what it is for.
 pub const FORMATS: [(Format, &str, &str); 5] = [
-    (Format::ThreeMf, "3mf", "3MF: for slicers; keeps millimetres and separate parts"),
+    (Format::ThreeMf, "3mf", "3MF: for slicers; keeps millimetres, separate parts, and each part's colour and material"),
     (Format::Stl, "stl", "STL: read by everything; one merged mesh"),
     (Format::Obj, "obj", "OBJ: for modelling programs; keeps part names"),
     (Format::Glb, "glb", "GLB (binary glTF): for viewers, the web and game engines; keeps colours"),
@@ -305,15 +383,15 @@ impl Format {
     }
 }
 
-/// The parts as one file of the given format. `colors`, one a part, are
+/// The parts as one file of the given format. `finishes`, one a part, are
 /// used by the formats that keep them; it may be shorter than `parts`.
-pub fn bytes(format: Format, parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec<u8>> {
+pub fn bytes(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
     let merged = || parts.iter().map(|(_, m)| *m).collect::<Vec<_>>();
     match format {
         Format::Stl => stl_bytes(&merged()),
-        Format::ThreeMf => threemf_bytes(parts),
+        Format::ThreeMf => threemf_finished(parts, finishes),
         Format::Obj => obj_bytes(parts),
-        Format::Glb => glb_bytes(parts, colors),
+        Format::Glb => glb_bytes(parts, &finishes.iter().map(|f| f.color).collect::<Vec<_>>()),
         Format::Ply => ply_bytes(&merged()),
     }
 }
@@ -325,11 +403,11 @@ pub fn safe_name(name: &str) -> String {
 }
 
 /// One file a part, in the given format, as a ZIP pack.
-pub fn pack(format: Format, parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec<u8>> {
+pub fn pack(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
     let mut files = Vec::new();
     for (i, part) in parts.iter().enumerate() {
-        let color = colors.get(i).copied().map(|c| vec![c]).unwrap_or_default();
-        let data = bytes(format, std::slice::from_ref(part), &color)?;
+        let finish = finishes.get(i).map(std::slice::from_ref).unwrap_or_default();
+        let data = bytes(format, std::slice::from_ref(part), finish)?;
         files.push((format!("{:02}_{}.{}", i + 1, safe_name(&part.0), format.extension()), data));
     }
     pack_bytes(&files)
@@ -340,6 +418,6 @@ pub fn export(path: &Path, parts: &[(String, &TriMesh)]) -> Result<()> {
 }
 
 /// Write the parts to `path` in the format its extension names.
-pub fn export_colored(path: &Path, parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<()> {
-    write_atomic(path, &bytes(Format::from_path(path), parts, colors)?)
+pub fn export_colored(path: &Path, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<()> {
+    write_atomic(path, &bytes(Format::from_path(path), parts, finishes)?)
 }

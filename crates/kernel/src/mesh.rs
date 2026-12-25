@@ -139,6 +139,47 @@ impl Solid {
             .map(|h| (dv3(h.position), dv3(h.normal)))
     }
 
+    /// Points closer than this, in millimetres, are one point in a file for
+    /// printing: a thousandth of the finest step any printer takes.
+    pub const PRINT_TOLERANCE: f64 = 1e-6;
+
+    /// The mesh to write to a file. Cutting and joining leave points a
+    /// billionth of a millimetre apart, and with them triangles of no
+    /// area: still a closed surface, but programs that throw such
+    /// triangles away then find holes. Here those points are merged.
+    pub fn print_mesh(&self) -> TriMesh {
+        let mesh = self.mesh();
+        if mesh.slivers(Self::PRINT_TOLERANCE) == 0 {
+            return mesh;
+        }
+        // Tidying must never cost a closed surface, so each step is kept
+        // only if the result is still one.
+        let mut best = mesh;
+        let welded = best.welded(Self::PRINT_TOLERANCE);
+        if welded.report().is_printable() {
+            best = welded;
+        } else {
+            // Where plain merging would pinch the surface, the library's own
+            // tidying knows which points may go.
+            let simpler = self.0.simplify(Self::PRINT_TOLERANCE);
+            let same = (simpler.volume() - self.0.volume()).abs() <= 1e-6 * self.0.volume().abs().max(1.0);
+            if simpler.status() == MError::NoError && !simpler.is_empty() && same {
+                let simpler = Solid(simpler).mesh();
+                let welded = simpler.welded(Self::PRINT_TOLERANCE);
+                if welded.report().is_printable() {
+                    best = welded;
+                } else if simpler.report().is_printable() && simpler.slivers(Self::PRINT_TOLERANCE) < best.slivers(Self::PRINT_TOLERANCE) {
+                    best = simpler;
+                }
+            }
+        }
+        let flipped = best.without_flat_triangles(Self::PRINT_TOLERANCE);
+        if flipped.report().is_printable() {
+            best = flipped;
+        }
+        best
+    }
+
     pub fn mesh(&self) -> TriMesh {
         let gl = self.0.get_mesh_gl64(-1);
         let stride = (gl.num_prop as usize).max(3);
@@ -252,7 +293,129 @@ impl TriMesh {
 
     /// Edges where the surface bends by more than `angle_deg`: the outlines a
     /// drawing would show. Coplanar triangulation edges are left out.
-    pub fn feature_edges(&self, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
+    /// The mesh with points no further apart than `tolerance` made one
+    /// point, and the triangles that closes up removed.
+    pub fn welded(&self, tolerance: f64) -> TriMesh {
+        use std::collections::HashMap;
+        fn root(parent: &mut [u32], mut i: u32) -> u32 {
+            while parent[i as usize] != i {
+                parent[i as usize] = parent[parent[i as usize] as usize];
+                i = parent[i as usize];
+            }
+            i
+        }
+        let cell = |p: &[f64; 3]| p.map(|c| (c / tolerance).floor() as i64);
+        let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        for (i, p) in self.positions.iter().enumerate() {
+            grid.entry(cell(p)).or_default().push(i as u32);
+        }
+        let mut parent: Vec<u32> = (0..self.positions.len() as u32).collect();
+        for (i, p) in self.positions.iter().enumerate() {
+            let c = cell(p);
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let Some(near) = grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]) else { continue };
+                        for &j in near {
+                            if j as usize > i && (self.p(j) - self.p(i as u32)).length() <= tolerance {
+                                let (a, b) = (root(&mut parent, i as u32), root(&mut parent, j));
+                                parent[a.max(b) as usize] = a.min(b);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut new_index = vec![u32::MAX; self.positions.len()];
+        let mut out = TriMesh::default();
+        for t in &self.tris {
+            let t = t.map(|i| root(&mut parent, i));
+            if t[0] == t[1] || t[1] == t[2] || t[2] == t[0] {
+                continue;
+            }
+            out.tris.push(t.map(|i| {
+                if new_index[i as usize] == u32::MAX {
+                    new_index[i as usize] = out.positions.len() as u32;
+                    out.positions.push(self.positions[i as usize]);
+                }
+                new_index[i as usize]
+            }));
+        }
+        out
+    }
+
+    /// The mesh with its flat triangles gone: one whose third point lies on
+    /// its longest side has no area, and is removed by turning that side to
+    /// run from the point to the far corner of the triangle next door.
+    /// Points stay where they are.
+    pub fn without_flat_triangles(&self, height: f64) -> TriMesh {
+        use std::collections::HashMap;
+        let mut out = self.clone();
+        let flat = |m: &TriMesh, t: [u32; 3]| {
+            let (a, b, c) = (m.p(t[0]), m.p(t[1]), m.p(t[2]));
+            let longest = (b - a).length().max((c - b).length()).max((a - c).length());
+            longest <= 0.0 || (b - a).cross(c - a).length() / longest < height
+        };
+        for _ in 0..4 {
+            // Each directed side, and the triangle and corner it starts at.
+            let mut side: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
+            for (i, t) in out.tris.iter().enumerate() {
+                for k in 0..3 {
+                    side.insert((t[k], t[(k + 1) % 3]), (i, k));
+                }
+            }
+            let mut touched = vec![false; out.tris.len()];
+            let mut changed = false;
+            for i in 0..out.tris.len() {
+                let t = out.tris[i];
+                if touched[i] || !flat(&out, t) {
+                    continue;
+                }
+                // The longest side runs a -> b; c is the point lying on it.
+                let k = (0..3)
+                    .max_by(|&x, &y| {
+                        let len = |k: usize| (out.p(t[(k + 1) % 3]) - out.p(t[k])).length();
+                        len(x).total_cmp(&len(y))
+                    })
+                    .unwrap_or(0);
+                let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                let Some(&(j, kj)) = side.get(&(b, a)) else { continue };
+                let d = out.tris[j][(kj + 2) % 3];
+                // Turning the side must not make a side that is already there.
+                if touched[j] || j == i || d == c || side.contains_key(&(c, d)) || side.contains_key(&(d, c)) {
+                    continue;
+                }
+                let (first, second) = ([a, d, c], [d, b, c]);
+                if flat(&out, first) || flat(&out, second) {
+                    continue;
+                }
+                out.tris[i] = first;
+                out.tris[j] = second;
+                touched[i] = true;
+                touched[j] = true;
+                changed = true;
+            }
+            if !changed {
+                break;
+            }
+        }
+        out
+    }
+
+    /// How many triangles are too thin to have an area: lower than
+    /// `height` millimetres over their longest side.
+    pub fn slivers(&self, height: f64) -> usize {
+        self.tris
+            .iter()
+            .filter(|t| {
+                let (a, b, c) = (self.p(t[0]), self.p(t[1]), self.p(t[2]));
+                let longest = (b - a).length().max((c - b).length()).max((a - c).length());
+                longest <= 0.0 || (b - a).cross(c - a).length() / longest < height
+            })
+            .count()
+    }
+
+        pub fn feature_edges(&self, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
         let cos_limit = angle_deg.to_radians().cos();
         let mut first: HashMap<(u32, u32), DVec3> = HashMap::new();
         let mut out = Vec::new();

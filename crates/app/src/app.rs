@@ -754,7 +754,7 @@ impl App {
 
     /// The selection, or everything visible when nothing is selected, as
     /// meshes in world space, and the names of parts that are not printable.
-    fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<[u8; 3]>, Vec<String>) {
+    fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>) {
         let ids: Vec<Id> = if self.selection.is_empty() {
             // Stand-in boards are for designing around, not for printing.
             self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect()
@@ -770,19 +770,19 @@ impl App {
                 broken.push(part.name.clone());
                 continue;
             };
-            let mesh = solid.transformed(&self.doc.pose(part)).mesh();
+            let mesh = solid.transformed(&self.doc.pose(part)).print_mesh();
             if !mesh.report().is_printable() {
                 broken.push(part.name.clone());
             }
             meshes.push((part.name.clone(), mesh));
-            colors.push(part.color);
+            colors.push(part.finish());
         }
         (meshes, colors, broken)
     }
 
     /// What an export has to offer: the meshes with their colours, the
     /// project's name for the file, and the parts that are not printable.
-    fn export_ready(&mut self) -> Option<(Vec<(String, TriMesh)>, Vec<[u8; 3]>, Vec<String>, String)> {
+    fn export_ready(&mut self) -> Option<(Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>, String)> {
         let (meshes, colors, broken) = self.export_meshes();
         if meshes.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
@@ -1182,7 +1182,7 @@ impl App {
     /// Write the design as 3MF and hand it to Meshwright for checking.
     pub fn send_to_meshwright(&mut self) {
         use crate::link::{MeshwrightError, Sent};
-        let (meshes, _, _) = self.export_meshes();
+        let (meshes, finishes, _) = self.export_meshes();
         if meshes.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
             return;
@@ -1192,7 +1192,7 @@ impl App {
         let _ = std::fs::create_dir_all(&dir);
         let file = dir.join(format!("{stem}.3mf"));
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        if let Err(e) = export::export(&file, &refs) {
+        if let Err(e) = export::export_colored(&file, &refs, &finishes) {
             self.fail(trf("toast-save-failed", &[&e]));
             return;
         }

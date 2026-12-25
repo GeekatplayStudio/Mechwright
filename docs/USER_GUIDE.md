@@ -166,7 +166,7 @@ Projects are saved as `.gpb` files. If parts are selected, only those are export
 
 | Format | Good for | Notes |
 |---|---|---|
-| 3MF | Slicers | Recommended. Records millimetres and keeps parts separate. |
+| 3MF | Slicers | Recommended. Records millimetres, keeps parts separate, and carries each part's colour and material. |
 | STL | Anything | One merged mesh, no units or names. |
 | OBJ | Modelling programs | Keeps part names. Millimetres, Z up. |
 | GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
@@ -175,6 +175,10 @@ Projects are saved as `.gpb` files. If parts are selected, only those are export
 The File menu offers three ways to write them:
 
 - **Export 3MF / Export STL / Export as**: all the parts in one file.
+
+**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from the file, so check that filament 1, 2, 3 and so on are the materials named. Give parts a material before exporting if you want it written.
+
+Every file for printing is tidied as it is written: points closer than a millionth of a millimetre are merged and triangles with no area removed, so that programs which check meshes strictly do not report holes.
 - **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.
 - **Export a pack (ZIP)**: the same files, together in one ZIP archive that is easy to send or upload.
 

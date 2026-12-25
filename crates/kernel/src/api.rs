@@ -353,7 +353,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("b", "integer", "Second part id.", true),
             ("search", "number", "Give up beyond this distance, mm. Default 100.", false),
         ]), true),
-        t("export", "Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres and separate parts), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.", schema(&[
+        t("export", "Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.", schema(&[
             ("path", "string", "Absolute path ending in .3mf, .stl, .obj, .glb, .ply or .zip.", true),
             ("ids", "ids", "Part ids. Default: every visible part except stand-in boards. Give one id to export a single part.", false),
             ("separate", "boolean", "Write one file per part next to each other, named after `path` with the part's number and name added. Default false.", false),
@@ -1675,12 +1675,12 @@ impl Session {
                 let (mut meshes, mut colors) = (Vec::new(), Vec::new());
                 for id in ids {
                     let part = self.part(id)?;
-                    let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).mesh();
+                    let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
                     if !mesh.report().is_printable() {
                         return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", id, part.name)));
                     }
                     meshes.push((part.name.clone(), mesh));
-                    colors.push(part.color);
+                    colors.push(part.finish());
                 }
                 if meshes.is_empty() {
                     return Err(KernelError::Empty);

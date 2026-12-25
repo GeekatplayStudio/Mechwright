@@ -31,6 +31,14 @@ pub struct Part {
     pub parent: Option<Id>,
 }
 
+impl Part {
+    /// The part's colour and the name of its material, for export.
+    pub fn finish(&self) -> crate::export::Finish {
+        let material = self.material.as_ref().map(|id| crate::materials::find(id).map_or_else(|| id.clone(), |m| m.name.clone()));
+        crate::export::Finish { color: self.color, material }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JointKind {
     /// Turns about the axis; `value` is in degrees.
