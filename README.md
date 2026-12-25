@@ -17,6 +17,12 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
 - Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
+- Ready-made mechanisms: planetary gear sets, cams, ratchets, Geneva drives, print-in-place pin hinges, dovetail slides and screw bosses, each placed assembled with its joints.
+- Checks before printing: places that start in mid-air and steep overhangs, gaps too small to stay open on a print-in-place model, and an estimate of filament weight and print time.
+- Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One STL per colour for single-nozzle printers.
+- Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
+- Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
+- Copy, cut and paste between projects; hide, show and isolate parts; view keys.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
 - Ready-made boxes, cylinders, cones, spheres, ovals, pyramids and prisms, solid or hollow with a set wall thickness, with optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.

@@ -412,3 +412,105 @@ fn exports_every_format_packs_and_splits() {
     assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn mechanisms_come_with_joints_and_do_not_clash() {
+    let mut s = session();
+    let gears = ok(&mut s, "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18}));
+    assert_eq!(gears["parts"].as_array().unwrap().len(), 5);
+    assert_eq!(gears["ring_teeth"], 48);
+    let sun = gears["parts"][0]["joint"].clone();
+    ok(&mut s, "set_joint", json!({"joint": sun, "value": 37}));
+    let joints = ok(&mut s, "list_joints", json!({}));
+    assert!((joints["joints"][4]["value"].as_f64().unwrap() + 37.0 * 12.0 / 48.0).abs() < 1e-6, "the ring follows the sun");
+    let fit = ok(&mut s, "check_fit", json!({}));
+    assert!(fit["collisions"].as_array().unwrap().iter().all(|c| c["overlap_mm3"].as_f64().unwrap() < 0.5), "{fit}");
+    ok(&mut s, "add_ratchet", json!({"teeth": 16, "diameter": 40, "position": [120, 0, 0]}));
+    ok(&mut s, "add_geneva", json!({"slots": 6, "crank_radius": 15, "position": [0, 120, 0]}));
+    ok(&mut s, "add_cam", json!({"base_radius": 10, "lift": 4, "position": [120, 120, 0]}));
+    ok(&mut s, "add_dovetail", json!({"length": 30, "position": [200, 0, 0]}));
+    let boss = ok(&mut s, "add_boss", json!({"size": "M3", "position": [200, 60, 0]}));
+    assert_eq!(boss["hole_diameter"], 4.0);
+    let hinge = ok(&mut s, "add_pin_hinge", json!({"length": 40, "position": [200, 120, 0]}));
+    let (a, b) = (hinge["parts"][0]["id"].clone(), hinge["parts"][1]["id"].clone());
+    let close = ok(&mut s, "check_clearance", json!({"ids": [a, b], "min_gap": 0.5}));
+    assert_eq!(close["too_close"].as_array().unwrap().len(), 1, "a 0.3 mm hinge gap is under 0.5");
+    let open = ok(&mut s, "check_clearance", json!({"ids": [a, b]}));
+    assert!(open["too_close"].as_array().unwrap().is_empty(), "{open}");
+    assert!(s.call("add_planetary_gears", &json!({"module": 1.5, "sun_teeth": 13, "planet_teeth": 18})).is_err());
+    let list = ok(&mut s, "list_parts", json!({}));
+    assert!(list["parts"].as_array().unwrap().iter().all(|p| p["print_ready"] == true));
+}
+
+#[test]
+fn overhangs_clearance_cuts_and_snapping() {
+    let mut s = session();
+    let post = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 30}));
+    let arm = ok(&mut s, "add_box", json!({"width": 30, "depth": 10, "height": 5, "position": [20, 0, 25]}));
+    let joined = ok(&mut s, "combine", json!({"ids": [post["id"], arm["id"]], "operation": "join"}));
+    let hung = ok(&mut s, "add_box", json!({"width": 6, "depth": 6, "height": 6, "position": [60, 0, 12]}));
+    let found = ok(&mut s, "check_overhangs", json!({}));
+    assert_eq!(found["floating"], 1, "{found}");
+    assert!(found["parts"].as_array().unwrap().iter().any(|p| p["id"] == joined["id"] && p["overhang_area_mm2"].as_f64().unwrap() > 200.0), "{found}");
+    // Stood on the arm it rests on another part instead of floating.
+    let moved = ok(&mut s, "snap_parts", json!({"part": hung["id"], "to": joined["id"], "side": "top"}));
+    assert_eq!(moved["position"][2], 30.0);
+    let found = ok(&mut s, "check_overhangs", json!({}));
+    assert_eq!((found["floating"].as_u64(), found["resting_on_other_parts"].as_u64()), (Some(0), Some(1)), "{found}");
+    // A pocket with clearance is larger than the peg that goes in it.
+    let block = ok(&mut s, "add_box", json!({"width": 30, "depth": 30, "height": 10, "position": [0, 80, 0]}));
+    let peg = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 20, "position": [0, 80, 5]}));
+    let cut = ok(&mut s, "cut_with_clearance", json!({"body": block["id"], "tools": [peg["id"]], "clearance": 0.25}));
+    let removed = cut["removed_mm3"].as_f64().unwrap();
+    assert!(removed > 10.0 * 10.0 * 5.0 && removed < 10.7 * 10.7 * 5.35, "{removed}");
+    let gap = ok(&mut s, "measure_gap", json!({"a": block["id"], "b": peg["id"]}));
+    assert!((0.2499..0.31).contains(&gap["gap_mm"].as_f64().unwrap()), "{gap}");
+    ok(&mut s, "set_visibility", json!({"ids": [peg["id"]], "isolate": true}));
+    assert_eq!(ok(&mut s, "set_visibility", json!({"show_all": true}))["hidden"].as_array().unwrap().len(), 0);
+    let fits = ok(&mut s, "fit_clearance", json!({"nozzle": 0.6}));
+    assert_eq!(fits["fits"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn meshes_come_back_in_and_lists_colours_and_animations_go_out() {
+    let dir = std::env::temp_dir().join(format!("mechwright-more-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mut s = session();
+    let a = ok(&mut s, "add_box", json!({"width": 20, "depth": 10, "height": 5, "color": "#ff0000", "name": "Base"}));
+    let b = ok(&mut s, "add_cylinder", json!({"diameter": 8, "height": 12, "position": [0, 0, 5], "color": "#0000ff", "name": "Post"}));
+    ok(&mut s, "set_material", json!({"ids": [a["id"]], "material": "petg"}));
+    for name in ["back.3mf", "back.stl", "back.obj"] {
+        ok(&mut s, "export", json!({"path": file(name)}));
+    }
+    let quads = ok(&mut s, "export", json!({"path": file("quads.obj"), "ids": [a["id"]], "quads": true}));
+    assert_eq!(quads["quads"], 6);
+    let list = ok(&mut s, "parts_list", json!({"infill": 100}));
+    assert!((list["parts"][0]["weight_g"].as_f64().unwrap() - 1.3).abs() < 0.11, "1000 mm3 of PETG: {list}");
+    assert_eq!(list["per_colour"].as_array().unwrap().len(), 2);
+    let colours = ok(&mut s, "export_by_colour", json!({"folder": file("colours")}));
+    assert_eq!(colours["files"].as_array().unwrap().len(), 2);
+    assert_eq!(colours["files"][1]["from_z"], 5.0);
+    let joint = ok(&mut s, "add_joint", json!({"part": b["id"], "kind": "hinge"}));
+    for args in [json!({"path": file("turn.gif"), "frames": 4, "width": 80, "height": 64}), json!({"path": file("move.gif"), "joint": joint["joint"], "to": 90, "frames": 3, "width": 80, "height": 64, "explode": 0.5})] {
+        let gif = ok(&mut s, "animate", args);
+        assert!(std::fs::read(gif["path"].as_str().unwrap()).unwrap().starts_with(b"GIF89a"));
+    }
+    assert_eq!(ok(&mut s, "list_joints", json!({}))["joints"][0]["value"], 0.0, "recording moves nothing");
+    ok(&mut s, "snapshot", json!({"explode": 1.0, "width": 80, "height": 64}));
+    for (name, parts) in [("back.3mf", 2), ("back.stl", 1), ("back.obj", 2)] {
+        let mut fresh = session();
+        let read = ok(&mut fresh, "import_mesh", json!({"path": file(name)}));
+        assert_eq!(read["parts"].as_array().unwrap().len(), parts, "{name}: {read}");
+        let listed = ok(&mut fresh, "list_parts", json!({}));
+        assert!(listed["parts"].as_array().unwrap().iter().all(|p| p["print_ready"] == true), "{name}");
+        if name == "back.3mf" {
+            assert_eq!(listed["parts"][0]["name"], "Base");
+            assert_eq!(listed["parts"][1]["size"], json!([8.0, 8.0, 12.0]));
+        }
+    }
+    assert!(s.call("import_mesh", &json!({"path": file("missing.stl")})).is_err());
+    let spring = ok(&mut s, "spring_info", json!({"kind": "leaf", "material": "petg", "thickness": 1.2, "width": 8, "length": 30, "movement": 2}));
+    assert!(spring["rate"].as_f64().unwrap() > 0.0 && spring["safety_factor"].as_f64().unwrap() > 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

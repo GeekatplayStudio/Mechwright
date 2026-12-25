@@ -18,6 +18,9 @@ use crate::shape::{Fill, Shape, Transform, build};
 use crate::text::FontProvider;
 use crate::{KernelError, Result, export};
 
+#[path = "api_more.rs"]
+mod more;
+
 /// One callable tool: its name, what it does, and its arguments as a JSON
 /// Schema object.
 pub struct ToolSpec {
@@ -160,7 +163,7 @@ fn fields(own: &[Field], more: &[Field]) -> Value {
 pub fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     let id = ("id", "integer", "Part id.", true);
-    vec![
+    let mut all = vec![
         t("new_project", "Start an empty project, discarding the one in memory.", schema(&[]), false),
         t("open_project", "Load a .gpb project file.", schema(&[("path", "string", "Absolute path of the .gpb file.", true)]), false),
         t("save_project", "Save the project as a .gpb file. Without `path`, saves where it was opened from or last saved.", schema(&[("path", "string", "Absolute path to write.", false)]), false),
@@ -382,6 +385,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("ids", "ids", "Part ids. Default: every visible part except stand-in boards. Give one id to export a single part.", false),
             ("separate", "boolean", "Write one file per part next to each other, named after `path` with the part's number and name added. Default false.", false),
             ("format", "string", "For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb or ply.", false),
+            ("quads", "boolean", "For a single .obj: write flat neighbouring triangles as four-sided faces, for sculpting and subdivision programs. Default false.", false),
         ]), false),
         t("split_parts", "Prepare a model for printing piece by piece. Every part made of bodies that do not touch becomes one part per body, and then all the parts are laid side by side on the plate, each resting on Z = 0. A part that is split loses its shape history and its joint; the pieces keep its colour and material.", schema(&[
             ("ids", "ids", "Parts to split and lay out. Default: every visible part except stand-in boards.", false),
@@ -446,6 +450,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("cut_axis", "string", "x, y or z: cut the model open square to this axis.", false),
             ("cut_at", "number", "Where the cut is along that axis, mm. Default 0.", false),
             ("cut_keep_above", "boolean", "Keep the side above the cut instead of the side below. Default false.", false),
+            ("explode", "number", "Push the parts apart from the middle for an exploded view: 0.5 moves each part half its distance further out. Default 0.", false),
             ("width", "integer", "Pixels, 64-1024. Default 640.", false),
             ("height", "integer", "Pixels, 64-1024. Default 480.", false),
             ("path", "string", "Absolute path ending in .png to write the picture to.", false),
@@ -465,7 +470,9 @@ pub fn tools() -> Vec<ToolSpec> {
         t("save_script", "Write down every change made to the project since it was new or opened, as a build script that rebuilds it. Returns the script; with `path`, also writes it to a file. Changes nothing.", schema(&[
             ("path", "string", "Absolute path to write, ending in .mws.", false),
         ]), true),
-    ]
+    ];
+    all.extend(more::tools());
+    all
 }
 
 const GEAR: [Field; 12] = [
@@ -1696,6 +1703,7 @@ impl Session {
                 if drawn.is_empty() {
                     return Err(bad("there is nothing to draw"));
                 }
+                more::explode(&mut drawn, arg::<f64>(args, "explode")?.unwrap_or(0.0));
                 let file = png(&render(&drawn, &view), view.width, view.height);
                 let mut out = json!({"width": view.width, "height": view.height, "parts": drawn.len(), "azimuth": view.azimuth_deg, "elevation": view.elevation_deg});
                 if let Some(path) = arg::<String>(args, "path")? {
@@ -1804,6 +1812,14 @@ impl Session {
                         files.push(file);
                     }
                     return Ok(json!({"files": files, "parts": meshes.len(), "units": "mm"}));
+                }
+                if arg::<bool>(args, "quads")?.unwrap_or(false) {
+                    if export::Format::from_path(&path) != export::Format::Obj {
+                        return Err(bad("`quads` is only for .obj files"));
+                    }
+                    let (bytes, quads) = export::obj_quads_bytes(&refs)?;
+                    export::write_atomic(&path, &bytes)?;
+                    return Ok(json!({"path": path, "parts": meshes.len(), "quads": quads, "triangles_left": triangles - 2 * quads, "units": "mm"}));
                 }
                 export::export_colored(&path, &refs, &colors)?;
                 Ok(json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
@@ -1979,7 +1995,7 @@ impl Session {
                 }
                 Ok(result)
             }
-            other => Err(bad(format!("unknown tool `{other}`"))),
+            other => self.dispatch_more(other, args).unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
         }
     }
 }

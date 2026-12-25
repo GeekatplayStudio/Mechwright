@@ -16,6 +16,7 @@ mod panels;
 mod pie;
 mod render;
 mod skin;
+mod slicers;
 mod ui;
 mod viewport;
 
@@ -146,6 +147,7 @@ Usage:
                                 Run a build script, on an empty project or on
                                 FILE.gpb, and save the result to --out (or back
                                 to --project)
+  mechwright --slicers             List the slicers found on this computer
   mechwright --bambu OUT.3mf --project FILE.gpb
                                 Write a project for Bambu Studio: your printer
                                 and settings from Bambu Studio, each part on a
@@ -180,6 +182,11 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
         }
         "--api-docs" => {
             print!("{}", mcp::api_markdown());
+            Ok(())
+        }
+        "--slicers" => {
+            let list: Vec<_> = slicers::installed().iter().map(|s| serde_json::json!({"name": s.name, "program": s.exe, "full_project": s.project})).collect();
+            println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
             Ok(())
         }
         "--tools" => {

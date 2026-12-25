@@ -84,6 +84,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.load(&path);
                 }
             });
+            if item(ui, true, icon::DOWNLOAD_SIMPLE, tr("file-import-mesh"), None) {
+                app.import_mesh();
+            }
             if item(ui, true, icon::X, tr("file-close-tab"), Some((CMD, Key::W))) {
                 app.guarded(Pending::CloseTab(app.active_tab), &ctx);
             }
@@ -104,6 +107,28 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             }
             if item(ui, true, icon::PRINTER, tr("file-export-bambu"), None) {
                 app.export_bambu();
+            }
+            // Every slicer found on this computer: write the model and open it there.
+            ui.menu_button(format!("{}   {}", icon::PRINTER, tr("file-open-in-slicer")), |ui| {
+                if app.slicers.is_empty() {
+                    ui.label(RichText::new(tr("file-slicer-none")).weak());
+                }
+                let mut chosen = None;
+                for (index, slicer) in app.slicers.iter().enumerate() {
+                    if ui.button(slicer.name).on_hover_text(tr("file-slicer-hint")).clicked() {
+                        chosen = Some(index);
+                        ui.close();
+                    }
+                }
+                if let Some(index) = chosen {
+                    app.open_in_slicer(index);
+                }
+            });
+            if item(ui, true, icon::FILES, tr("file-export-colours"), None) {
+                app.export_by_colour();
+            }
+            if item(ui, !app.doc.parts.is_empty(), icon::PLAY, tr("file-record-turntable"), None) {
+                app.record_turntable();
             }
             // The other formats, and the two ways to get one file per part.
             ui.menu_button(format!("{}   {}", icon::EXPORT, tr("file-export-other")), |ui| {
@@ -150,6 +175,25 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             }
             if item(ui, app.can_redo(), icon::ARROW_CLOCKWISE, tr("edit-redo"), Some((CMD, Key::Y))) {
                 app.redo();
+            }
+            ui.separator();
+            if item(ui, has, icon::COPY, tr("edit-copy"), Some((CMD, Key::C))) {
+                app.copy_selection();
+            }
+            if item(ui, has, icon::COPY, tr("edit-cut"), Some((CMD, Key::X))) {
+                app.cut_selection();
+            }
+            if item(ui, !app.clipboard.is_empty(), icon::COPY, tr("edit-paste"), Some((CMD, Key::V))) {
+                app.paste();
+            }
+            if item(ui, has, icon::X, tr("edit-hide"), Some((Modifiers::NONE, Key::H))) {
+                app.hide_selection();
+            }
+            if item(ui, true, icon::SELECTION_ALL, tr("edit-show-all"), Some((Modifiers::SHIFT, Key::H))) {
+                app.show_all();
+            }
+            if item(ui, has, icon::CUBE_FOCUS, tr("edit-isolate"), Some((Modifiers::ALT, Key::H))) {
+                app.isolate_selection();
             }
             ui.separator();
             if item(ui, has, icon::COPY, tr("edit-duplicate"), Some((CMD, Key::D))) {
@@ -199,6 +243,24 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, true, icon::GEAR, tr("add-gear"), Some((Modifiers::NONE, Key::G))) {
                 open_gear_dialog(app);
             }
+            ui.menu_button(format!("{}   {}", icon::GEAR, tr("add-mechanisms")), |ui| {
+                use serde_json::json;
+                let all = [
+                    ("add-planetary", "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18})),
+                    ("add-cam", "add_cam", json!({"base_radius": 12, "lift": 5})),
+                    ("add-ratchet", "add_ratchet", json!({"teeth": 16, "diameter": 40})),
+                    ("add-geneva", "add_geneva", json!({"slots": 6, "crank_radius": 15})),
+                    ("add-pin-hinge", "add_pin_hinge", json!({"length": 40})),
+                    ("add-dovetail", "add_dovetail", json!({"length": 30})),
+                    ("add-boss", "add_boss", json!({"size": "M3"})),
+                ];
+                for (key, tool, args) in all {
+                    if ui.button(tr(key)).clicked() {
+                        app.add_mechanism(tool, args);
+                        ui.close();
+                    }
+                }
+            });
         });
         ui.menu_button(tr("menu-tools"), |ui| {
             ui.set_min_width(250.0);
@@ -233,6 +295,17 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             }
             if item(ui, true, icon::RULER, tr("tool-measure"), Some((Modifiers::NONE, Key::M))) {
                 app.set_tool(Tool::Measure);
+            }
+            ui.separator();
+            let any = !app.doc.parts.is_empty();
+            if item(ui, any, icon::PRINTER, tr("tool-check-print"), None) {
+                app.check_print();
+            }
+            if item(ui, any, icon::RULER, tr("tool-check-clearance"), None) {
+                app.check_clearance();
+            }
+            if item(ui, any, icon::PACKAGE, tr("tool-parts-list"), None) {
+                app.parts_list();
             }
         });
         ui.menu_button(tr("menu-window"), |ui| {
@@ -342,6 +415,40 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
         app.combine(BoolOp::Intersect);
     }
     let plain = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+    // Copy, cut and paste arrive as events of their own on some systems
+    // and as keys on others: take either, once.
+    let (mut copy, mut cut, mut paste) = ctx.input(|i| {
+        let has = |f: fn(&egui::Event) -> bool| i.events.iter().any(f);
+        (has(|e| matches!(e, egui::Event::Copy)), has(|e| matches!(e, egui::Event::Cut)), has(|e| matches!(e, egui::Event::Paste(_))))
+    });
+    copy |= hit(CMD, Key::C);
+    cut |= hit(CMD, Key::X);
+    paste |= hit(CMD, Key::V);
+    if copy {
+        app.copy_selection();
+    }
+    if cut {
+        app.cut_selection();
+    }
+    if paste && app.draft == Draft::None {
+        app.paste();
+    }
+    if hit(Modifiers::SHIFT, Key::H) {
+        app.show_all();
+    }
+    if hit(Modifiers::ALT, Key::H) {
+        app.isolate_selection();
+    }
+    if plain(Key::H) {
+        app.hide_selection();
+    }
+    if app.mode != Mode::Edit {
+        for (key, side) in [(Key::Num1, 1), (Key::Num2, 2), (Key::Num3, 3), (Key::Num4, 4), (Key::Num5, 5), (Key::Num6, 6), (Key::Num0, 0)] {
+            if plain(key) {
+                app.look_from(side);
+            }
+        }
+    }
     if plain(Key::Delete) || plain(Key::Backspace) {
         match &mut app.draft {
             Draft::Points { pts, .. } if !pts.is_empty() => {
@@ -1052,6 +1159,9 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     ("keys-esc", "keys-esc-what"),
                     ("keys-space", "keys-space-what"),
                     ("keys-f", "keys-f-what"),
+                    ("keys-copy", "keys-copy-what"),
+                    ("keys-hide", "keys-hide-what"),
+                    ("keys-views", "keys-views-what"),
                 ] {
                     ui.label(RichText::new(tr(keys)).monospace().color(app.skin.accent_2));
                     ui.label(tr(what));

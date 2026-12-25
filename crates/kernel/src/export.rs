@@ -204,6 +204,33 @@ pub fn obj_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
     Ok(out.into_bytes())
 }
 
+/// Wavefront OBJ with flat neighbouring triangles paired into four-sided
+/// faces. Returns the file and the number of quads in it.
+pub fn obj_quads_bytes(parts: &[(String, &TriMesh)]) -> Result<(Vec<u8>, usize)> {
+    if parts.is_empty() {
+        return Err(KernelError::Empty);
+    }
+    let mut out = String::from("# Mechwright Studio. Units: millimetres. Z is up.\n");
+    let (mut base, mut count) = (1usize, 0usize);
+    for (name, m) in parts {
+        let clean: String = name.chars().map(|c| if c.is_whitespace() { '_' } else { c }).collect();
+        out.push_str(&format!("o {clean}\n"));
+        for p in &m.positions {
+            out.push_str(&format!("v {} {} {}\n", p[0], p[1], p[2]));
+        }
+        let (four, three) = crate::printcheck::quads(m);
+        count += four.len();
+        for q in &four {
+            out.push_str(&format!("f {} {} {} {}\n", base + q[0] as usize, base + q[1] as usize, base + q[2] as usize, base + q[3] as usize));
+        }
+        for t in &three {
+            out.push_str(&format!("f {} {} {}\n", base + t[0] as usize, base + t[1] as usize, base + t[2] as usize));
+        }
+        base += m.positions.len();
+    }
+    Ok((out.into_bytes(), count))
+}
+
 /// Stanford PLY, text form: every part in one mesh, millimetres, Z up.
 pub fn ply_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
     let points: usize = meshes.iter().map(|m| m.positions.len()).sum();

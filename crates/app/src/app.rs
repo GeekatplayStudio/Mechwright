@@ -355,6 +355,10 @@ pub struct App {
     pub edit: crate::edit::State,
     pub show_about: bool,
     pub show_shortcuts: bool,
+    /// Parts copied with Ctrl+C, kept across project tabs.
+    pub clipboard: Vec<gp_kernel::scene::Part>,
+    /// Slicers found on this computer, looked up once.
+    pub slicers: Vec<crate::slicers::Slicer>,
     pub confirm_discard: Option<Pending>,
     inbox: Option<crate::link::Inbox>,
     wake: egui::Context,
@@ -499,6 +503,8 @@ impl App {
             edit: Default::default(),
             show_about: false,
             show_shortcuts: false,
+            clipboard: Vec::new(),
+            slicers: crate::slicers::installed(),
             confirm_discard: None,
             inbox: None,
             wake: cc.egui_ctx.clone(),
@@ -868,6 +874,204 @@ impl App {
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
         let result = export::pack(format, &refs, &colors).and_then(|bytes| export::write_atomic(&path, &bytes));
         self.export_done(result, &meshes, &broken);
+    }
+
+    /// Run one command of the API on the project. What it changes is one
+    /// undo step; a failure is shown and changes nothing.
+    fn api(&mut self, tool: &str, args: serde_json::Value) -> Option<serde_json::Value> {
+        let fonts = SystemFonts::scan();
+        let names = fonts.names().map(str::to_owned).collect();
+        let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+        session.doc = self.doc.clone();
+        match session.call(tool, &args) {
+            Ok(done) => {
+                self.doc = session.doc;
+                Some(done)
+            }
+            Err(e) => {
+                self.fail(e);
+                None
+            }
+        }
+    }
+
+    /// Ids of the parts a command of the API reported adding.
+    fn added(done: &serde_json::Value) -> Vec<Id> {
+        done["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect()
+    }
+
+    /// Bring in a mesh made elsewhere.
+    pub fn import_mesh(&mut self) {
+        let Some(path) = rfd::FileDialog::new().add_filter(tr("file-import-filter"), &gp_kernel::import::EXTENSIONS).pick_file() else {
+            return;
+        };
+        if let Some(done) = self.api("import_mesh", serde_json::json!({ "path": path })) {
+            self.selection = Self::added(&done);
+            let mended = done["parts"].as_array().map_or(0, |a| a.iter().filter(|p| p["repaired"] == true).count());
+            self.zoom_fit();
+            self.toast(trf("toast-imported", &[&self.selection.len(), &mended]), ToastKind::Good);
+        }
+    }
+
+    /// One STL per colour, for printers that change filament by hand.
+    pub fn export_by_colour(&mut self) {
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        if let Some(done) = self.api("export_by_colour", serde_json::json!({ "folder": folder })) {
+            self.toast(trf("toast-colours-done", &[&done["files"].as_array().map_or(0, Vec::len)]), ToastKind::Good);
+        }
+    }
+
+    /// A GIF of the model turning all the way round.
+    pub fn record_turntable(&mut self) {
+        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let Some(path) = rfd::FileDialog::new().add_filter("GIF", &["gif"]).set_file_name(format!("{stem}.gif")).save_file() else {
+            return;
+        };
+        if let Some(done) = self.api("animate", serde_json::json!({ "path": path })) {
+            self.toast(trf("toast-recorded", &[&done["frames"]]), ToastKind::Good);
+        }
+    }
+
+    /// Add a ready-made mechanism with its usual sizes.
+    pub fn add_mechanism(&mut self, tool: &str, args: serde_json::Value) {
+        if let Some(done) = self.api(tool, args) {
+            self.selection = Self::added(&done);
+            self.zoom_fit();
+        }
+    }
+
+    /// What a slicer would warn about: starts in mid-air and steep overhangs.
+    pub fn check_print(&mut self) {
+        let Some(found) = self.api("check_overhangs", serde_json::json!({})) else { return };
+        let (floating, resting) = (found["floating"].as_u64().unwrap_or(0), found["resting_on_other_parts"].as_u64().unwrap_or(0));
+        if floating > 0 {
+            self.selection = found["parts"].as_array().into_iter().flatten().filter(|p| p["starts_in_air"].as_u64().unwrap_or(0) > 0).filter_map(|p| p["id"].as_u64()).collect();
+            self.toast(trf("toast-overhang-floating", &[&floating]), ToastKind::Bad);
+        } else if resting > 0 {
+            self.toast(trf("toast-overhang-resting", &[&resting]), ToastKind::Info);
+        } else if found["parts"].as_array().is_some_and(|p| !p.is_empty()) {
+            self.toast(tr("toast-overhang-steep"), ToastKind::Info);
+        } else {
+            self.toast(tr("toast-overhang-ok"), ToastKind::Good);
+        }
+    }
+
+    /// Pairs of parts too close together to print as separate pieces.
+    pub fn check_clearance(&mut self) {
+        let Some(found) = self.api("check_clearance", serde_json::json!({})) else { return };
+        let close = found["too_close"].as_array().cloned().unwrap_or_default();
+        if close.is_empty() {
+            self.toast(trf("toast-clearance-ok", &[&found["min_gap"]]), ToastKind::Good);
+        } else {
+            let mut ids: Vec<Id> = close.iter().flat_map(|c| [c["a"].as_u64(), c["b"].as_u64()]).flatten().collect();
+            ids.sort_unstable();
+            ids.dedup();
+            self.selection = ids;
+            self.toast(trf("toast-clearance-close", &[&close.len(), &found["min_gap"]]), ToastKind::Bad);
+        }
+    }
+
+    /// Filament weight and print time, roughly.
+    pub fn parts_list(&mut self) {
+        if let Some(list) = self.api("parts_list", serde_json::json!({})) {
+            let parts = list["parts"].as_array().map_or(0, Vec::len);
+            self.toast(trf("toast-parts-list", &[&parts, &list["total_weight_g"], &list["print_time_hours"]]), ToastKind::Info);
+        }
+    }
+
+    /// Write the model for a slicer and open it there.
+    pub fn open_in_slicer(&mut self, index: usize) {
+        let Some(slicer) = self.slicers.get(index).cloned() else { return };
+        let Some((meshes, finishes, broken, stem)) = self.export_ready() else { return };
+        let Some(path) = rfd::FileDialog::new().add_filter("3MF", &["3mf"]).set_file_name(format!("{stem} - {}.3mf", slicer.name)).save_file() else {
+            return;
+        };
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let written = if slicer.project {
+            crate::bambu::export(&refs, &finishes, &path).map(|_| ())
+        } else {
+            export::export_colored(&path, &refs, &finishes).map_err(|e| e.to_string())
+        };
+        match written.and_then(|()| crate::slicers::open(&slicer, &path).map_err(|e| trf("toast-slicer-failed", &[&slicer.name, &e]))) {
+            Ok(()) if broken.is_empty() => self.toast(trf("toast-slicer-opened", &[&slicer.name]), ToastKind::Good),
+            Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    pub fn copy_selection(&mut self) {
+        if !self.selection.is_empty() {
+            self.clipboard = self.doc.parts.iter().filter(|p| self.selection.contains(&p.id)).cloned().collect();
+        }
+    }
+
+    pub fn cut_selection(&mut self) {
+        if !self.selection.is_empty() {
+            self.copy_selection();
+            self.delete_selection();
+        }
+    }
+
+    /// Paste the copied parts, a step aside so they can be seen.
+    pub fn paste(&mut self) {
+        let step = self.settings.grid_step.max(1.0) * 10.0;
+        let mut ids = Vec::new();
+        for part in self.clipboard.clone() {
+            let mut transform = part.transform;
+            transform.pos[0] += step;
+            transform.pos[1] += step;
+            let id = self.doc.add(part.shape, part.fill, transform);
+            if let Some(new) = self.doc.part_mut(id) {
+                new.name = part.name;
+                new.color = part.color;
+                new.material = part.material;
+            }
+            ids.push(id);
+        }
+        if !ids.is_empty() {
+            self.selection = ids;
+        }
+    }
+
+    pub fn hide_selection(&mut self) {
+        for p in self.doc.parts.iter_mut().filter(|p| self.selection.contains(&p.id)) {
+            p.visible = false;
+        }
+        self.selection.clear();
+    }
+
+    pub fn show_all(&mut self) {
+        for p in &mut self.doc.parts {
+            p.visible = true;
+        }
+    }
+
+    /// Hide everything except the selection.
+    pub fn isolate_selection(&mut self) {
+        if !self.selection.is_empty() {
+            for p in &mut self.doc.parts {
+                p.visible = self.selection.contains(&p.id);
+            }
+        }
+    }
+
+    /// Look at the model from one side: 1 front, 2 back, 3 right, 4 left,
+    /// 5 top, 6 bottom, 0 from the corner.
+    pub fn look_from(&mut self, side: u8) {
+        use std::f64::consts::{FRAC_PI_2, PI};
+        let (yaw, pitch) = match side {
+            1 => (-FRAC_PI_2, 0.0),
+            2 => (FRAC_PI_2, 0.0),
+            3 => (0.0, 0.0),
+            4 => (PI, 0.0),
+            5 => (-FRAC_PI_2, 1.55),
+            6 => (-FRAC_PI_2, -1.55),
+            _ => (-1.05, 0.5),
+        };
+        let cam = &mut self.views[self.active_view];
+        cam.kind = crate::camera::ViewKind::Perspective;
+        cam.yaw = yaw;
+        cam.pitch = pitch;
     }
 
     /// Split parts made of separate bodies and lay everything (or the

@@ -75,6 +75,24 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`batch`](#batch) | yes | Run many tool calls as one step: either all of them happen or none |
 | [`run_script`](#run_script) | yes | Run a build script: a text file of tool calls with names and arithmetic, one statement a line (`wall = 2`, `tray = add_box width=60 depth=40 height=wall*10`, `set_material ids=[tray.id] material="petg"`) |
 | [`save_script`](#save_script) | no | Write down every change made to the project since it was new or opened, as a build script that rebuilds it |
+| [`import_mesh`](#import_mesh) | yes | Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them |
+| [`check_overhangs`](#check_overhangs) | no | What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit |
+| [`check_clearance`](#check_clearance) | no | For a model printed in one go with moving parts: every pair of parts closer together than the printer can keep apart, so that they would fuse |
+| [`fit_clearance`](#fit_clearance) | no | How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle size |
+| [`cut_with_clearance`](#cut_with_clearance) | yes | Cut pockets for other parts into a body, with space left around them so the printed parts fit: the body loses the shape of each tool part made larger by `clearance` all round |
+| [`snap_parts`](#snap_parts) | yes | Move one part against another: onto its top, under it, or against one of its sides, with a set gap between them, and centred on it in the other two directions |
+| [`set_visibility`](#set_visibility) | yes | Hide or show parts |
+| [`parts_list`](#parts_list) | no | A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model |
+| [`export_by_colour`](#export_by_colour) | yes | For printers with one nozzle: write one STL per colour into a folder, all in the same position so they line up in the slicer, with a text file listing which colour is which and between which heights each colour is used |
+| [`animate`](#animate) | no | Record a GIF of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following |
+| [`add_cam`](#add_cam) | yes | Add a plate cam: `eccentric` (a round disc off its centre), `harmonic` (smooth rise and fall) or `snail` (slow rise, sudden drop) |
+| [`add_ratchet`](#add_ratchet) | yes | Add a ratchet wheel with its pawl, each on its own hinge |
+| [`add_geneva`](#add_geneva) | yes | Add a Geneva drive: each full turn of the driver moves the wheel on by one slot and then holds it still |
+| [`add_pin_hinge`](#add_pin_hinge) | yes | Add a pin hinge that prints in one go, lying flat: two leaves with interleaved knuckles around a pin that is part of the first leaf |
+| [`add_dovetail`](#add_dovetail) | yes | Add a sliding dovetail: a rail with the tail on it and the block that slides along it, standing on end so both print without supports |
+| [`add_boss`](#add_boss) | yes | Add a round post with a hole for a screw: sized for a brass heat-set insert, for a screw that cuts its own thread, or for a screw that passes through |
+| [`add_planetary_gears`](#add_planetary_gears) | yes | Add a planetary gear set, meshed and linked: a sun gear, planets around it and a ring gear outside, with the planets' carrier held still |
+| [`spring_info`](#spring_info) | no | Work out a printed or metal spring: its stiffness, the load and stress at a given movement, and how far it can move before the material gives |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -702,6 +720,7 @@ Write parts to a file; the extension of `path` chooses the format. .3mf (preferr
 | `format` | string |  | For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb or ply. |
 | `ids` | [integer, …] |  | Part ids. Default: every visible part except stand-in boards. Give one id to export a single part. |
 | `path` | string | yes | Absolute path ending in .3mf, .stl, .obj, .glb, .ply or .zip. |
+| `quads` | boolean |  | For a single .obj: write flat neighbouring triangles as four-sided faces, for sculpting and subdivision programs. Default false. |
 | `separate` | boolean |  | Write one file per part next to each other, named after `path` with the part's number and name added. Default false. |
 
 ## `split_parts`
@@ -832,6 +851,7 @@ A picture of the model, to check the work by eye. Parts are drawn in their colou
 | `cut_axis` | string |  | x, y or z: cut the model open square to this axis. |
 | `cut_keep_above` | boolean |  | Keep the side above the cut instead of the side below. Default false. |
 | `elevation` | number |  | Instead of `view`: height of the eye, degrees. 90 looks straight down. |
+| `explode` | number |  | Push the parts apart from the middle for an exploded view: 0.5 moves each part half its distance further out. Default 0. |
 | `height` | integer |  | Pixels, 64-1024. Default 480. |
 | `ids` | [integer, …] |  | Only these parts. Default: every visible part. |
 | `path` | string |  | Absolute path ending in .png to write the picture to. |
@@ -892,6 +912,233 @@ Write down every change made to the project since it was new or opened, as a bui
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `path` | string |  | Absolute path to write, ending in .mws. |
+
+## `import_mesh`
+
+Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them. A 3MF or OBJ with several objects gives one part each. Meshes that are not closed solids are mended first: doubled points merged, faces turned the same way, holes closed with flat patches.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `path` | string | yes | Absolute path of the file. |
+| `repair` | boolean |  | Mend meshes that are not closed solids. Default true. With false such meshes are refused. |
+| `scale` | number |  | Multiply every size by this, for files not in millimetres (25.4 for inches). Default 1. |
+
+## `check_overhangs`
+
+What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to check. Default: every visible part except stand-in boards. |
+| `limit` | number |  | Steepest overhang that prints without supports, degrees from the vertical. Default 45. |
+| `plate` | number |  | Height of the build plate, mm. Default: the lowest point of the parts checked. |
+
+## `check_clearance`
+
+For a model printed in one go with moving parts: every pair of parts closer together than the printer can keep apart, so that they would fuse. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to check. Default: every visible part. |
+| `min_gap` | number |  | Smallest gap that stays open, mm. Default: 0.75 of the nozzle. |
+| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4. |
+
+## `fit_clearance`
+
+How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle size.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4. |
+
+## `cut_with_clearance`
+
+Cut pockets for other parts into a body, with space left around them so the printed parts fit: the body loses the shape of each tool part made larger by `clearance` all round. The body becomes a plain mesh.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer | yes | Part to cut into. |
+| `clearance` | number |  | Space left around each tool part, mm per side. See fit_clearance. Default 0.2. |
+| `keep_tools` | boolean |  | Keep the tool parts in the project. Default true. |
+| `tools` | [integer, …] | yes | Parts whose shapes are cut out. |
+
+## `snap_parts`
+
+Move one part against another: onto its top, under it, or against one of its sides, with a set gap between them, and centred on it in the other two directions.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `center` | boolean |  | Centre the part on `to` in the other two directions. Default true. |
+| `gap` | number |  | Space between the two, mm. Default 0. Negative sinks one into the other. |
+| `part` | integer | yes | Part that moves. |
+| `side` | string | yes | Side of `to` the part goes on: top, bottom, left (-X), right (+X), front (-Y) or back (+Y). |
+| `to` | integer | yes | Part it is placed against. |
+
+## `set_visibility`
+
+Hide or show parts. Hidden parts are left out of exports, pictures and checks.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to hide or show. With `isolate`, the parts to keep visible. |
+| `isolate` | boolean |  | Hide every part except `ids`. |
+| `show_all` | boolean |  | Show every part. |
+| `visible` | boolean |  | true shows the parts, false hides them. Default false. |
+
+## `parts_list`
+
+A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model. Weights assume the given walls and infill; they are estimates.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `flow` | number |  | Plastic laid down per second, mm3. Default 10. Used for the time estimate. |
+| `infill` | number |  | Percent of the inside filled. Default 15. |
+| `wall` | number |  | Total thickness of the outer walls, mm. Default 0.8. |
+
+## `export_by_colour`
+
+For printers with one nozzle: write one STL per colour into a folder, all in the same position so they line up in the slicer, with a text file listing which colour is which and between which heights each colour is used.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `folder` | string | yes | Absolute path of the folder to write. It is created if missing. |
+
+## `animate`
+
+Record a GIF of the model: a turntable all the way round, or one joint moving through a range with everything linked to it following. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `azimuth` | number |  | For a joint recording: turn around the vertical axis, degrees. Default -60. |
+| `elevation` | number |  | Height of the eye, degrees. Default 30. |
+| `explode` | number |  | Push the parts apart from the middle by this factor (0.5 moves each half its distance further out). Default 0. |
+| `frame_ms` | integer |  | Time each picture is shown, ms. Default 80. |
+| `frames` | integer |  | Number of pictures, 2-120. Default 36. |
+| `from` | number |  | Joint value in the first frame, degrees or mm. Default 0. |
+| `height` | integer |  | Pixels, 64-640. Default 300. |
+| `joint` | integer |  | Joint to move. Left out, the model turns on a turntable instead. |
+| `path` | string | yes | Absolute path ending in .gif. |
+| `to` | number |  | Joint value in the last frame. Default 360. |
+| `width` | integer |  | Pixels, 64-640. Default 400. |
+
+## `add_cam`
+
+Add a plate cam: `eccentric` (a round disc off its centre), `harmonic` (smooth rise and fall) or `snail` (slow rise, sudden drop). A follower riding on it moves between `base_radius` and `base_radius + lift` from the shaft. Comes with a hinge on its shaft.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `base_radius` | number | yes | Smallest distance from the shaft to the edge, mm. |
+| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `kind` | string |  | eccentric, harmonic or snail. Default harmonic. |
+| `lift` | number | yes | How far the follower is moved, mm. |
+| `lobes` | integer |  | Rises per turn, for harmonic and snail. Default 1. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thickness` | number |  | Thickness, mm. Default 6. |
+
+## `add_ratchet`
+
+Add a ratchet wheel with its pawl, each on its own hinge. The wheel turns freely anticlockwise seen from above; the pawl stops it turning back.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 5. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number | yes | Outside diameter of the wheel, mm. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `teeth` | integer | yes | Number of teeth, 6-120. |
+| `thickness` | number |  | Thickness, mm. Default 6. |
+| `tooth_depth` | number |  | Depth of the teeth, mm. Default: 0.3 of the tooth spacing. |
+
+## `add_geneva`
+
+Add a Geneva drive: each full turn of the driver moves the wheel on by one slot and then holds it still. Two parts, each on its own hinge.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 3. |
+| `clearance` | number |  | Space between the moving surfaces, mm. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `crank_radius` | number | yes | Distance from the driver's shaft to its pin, mm. |
+| `pin_diameter` | number |  | Diameter of the pin, mm. Default: a fifth of the crank radius. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `slots` | integer | yes | Slots in the wheel, 3-12: the wheel takes this many turns of the driver to go round once. |
+| `thickness` | number |  | Thickness of each layer, mm. Default 5. |
+
+## `add_pin_hinge`
+
+Add a pin hinge that prints in one go, lying flat: two leaves with interleaved knuckles around a pin that is part of the first leaf. The second leaf gets a hinge joint.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space between the moving surfaces, mm. Default 0.3. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `knuckles` | integer |  | Number of knuckles, odd, 3-21. Default 5. |
+| `leaf_width` | number |  | Width of each leaf, mm. Default 15. |
+| `length` | number | yes | Length along the pin, mm. |
+| `pin_diameter` | number |  | Diameter of the pin, mm. Default 3. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thickness` | number |  | Thickness of the leaves, mm. Default 3. |
+
+## `add_dovetail`
+
+Add a sliding dovetail: a rail with the tail on it and the block that slides along it, standing on end so both print without supports. The block gets a slider joint.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `angle` | number |  | Angle of the tail's sides, degrees. Default 60. |
+| `clearance` | number |  | Space between the sliding surfaces, mm. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `depth` | number |  | Depth of the tail, mm. Default 5. |
+| `length` | number | yes | Length of the slide, mm. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `width` | number |  | Width of the tail at its widest, mm. Default 12. |
+
+## `add_boss`
+
+Add a round post with a hole for a screw: sized for a brass heat-set insert, for a screw that cuts its own thread, or for a screw that passes through.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `height` | number |  | Height of the post, mm. Default: the hole's depth plus 2. |
+| `kind` | string |  | heat_set (default), self_tap or through. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `size` | string | yes | Metric thread, such as M3. |
+| `wall` | number |  | Wall around the hole, mm. Default 1.6. |
+
+## `add_planetary_gears`
+
+Add a planetary gear set, meshed and linked: a sun gear, planets around it and a ring gear outside, with the planets' carrier held still. Turning the sun turns the ring the other way, slower by ring teeth over sun teeth. The ring has sun + 2 x planet teeth.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 3. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `module` | number | yes | Tooth size: pitch diameter in mm divided by tooth count. |
+| `planet_teeth` | integer | yes | Teeth on each planet. |
+| `planets` | integer |  | Number of planets, 2-8. Default 3. Sun + ring teeth must divide by it. |
+| `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rim` | number |  | Material outside the ring's teeth, mm. Default 4. |
+| `sun_teeth` | integer | yes | Teeth on the sun gear. |
+| `thickness` | number |  | Thickness, mm. Default 8. |
+
+## `spring_info`
+
+Work out a printed or metal spring: its stiffness, the load and stress at a given movement, and how far it can move before the material gives. `coil` is round wire pushed or pulled, `spiral` a flat strip wound in a plane and twisted, `leaf` a flat strip held at one end and pushed at the other. Printed plastic also creeps under steady load: keep well below the limit.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `coil_diameter` | number |  | Mean diameter of the coil, mm (coil). |
+| `kind` | string | yes | coil, spiral or leaf. |
+| `length` | number |  | Working length of the strip, mm (spiral: unrolled; leaf: from the clamp to the load). |
+| `material` | string |  | Material id from list_materials, for stiffness and strength. |
+| `modulus` | number |  | Instead of `material`: Young's modulus, MPa. |
+| `movement` | number |  | How far it is moved: mm for coil and leaf, degrees for a spiral. Default 1. |
+| `strength` | number |  | Instead of `material`: tensile strength, MPa. |
+| `thickness` | number | yes | Wire diameter (coil) or strip thickness (spiral, leaf), mm. |
+| `turns` | number |  | Active turns (coil). |
+| `width` | number |  | Strip width, mm (spiral, leaf). |
 
 ## `show_in_window`
 

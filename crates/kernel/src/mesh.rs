@@ -98,6 +98,23 @@ impl Solid {
         (m.status() == MError::NoError && !m.is_empty()).then(|| Solid(m))
     }
 
+    /// The solid made larger by `by` mm all round, for cutting a pocket
+    /// with clearance. Corners come out faceted, not round.
+    pub fn grown(&self, by: f64) -> Result<Solid> {
+        if by <= 0.0 {
+            return Ok(self.clone());
+        }
+        crate::guarded(|| {
+            // A faceted ball is nearer the middle on its flats than at its
+            // corners: size it by the flats, so the gap is never under `by`.
+            let ball = Solid(Manifold::sphere(1.0, 12));
+            let mesh = ball.mesh();
+            let inner = mesh.tris.iter().map(|t| mesh.face_normal(*t).dot(mesh.p(t[0])).abs()).fold(1.0, f64::min);
+            let r = by / inner.max(0.5);
+            Solid::checked(self.0.minkowski_sum(&ball.0.scale(Vec3::new(r, r, r))))
+        })
+    }
+
     pub fn transformed(&self, m: &DMat4) -> Solid {
         let c = m.to_cols_array_2d();
         let col = |i: usize| Vec3::new(c[i][0], c[i][1], c[i][2]);

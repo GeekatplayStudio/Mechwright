@@ -23,6 +23,10 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 | Wheel | Zoom toward the pointer |
 | F | Zoom to fit the selection, or everything |
 | Space | Switch between one view and four |
+| 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (in Object mode) |
+| 0 | Look from the corner again |
+| H, Shift+H, Alt+H | Hide the selection, show everything, show only the selection |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste parts. Paste also works in another project tab. |
 
 ## Making parts
 
@@ -156,6 +160,32 @@ Select a part and choose Tools → Add hinge or Add slider. In Properties you ca
 
 "Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
 
+### Ready-made mechanisms
+
+Add → Mechanisms places a mechanism with usual sizes, already assembled, each moving piece on its own joint:
+
+| Mechanism | What you get |
+|---|---|
+| Planetary gears | Sun, planets and ring, meshed. Turning the sun turns everything else at the right rate. |
+| Cam | A plate cam on a hinge: round and off-centre, smooth rise and fall, or slow rise with a sudden drop. |
+| Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. |
+| Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. |
+| Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
+| Dovetail slide | A rail and the block that slides along it. |
+| Screw boss | A post with a hole sized for an M3 heat-set insert. |
+
+Other sizes are set through the command API (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`), from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+
+### Checks before printing
+
+The Tools menu has three checks. Each shows its result as a message and selects the parts concerned.
+
+- **Check overhangs** finds what a slicer calls a floating cantilever: places that would start printing in mid-air with the model standing as it is, and steep overhangs. Turn on supports in the slicer, turn the model, or put a chamfer under the place.
+- **Check gaps between parts** is for models printed already assembled. It lists every pair of parts closer together than a 0.4 mm nozzle can keep apart, which would print as one piece. Parts meant to be joined can be ignored.
+- **Weigh the parts** estimates the filament weight and print time from the parts' volume, with 15 % infill. The slicer's own figures replace it once the model is sliced.
+
+For pockets that another part must fit into, `cut_with_clearance` cuts the body with space left all round, and `fit_clearance` lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).
+
 ## Measuring
 
 Choose Measure and click two points. The pointer picks up corners automatically. The label shows the distance and its X, Y and Z parts.
@@ -189,6 +219,12 @@ Give each part its material in the Materials panel first. Bambu Studio must be i
 Every file for printing is tidied as it is written: points closer than a millionth of a millimetre are merged and triangles with no area removed, so that programs which check meshes strictly do not report holes.
 - **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.
 - **Export a pack (ZIP)**: the same files, together in one ZIP archive that is easy to send or upload.
+- **One STL per colour**: for a printer with one nozzle. Pick a folder; each colour is written as one STL, all in the same position so they line up in the slicer, with `colours.txt` saying which is which and between which heights each colour is used.
+- **Record turntable GIF**: a short animation of the model turning all the way round, for a listing or a message.
+
+**Open in slicer** (File menu) lists the slicers found on this computer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca. Choosing one writes the model and opens it there. For Bambu Studio that is the full project described above. The others get the 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. `mechwright --slicers` lists what was found.
+
+**Import mesh** (File menu) brings in an STL, OBJ or 3MF made elsewhere, including Bambu Studio and Orca projects, as parts in the place the file gives them. A mesh that is not a closed solid is mended first: doubled points are merged, faces turned the same way and holes closed with flat patches. Imported parts are plain meshes: they can be moved, cut, joined and edited point by point, but have no sizes to type.
 
 ### Laying parts out for printing
 
