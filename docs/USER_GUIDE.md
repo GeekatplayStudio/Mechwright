@@ -6,13 +6,31 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 
 | Area | What it is for |
 |---|---|
-| Menu bar | File, Edit, View, Add, Tools, Window, Help |
+| Menu bar | File, Edit, View, Add, Tools, Plugins, Window, Help |
 | Tool options bar (top) | Save, undo, redo, then the settings of the tool in use. While you pull a shape up, its live numbers appear here and can be typed. |
 | Project tabs | One tab per open project, with a dot on tabs that have unsaved changes. The workspaces (saved window layouts) sit at the right end. |
 | Toolbar (left) | One button per family of tools: selection, Measure, drawing, ready-made shapes, Text, Combine, Gear and Fasteners. A button with a corner mark holds several tools: click it again, or right-click it, to choose another. |
-| Views (centre) | One view or four. Each view's name is a menu for switching between Perspective, Top, Front, Right, Bottom, Back and Left. |
-| Side panel (right) | Parts, Properties, and Motion and fit. Each section can float as its own window with the arrow button in its heading. |
+| Views (centre) | One to four views. Each view's name is a menu for switching between Perspective, Top, Front, Right, Bottom, Back and Left. |
+| Side panel (right) | Parts, Properties, and Motion and fit. |
 | Status bar (bottom) | A hint for the current tool, the pointer position, the grid step, collisions, and whether everything is print ready |
+
+### Arranging the window
+
+The toolbar, the tool options bar and the three panels (Parts, Properties, Motion and fit) are separate pieces. Each has a small handle of six dots; click it for where the piece goes:
+
+| Choice | Result |
+|---|---|
+| Dock left, right, top or bottom | The piece sits on that side of the window. The toolbar runs down a side or along the top or bottom. Panels on the same side share one strip; drag the strip's edge to make it wider or narrower. |
+| Float over the views | A small window inside the app that can be dragged, resized and rolled up with the arrow in its title. Closing it puts the piece back where it was docked. |
+| Own window | A separate window that can go to another screen. Closing it puts the piece back. |
+| Fold / Unfold | A docked piece shrinks to its handle or its heading. The arrow in a panel's heading does the same. |
+| Hide | The piece disappears. Window menu → its name → Show brings it back. |
+
+The Window menu lists every piece with the same choices, and "Usual arrangement" puts everything back.
+
+**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several.
+
+The arrangement is remembered, and each workspace (the names at the right end of the tabs) keeps its own.
 
 ## Moving around
 
@@ -286,7 +304,15 @@ A part can be attached to another, so that it follows that part's joint and thos
 
 **Check in Meshwright** (File menu, Ctrl+Shift+E) writes the design as 3MF and opens it in Meshwright Studio, where it can be checked against your printer, repaired and sent to a slicer. If Meshwright is already open, the model appears in that window. If Mechwright cannot find Meshwright, it asks once where the program is and remembers the answer. The 3MF copy is kept in the `handoff` folder next to the settings.
 
-**Accept files from other apps** (Window menu, on by default) lets other Geekatplay apps and AI assistants on this computer ask the Mechwright window to open a project. If you have unsaved changes you are asked first. Web pages and other computers cannot reach it. Turn it off and Mechwright stops listening.
+**Accept files from other apps** (Window menu, on by default) lets other Geekatplay apps, the Blender add-on, the ComfyUI nodes and AI assistants on this computer ask the Mechwright window to open a project, take in a mesh or a build script, or write out its model. If you have unsaved changes you are asked before a project is opened. Web pages and other computers cannot reach it. Turn it off and Mechwright stops listening.
+
+## Blender and ComfyUI
+
+**Send to Blender** (File menu) hands the selection, or the whole design, to Blender in its colours and at its real size. With the Mechwright Bridge add-on installed, an open Blender brings it in by itself; otherwise Blender is started with the model. The add-on also adds "Send Selected to Mechwright" and "Get Model from Mechwright" to Blender. The ComfyUI nodes build designs from scripts, turn generated meshes into printable solids and make pictures of a design for image models. Installing and using both is described in [INTEGRATIONS.md](INTEGRATIONS.md).
+
+## Plugins
+
+The Plugins menu lists the commands of every plugin installed. A plugin is a folder with a `plugin.json` file; its commands are build scripts or programs in any language. "Install a plugin folder…" copies one in, "Open the plugins folder" shows where they are, and "Read the plugins again" picks up changes. A plugin's program runs with your rights, like any program you start, so install only plugins you trust. Writing one is described in [PLUGINS.md](PLUGINS.md); `samples/plugins/hole-plate` is a small example.
 
 ## Themes and languages
 

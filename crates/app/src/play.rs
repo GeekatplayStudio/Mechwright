@@ -78,6 +78,14 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 crate::edit::apply(app, crate::edit::Op::Typed);
             }
         }
+        "sendblender" => app.send_to_blender(),
+        // Run a plugin command: plugin 0 1
+        "plugin" => {
+            let n: Vec<usize> = words[1..].iter().filter_map(|w| w.parse().ok()).collect();
+            if n.len() == 2 {
+                app.run_plugin(n[0], n[1]);
+            }
+        }
         "copies" => {
             app.copy_count = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1);
             app.make_copies();

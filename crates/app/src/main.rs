@@ -6,10 +6,12 @@ mod app;
 mod bambu;
 mod camera;
 mod command;
+mod dock;
 mod edit;
 mod fonts;
 mod i18n;
 mod play;
+mod plugins;
 mod library;
 mod link;
 mod mcp;
@@ -47,6 +49,7 @@ impl eframe::App for App {
         ui::shortcuts(self, ui);
         self.take_dropped(ui.ctx());
         self.link(&ctx);
+        self.poll_plugins(&ctx);
         let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
         self.tick(dt);
         if self.playing {
@@ -69,11 +72,7 @@ impl eframe::App for App {
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
         egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| ui::menu_bar(self, ui));
-        egui::Panel::top("options")
-            .frame(bar(skin.elevated, 0).stroke(skin.outline()))
-            .exact_size(44.0)
-            .show_separator_line(false)
-            .show(ui, |ui| ui::options_bar(self, ui));
+        dock::bars(self, ui, dock::Place::Top);
         egui::Panel::top("tabs")
             .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin { left: 8, right: 4, top: 3, bottom: 0 }))
             .exact_size(34.0)
@@ -83,25 +82,17 @@ impl eframe::App for App {
             .frame(bar(skin.panel, 0))
             .exact_size(28.0)
             .show(ui, |ui| ui::status_bar(self, ui));
-        egui::Panel::left("tools")
-            .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin::symmetric(4, 0)))
-            .exact_size(52.0)
-            .resizable(false)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| ui::toolbar(self, ui));
-            });
-        if self.settings.show_right_panel && panels::any_docked(self) {
-            egui::Panel::right("side")
-                .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin::same(8)))
-                .default_size(340.0)
-                .size_range(280.0..=520.0)
-                .show(ui, |ui| panels::side(self, ui));
+        for side in [dock::Place::Bottom, dock::Place::Left, dock::Place::Right] {
+            dock::bars(self, ui, side);
+        }
+        for side in [dock::Place::Left, dock::Place::Right, dock::Place::Top, dock::Place::Bottom] {
+            dock::cards(self, ui, side);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(skin.background))
             .show(ui, |ui| viewport::show(self, ui));
 
-        panels::floating(self, ui);
+        dock::detached(self, ui);
         pie::show(self, ui);
         ui::dialogs(self, ui);
         command::show(self, ui);

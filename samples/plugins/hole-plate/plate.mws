@@ -1,0 +1,15 @@
+# A mounting plate with an M4 bolt through each corner.
+width = 80
+depth = 50
+thick = 4
+x = width / 2 - 8
+y = depth / 2 - 8
+plate = add_box width=width depth=depth height=thick name="mounting plate"
+a = add_fastener size="M4" length=10 position=[x, y, thick]
+cut_fastener_holes bolt=a.id
+b = add_fastener size="M4" length=10 position=[0 - x, y, thick]
+cut_fastener_holes bolt=b.id
+c = add_fastener size="M4" length=10 position=[x, 0 - y, thick]
+cut_fastener_holes bolt=c.id
+d = add_fastener size="M4" length=10 position=[0 - x, 0 - y, thick]
+cut_fastener_holes bolt=d.id

@@ -215,19 +215,58 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("no-gpu"), FontId::proportional(15.0), app.skin.danger);
         return;
     }
-    if app.settings.four_views {
-        let gap = 2.0;
-        let (w, h) = ((area.width() - gap) / 2.0, (area.height() - gap) / 2.0);
-        // Top-left is the plan, as on an engineering drawing; the free view
-        // sits top-right.
-        let cells = [(1, 0.0, 0.0), (0, w + gap, 0.0), (2, 0.0, h + gap), (3, w + gap, h + gap)];
-        for (index, x, y) in cells {
-            let rect = Rect::from_min_size(area.min + Vec2::new(x, y), Vec2::new(w, h));
-            view(app, ui, rect, index);
+    // Views with a window of their own are drawn there and leave their
+    // cell to the others.
+    let out = app.settings.views_out;
+    let layout = app.settings.view_layout;
+    let mut shown: Vec<usize> = if app.settings.four_views { layout.views().iter().copied().filter(|i| !out[*i]).collect() } else { Vec::new() };
+    if !app.settings.four_views {
+        if out[app.active_view] {
+            if let Some(next) = (0..4).find(|i| !out[*i]) {
+                app.active_view = next;
+            }
         }
-    } else {
-        let index = app.active_view;
-        view(app, ui, area, index);
+        if !out[app.active_view] {
+            shown.push(app.active_view);
+        }
+    }
+    let gap = 2.0;
+    let (w, h) = ((area.width() - gap) / 2.0, (area.height() - gap) / 2.0);
+    let cell = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(area.min + Vec2::new(x, y), Vec2::new(w, h));
+    let stacked = layout == crate::app::ViewLayout::TwoStacked;
+    let cells: Vec<Rect> = match shown.len() {
+        0 => Vec::new(),
+        1 => vec![area],
+        2 if stacked => vec![cell(0.0, 0.0, area.width(), h), cell(0.0, h + gap, area.width(), h)],
+        2 => vec![cell(0.0, 0.0, w, area.height()), cell(w + gap, 0.0, w, area.height())],
+        3 => vec![cell(0.0, 0.0, w, area.height()), cell(w + gap, 0.0, w, h), cell(w + gap, h + gap, w, h)],
+        _ => vec![cell(0.0, 0.0, w, h), cell(w + gap, 0.0, w, h), cell(0.0, h + gap, w, h), cell(w + gap, h + gap, w, h)],
+    };
+    if shown.is_empty() {
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("view-all-out"), FontId::proportional(14.0), app.skin.muted);
+    }
+    for (index, rect) in shown.into_iter().zip(cells) {
+        view(app, ui, rect, index);
+    }
+    let ctx = ui.ctx().clone();
+    for index in 0..4 {
+        if !out[index] {
+            continue;
+        }
+        let title = format!("{} · Mechwright Studio", tr(app.views[index].kind.key()));
+        let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size([720.0, 520.0]).with_min_inner_size([240.0, 180.0]);
+        let fill = app.skin.background;
+        let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(("view-window", index)), builder, |ui, _| {
+            let rect = ui.max_rect();
+            ui.painter().rect_filled(rect, 0.0, fill);
+            ui.allocate_rect(rect, Sense::hover());
+            view(app, ui, rect, index);
+            crate::pie::show(app, ui);
+            ui.ctx().input(|i| i.viewport().close_requested())
+        });
+        if closed {
+            app.settings.views_out[index] = false;
+        }
     }
 }
 
@@ -555,7 +594,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
             }
         }
         let now = ui.input(|i| i.time);
-        crate::pie::open(app, at, now);
+        crate::pie::open(app, at, now, ui.ctx().viewport_id());
         return;
     }
     if app.pie.is_some() {
@@ -1015,5 +1054,27 @@ fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
     if ui.button(icon).on_hover_text(tip).clicked() {
         app.settings.four_views = !app.settings.four_views;
         app.active_view = index;
+    }
+    // How many views, and how they share the space.
+    ui.menu_button(egui_phosphor::regular::LAYOUT, |ui| {
+        if ui.selectable_label(!app.settings.four_views, tr("view-layout-one")).clicked() {
+            app.settings.four_views = false;
+            app.active_view = index;
+            ui.close();
+        }
+        for layout in crate::app::ViewLayout::ALL {
+            if ui.selectable_label(app.settings.four_views && app.settings.view_layout == layout, tr(layout.key())).clicked() {
+                app.settings.view_layout = layout;
+                app.settings.four_views = true;
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text(tr("view-layout"));
+    let out = app.settings.views_out[index];
+    let (icon, tip) = if out { (egui_phosphor::regular::ARROW_SQUARE_IN, tr("view-window-back")) } else { (egui_phosphor::regular::ARROW_SQUARE_OUT, tr("view-window-out")) };
+    if ui.button(icon).on_hover_text(tip).clicked() {
+        app.settings.views_out[index] = !out;
     }
 }

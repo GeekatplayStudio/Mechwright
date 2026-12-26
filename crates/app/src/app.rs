@@ -203,6 +203,12 @@ pub struct Settings {
     pub show_grid: bool,
     pub show_edges: bool,
     pub four_views: bool,
+    /// How the views are arranged when more than one is shown.
+    pub view_layout: ViewLayout,
+    /// Views that have a window of their own.
+    pub views_out: [bool; 4],
+    /// Where the toolbars and panels are.
+    pub dock: crate::dock::Layout,
     pub float_parts: bool,
     pub float_properties: bool,
     pub float_motion: bool,
@@ -220,6 +226,8 @@ pub struct Settings {
     pub workspace: usize,
     /// Where Meshwright is, when it is not in a usual place.
     pub meshwright_exe: String,
+    #[serde(default)]
+    pub blender_exe: String,
     /// Move and turn handles on what is selected.
     pub show_handles: bool,
     /// The short tour has been shown once.
@@ -237,6 +245,9 @@ impl Default for Settings {
             show_grid: true,
             show_edges: true,
             four_views: false,
+            view_layout: ViewLayout::Four,
+            views_out: [false; 4],
+            dock: crate::dock::Layout::default(),
             float_parts: false,
             float_properties: false,
             float_motion: false,
@@ -248,6 +259,7 @@ impl Default for Settings {
             workspaces: Vec::new(),
             workspace: 0,
             meshwright_exe: String::new(),
+            blender_exe: String::new(),
             show_handles: true,
             tour_seen: false,
             params: Params::default(),
@@ -272,6 +284,48 @@ pub struct Workspace {
     pub float_parts: bool,
     pub float_properties: bool,
     pub float_motion: bool,
+    /// Where the toolbars and panels are. Older workspaces have none and
+    /// are read from the three flags above.
+    #[serde(default)]
+    pub dock: Option<crate::dock::Layout>,
+    #[serde(default)]
+    pub view_layout: Option<ViewLayout>,
+}
+
+/// How several views share the middle of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ViewLayout {
+    /// Two side by side.
+    Two,
+    /// Two, one above the other.
+    TwoStacked,
+    /// A large one and two small ones beside it.
+    Three,
+    Four,
+}
+
+impl ViewLayout {
+    pub const ALL: [ViewLayout; 4] = [ViewLayout::Two, ViewLayout::TwoStacked, ViewLayout::Three, ViewLayout::Four];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ViewLayout::Two => "view-layout-two",
+            ViewLayout::TwoStacked => "view-layout-two-stacked",
+            ViewLayout::Three => "view-layout-three",
+            ViewLayout::Four => "view-layout-four",
+        }
+    }
+
+    /// The views it shows, in the order of its cells.
+    pub fn views(self) -> &'static [usize] {
+        match self {
+            ViewLayout::Two | ViewLayout::TwoStacked => &[1, 0],
+            ViewLayout::Three => &[0, 1, 2],
+            // Top-left is the plan, as on an engineering drawing; the free
+            // view sits top-right.
+            ViewLayout::Four => &[1, 0, 2, 3],
+        }
+    }
 }
 
 /// Whether the pointer works on whole parts or on the points, edges and
@@ -406,7 +460,10 @@ pub struct App {
     pub slicers: Vec<crate::slicers::Slicer>,
     pub confirm_discard: Option<Pending>,
     inbox: Option<crate::link::Inbox>,
-    wake: egui::Context,
+    /// The plugins found in the plugins folder.
+    pub plugins: Vec<crate::plugins::Plugin>,
+    pub plugin_running: Option<crate::plugins::Running>,
+    pub(crate) wake: egui::Context,
     last_autosave: f64,
     autosave_due: bool,
     last_change: f64,
@@ -471,6 +528,8 @@ fn default_workspaces() -> Vec<Workspace> {
         float_parts: false,
         float_properties: false,
         float_motion: motion,
+        dock: None,
+        view_layout: None,
     };
     vec![w("workspace-design", false, false), w("workspace-drafting", true, false), w("workspace-assembly", false, false)]
 }
@@ -586,6 +645,8 @@ impl App {
             slicers: crate::slicers::installed(),
             confirm_discard: None,
             inbox: None,
+            plugins: crate::plugins::scan(&crate::plugins::dir()),
+            plugin_running: None,
             wake: cc.egui_ctx.clone(),
             last_autosave: 0.0,
             autosave_due: false,
@@ -595,13 +656,24 @@ impl App {
         if app.settings.workspaces.is_empty() {
             app.settings.workspaces = default_workspaces();
         }
+        // Settings from before the panels could be moved about.
+        let s = &mut app.settings;
+        if s.float_parts || s.float_properties || s.float_motion {
+            s.dock = crate::dock::Layout::from_floats(s.float_parts, s.float_properties, s.float_motion);
+            (s.float_parts, s.float_properties, s.float_motion) = (false, false, false);
+        }
         app.restore_session();
         if !app.settings.tour_seen {
             app.settings.tour_seen = true;
             app.show_tour = true;
         }
         if let Some(path) = open {
-            app.load(&path);
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(FILE_EXT)) {
+                app.load(&path);
+            } else {
+                // A mesh, script or board given at start goes into the open project.
+                app.open_any(path, &cc.egui_ctx);
+            }
         }
         // For checking the interface by eye without touching the mouse:
         // MECHWRIGHT_SHOW=select,search,walls,form:add_cam
@@ -615,6 +687,39 @@ impl App {
                 "four" => app.settings.four_views = true,
                 "notour" => app.show_tour = false,
                 other => {
+                    // dock:tools=top  dock:parts=window  layout:three  viewout:2
+                    if let Some((name, place)) = other.strip_prefix("dock:").and_then(|d| d.split_once('=')) {
+                        use crate::dock::{Module, Place};
+                        let module = match name {
+                            "tools" => Module::Tools,
+                            "options" => Module::Options,
+                            "parts" => Module::Parts,
+                            "properties" => Module::Properties,
+                            _ => Module::Motion,
+                        };
+                        let place = match place {
+                            "left" => Place::Left,
+                            "right" => Place::Right,
+                            "top" => Place::Top,
+                            "bottom" => Place::Bottom,
+                            "float" => Place::Float,
+                            "window" => Place::Window,
+                            _ => Place::Hidden,
+                        };
+                        app.settings.dock.put(module, place);
+                    }
+                    if let Some(layout) = other.strip_prefix("layout:") {
+                        app.settings.four_views = true;
+                        app.settings.view_layout = match layout {
+                            "two" => ViewLayout::Two,
+                            "stacked" => ViewLayout::TwoStacked,
+                            "three" => ViewLayout::Three,
+                            _ => ViewLayout::Four,
+                        };
+                    }
+                    if let Some(index) = other.strip_prefix("viewout:").and_then(|n| n.parse::<usize>().ok()).filter(|n| *n < 4) {
+                        app.settings.views_out[index] = true;
+                    }
                     if let Some(tool) = other.strip_prefix("form:") {
                         crate::command::open_form(&mut app, tool, &serde_json::json!({}));
                     }
@@ -1009,19 +1114,25 @@ impl App {
     pub fn take_dropped(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files)).into_iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect();
         for path in dropped {
-            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            match ext.as_str() {
-                FILE_EXT => self.guarded(Pending::OpenFile(path), ctx),
-                "mws" => self.run_script_file(&path),
-                "kicad_pcb" => {
-                    if let Some(done) = self.api("import_board_outline", serde_json::json!({ "path": path })) {
-                        self.selection = Self::added(&done);
-                        self.zoom_fit();
-                    }
+            self.open_any(path, ctx);
+        }
+    }
+
+    /// Open a project, or bring a mesh, a build script or a board outline
+    /// into the open one, by the kind of file.
+    pub fn open_any(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        match ext.as_str() {
+            FILE_EXT => self.guarded(Pending::OpenFile(path), ctx),
+            "mws" => self.run_script_file(&path),
+            "kicad_pcb" => {
+                if let Some(done) = self.api("import_board_outline", serde_json::json!({ "path": path })) {
+                    self.selection = Self::added(&done);
+                    self.zoom_fit();
                 }
-                e if gp_kernel::import::EXTENSIONS.contains(&e) => self.import_mesh_file(&path),
-                _ => self.fail(trf("toast-drop-unknown", &[&path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())])),
             }
+            e if gp_kernel::import::EXTENSIONS.contains(&e) => self.import_mesh_file(&path),
+            _ => self.fail(trf("toast-drop-unknown", &[&path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())])),
         }
     }
 
@@ -1521,9 +1632,11 @@ impl App {
             name,
             four_views: s.four_views,
             show_right_panel: s.show_right_panel,
-            float_parts: s.float_parts,
-            float_properties: s.float_properties,
-            float_motion: s.float_motion,
+            float_parts: false,
+            float_properties: false,
+            float_motion: false,
+            dock: Some(s.dock),
+            view_layout: Some(s.view_layout),
         }
     }
 
@@ -1539,9 +1652,10 @@ impl App {
         s.workspace = index;
         s.four_views = w.four_views;
         s.show_right_panel = w.show_right_panel;
-        s.float_parts = w.float_parts;
-        s.float_properties = w.float_properties;
-        s.float_motion = w.float_motion;
+        s.dock = w.dock.unwrap_or_else(|| crate::dock::Layout::from_floats(w.float_parts, w.float_properties, w.float_motion));
+        if let Some(layout) = w.view_layout {
+            s.view_layout = layout;
+        }
     }
 
     pub fn add_workspace(&mut self) {
@@ -1603,9 +1717,61 @@ impl App {
                 self.settings.accept_files = false;
             }
         }
-        if let Some(path) = self.inbox.as_ref().and_then(crate::link::Inbox::poll) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            self.guarded(Pending::OpenFile(path), ctx);
+        while let Some(ask) = self.inbox.as_ref().and_then(crate::link::Inbox::poll) {
+            match ask.want {
+                crate::link::Want::Open(path) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    self.open_any(path, ctx);
+                }
+                crate::link::Want::Export(path) => {
+                    let made = self.write_model(&path);
+                    if let Some(reply) = ask.reply {
+                        let _ = reply.send(made.map(|parts| serde_json::json!({"ok": true, "path": path, "parts": parts})));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Write the selection, or everything shown, to a mesh file. Returns
+    /// the names of the parts written.
+    pub(crate) fn write_model(&self, path: &Path) -> Result<Vec<String>, String> {
+        let (meshes, finishes, _) = self.export_meshes();
+        if meshes.is_empty() {
+            return Err(tr("toast-nothing-to-export"));
+        }
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        export::export_colored(path, &refs, &finishes).map_err(|e| e.to_string())?;
+        Ok(meshes.into_iter().map(|m| m.0).collect())
+    }
+
+    /// Hand the design to Blender, in its colours and at its real size.
+    pub fn send_to_blender(&mut self) {
+        use crate::link::{BlenderError, Sent};
+        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let dir = crate::link::exchange_dir("blender");
+        let _ = std::fs::create_dir_all(&dir);
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let file = dir.join(format!("{}-{stamp}.glb", export::safe_name(&stem)));
+        if let Err(e) = self.write_model(&file) {
+            self.toast(e, ToastKind::Info);
+            return;
+        }
+        let mut outcome = crate::link::send_to_blender(&file, &self.settings.blender_exe);
+        if outcome == Err(BlenderError::NotInstalled) {
+            // Ask once where it is, and remember.
+            let Some(exe) = rfd::FileDialog::new().set_title(tr("blender-locate")).pick_file() else {
+                self.toast(tr("toast-blender-missing"), ToastKind::Info);
+                return;
+            };
+            self.settings.blender_exe = exe.to_string_lossy().into_owned();
+            outcome = crate::link::send_to_blender(&file, &self.settings.blender_exe);
+        }
+        match outcome {
+            Ok(Sent::ToWindow) => self.toast(tr("toast-blender-sent"), ToastKind::Good),
+            Ok(Sent::Started) => self.toast(tr("toast-blender-started"), ToastKind::Good),
+            Err(BlenderError::NotInstalled) => self.toast(tr("toast-blender-missing"), ToastKind::Info),
+            Err(BlenderError::Other(e)) => self.fail(trf("toast-blender-failed", &[&e])),
         }
     }
 

@@ -19,8 +19,16 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 | ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage, a crank and slider, and a cam with its follower](docs/images/linkages.png) |
 | Text with a bevel, rounded corners, and a bend about each axis. | Linkages placed assembled: four-bar, crank and slider, cam and follower. |
 
+![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/layout.png)
+
+Every toolbar and panel can be docked to any side, floated, folded, hidden or moved to a window of its own.
+
 ## What it does
 
+- A window you arrange yourself: toolbars and panels dock to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
+- Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size.
+- ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
+- Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
 - Drop a project, a mesh (STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
 - Hold Alt while dragging a part or a handle to pull a copy off it; in Edit mode, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
 - Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
@@ -97,6 +105,8 @@ The program is `target/release/mechwright` (`mechwright.exe` on Windows).
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Using the program |
 | [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
 | [docs/SCRIPTING.md](docs/SCRIPTING.md) | Build scripts: the language, running and recording |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | Writing plugins that add commands to the Plugins menu |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | The Blender add-on and the ComfyUI nodes |
 | [docs/API.md](docs/API.md) | Every tool and its arguments (generated from the program) |
 
 ## Develop

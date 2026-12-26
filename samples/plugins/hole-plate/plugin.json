@@ -1,0 +1,19 @@
+{
+  "name": "Hole plate",
+  "version": "1.0",
+  "author": "Geekatplay Studio",
+  "description": "A sample plugin: one command is a build script, the other a Python program.",
+  "commands": [
+    {
+      "title": "Add a mounting plate",
+      "description": "An 80 x 50 mm plate, 4 mm thick, with a bolt hole near each corner.",
+      "script": "plate.mws"
+    },
+    {
+      "title": "Report the size of the model",
+      "description": "Runs size.py, which reads the model as an STL and says how big it is. Needs Python.",
+      "run": ["python", "size.py"],
+      "send": "stl"
+    }
+  ]
+}

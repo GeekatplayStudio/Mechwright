@@ -164,6 +164,9 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, true, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
                 app.send_to_meshwright();
             }
+            if item(ui, true, icon::CUBE_FOCUS, tr("file-send-blender"), None) {
+                app.send_to_blender();
+            }
             ui.separator();
             if item(ui, true, icon::PLAY, tr("file-run-script"), None) {
                 app.run_script();
@@ -330,12 +333,51 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 crate::command::toggle(app);
             }
         });
+        ui.menu_button(tr("menu-plugins"), |ui| {
+            ui.set_min_width(230.0);
+            let mut run = None;
+            for (p, plugin) in app.plugins.iter().enumerate() {
+                let heading = if plugin.version.is_empty() { plugin.name.clone() } else { format!("{}  {}", plugin.name, plugin.version) };
+                ui.menu_button(format!("{}   {heading}", icon::PUZZLE_PIECE), |ui| {
+                    if !plugin.description.is_empty() {
+                        ui.label(RichText::new(&plugin.description).weak().small());
+                    }
+                    if let Some(problem) = &plugin.problem {
+                        ui.label(RichText::new(format!("{}  {problem}", icon::WARNING)).color(app.skin.danger).small());
+                    }
+                    for (c, command) in plugin.commands.iter().enumerate() {
+                        let mut button = ui.button(&command.title);
+                        if !command.description.is_empty() {
+                            button = button.on_hover_text(&command.description);
+                        }
+                        if button.clicked() {
+                            run = Some((p, c));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            if app.plugins.is_empty() {
+                ui.label(RichText::new(tr("plugins-none")).weak().small());
+            }
+            if let Some((p, c)) = run {
+                app.run_plugin(p, c);
+            }
+            ui.separator();
+            if item(ui, true, icon::DOWNLOAD_SIMPLE, tr("plugins-install"), None) {
+                app.install_plugin();
+            }
+            if item(ui, true, icon::FOLDER_OPEN, tr("plugins-open-folder"), None) {
+                app.open_plugins_folder();
+            }
+            if item(ui, true, icon::ARROWS_CLOCKWISE, tr("plugins-reload"), None) {
+                app.reload_plugins();
+            }
+        });
         ui.menu_button(tr("menu-window"), |ui| {
             ui.set_min_width(230.0);
             ui.checkbox(&mut app.settings.show_right_panel, tr("window-side-panel"));
-            ui.checkbox(&mut app.settings.float_parts, tr("window-float-parts"));
-            ui.checkbox(&mut app.settings.float_properties, tr("window-float-properties"));
-            ui.checkbox(&mut app.settings.float_motion, tr("window-float-motion"));
+            crate::dock::window_menu(app, ui);
             ui.separator();
             ui.checkbox(&mut app.settings.accept_files, tr("window-accept-files")).on_hover_text(tr("window-accept-files-hint"));
             ui.separator();
@@ -561,7 +603,8 @@ const FAMILIES: &[Family] = &[
 fn flyout(ui: &Ui, skin: &crate::skin::Skin, id: &str, button: egui::Rect, add: impl FnOnce(&mut Ui)) -> bool {
     let area = egui::Area::new(egui::Id::unique(("flyout", id)))
         .order(egui::Order::Foreground)
-        .fixed_pos(button.right_top() + Vec2::new(10.0, -4.0))
+        // Beside a bar that runs down a side, under one that runs across.
+        .fixed_pos(if ui.layout().is_horizontal() { button.left_bottom() + Vec2::new(-4.0, 8.0) } else { button.right_top() + Vec2::new(10.0, -4.0) })
         .show(ui.ctx(), |ui| {
             egui::Frame::new()
                 .fill(skin.elevated)
@@ -609,7 +652,9 @@ fn more_mark(ui: &Ui, skin: &crate::skin::Skin, rect: egui::Rect) {
 
 /// Left toolbar: one button per family of tools, then the actions.
 pub fn toolbar(app: &mut App, ui: &mut Ui) {
-    ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+    // The same buttons run down a side, along the top or bottom, or wrap
+    // in a window, by the layout they are put in.
+    ui.spacing_mut().item_spacing = if ui.layout().is_horizontal() { Vec2::new(2.0, 4.0) } else { Vec2::new(0.0, 4.0) };
     ui.add_space(6.0);
     let skin = app.skin.clone();
     for (n, family) in FAMILIES.iter().enumerate() {
@@ -855,6 +900,11 @@ pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::R
 }
 
 fn divider(ui: &mut Ui) {
+    // Where the row wraps, a line would be as tall as the whole block.
+    if ui.layout().main_wrap() {
+        ui.add_space(10.0);
+        return;
+    }
     ui.add_space(4.0);
     ui.separator();
     ui.add_space(4.0);
@@ -875,7 +925,16 @@ fn fill_controls(app: &mut App, ui: &mut Ui) {
 
 /// Top bar: quick actions, then the options of the tool in use.
 pub fn options_bar(app: &mut App, ui: &mut Ui) {
-    ui.horizontal_centered(|ui| {
+    ui.horizontal_centered(|ui| options_row(app, ui, true));
+}
+
+/// The same things for a place that is not one long row: they wrap.
+pub fn options_items(app: &mut App, ui: &mut Ui) {
+    options_row(app, ui, false);
+}
+
+fn options_row(app: &mut App, ui: &mut Ui, one_row: bool) {
+    {
         ui.spacing_mut().item_spacing.x = 6.0;
         let quick = |ui: &mut Ui, enabled: bool, glyph: &str, tip: String| {
             ui.add_enabled(enabled, egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(tip).clicked()
@@ -895,11 +954,15 @@ pub fn options_bar(app: &mut App, ui: &mut Ui) {
         let info = tool_info(app.tool);
         let pill = format!("{}  {}", info.icon, tr(info.key));
         egui::Frame::new().fill(app.skin.tint()).corner_radius(app.skin.radius).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
-            ui.label(RichText::new(pill).color(app.skin.accent_2));
+            ui.add(egui::Label::new(RichText::new(pill).color(app.skin.accent_2)).extend());
         });
         ui.add_space(4.0);
-        egui::ScrollArea::horizontal().show(ui, |ui| tool_options(app, ui));
-    });
+        if one_row {
+            egui::ScrollArea::horizontal().show(ui, |ui| tool_options(app, ui));
+        } else {
+            tool_options(app, ui);
+        }
+    }
 }
 
 fn tool_options(app: &mut App, ui: &mut Ui) {

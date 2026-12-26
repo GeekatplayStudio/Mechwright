@@ -64,7 +64,7 @@ pub struct State {
 /// A command of the window itself.
 type Action = fn(&mut App, &egui::Context);
 
-const ACTIONS: [(&str, Action); 35] = [
+const ACTIONS: [(&str, Action); 36] = [
     ("file-new", |a, c| a.guarded(Pending::New, c)),
     ("file-open", |a, c| a.guarded(Pending::Open, c)),
     ("file-save", |a, _| {
@@ -82,6 +82,7 @@ const ACTIONS: [(&str, Action); 35] = [
     ("file-record-video", |a, _| a.record_turntable("mp4")),
     ("file-drawing", |a, _| a.drawing_sheet()),
     ("file-send-meshwright", |a, _| a.send_to_meshwright()),
+    ("file-send-blender", |a, _| a.send_to_blender()),
     ("file-run-script", |a, _| a.run_script()),
     ("edit-undo", |a, _| a.undo()),
     ("edit-redo", |a, _| a.redo()),

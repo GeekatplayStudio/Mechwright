@@ -1,7 +1,7 @@
 //! The side panels: the parts list, the properties of the selection and the
-//! motion controls. Each can sit in the side panel or float as a window.
+//! motion controls. Where each one sits is the business of `dock`.
 
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
@@ -12,101 +12,7 @@ use crate::app::App;
 use crate::i18n::{tr, trf};
 use crate::ui::{gear_fields, mm, text_controls};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Panel {
-    Parts,
-    Properties,
-    Motion,
-}
-
-impl Panel {
-    fn title(self) -> String {
-        tr(match self {
-            Panel::Parts => "panel-parts",
-            Panel::Properties => "panel-properties",
-            Panel::Motion => "panel-motion",
-        })
-    }
-
-    fn floating(self, app: &mut App) -> &mut bool {
-        match self {
-            Panel::Parts => &mut app.settings.float_parts,
-            Panel::Properties => &mut app.settings.float_properties,
-            Panel::Motion => &mut app.settings.float_motion,
-        }
-    }
-
-    fn body(self, app: &mut App, ui: &mut Ui) {
-        match self {
-            Panel::Parts => parts(app, ui),
-            Panel::Properties => properties(app, ui),
-            Panel::Motion => motion(app, ui),
-        }
-    }
-}
-
-const ALL: [Panel; 3] = [Panel::Parts, Panel::Properties, Panel::Motion];
-
-/// Section heading with the button that floats or docks the section.
-fn header(app: &mut App, ui: &mut Ui, panel: Panel) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(panel.title().to_uppercase()).small().color(app.skin.muted).strong());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let floating = *panel.floating(app);
-            let (glyph, tip) = if floating { (icon::PUSH_PIN, tr("panel-dock")) } else { (icon::ARROW_SQUARE_OUT, tr("panel-float")) };
-            if ui.add(egui::Button::new(glyph).frame(false)).on_hover_text(tip).clicked() {
-                *panel.floating(app) = !floating;
-            }
-        });
-    });
-}
-
-/// Docked sections, stacked in the side panel.
-pub fn side(app: &mut App, ui: &mut Ui) {
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        for panel in ALL {
-            if *panel.floating(app) {
-                continue;
-            }
-            app.skin.card().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                header(app, ui, panel);
-                ui.add_space(2.0);
-                panel.body(app, ui);
-            });
-            ui.add_space(2.0);
-        }
-    });
-}
-
-pub fn any_docked(app: &App) -> bool {
-    !(app.settings.float_parts && app.settings.float_properties && app.settings.float_motion)
-}
-
-/// Floating sections, as windows over the views.
-pub fn floating(app: &mut App, ui: &mut Ui) {
-    let ctx = ui.ctx().clone();
-    for panel in ALL {
-        if !*panel.floating(app) {
-            continue;
-        }
-        let mut open = true;
-        egui::Window::new(panel.title())
-            .id(egui::Id::unique(("float", panel as u8)))
-            .frame(app.skin.window().inner_margin(egui::Margin::symmetric(14, 12)))
-            .default_width(300.0)
-            .open(&mut open)
-            .show(&ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| panel.body(app, ui));
-            });
-        if !open {
-            // Closing a floating window puts the section back in the panel.
-            *panel.floating(app) = false;
-        }
-    }
-}
-
-fn parts(app: &mut App, ui: &mut Ui) {
+pub fn parts(app: &mut App, ui: &mut Ui) {
     if app.doc.parts.is_empty() {
         ui.label(RichText::new(tr("parts-empty")).weak());
         return;
@@ -187,7 +93,7 @@ fn copies(app: &mut App, ui: &mut Ui) {
     }
 }
 
-fn properties(app: &mut App, ui: &mut Ui) {
+pub fn properties(app: &mut App, ui: &mut Ui) {
     if app.mode == crate::app::Mode::Edit {
         group_title(&app.skin, ui, "mode-edit");
         crate::edit::panel(app, ui);
@@ -511,7 +417,7 @@ fn joint_editor(app: &mut App, ui: &mut Ui, part: Id) {
     }
 }
 
-fn motion(app: &mut App, ui: &mut Ui) {
+pub fn motion(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().slider_width = 170.0;
     ui.checkbox(&mut app.check_clashes, tr("clash-check"));
     if app.check_clashes {

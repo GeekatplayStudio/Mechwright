@@ -49,6 +49,8 @@ pub struct Pie {
     /// What the actions apply to, shown in the middle on hover.
     pub scope: String,
     opened_at: f64,
+    /// The window it was opened in: a view may have one of its own.
+    home: egui::ViewportId,
 }
 
 fn item(icon: &'static str, key: &str, action: Action) -> Item {
@@ -121,9 +123,9 @@ fn items_for(app: &App) -> (Vec<Item>, String) {
     (list, scope)
 }
 
-pub fn open(app: &mut App, at: Pos2, time: f64) {
+pub fn open(app: &mut App, at: Pos2, time: f64, home: egui::ViewportId) {
     let (items, scope) = items_for(app);
-    app.pie = Some(Pie { center: at, items, scope, opened_at: time });
+    app.pie = Some(Pie { center: at, items, scope, opened_at: time, home });
 }
 
 fn run(app: &mut App, action: Action, ctx: &egui::Context) {
@@ -165,6 +167,9 @@ fn run(app: &mut App, action: Action, ctx: &egui::Context) {
 pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(pie) = &app.pie else { return };
     let ctx = ui.ctx().clone();
+    if pie.home != ctx.viewport_id() {
+        return;
+    }
     let skin = app.skin.clone();
     let now = ctx.input(|i| i.time);
     // Grows from half size over a fifth of a second.

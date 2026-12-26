@@ -21,6 +21,8 @@ const MAX_BODY: usize = 16 * 1024;
 const MAX_HEAD: usize = 8 * 1024;
 const OPENS_PER_MINUTE: usize = 20;
 const TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a request to write the model waits for the window.
+const EXPORT_WAIT: Duration = Duration::from_secs(20);
 
 // ---- shared folders ----------------------------------------------------
 
@@ -59,8 +61,8 @@ pub fn card(inbox: Option<(u16, &str)>) -> Value {
         "exe": std::env::current_exe().unwrap_or_default(),
         "mcp": ["--mcp"],
         "opens": ["gpb"],
-        "accepts": [],
-        "exports": ["3mf", "stl"],
+        "accepts": ["stl", "obj", "3mf", "mws", "kicad_pcb"],
+        "exports": ["3mf", "stl", "obj", "glb", "ply"],
     });
     if let Some((port, token)) = inbox {
         card["inbox"] = json!({"port": port, "token": token, "pid": std::process::id()});
@@ -158,9 +160,49 @@ fn read_request(stream: &mut impl Read) -> Result<Request, (u16, Value)> {
     Ok(request)
 }
 
-/// Decide the answer to a request. Returns the file to open, if any.
-/// `recent` holds the times of recent opens, for the rate limit.
-pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instant>) -> (u16, Value, Option<PathBuf>) {
+/// What a request asks the window to do.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Want {
+    /// Open a project, or bring a mesh, script or board into the open one.
+    Open(PathBuf),
+    /// Write the model (the selection, or everything shown) to this file.
+    Export(PathBuf),
+}
+
+/// A request waiting for the window. `reply`, when present, takes what
+/// the window made of it.
+pub struct Ask {
+    pub want: Want,
+    pub reply: Option<Sender<Result<Value, String>>>,
+}
+
+/// What the window opens or takes in when another program hands it over.
+pub fn accepted(path: &Path) -> bool {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    ext == crate::app::FILE_EXT || ext == "mws" || ext == "kicad_pcb" || gp_kernel::import::EXTENSIONS.contains(&ext.as_str())
+}
+
+/// The `path` of a JSON body, if it is an absolute path on a local drive.
+fn local_path(request: &Request) -> Result<PathBuf, &'static str> {
+    if !request.header("content-type").is_some_and(|c| c.to_ascii_lowercase().starts_with("application/json")) {
+        return Err("Send JSON.");
+    }
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Err("The body is not valid JSON.");
+    };
+    let Some(text) = body.get("path").and_then(Value::as_str) else {
+        return Err("Give the file as `path`.");
+    };
+    let path = PathBuf::from(text);
+    if text.starts_with("\\\\") || text.starts_with("//") || !path.is_absolute() {
+        return Err("`path` must be an absolute path on a local drive.");
+    }
+    Ok(path)
+}
+
+/// Decide the answer to a request. Returns what the window is to do, if
+/// anything. `recent` holds the times of recent requests, for the rate limit.
+pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instant>) -> (u16, Value, Option<Want>) {
     let no = |status, message: &str| {
         let (s, v) = refuse(status, message);
         (s, v, None)
@@ -181,25 +223,28 @@ pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instan
     }
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/ping") => (200, json!({"ok": true, "app": APP_ID, "version": env!("CARGO_PKG_VERSION")}), None),
-        ("POST", "/open") => {
-            if !request.header("content-type").is_some_and(|c| c.to_ascii_lowercase().starts_with("application/json")) {
-                return no(415, "Send JSON.");
-            }
-            let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
-                return no(400, "The body is not valid JSON.");
+        ("POST", "/open" | "/export") => {
+            let path = match local_path(request) {
+                Ok(path) => path,
+                Err("Send JSON.") => return no(415, "Send JSON."),
+                Err(e) => return no(400, e),
             };
-            let Some(text) = body.get("path").and_then(Value::as_str) else {
-                return no(400, "Give the file as `path`.");
-            };
-            let path = PathBuf::from(text);
-            if text.starts_with("\\\\") || text.starts_with("//") || !path.is_absolute() {
-                return no(400, "`path` must be an absolute path on a local drive.");
-            }
-            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::app::FILE_EXT)) {
-                return no(400, "Mechwright Studio opens .gpb project files only.");
-            }
-            if !path.is_file() {
-                return no(400, "There is no file at `path`.");
+            let export = request.path == "/export";
+            if export {
+                let known = path.extension().and_then(|e| e.to_str()).and_then(gp_kernel::export::Format::from_extension).is_some();
+                if !known {
+                    return no(400, "Mechwright Studio writes .3mf, .stl, .obj, .glb and .ply files.");
+                }
+                if !path.parent().is_some_and(Path::is_dir) {
+                    return no(400, "The folder of `path` does not exist.");
+                }
+            } else {
+                if !accepted(&path) {
+                    return no(400, "Mechwright Studio opens .gpb projects and takes in .stl, .obj, .3mf, .mws and .kicad_pcb files.");
+                }
+                if !path.is_file() {
+                    return no(400, "There is no file at `path`.");
+                }
             }
             let now = Instant::now();
             recent.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
@@ -207,7 +252,11 @@ pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instan
                 return no(429, "Too many requests. Wait a minute.");
             }
             recent.push(now);
-            (200, json!({"ok": true, "path": path, "message": "Opening in Mechwright Studio."}), Some(path))
+            if export {
+                (200, json!({"ok": true, "path": path}), Some(Want::Export(path)))
+            } else {
+                (200, json!({"ok": true, "path": path, "message": "Opening in Mechwright Studio."}), Some(Want::Open(path)))
+            }
         }
         _ => no(404, "Nothing here."),
     }
@@ -241,7 +290,7 @@ fn respond(stream: &mut impl Write, status: u16, body: &Value) {
 /// The listening side, alive as long as the window that owns it.
 pub struct Inbox {
     pub port: u16,
-    files: Receiver<PathBuf>,
+    files: Receiver<Ask>,
     dir: PathBuf,
 }
 
@@ -257,7 +306,7 @@ impl Inbox {
         let port = listener.local_addr().ok()?.port();
         let token = random_token()?;
         write_card(&dir, Some((port, &token)));
-        let (tx, files): (Sender<PathBuf>, _) = channel();
+        let (tx, files): (Sender<Ask>, _) = channel();
         std::thread::Builder::new()
             .name("link-inbox".into())
             .spawn(move || {
@@ -268,13 +317,29 @@ impl Inbox {
                     let _ = stream.set_write_timeout(Some(TIMEOUT));
                     match read_request(&mut stream) {
                         Ok(request) => {
-                            let (status, body, file) = answer(&request, port, &token, &mut recent);
-                            respond(&mut stream, status, &body);
-                            if let Some(file) = file {
-                                if tx.send(file).is_err() {
-                                    return; // the window is gone
+                            let (status, body, want) = answer(&request, port, &token, &mut recent);
+                            match want {
+                                // An export is answered once the window has written the file.
+                                Some(want @ Want::Export(_)) => {
+                                    let (reply, done) = channel();
+                                    if tx.send(Ask { want, reply: Some(reply) }).is_err() {
+                                        return; // the window is gone
+                                    }
+                                    wake();
+                                    match done.recv_timeout(EXPORT_WAIT) {
+                                        Ok(Ok(made)) => respond(&mut stream, 200, &made),
+                                        Ok(Err(e)) => respond(&mut stream, 400, &json!({"ok": false, "error": e})),
+                                        Err(_) => respond(&mut stream, 400, &json!({"ok": false, "error": "The window did not answer in time."})),
+                                    }
                                 }
-                                wake();
+                                Some(want) => {
+                                    respond(&mut stream, status, &body);
+                                    if tx.send(Ask { want, reply: None }).is_err() {
+                                        return;
+                                    }
+                                    wake();
+                                }
+                                None => respond(&mut stream, status, &body),
                             }
                         }
                         Err((status, body)) => respond(&mut stream, status, &body),
@@ -285,8 +350,8 @@ impl Inbox {
         Some(Self { port, files, dir })
     }
 
-    /// A file another program asked us to open, if one is waiting.
-    pub fn poll(&self) -> Option<PathBuf> {
+    /// What another program asked for, if something is waiting.
+    pub fn poll(&self) -> Option<Ask> {
         self.files.try_recv().ok()
     }
 }
@@ -362,6 +427,75 @@ fn show_in_builder_from(dir: &Path, file: &Path) -> Result<Sent, String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     start(&exe, file)
+}
+
+// ---- Blender -----------------------------------------------------------
+
+/// Where files wait for another program to pick them up.
+pub fn exchange_dir(app: &str) -> PathBuf {
+    apps_dir().parent().map_or_else(std::env::temp_dir, Path::to_path_buf).join("exchange").join(app)
+}
+
+/// Where Blender might be: the given place, the one the add-on last ran
+/// in, then the usual install folders, newest version first.
+pub fn find_blender(configured: &str) -> Option<PathBuf> {
+    let mut list = Vec::new();
+    if !configured.is_empty() {
+        list.push(PathBuf::from(configured));
+    }
+    if let Some(exe) = read_json(&card_path(&apps_dir(), "blender")).and_then(|c| c["exe"].as_str().map(PathBuf::from)) {
+        list.push(exe);
+    }
+    if cfg!(windows) {
+        for var in ["PROGRAMFILES", "PROGRAMFILES(X86)"] {
+            let Some(base) = std::env::var_os(var) else { continue };
+            let mut found: Vec<PathBuf> = std::fs::read_dir(PathBuf::from(base).join("Blender Foundation")).into_iter().flatten().flatten().map(|e| e.path().join("blender.exe")).collect();
+            found.sort();
+            list.extend(found.into_iter().rev());
+        }
+    } else if cfg!(target_os = "macos") {
+        list.push(PathBuf::from("/Applications/Blender.app/Contents/MacOS/Blender"));
+    } else {
+        for dir in ["/usr/bin", "/usr/local/bin", "/snap/bin"] {
+            list.push(PathBuf::from(dir).join("blender"));
+        }
+    }
+    list.into_iter().find(|p| p.is_file())
+}
+
+/// True while a Blender with the Mechwright add-on is open and watching
+/// the exchange folder: its card carries the time it last looked.
+fn blender_watching(dir: &Path) -> bool {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    read_json(&card_path(dir, "blender")).and_then(|c| c["alive"].as_u64()).is_some_and(|seen| now.saturating_sub(seen) < 10)
+}
+
+/// Why a model could not be handed to Blender.
+#[derive(Debug, PartialEq)]
+pub enum BlenderError {
+    /// Not found on disk: ask the user where it is.
+    NotInstalled,
+    Other(String),
+}
+
+/// Hand a GLB file in the exchange folder to Blender. An open Blender
+/// with the add-on picks it up by itself; otherwise Blender is started
+/// and told to bring the file in.
+pub fn send_to_blender(file: &Path, configured_exe: &str) -> Result<Sent, BlenderError> {
+    if blender_watching(&apps_dir()) {
+        return Ok(Sent::ToWindow);
+    }
+    let exe = find_blender(configured_exe).ok_or(BlenderError::NotInstalled)?;
+    let path = file.to_string_lossy().replace('\\', "/");
+    if path.contains(['\'', '"', '\n']) {
+        return Err(BlenderError::Other("the file name has a quote in it".into()));
+    }
+    // Without the add-on: bring the file in, at its real size in the
+    // units of the scene. The file is left for Blender to read.
+    let script = format!(
+        "import bpy\nbpy.ops.import_scene.gltf(filepath='{path}')\nk = 1.0 / bpy.context.scene.unit_settings.scale_length\nfor o in bpy.context.selected_objects:\n    if o.parent is None:\n        o.scale = [v * k for v in o.scale]\n        o.location = [v * k for v in o.location]\n"
+    );
+    std::process::Command::new(&exe).arg("--python-expr").arg(script).spawn().map(|_| Sent::Started).map_err(|e| BlenderError::Other(format!("{}: {e}", exe.display())))
 }
 
 /// Where Meshwright might be installed, most specific first.
@@ -485,7 +619,7 @@ mod tests {
 
         let mut recent = Vec::new();
         let (status, body, file) = open(&good, &mut recent);
-        assert_eq!((status, file.as_deref()), (200, Some(good.as_path())));
+        assert_eq!((status, file), (200, Some(Want::Open(good.clone()))));
         assert_eq!(body["ok"], true);
         assert_eq!(open(&other, &mut recent).0, 400, "not a project file");
         assert_eq!(open(&dir.join("missing.gpb"), &mut recent).0, 400);
@@ -511,8 +645,8 @@ mod tests {
         assert_eq!(token.len(), 64);
 
         assert_eq!(show_in_builder_from(&dir, &file), Ok(Sent::ToWindow));
-        assert_eq!(inbox.poll().as_deref(), Some(file.as_path()));
-        assert_eq!(inbox.poll(), None);
+        assert_eq!(inbox.poll().map(|a| a.want), Some(Want::Open(file.clone())));
+        assert!(inbox.poll().is_none());
 
         // A live window's refusal is reported, not worked around by starting a copy.
         let wrong = dir.join("notes.txt");
