@@ -393,10 +393,12 @@ Change a part. Only the fields given are changed. `shape` replaces the shape par
 | `color` | string |  | Display colour as #rrggbb. |
 | `id` | integer | yes | Part id. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `locked` | boolean |  | Lock the part, so that it cannot be selected or moved by hand in the window. Commands can still change it. |
 | `name` | string |  | Name shown in the parts list. |
 | `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
 | `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
 | `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `see_through` | boolean |  | Draw the part see-through in the window. Exports are not affected. |
 | `shape` | object |  | New shape parameters, as returned by `get_part`. |
 | `visible` | boolean |  | Show or hide the part. |
 | `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |

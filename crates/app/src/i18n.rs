@@ -59,11 +59,42 @@ pub fn tr(key: &str) -> String {
     s.current.get(key).or_else(|| s.english.get(key)).map_or_else(|| key.to_owned(), |v| (*v).to_owned())
 }
 
-/// Translation with `{0}`, `{1}`… replaced by `args`.
+/// The text of a key in a given language, whatever the window shows.
+pub fn tr_in(code: &str, key: &str) -> String {
+    static ALL: OnceLock<HashMap<&'static str, HashMap<&'static str, &'static str>>> = OnceLock::new();
+    let all = ALL.get_or_init(|| LANGUAGES.iter().map(|l| (l.0, parse(l.2))).collect());
+    [code, LANGUAGES[0].0].iter().find_map(|c| all.get(c)?.get(key)).map_or_else(|| key.to_owned(), |v| (*v).to_owned())
+}
+
+/// Which word goes with a count. Two forms are one and many, as in
+/// English; three are one, few and many, as in Russian.
+fn form(n: u64, forms: usize) -> usize {
+    match forms {
+        3 => match (n % 10, n % 100) {
+            (_, 11..=14) => 2,
+            (1, _) => 0,
+            (2..=4, _) => 1,
+            _ => 2,
+        },
+        _ => usize::from(n != 1).min(forms.saturating_sub(1)),
+    }
+}
+
+/// Translation with `{0}`, `{1}`… replaced by `args`, and `{0|part|parts}`
+/// by the word that goes with the count in `{0}`.
 pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
     let mut out = tr(key);
     for (i, a) in args.iter().enumerate() {
-        out = out.replace(&format!("{{{i}}}"), &a.to_string());
+        let text = a.to_string();
+        let start = format!("{{{i}|");
+        while let Some(from) = out.find(&start) {
+            let Some(length) = out[from..].find('}') else { break };
+            let words: Vec<&str> = out[from + start.len()..from + length].split('|').collect();
+            // Anything but a whole number, such as 1.5, counts as many.
+            let word = words[form(text.parse().unwrap_or(0), words.len())].to_owned();
+            out.replace_range(from..=from + length, &word);
+        }
+        out = out.replace(&format!("{{{i}}}"), &text);
     }
     out
 }
@@ -71,6 +102,17 @@ pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counted_words_agree_with_their_number() {
+        let word = |n: u64, words: &[&str]| words[form(n, words.len())].to_owned();
+        for (n, english, russian) in [(0, "parts", "деталей"), (1, "part", "деталь"), (2, "parts", "детали"), (5, "parts", "деталей"), (11, "parts", "деталей"), (12, "parts", "деталей"), (21, "parts", "деталь"), (24, "parts", "детали"), (111, "parts", "деталей")] {
+            assert_eq!(word(n, &["part", "parts"]), english, "{n}");
+            assert_eq!(word(n, &["деталь", "детали", "деталей"]), russian, "{n}");
+        }
+        // Not a translation: a key that is missing is used as it is.
+        assert_eq!(trf("{0} {0|part|parts}, {1} {1|edge|edges}", &[&1, &3]), "1 part, 3 edges");
+    }
 
     #[test]
     fn every_language_has_every_key() {

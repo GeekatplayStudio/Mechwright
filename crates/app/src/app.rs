@@ -219,6 +219,8 @@ pub struct Settings {
     pub autosave: bool,
     /// Projects opened lately, newest first.
     pub recent: Vec<String>,
+    /// Commands run lately from the command search, newest first.
+    pub recent_commands: Vec<String>,
     /// Where the window was, to put it back there.
     pub window: Option<WindowState>,
     /// Named panel layouts, and which one is in use.
@@ -255,6 +257,7 @@ impl Default for Settings {
             accept_files: true,
             autosave: true,
             recent: Vec::new(),
+            recent_commands: Vec::new(),
             window: None,
             workspaces: Vec::new(),
             workspace: 0,
@@ -496,6 +499,25 @@ pub struct Unanswered {
     pub projects: Vec<Unsaved>,
 }
 
+/// What can be switched on or off for a part, or for all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flag {
+    Hidden,
+    Locked,
+    SeeThrough,
+}
+
+impl Flag {
+    /// The field it is kept in. Hidden is the opposite of visible.
+    fn of(self, part: &mut gp_kernel::scene::Part) -> &mut bool {
+        match self {
+            Flag::Hidden => &mut part.visible,
+            Flag::Locked => &mut part.locked,
+            Flag::SeeThrough => &mut part.see_through,
+        }
+    }
+}
+
 /// Open a file with the program the system uses for it.
 pub fn open_with_system(path: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
@@ -571,7 +593,7 @@ impl App {
     /// The app with its settings and the projects of the last session, but
     /// without what the command line asks for. Needs no window, so tests can
     /// use it.
-    fn build(ctx: &egui::Context, gpu_ok: bool, data_dir: PathBuf, mut settings: Settings) -> Self {
+    pub(crate) fn build(ctx: &egui::Context, gpu_ok: bool, data_dir: PathBuf, mut settings: Settings) -> Self {
         let _ = std::fs::create_dir_all(&data_dir);
         if settings.language.is_empty() {
             settings.language = i18n::system_language().into();
@@ -852,7 +874,7 @@ impl App {
                 let _ = export::write_atomic(&self.data_dir.join("settings.json"), json.as_bytes());
             }
         }
-        self.selection.retain(|id| self.doc.part(*id).is_some());
+        self.let_go_of_locked();
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title()));
     }
 
@@ -1420,6 +1442,51 @@ impl App {
         self.selection.clear();
     }
 
+    /// Switch something on or off for the given parts, or for all of them.
+    pub fn set_flag(&mut self, flag: Flag, ids: Option<&[Id]>, on: bool) {
+        for p in self.doc.parts.iter_mut().filter(|p| ids.is_none_or(|l| l.contains(&p.id))) {
+            *flag.of(p) = on != (flag == Flag::Hidden);
+        }
+        self.let_go_of_locked();
+    }
+
+    /// Is it on for this part?
+    pub fn has_flag(part: &gp_kernel::scene::Part, flag: Flag) -> bool {
+        match flag {
+            Flag::Hidden => !part.visible,
+            Flag::Locked => part.locked,
+            Flag::SeeThrough => part.see_through,
+        }
+    }
+
+    /// Is it on for every part?
+    pub fn all_have(&self, flag: Flag) -> bool {
+        !self.doc.parts.is_empty() && self.doc.parts.iter().all(|p| Self::has_flag(p, flag))
+    }
+
+    pub fn lock_selection(&mut self) {
+        let ids = self.selection.clone();
+        self.set_flag(Flag::Locked, Some(&ids), true);
+    }
+
+    /// See-through for the selection, or solid again if it all is already.
+    pub fn see_through_selection(&mut self) {
+        let ids = self.selection.clone();
+        let on = self.doc.parts.iter().any(|p| ids.contains(&p.id) && !p.see_through);
+        self.set_flag(Flag::SeeThrough, Some(&ids), on);
+    }
+
+    /// A locked part is never selected or edited, however it came to be so:
+    /// by a click, an undo or another program.
+    fn let_go_of_locked(&mut self) {
+        let doc = &self.doc;
+        let free = |id: Id| doc.part(id).is_some_and(|p| !p.locked);
+        self.selection.retain(|id| free(*id));
+        if self.mode == Mode::Edit && self.focus.is_some_and(|id| !free(id)) {
+            self.toggle_mode();
+        }
+    }
+
     pub fn show_all(&mut self) {
         for p in &mut self.doc.parts {
             p.visible = true;
@@ -1461,7 +1528,13 @@ impl App {
         let names = fonts.names().map(str::to_owned).collect();
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
         session.doc = self.doc.clone();
-        let args = if self.selection.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "ids": self.selection }) };
+        // Locked parts stay where they are.
+        let ids: Vec<Id> = if self.selection.is_empty() { self.doc.parts.iter().filter(|p| !p.locked).map(|p| p.id).collect() } else { self.selection.clone() };
+        if ids.is_empty() {
+            self.toast(tr("why-all-locked"), ToastKind::Info);
+            return;
+        }
+        let args = if ids.len() == self.doc.parts.len() { serde_json::json!({}) } else { serde_json::json!({ "ids": ids }) };
         match session.call("split_parts", &args) {
             Ok(done) => {
                 self.doc = session.doc;
@@ -1905,6 +1978,17 @@ impl App {
 
     // ---- editing -------------------------------------------------------
 
+    /// Where a tool's window opens: over the view, clear of the menus.
+    pub fn dialog_pos(&self) -> egui::Pos2 {
+        self.view_rects[self.active_view].left_top() + egui::vec2(12.0, 44.0)
+    }
+
+    /// Choose the grid step; choosing one also turns snapping on.
+    pub fn set_grid(&mut self, step: f64) {
+        self.settings.grid_step = step.clamp(0.1, 100.0);
+        self.settings.snap = true;
+    }
+
     pub fn snap(&self, v: f64, free: bool) -> f64 {
         if self.settings.snap && !free && self.settings.grid_step > 0.0 {
             (v / self.settings.grid_step).round() * self.settings.grid_step
@@ -2042,7 +2126,7 @@ impl App {
     }
 
     pub fn select_all(&mut self) {
-        self.selection = self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect();
+        self.selection = self.doc.parts.iter().filter(|p| p.visible && !p.locked).map(|p| p.id).collect();
     }
 
     pub fn combine(&mut self, op: BoolOp) {
@@ -2305,6 +2389,64 @@ mod tests {
         assert!(crate::ui::hint_key(&app).starts_with("edit-status-"));
         app.set_tool(Tool::Measure);
         assert_eq!(crate::ui::hint_key(&app), "tool-measure-hint");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn hints_say_one_short_thing() {
+        for (code, _, text) in crate::i18n::LANGUAGES {
+            let texts = crate::i18n::parse(text);
+            let tools = TOOLS.iter().map(|t| format!("{}-hint", t.key));
+            let others = ["hint-pull", "hint-points", "edit-status-points", "edit-status-edges", "edit-status-faces", "edit-status-lasso", "edit-status-selected"].map(String::from);
+            for key in tools.chain(others) {
+                let length = texts[key.as_str()].chars().count();
+                assert!(length <= 60, "{code}: {key} has {length} letters");
+            }
+        }
+    }
+
+    #[test]
+    fn choosing_a_grid_step_changes_what_things_snap_to() {
+        let (mut app, _, dir) = app("grid");
+        app.settings.snap = false;
+        app.set_grid(0.5);
+        assert!((app.snap(3.3, false) - 3.5).abs() < 1e-9);
+        assert_eq!(app.snap(3.3, true), 3.3, "Ctrl ignores the grid");
+        app.set_grid(0.0);
+        assert_eq!(app.settings.grid_step, 0.1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_locked_part_cannot_be_picked_selected_or_edited() {
+        let (mut app, _, dir) = app("lock");
+        fill(&mut app, 2);
+        let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
+        let colors = crate::mix_grid(&app.skin);
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, check_clashes: false, colors });
+        // Both boxes are under a ray straight down.
+        let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
+        assert!(down(&app, false).is_some());
+        app.enter_edit(ids[0]);
+        app.set_flag(Flag::Locked, Some(&ids[..1]), true);
+        assert!(app.mode == Mode::Object && app.selection.is_empty(), "editing it ends");
+        assert_eq!(down(&app, false), Some(ids[1]), "the pointer goes through it");
+        app.select_all();
+        assert_eq!(app.selection, [ids[1]]);
+        app.set_flag(Flag::Locked, None, true);
+        assert!(app.all_have(Flag::Locked) && down(&app, false).is_none());
+        assert!(down(&app, true).is_some(), "measuring still finds it");
+        app.set_flag(Flag::Locked, None, false);
+        // Behind a see-through part the solid one is taken.
+        app.set_flag(Flag::SeeThrough, Some(&ids[..1]), true);
+        assert_eq!(down(&app, false), Some(ids[1]));
+        // It is kept in the file, and ordinary parts add nothing to it.
+        let text = app.doc.to_json().unwrap();
+        assert_eq!(text.matches("see_through").count(), 1);
+        assert!(!text.contains("locked"));
+        assert_eq!(Document::from_json(&text).unwrap().parts, app.doc.parts);
+        app.set_flag(Flag::Hidden, None, true);
+        assert!(app.all_have(Flag::Hidden) && app.doc.parts.iter().all(|p| !p.visible));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

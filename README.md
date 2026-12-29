@@ -4,7 +4,7 @@ Engineering design for 3D printing: containers, brackets, gears, hinged assembli
 
 Written in Rust. Windows is the main platform; the code is also meant to build on macOS and Linux.
 
-![Mechwright Studio with the four engineering views](docs/images/window.png)
+![Mechwright Studio with the four engineering views](docs/images/manual/views.png)
 
 | | |
 | --- | --- |
@@ -19,7 +19,7 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 | ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage, a crank and slider, and a cam with its follower](docs/images/linkages.png) |
 | Text with a bevel, rounded corners, and a bend about each axis. | Linkages placed assembled: four-bar, crank and slider, cam and follower. |
 
-![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/layout.png)
+![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/manual/layout.png)
 
 Every toolbar and panel can be docked to any side, floated, folded, hidden or moved to a window of its own.
 
@@ -46,6 +46,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
 - Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.
+- Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
+- An illustrated manual built into the program, with question marks that open it at the right section.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
@@ -102,7 +104,7 @@ The program is `target/release/mechwright` (`mechwright.exe` on Windows).
 
 | Document | For |
 |---|---|
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Using the program |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | The user manual, with pictures. Also in the program: Help → User manual |
 | [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
 | [docs/SCRIPTING.md](docs/SCRIPTING.md) | Build scripts: the language, running and recording |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Writing plugins that add commands to the Plugins menu |

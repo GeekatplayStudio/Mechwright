@@ -22,6 +22,12 @@ pub struct Part {
     pub transform: Transform,
     pub color: [u8; 3],
     pub visible: bool,
+    /// Cannot be selected or moved by hand in the window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    /// Drawn see-through, to look at what is inside or behind it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub see_through: bool,
     /// Id of the material the part is printed in (see `materials`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
@@ -235,6 +241,8 @@ impl Document {
             transform,
             color: PALETTE[(id as usize - 1) % PALETTE.len()],
             visible: true,
+            locked: false,
+            see_through: false,
             material: None,
             parent: None,
         });

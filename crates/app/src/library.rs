@@ -78,7 +78,8 @@ pub fn device_facts(ui: &mut Ui, id: &str) {
     ui.label(trf("device-counts", &[&d.holes.len(), &d.components.len()]));
     ui.label(RichText::new(tr(accuracy_key(d.accuracy))).small()).on_hover_text(&d.source);
     if !d.notes.is_empty() {
-        ui.label(RichText::new(&d.notes).weak().small());
+        // Some makers' notes are long enough to push everything else away.
+        egui::CollapsingHeader::new(RichText::new(tr("device-notes")).small()).id_salt(("device-notes", id)).show(ui, |ui| ui.label(RichText::new(&d.notes).weak().small()));
     }
 }
 
@@ -109,11 +110,11 @@ pub fn open_fastener_dialog(app: &mut App) {
 /// Extra toolbar buttons for the libraries.
 pub fn toolbar(app: &mut App, ui: &mut Ui) {
     let open = app.library.fastener.is_some();
-    if crate::ui::tool_button(app, ui, icon::NUT, open).on_hover_text(tr("add-fastener")).clicked() {
+    if crate::ui::tool_button(app, ui, icon::NUT, &tr("tools-fastener"), open).on_hover_text(tr("add-fastener")).clicked() {
         open_fastener_dialog(app);
     }
     let open = app.library.devices.is_some();
-    if crate::ui::tool_button(app, ui, icon::CPU, open).on_hover_text(tr("add-device")).clicked() {
+    if crate::ui::tool_button(app, ui, icon::CPU, &tr("tools-device"), open).on_hover_text(tr("add-device")).clicked() {
         open_device_dialog(app);
     }
 }
@@ -213,7 +214,8 @@ fn device_dialog(app: &mut App, ui: &mut Ui) {
     };
     let mut open = true;
     let mut act = None;
-    egui::Window::new(format!("{}  {}", icon::CPU, tr("device-title"))).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
+    let at = app.dialog_pos();
+    egui::Window::new(format!("{}  {}", icon::CPU, tr("device-title"))).default_pos(at).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
         let Some(d) = app.library.devices.as_mut() else { return };
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut d.search).hint_text(tr("device-search")).desired_width(210.0));
@@ -247,47 +249,51 @@ fn device_dialog(app: &mut App, ui: &mut Ui) {
                     ui.label(RichText::new(tr("device-pick")).weak());
                     return;
                 };
-                device_facts(ui, &id);
-                ui.add_space(6.0);
-                ui.label(RichText::new(tr("device-openings")).color(skin.accent).small().strong());
-                ui.horizontal_wrapped(|ui| {
-                    for (i, group) in gp_kernel::api::OPENING_GROUPS.iter().enumerate() {
-                        ui.checkbox(&mut d.openings[i], tr(&format!("opening-{group}")));
-                    }
-                });
-                egui::Grid::new("device_opts").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label(tr("device-posts"));
-                    let posts = [(PostStyle::PilotHole, "posts-pilot"), (PostStyle::ThroughHoleForBolt, "posts-bolt"), (PostStyle::PegSnap, "posts-peg")];
-                    let current = posts.iter().find(|p| p.0 == d.options.post_style).map_or("posts-pilot", |p| p.1);
-                    egui::ComboBox::from_id_salt("device_posts").selected_text(tr(current)).show_ui(ui, |ui| {
-                        for (style, key) in posts {
-                            ui.selectable_value(&mut d.options.post_style, style, tr(key));
+                // The buttons under the settings stay in reach in a low window.
+                let room = (ctx.content_rect().height() - 330.0).clamp(120.0, 480.0);
+                egui::ScrollArea::vertical().id_salt("device-settings").max_height(room).show(ui, |ui| {
+                    device_facts(ui, &id);
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(tr("device-openings")).color(skin.accent).small().strong());
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, group) in gp_kernel::api::OPENING_GROUPS.iter().enumerate() {
+                            ui.checkbox(&mut d.openings[i], tr(&format!("opening-{group}")));
                         }
                     });
-                    ui.end_row();
-                    ui.label(tr("device-clearance"));
-                    mm(ui, &mut d.options.clearance);
-                    ui.end_row();
-                    ui.label(tr("label-wall")).on_hover_text(tr("device-wall-hint"));
-                    mm(ui, &mut d.options.wall);
-                    ui.end_row();
-                    ui.label(tr("device-lid")).on_hover_text(tr("device-wall-hint"));
-                    let lids = [(LidStyle::Lipped, "lid-lipped"), (LidStyle::Flat, "lid-flat"), (LidStyle::None, "lid-none")];
-                    let current = lids.iter().find(|l| l.0 == d.options.lid).map_or("lid-lipped", |l| l.1);
-                    egui::ComboBox::from_id_salt("device_lid").selected_text(tr(current)).show_ui(ui, |ui| {
-                        for (style, key) in lids {
-                            ui.selectable_value(&mut d.options.lid, style, tr(key));
-                        }
+                    egui::Grid::new("device_opts").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label(tr("device-posts"));
+                        let posts = [(PostStyle::PilotHole, "posts-pilot"), (PostStyle::ThroughHoleForBolt, "posts-bolt"), (PostStyle::PegSnap, "posts-peg")];
+                        let current = posts.iter().find(|p| p.0 == d.options.post_style).map_or("posts-pilot", |p| p.1);
+                        egui::ComboBox::from_id_salt("device_posts").selected_text(tr(current)).show_ui(ui, |ui| {
+                            for (style, key) in posts {
+                                ui.selectable_value(&mut d.options.post_style, style, tr(key));
+                            }
+                        });
+                        ui.end_row();
+                        ui.label(tr("device-clearance"));
+                        mm(ui, &mut d.options.clearance);
+                        ui.end_row();
+                        ui.label(tr("label-wall")).on_hover_text(tr("device-wall-hint"));
+                        mm(ui, &mut d.options.wall);
+                        ui.end_row();
+                        ui.label(tr("device-lid")).on_hover_text(tr("device-wall-hint"));
+                        let lids = [(LidStyle::Lipped, "lid-lipped"), (LidStyle::Flat, "lid-flat"), (LidStyle::None, "lid-none")];
+                        let current = lids.iter().find(|l| l.0 == d.options.lid).map_or("lid-lipped", |l| l.1);
+                        egui::ComboBox::from_id_salt("device_lid").selected_text(tr(current)).show_ui(ui, |ui| {
+                            for (style, key) in lids {
+                                ui.selectable_value(&mut d.options.lid, style, tr(key));
+                            }
+                        });
+                        ui.end_row();
                     });
-                    ui.end_row();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut d.options.lid_screws, tr("device-lid-screws"));
+                        ui.checkbox(&mut d.options.vents, tr("device-vents"));
+                        ui.checkbox(&mut d.assembled, tr("device-assembled"));
+                    });
+                    ui.checkbox(&mut d.with_board, tr("device-with-board"));
+                    ui.checkbox(&mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
                 });
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut d.options.lid_screws, tr("device-lid-screws"));
-                    ui.checkbox(&mut d.options.vents, tr("device-vents"));
-                    ui.checkbox(&mut d.assembled, tr("device-assembled"));
-                });
-                ui.checkbox(&mut d.with_board, tr("device-with-board"));
-                ui.checkbox(&mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(target.is_some(), egui::Button::new(format!("{}  {}", icon::ARROWS_IN, tr("device-fit")))).on_hover_text(tr("device-fit-hint")).on_disabled_hover_text(tr("device-fit-hint")).clicked() {
@@ -299,6 +305,7 @@ fn device_dialog(app: &mut App, ui: &mut Ui) {
                     if ui.button(tr("device-board")).on_hover_text(tr("device-board-hint")).clicked() {
                         act = Some(Do::Board);
                     }
+                    crate::ui::help_button(ui, "boards-displays-and-sensors");
                 });
                 for w in &d.warnings {
                     ui.label(RichText::new(format!("{}  {w}", icon::WARNING)).color(skin.warning).small());
@@ -362,7 +369,8 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let skin = app.skin.clone();
     let mut open = true;
     let mut add = false;
-    egui::Window::new(format!("{}  {}", icon::NUT, tr("fastener-title"))).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
+    let at = app.dialog_pos();
+    egui::Window::new(format!("{}  {}", icon::NUT, tr("fastener-title"))).default_pos(at).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
         let Some(spec) = app.library.fastener.as_mut() else { return };
         fastener_fields(ui, spec);
         let i = gp_kernel::fasteners::info(spec.size);
@@ -374,6 +382,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             if crate::ui::primary_button(ui, &skin, &tr("fastener-add")).clicked() {
                 add = true;
             }
+            crate::ui::help_button(ui, "bolts-nuts-and-threads");
         });
     });
     if add {
@@ -438,7 +447,7 @@ pub fn cut_fastener_holes(app: &mut App, thread: bool) {
                 .doc
                 .parts
                 .iter()
-                .filter(|p| p.id != bolt && p.visible && !matches!(p.shape, Shape::Fastener(_)))
+                .filter(|p| p.id != bolt && p.visible && !p.locked && !matches!(p.shape, Shape::Fastener(_)))
                 .filter(|p| world(p.id).is_some_and(|s| b.intersection_opt(&s).is_some_and(|i| i.volume() > 1e-6)))
                 .map(|p| p.id)
                 .collect();

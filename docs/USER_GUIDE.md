@@ -1,20 +1,103 @@
-# User guide
+# User manual
 
 Mechwright Studio is for designing mechanical parts and containers for 3D printing. Everything is measured in millimetres, Z points up, and every part is a closed solid, so what you see is what the slicer gets.
 
+This manual is built into the program. **Help → User manual** opens it in your browser, also without internet. The small question marks in the program open it at the right section: beside the tool's name, on every panel, and in the Gear, Bolts and Boards windows.
+
+## Quick start: your first part
+
+A small open box, from nothing to a file for the slicer.
+
+1. Click **Shapes** on the left. The Box tool is ready.
+2. In the view, press the left button and drag out the base. Let go.
+3. Move the pointer up for the height. Hold Alt and move sideways for the wall. Click to finish.
+4. In **Properties** on the right, type the exact Width, Depth and Height. Under Inside, choose Hollow and tick "Open top".
+5. Look at the bottom right: "All parts watertight" means the slicer can read it.
+6. Choose **Tools → Check overhangs** and **Check wall thickness**.
+7. Press Ctrl+S to save the project, then Ctrl+E to export a 3MF for the slicer.
+
+> **Made a mistake?** Ctrl+Z takes back the last step, and the one before it.
+
 ## The window
 
-| Area | What it is for |
+![The main window with its areas numbered](images/manual/window.png)
+
+| | Area | What it is for |
+|---|---|---|
+| 1 | Menus | Every command. See [The menus](#the-menus). |
+| 2 | Options bar | Save, undo and redo; Object or Edit mode; then the settings of the tool in use |
+| 3 | Project tabs | One tab per open project. A dot means unsaved changes. |
+| 4 | Workspaces | Saved window layouts: Design, Drafting, Assembly, and your own |
+| 5 | Toolbar | The tools, each with its name |
+| 6 | View | Where you work. The buttons at its top left choose the direction and the number of views. |
+| 7 | Parts | Every part in the project: hide, lock or see through it |
+| 8 | Properties | The exact numbers of what is selected. Motion and fit is below it. |
+| 9 | Status bar | What to do now, the grid step, and whether the parts are watertight |
+
+### The toolbar
+
+![The toolbar with the list of shapes open](images/manual/toolbar.png)
+
+| Button | What it holds |
 |---|---|
-| Menu bar | File, Edit, View, Add, Tools, Plugins, Window, Help |
-| Tool options bar (top) | Save, undo, redo, then the settings of the tool in use. While you pull a shape up, its live numbers appear here and can be typed. |
-| Project tabs | One tab per open project, with a dot on tabs that have unsaved changes. Quitting with unsaved changes lists every such project; tick the ones to save. The workspaces (saved window layouts) sit at the right end. |
-| Toolbar (left) | One button per family of tools: selection, Measure, drawing, ready-made shapes, Text, Combine, Gear and Fasteners. A button with a corner mark holds several tools: click it again, or right-click it, to choose another. |
-| Views (centre) | One to four views. Each view's name is a menu for switching between Perspective, Top, Front, Right, Bottom, Back and Left. |
-| Side panel (right) | Parts, Properties, and Motion and fit. |
-| Status bar (bottom) | A hint for the current tool, the pointer position, the grid step, collisions, and whether every part is watertight (a closed solid a slicer can read). Overhangs, thin walls and gaps have checks of their own in the Tools menu. |
+| Select | Select and move (V), Lasso select (Q) |
+| Measure | Distance between two points (M) |
+| Draw | Wall (L), Rectangle (R), Circle (C), Outline (P) |
+| Shapes | Box (B), Cylinder (Y), Sphere (S), Oval, Cone, Pyramid, Prism |
+| Text | Raised letters (T) |
+| Combine | Join, Cut out, Keep overlap, Separate |
+| Gear | Gears and meshed pairs (G) |
+| Bolts | Bolts, nuts, washers and standoffs |
+| Boards | Circuit boards, displays and sensors, with cases for them |
+
+A small triangle beside an icon means there are more tools behind it: click the button again, or right-click it. The button remembers the tool you used last.
+
+### The options bar
+
+The options bar changes with the tool. For Select it holds the commands for selected parts; for a shape, its usual sizes; while you draw, the live numbers, which you can type.
+
+A grey button cannot be used right now. Hold the pointer over it to read why, for example "Select two or more parts first."
+
+### The status bar
+
+The left end says what to do next in one short sentence. Hold the pointer over it for more, such as which keys help.
+
+![The grid menu open above the status bar](images/manual/grid.png)
+
+**Grid** is what drawing and moving snap to. Click it to choose 0.1, 0.5, 1, 5 or 10 mm, type another step, or switch snapping off. Hold Ctrl to ignore the grid for a moment.
+
+"All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those have [checks of their own](#checks-before-printing).
+
+### The Parts panel
+
+![The Parts panel with some parts locked and some see-through](images/manual/parts.png)
+
+Click a name to select the part. Ctrl-click adds it to the selection. The three switches before each name:
+
+| Switch | Off | On (lit) |
+|---|---|---|
+| Eye | Shown | Hidden, and left out of exports |
+| Padlock | Can be selected | Locked: cannot be selected or moved |
+| Cube | Solid | See-through |
+
+The **All parts** row at the top does the same for every part at once. See [Locking, hiding and seeing through](#locking-hiding-and-seeing-through).
+
+### The Properties panel
+
+Shows the measurements of what is selected. Every number can be dragged sideways or clicked and typed.
+
+| Group | Holds |
+|---|---|
+| Name, Position, Rotation | What it is called, its colour, where it stands |
+| Shape | Its own sizes, such as Width, Depth and Height |
+| Inside | Solid or Hollow, the wall, an open top |
+| Measured | The real size, volume and triangle count, and whether it is watertight |
+| Copies | A row of copies: the step, the turn of each, and how many |
+| Material | What it will be printed in, and the strength estimate |
 
 ### Arranging the window
+
+![The toolbar floating, the options bar at the left and the panels along the bottom](images/manual/layout.png)
 
 The toolbar, the tool options bar and the three panels (Parts, Properties, Motion and fit) are separate pieces. Each has a small handle of six dots; click it for where the piece goes:
 
@@ -28,11 +111,72 @@ The toolbar, the tool options bar and the three panels (Parts, Properties, Motio
 
 The Window menu lists every piece with the same choices, and "Usual arrangement" puts everything back.
 
+![Four views of one project](images/manual/views.png)
+
 **Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several.
 
 The arrangement is remembered, and each workspace (the names at the right end of the tabs) keeps its own.
 
-## Moving around
+## The menus
+
+Everything in the menus can also be found by name with [Ctrl+K](#finding-any-command).
+
+### File menu
+
+![The File menu](images/manual/menu-file.png)
+
+New, Open, Import mesh and Save; every way to export; Open in slicer; the turntable recordings and the drawing sheet; sending to other programs; and running a build script. See [Saving and exporting](#saving-and-exporting).
+
+### Edit menu
+
+![The Edit menu](images/manual/menu-edit.png)
+
+Undo and redo, copy and paste, hide and show, lock and unlock, see-through, duplicate and delete. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+
+### View menu
+
+![The View menu](images/manual/menu-view.png)
+
+One view or several, the direction to look from, Zoom to fit, and what is drawn: the grid, the edges, and the move and turn handles. Grid step is here too.
+
+### Add menu
+
+![The Add menu](images/manual/menu-add.png)
+
+Every drawing tool and shape, gears, and ready-made [mechanisms](#ready-made-mechanisms).
+
+### Tools menu
+
+![The Tools menu](images/manual/menu-tools.png)
+
+Combining parts, hinges and sliders, laying parts on the plate, measuring, and the [checks before printing](#checks-before-printing).
+
+### Window menu
+
+![The Window menu](images/manual/menu-window.png)
+
+Where each toolbar and panel goes, files from other programs, the theme and the language.
+
+### Plugins and Help
+
+Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, a short tour, the mouse and keyboard list (F1), and the version.
+
+### Finding any command
+
+![The command search](images/manual/search.png)
+
+Ctrl+K finds every tool, menu item, theme, language and plugin command by name. Type a few letters, choose with the arrow keys and press Enter.
+
+- With nothing typed, it shows what you used lately.
+- The key for a command is shown at the right.
+- A grey command cannot run now; the line says why.
+- Commands marked "…" open a form. Inputs marked * must be filled in. Hold the pointer over a name to read what it means.
+
+![The form of a cam](images/manual/form.png)
+
+Commands of the programming interface are in the list too. In Russian they have Russian names, and are found by their English names as well.
+
+## Looking around
 
 | Action | Result |
 |---|---|
@@ -43,82 +187,139 @@ The arrangement is remembered, and each workspace (the names at the right end of
 | Space | Switch between one view and four |
 | 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (in Object mode) |
 | 0 | Look from the corner again |
-| H, Shift+H, Alt+H | Hide the selection, show everything, show only the selection |
-| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste parts. Paste also works in another project tab. |
 | Alt + left-drag on empty space | Turn the view, for a mouse or pad without a right button. With Shift it moves the view. |
-| Ctrl+K | Search every command (see below) |
-
-### Move and turn handles
-
-A selected part shows three arrows and up to three rings at its middle. Drag an arrow to move the selection along that axis; drag a ring to turn it about that axis. The amount is shown while you drag. Moves snap to the grid step and turns to 5°; hold Ctrl for free movement. Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
-
-### Command search
-
-Ctrl+K (or Help → Search commands) opens a search box. Type a few letters of what you want, such as "gear", "hinge", "usb" or "check", move with the arrow keys and press Enter. Menu commands run straight away. Every command of the API is in the list too, marked with "…": choosing one opens a form with an input for each of its settings. Inputs marked * must be filled in; hover over a name to read what it means. What is selected is filled in for you where a command asks for parts. Apply runs the command as one step that Undo takes back and closes the form; commands that only report keep it open and show the result under it. An input with a fixed set of values, such as the kind of cam or the side to snap to, is a drop-down list. In Russian the commands have Russian names and explanations, and are found by their English names as well; the names of the inputs are in English in every language.
-
-The first time the program starts it shows a short tour; it is in the Help menu afterwards.
 
 ## Making parts
 
-**Ready-made shapes.** Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism and draw it in any view: drag out the base (its size is shown as you drag), release, move the pointer up for the height, and click to finish. Before that click, hold Alt and move sideways to make the shape hollow with a wall of that thickness; without Alt it is solid. A box and an oval are drawn from corner to corner, the others from the centre out. A plain click instead places one with the sizes in the options bar.
+### Ready-made shapes
 
-**Drawn shapes.** Rectangle and Circle: drag out the base, release, then move the pointer up to set the height and click. Outline: click each corner, then click the first corner again or press Enter. Wall: click along a line and press Enter; the line becomes a wall of the thickness you set.
+![Drawing a box: the base, the height, then the wall](images/manual/drawing.png)
 
-While drawing:
+Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism, and draw in any view:
+
+1. **Base.** Press the left button, drag, let go. The size is shown as you drag.
+2. **Height.** Move the pointer up. Click to finish a solid part.
+3. **Wall, if you want one.** Before that click, hold Alt and move sideways. The part becomes hollow with a wall of that thickness.
+
+A plain click instead of a drag places the shape in the sizes shown in the options bar. A box and an oval are drawn from corner to corner, the others from the centre out.
+
+### Drawn shapes
+
+- **Rectangle** and **Circle**: drag out the base, let go, move up for the height, and click.
+- **Outline**: click each corner. Click the first corner again, or press Enter, to close it. Then move up for the height and click.
+- **Wall**: click along a line and press Enter. Then move up for the height and click. The line becomes a wall of the thickness in the options bar.
+
+### Keys while drawing
 
 | Key | Effect |
 |---|---|
 | Shift | A square instead of a rectangle; 45° steps for outlines and walls |
-| Alt (while pulling up) | Move sideways to set the wall thickness, making the part hollow |
+| Alt (while pulling up) | Move sideways to set the wall thickness |
 | Ctrl | Ignore the grid for a moment |
 | Backspace | Remove the last corner |
 | Enter | Finish |
 | Esc | Cancel |
 
-At any point while pulling a shape up you can type exact numbers in the options bar. A typed height stays fixed until you finish.
+While you pull a shape up, exact numbers can be typed in the options bar. A typed height stays fixed until you finish.
 
-**Hollow parts.** A wall thickness above 0 makes a part hollow. "Open top" turns it into a container. "Infill" adds a grid of ribs inside. Slicers normally add infill themselves, so leave it at 0 unless you want the ribs to be part of the model.
+### Hollow parts
 
-**Text.** Choose Text, type the words and pick a font in the options bar, then click on the plate. The options bar and Properties also set the thickness, a bevel along the front edges, roundness of the corners, weight (thicker or thinner strokes) and a bend about each axis: X curls the line from bottom to top, Y wraps it as round a column, Z arches it like a rainbow. Text is a part like any other: it can be moved, turned, coloured, joined to or cut out of other parts, mirrored, copied and exported.
+A wall thickness above 0 makes a part hollow. "Open top" turns it into a container. "Infill" adds ribs inside. Slicers normally add infill themselves, so leave it at 0 unless you want the ribs to be part of the model.
 
-## Editing parts
+### Text
 
-Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The Copies section makes a row of copies from typed numbers: the step between them, how much each is turned more than the one before, and how many. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is watertight.
+![A text part and its settings](images/manual/text.png)
 
-After you make a part, the Select tool takes over so you can move it straight away.
+Choose Text, type the words and pick a font in the options bar, then click where it goes. Text is a part like any other: move it, turn it, colour it, join it to a part or cut it out of one.
+
+| Setting | What it does |
+|---|---|
+| Size | Height of the letters |
+| Thickness | How far they stand up |
+| Bevel | A slope along the front edges |
+| Roundness | Rounds the corners |
+| Weight | Thicker strokes; below 0, thinner |
+| Bend X, Y, Z | X curls the line from bottom to top, Y wraps it as round a column, Z arches it like a rainbow |
+
+## Working with parts
+
+### Selecting and moving
+
+After you make a part, the Select tool takes over, so you can move it straight away.
 
 | Action | Result |
 |---|---|
 | Click | Select a part |
 | Ctrl-click or Shift-click | Add a part to the selection, or take it out |
-| Drag on empty space, or Shift-drag anywhere | Select with a rectangle. Dragged to the right it takes parts that are wholly inside; dragged to the left, everything it touches. Hold Ctrl to add to the selection. |
+| Drag on empty space, or Shift-drag anywhere | Select with a rectangle. Dragged to the right it takes parts that are wholly inside; dragged to the left, everything it touches. |
 | Lasso tool (Q) | Draw a loop around the parts you want |
-| Drag a selected part | Move it along the plate. Press Shift while dragging to move it straight up and down (or drag the blue arrow). In a flat view it moves in the plane of that view. |
-| Alt + drag a part, an arrow or a ring | Pull a copy off the part: the part stays and the copy moves or turns. The copy stays selected, so doing it again makes the next one. |
-| Right-click | A ring of commands for what is selected. With nothing selected it holds every tool of the toolbar, with the one in use lit. Click the centre, press Esc or click elsewhere to close it. |
+| Drag a part | Move it along the plate. Press Shift while dragging to move it up and down. In a flat view it moves in the plane of that view. |
+| Alt + drag a part, an arrow or a ring | Pull a copy off it. The copy stays selected, so doing it again makes the next one. |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste, also into another project |
+| Ctrl+D, Delete | Duplicate, delete |
+| Right-click | The ring of commands |
 
-**Object and Edit mode.** The switch in the options bar (or the Tab key) changes between working with whole parts and working on one part. In Edit mode the other parts fade to a ghost so the part you are working on stands out. Hold Alt and click another part to carry on with that one instead. Esc returns to Object mode.
+The size of what is selected is shown beside it. A size you are looking straight along is left out: seen from the top, only width and depth are shown. When the part fills the whole view there is no room for the labels; the sizes are in Properties.
 
-The first part you select is the main one, shown in a stronger tint. With two or more parts selected, the Combine button on the toolbar offers:
+### Move and turn handles
+
+A selected part shows three arrows and up to three rings at its middle. Drag an arrow to move the selection along that axis; drag a ring to turn it about that axis. The amount is shown while you drag. Moves snap to the grid step and turns to 5°; hold Ctrl for free movement. Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
+
+### The ring
+
+![The ring of commands around a part](images/manual/ring.png)
+
+Right-click opens a ring of commands for what is selected. Hold the pointer over an icon to read its name. With nothing selected the ring holds the tools, with the one in use lit. Click the centre, press Esc or click elsewhere to close it.
+
+### Locking, hiding and seeing through
+
+![Two locked parts with padlocks, and two see-through parts](images/manual/lock.png)
+
+**Lock** a part so that it cannot be selected or moved by accident:
+
+- Select it. An open padlock appears beside it. Click the padlock and it closes.
+- A locked part shows a closed padlock. **Click it again to unlock.**
+- The padlock in the Parts panel does the same. Ctrl+L locks the selection, Ctrl+Shift+L unlocks everything.
+
+Clicks go through a locked part to what is behind it, and rectangles, the lasso and Select all skip it. You can still measure it. It is still exported. Playing a joint still moves it, and commands from scripts and assistants can still change it.
+
+**See-through** shows what is inside or behind a part. Use the cube in the Parts panel, or Edit → See-through on or off. A click takes the solid part inside first. Exports are not affected.
+
+**Hide** takes a part out of the view and out of exports.
+
+| Command | One or more parts | All parts |
+|---|---|---|
+| Hide | H, or the eye | Edit → All parts → Hide all, or the top eye |
+| Show | The eye | Shift+H |
+| Show only the selection | Alt+H | |
+| Lock | Ctrl+L, or the padlock | Edit → All parts → Lock all, or the top padlock |
+| Unlock | The padlock | Ctrl+Shift+L |
+| See-through | The cube | Edit → All parts → Make all see-through, or the top cube |
+
+All three are saved with the project, and Undo takes them back.
+
+### Combining parts
+
+![Two parts selected and the Combine list open](images/manual/combine.png)
+
+The first part you select is the main one, shown in a stronger tint. Ctrl-click the others, then choose from Combine:
 
 | Command | Result |
 |---|---|
-| Join | One part made of all of them |
+| Join (Ctrl+U) | One part made of all of them |
 | Cut out (Ctrl+Shift+X) | The other parts are removed from the first one you selected |
-| Keep overlap | Only the material they share |
-| Separate | Undoes any of the above; the original parts come back |
+| Keep overlap (Ctrl+I) | Only the material they share |
+| Separate (Ctrl+Shift+U) | Takes a combined part apart again |
 
 Combined parts keep their ingredients, so Separate always works, even after saving.
 
-## Gears
+### Object and Edit mode
 
-Add → Gear opens the gear dialog. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth.
+The switch in the options bar (or the Tab key) changes between working with whole parts and reshaping one part. In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc returns to Object mode.
 
-For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The dialog shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
+## Edit mode: points, edges and faces
 
-Gears with few teeth get an automatic profile shift so the teeth are not undercut. The default backlash of 0.1 mm suits most printers.
-
-## Editing points, edges and faces
+![A face selected in Edit mode, with its handles](images/manual/edit.png)
 
 Select a part and switch to Edit mode (Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
 
@@ -148,11 +349,61 @@ A move that would turn the part inside out or make it cut through itself is simp
 
 The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. Undo brings the original back.
 
+## Workflows
+
+### A hole through a part
+
+1. Make the part, for example a box.
+2. Make a cylinder of the hole's size, taller than the box. Drag it to where the hole goes.
+3. In Properties, set its Z below the box so that it sticks out at both ends.
+4. Click the **box** first, then Ctrl-click the cylinder.
+5. Combine → **Cut out**.
+
+To move the hole later: Separate, move the cylinder, Cut out again.
+
+### A case for a circuit board
+
+1. Click **Boards**, search for the board and pick it.
+2. Tick what needs openings and choose how the board is held.
+3. Click **Make a case**. The base and the lid are laid out for printing.
+4. Lock the board in the Parts panel, so it stays put while you change the case.
+
+### Two parts screwed together
+
+1. Stand the parts as they will be assembled.
+2. Click **Bolts**, choose the size and length, and add the bolt. Move it so its shank passes through both.
+3. Select the bolt and the part it slides through; in Properties press **Cut clearance hole**.
+4. Select the bolt and the part it grips; press **Cut thread**.
+
+### Working inside a crowded model
+
+1. Make the outer part see-through with the cube in the Parts panel.
+2. Lock what is finished. Clicks now reach only what is left.
+3. Alt+H shows just the selection when even that is too much. Shift+H brings everything back.
+
+### Ready to print
+
+1. Tools → Check overhangs, Check gaps between parts, Check wall thickness.
+2. Tools → Split and lay out for printing, if it prints in pieces.
+3. File → Open in slicer, or Ctrl+E for a 3MF.
+
+## Gears
+
+![The Gear window](images/manual/gear.png)
+
+The Gear button (G), or Add → Gear, opens this window. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth.
+
+For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The dialog shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
+
+Gears with few teeth get an automatic profile shift so the teeth are not undercut. The default backlash of 0.1 mm suits most printers.
+
 ## Boards, displays and sensors
 
-The Devices button on the toolbar opens a library of electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Search by name, or filter by family.
+![The Boards window with a board picked](images/manual/boards.png)
 
-Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print.
+The Boards button on the toolbar opens a library of electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Search by name, or filter by family.
+
+Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
 
 | Button | Result |
 |---|---|
@@ -166,7 +417,9 @@ The board itself is a stand-in. It is left out when you export everything; hide 
 
 ## Bolts, nuts and threads
 
-The Fasteners button on the toolbar adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
+![The Bolts window](images/manual/bolts.png)
+
+The Bolts button on the toolbar adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
 
 Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties:
 
@@ -175,19 +428,9 @@ Move the bolt to where it belongs so that its shank passes through the parts it 
 | Cut thread | Cuts a matching thread into every part the bolt passes through, so the printed bolt screws in |
 | Cut clearance hole | Cuts a plain hole the bolt slides through, with a countersink for a countersunk head |
 
-With other parts selected together with the bolt, only those are cut. The cut parts keep their ingredients, so Separate brings the uncut part back. Turn "Printable thread" off for a light stand-in while laying things out; turn it on before you export.
+With other parts selected together with the bolt, only those are cut. Locked parts are not cut. The cut parts keep their ingredients, so Separate brings the uncut part back. Turn "Printable thread" off for a light stand-in while laying things out; turn it on before you export.
 
 Threads below M3 are very fine. They print on a well-tuned printer with a small nozzle, but M3 and up are the safe choice.
-
-## Materials and strength
-
-In Properties, pick the material a part will be printed in. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
-
-"Strength estimate" answers a simple question: will this part carry this load? Choose how it is loaded (pulled, pressed, or bent as a beam), the force, the direction, and how it will be printed (wall thickness, infill, which way is up on the printer). Estimate shows the safety factor, the peak stress against the material's limit, how far the part bends, and its mass and material cost. If the part is too weak, it lists what would fix it: more infill, thicker walls, a thicker section, another orientation, or another material.
-
-Directions are the part's own X, Y and Z, before any rotation.
-
-This is an estimate from classical beam formulas on the part's real cross-sections. It is good for comparing options and for spotting parts that are clearly too weak. It is not a simulation: it does not see stress around holes and sharp corners, fatigue, or slow sagging under a constant load, and printed strength varies a lot between printers. Do not rely on it for anything where a failure could hurt someone.
 
 ## Motion and fit
 
@@ -196,6 +439,8 @@ Select a part and choose Tools → Add hinge or Add slider. In Properties you ca
 "Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
 
 ### Ready-made mechanisms
+
+![The list of mechanisms](images/manual/mechanisms.png)
 
 Add → Mechanisms places a mechanism with usual sizes, already assembled, each moving piece on its own joint:
 
@@ -208,7 +453,6 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 | Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
 | Dovetail slide | A rail and the block that slides along it. |
 | Screw boss | A post with a hole sized for an M3 heat-set insert. |
-
 | Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
 | Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. The crank has to be able to go all the way round: the shortest bar and the longest together must be shorter than the other two. |
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
@@ -217,6 +461,8 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
 ### Checks before printing
+
+![The overhang check has found the lid starting in mid-air](images/manual/check.png)
 
 The Tools menu has four checks. Each shows its result as a message and selects the parts concerned. Overhang and wall checks also ring the places in red in every view; Esc with nothing selected, or Tools → Clear check marks, removes the rings.
 
@@ -241,11 +487,30 @@ For pockets that another part must fit into, `cut_with_clearance` cuts the body 
 
 ## Measuring
 
+![A measured distance with its X, Y and Z parts](images/manual/measure.png)
+
 Choose Measure and click two points. The pointer picks up corners automatically. The label shows the distance and its X, Y and Z parts.
+
+## Materials and strength
+
+In Properties, pick the material a part will be printed in. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
+
+"Strength estimate" answers a simple question: will this part carry this load? Choose how it is loaded (pulled, pressed, or bent as a beam), the force, the direction, and how it will be printed (wall thickness, infill, which way is up on the printer). Estimate shows the safety factor, the peak stress against the material's limit, how far the part bends, and its mass and material cost. If the part is too weak, it lists what would fix it: more infill, thicker walls, a thicker section, another orientation, or another material.
+
+Directions are the part's own X, Y and Z, before any rotation.
+
+This is an estimate from classical beam formulas on the part's real cross-sections. It is good for comparing options and for spotting parts that are clearly too weak. It is not a simulation: it does not see stress around holes and sharp corners, fatigue, or slow sagging under a constant load, and printed strength varies a lot between printers. Do not rely on it for anything where a failure could hurt someone.
 
 ## Saving and exporting
 
-Projects are saved as `.gpb` files. If parts are selected, only those are exported; otherwise every visible part is. To export a single part, select it first.
+Projects are saved as `.gpb` files (Ctrl+S).
+
+![The question before closing a project with unsaved changes](images/manual/save.png)
+
+Closing a project with unsaved changes asks first. When you quit with several such projects, they are all listed; tick the ones to save.
+
+### Exporting
+ If parts are selected, only those are exported; otherwise every visible part is. To export a single part, select it first.
 
 | Format | Good for | Notes |
 |---|---|---|
@@ -282,9 +547,11 @@ Every file for printing is tidied as it is written: points closer than a million
 
 ### Laying parts out for printing
 
-Tools → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. One Undo takes it back.
+Tools → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
 
 A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
+
+### Several projects
 
 Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
 

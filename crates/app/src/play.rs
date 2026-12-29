@@ -130,6 +130,22 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             }
             raw.events.push(Event::ModifiersChanged(play.mods));
         }
+        // A letter that a menu, a list or a shortcut waits for: key Escape
+        "key" => {
+            if let Some(key) = words.get(1).and_then(|w| egui::Key::from_name(w)) {
+                for pressed in [true, false] {
+                    raw.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: play.mods });
+                }
+            }
+        }
+        // Lock or see through the part with this place in the list: lock 1
+        "lock" | "through" => {
+            let flag = if words[0] == "lock" { crate::app::Flag::Locked } else { crate::app::Flag::SeeThrough };
+            if let Some(id) = words.get(1).and_then(|w| w.parse::<usize>().ok()).and_then(|n| app.doc.parts.get(n)).map(|p| p.id) {
+                app.set_flag(flag, Some(&[id]), true);
+            }
+        }
+        "select" => app.selection = words[1..].iter().filter_map(|w| w.parse::<usize>().ok()).filter_map(|n| app.doc.parts.get(n)).map(|p| p.id).collect(),
         "wait" => play.wait = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1),
         "log" => {
             let draft = match &app.draft {
@@ -140,7 +156,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
             let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
-            let line = format!("{} | tool {:?} | draft {draft} | parts {} | alt {} handle {} | edit {} picked, gizmo {} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app));
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app));
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
                 let _ = f.write_all(line.as_bytes());

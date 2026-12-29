@@ -8,9 +8,33 @@ use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Id, JointKind};
 use gp_kernel::shape::{Fill, Shape};
 
-use crate::app::App;
+use crate::app::{App, Flag, ToastKind};
 use crate::i18n::{tr, trf};
 use crate::ui::{gear_fields, mm, text_controls};
+
+const FLAGS: [Flag; 3] = [Flag::Hidden, Flag::Locked, Flag::SeeThrough];
+
+/// A switch in the parts list: the eye, the padlock or the see-through
+/// box, lit when it differs from an ordinary part. True when clicked.
+fn flag_button(app: &App, ui: &mut Ui, flag: Flag, on: bool, all: bool) -> bool {
+    let (glyph, key) = match (flag, on) {
+        (Flag::Hidden, false) => (icon::EYE, "hide"),
+        (Flag::Hidden, true) => (icon::EYE_SLASH, "show"),
+        (Flag::Locked, false) => (icon::LOCK_KEY_OPEN, "lock"),
+        (Flag::Locked, true) => (icon::LOCK_KEY, "unlock"),
+        (Flag::SeeThrough, false) => (icon::CUBE, "see-through"),
+        (Flag::SeeThrough, true) => (icon::CUBE_TRANSPARENT, "solid"),
+    };
+    let tip = tr(&format!("{}-{key}", if all { "parts-all" } else { "part" }));
+    let ink = if on { app.skin.accent_2 } else { app.skin.muted };
+    let response = ui.scope(|ui| {
+        ui.spacing_mut().button_padding.x = 1.0;
+        ui.add(egui::Button::new(RichText::new(glyph).color(ink)).frame(false))
+    });
+    let response = response.inner;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &tip));
+    response.on_hover_text(tip).clicked()
+}
 
 pub fn parts(app: &mut App, ui: &mut Ui) {
     if app.doc.parts.is_empty() {
@@ -18,13 +42,26 @@ pub fn parts(app: &mut App, ui: &mut Ui) {
         return;
     }
     let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-    let mut toggle_visible = None;
+    let mut turn: Option<(Flag, Option<Id>, bool)> = None;
     let mut clicked = None;
+    // The same three switches for every part at once.
+    ui.horizontal(|ui| {
+        for flag in FLAGS {
+            let on = app.all_have(flag);
+            if flag_button(app, ui, flag, on, true) {
+                turn = Some((flag, None, !on));
+            }
+        }
+        ui.label(RichText::new(tr("parts-all")).weak());
+    });
+    ui.separator();
     for part in &app.doc.parts {
         ui.horizontal(|ui| {
-            let eye = if part.visible { icon::EYE } else { icon::EYE_SLASH };
-            if ui.add(egui::Button::new(RichText::new(eye).color(app.skin.muted)).frame(false)).clicked() {
-                toggle_visible = Some(part.id);
+            for flag in FLAGS {
+                let on = App::has_flag(part, flag);
+                if flag_button(app, ui, flag, on, false) {
+                    turn = Some((flag, Some(part.id), !on));
+                }
             }
             let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
@@ -33,6 +70,8 @@ pub fn parts(app: &mut App, ui: &mut Ui) {
             let mut text = RichText::new(&part.name);
             if failed {
                 text = text.color(app.skin.danger);
+            } else if part.locked || !part.visible {
+                text = text.color(app.skin.muted);
             }
             let row = ui.add(egui::Button::selectable(selected, text).truncate());
             if row.clicked() {
@@ -45,12 +84,14 @@ pub fn parts(app: &mut App, ui: &mut Ui) {
             }
         });
     }
-    if let Some(id) = toggle_visible {
-        if let Some(p) = app.doc.part_mut(id) {
-            p.visible = !p.visible;
-        }
+    if let Some((flag, id, on)) = turn {
+        app.set_flag(flag, id.as_ref().map(std::slice::from_ref), on);
     }
     if let Some(id) = clicked {
+        if app.doc.part(id).is_some_and(|p| p.locked) {
+            app.toast(tr("part-is-locked"), ToastKind::Info);
+            return;
+        }
         if shift {
             if let Some(i) = app.selection.iter().position(|s| *s == id) {
                 app.selection.remove(i);
@@ -392,8 +433,8 @@ fn joint_editor(app: &mut App, ui: &mut Ui, part: Id) {
             row(ui, &tr("joint-origin"), |ui| vec3(ui, &mut j.origin, "", 0.1));
             row(ui, &tr("joint-limits"), |ui| {
                 ui.checkbox(&mut j.limited, "");
-                ui.add_enabled(j.limited, egui::DragValue::new(&mut j.min).speed(1.0).suffix(unit));
-                ui.add_enabled(j.limited, egui::DragValue::new(&mut j.max).speed(1.0).suffix(unit));
+                ui.add_enabled(j.limited, egui::DragValue::new(&mut j.min).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
+                ui.add_enabled(j.limited, egui::DragValue::new(&mut j.max).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
             });
             let (lo, hi) = if j.limited { (j.min.min(j.max), j.max.max(j.min)) } else if j.kind == JointKind::Hinge { (-180.0, 180.0) } else { (-100.0, 100.0) };
             let mut v = j.value;
@@ -463,7 +504,7 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
             }
         });
         let mut v = if j.limited { j.value } else { j.value.rem_euclid(hi - lo) + lo };
-        if ui.add_enabled(!driven, egui::Slider::new(&mut v, lo..=hi).suffix(unit).max_decimals(1)).changed() {
+        if ui.add_enabled(!driven, egui::Slider::new(&mut v, lo..=hi).suffix(unit).max_decimals(1)).on_disabled_hover_text(tr("why-driven")).changed() {
             drive = Some((j.id, v));
         }
     }
@@ -491,7 +532,7 @@ fn links(app: &mut App, ui: &mut Ui) {
             changed |= ui.add(egui::DragValue::new(&mut link.ratio).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio")).changed();
             changed |= ui.add(egui::DragValue::new(&mut link.offset).speed(0.5).prefix("+ ")).on_hover_text(tr("motion-link-offset")).changed();
             changed |= ui.add(egui::DragValue::new(&mut link.swing).speed(0.1).prefix("~ ")).on_hover_text(tr("motion-link-swing")).changed();
-            changed |= ui.add_enabled(link.swing != 0.0, egui::DragValue::new(&mut link.cycles).speed(0.1).prefix("n ")).on_hover_text(tr("motion-link-cycles")).changed();
+            changed |= ui.add_enabled(link.swing != 0.0, egui::DragValue::new(&mut link.cycles).speed(0.1).prefix("n ")).on_hover_text(tr("motion-link-cycles")).on_disabled_hover_text(tr("why-cycles")).changed();
             if ui.small_button(icon::TRASH).on_hover_text(tr("motion-link-remove")).clicked() {
                 remove = Some(i);
             }

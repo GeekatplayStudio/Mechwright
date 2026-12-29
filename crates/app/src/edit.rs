@@ -367,14 +367,14 @@ pub fn options(app: &mut App, ui: &mut Ui) {
         ElementKind::Edge => {
             ui.label(tr("edit-size"));
             mm(ui, &mut app.edit.size);
-            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::POLYGON, tr("edit-chamfer")))).on_hover_text(tr("edit-chamfer-hint")).clicked() {
+            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::POLYGON, tr("edit-chamfer")))).on_hover_text(tr("edit-chamfer-hint")).on_disabled_hover_text(tr("why-edit-edges")).clicked() {
                 apply(app, Op::Chamfer);
             }
-            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::CIRCLE_NOTCH, tr("edit-fillet")))).on_hover_text(tr("edit-fillet-hint")).clicked() {
+            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::CIRCLE_NOTCH, tr("edit-fillet")))).on_hover_text(tr("edit-fillet-hint")).on_disabled_hover_text(tr("why-edit-edges")).clicked() {
                 apply(app, Op::Fillet);
             }
             ui.add(egui::DragValue::new(&mut app.edit.segments).range(1..=32).prefix("× ")).on_hover_text(tr("edit-segments-hint"));
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::SPLIT_HORIZONTAL, tr("edit-split")))).on_hover_text(tr("edit-split-hint")).clicked() {
+            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::SPLIT_HORIZONTAL, tr("edit-split")))).on_hover_text(tr("edit-split-hint")).on_disabled_hover_text(tr("why-edit-one-edge")).clicked() {
                 apply(app, Op::SplitEdge);
             }
         }
@@ -383,10 +383,10 @@ pub fn options(app: &mut App, ui: &mut Ui) {
             mm(ui, &mut app.edit.distance);
             ui.label(tr("edit-inset")).on_hover_text(tr("edit-inset-hint"));
             mm(ui, &mut app.edit.inset);
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_UP, tr("edit-pull")))).clicked() {
+            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_UP, tr("edit-pull")))).on_disabled_hover_text(tr("why-edit-one-face")).clicked() {
                 apply(app, Op::PushPull(true));
             }
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_DOWN, tr("edit-push")))).clicked() {
+            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_DOWN, tr("edit-push")))).on_disabled_hover_text(tr("why-edit-one-face")).clicked() {
                 apply(app, Op::PushPull(false));
             }
         }
@@ -426,7 +426,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         ui.end_row();
     });
     ui.horizontal(|ui| {
-        if ui.add_enabled(!app.edit.selected.is_empty(), egui::Button::new(format!("{}  {}", icon::ARROWS_OUT_CARDINAL, tr("edit-apply-typed")))).on_hover_text(tr("edit-apply-typed-hint")).clicked() {
+        if ui.add_enabled(!app.edit.selected.is_empty(), egui::Button::new(format!("{}  {}", icon::ARROWS_OUT_CARDINAL, tr("edit-apply-typed")))).on_hover_text(tr("edit-apply-typed-hint")).on_disabled_hover_text(tr("why-edit-any")).clicked() {
             apply(app, Op::Typed);
         }
         if ui.button(tr("edit-typed-reset")).clicked() {
@@ -496,6 +496,16 @@ fn gizmo_frame(app: &App, cam: &Camera, rect: Rect) -> Option<(DVec3, f64, bool)
 
 /// Where the square that stretches along an axis sits.
 const SCALE_AT: f64 = 1.22;
+
+/// Whether a handle of the gizmo is being dragged.
+pub fn dragging(app: &App) -> bool {
+    app.edit.gizmo.is_some()
+}
+
+/// The room the gizmo takes in a view, for labels to keep clear of.
+pub fn handle_rects(app: &App, cam: &Camera, rect: Rect) -> Vec<Rect> {
+    gizmo_frame(app, cam, rect).map_or_else(Vec::new, |(pivot, len, many)| crate::viewport::handle_rects(cam, rect, pivot, len, many.then_some(SCALE_AT)))
+}
 
 fn gizmo_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(Grip, usize)> {
     let (pivot, len, many) = gizmo_frame(app, cam, rect)?;

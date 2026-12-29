@@ -14,6 +14,7 @@ mod play;
 mod plugins;
 mod library;
 mod link;
+mod manual;
 mod mcp;
 mod model;
 mod panels;

@@ -20,6 +20,8 @@ pub struct Built {
     pub mesh: TriMesh,
     edges: Vec<[[f64; 3]; 2]>,
     pub report: MeshReport,
+    /// The middle of its box, in the part's own axes.
+    pub centre: DVec3,
 }
 
 impl Built {
@@ -95,7 +97,9 @@ impl Scene {
             let mesh = solid.as_ref().map(Solid::mesh).unwrap_or_default();
             let edges = mesh.feature_edges(28.0);
             let report = mesh.report();
-            self.built.insert(part.id, Built { key, solid, mesh, edges, report });
+            let (lo, hi) = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+            let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
+            self.built.insert(part.id, Built { key, solid, mesh, edges, report, centre });
         }
 
         let mut h = DefaultHasher::new();
@@ -155,8 +159,10 @@ impl Scene {
                 // Washed out toward the grid colour and mostly transparent.
                 color = rgba(crate::skin::mix(base, opts.colors.grid_major, 0.7));
                 color[3] = 0.16;
+            } else if part.see_through {
+                color[3] = if selected { 0.45 } else { 0.28 };
             }
-            let out = if ghost { &mut g.ghosts } else { &mut g.tris };
+            let out = if ghost || part.see_through { &mut g.ghosts } else { &mut g.tris };
             for t in &b.mesh.tris {
                 let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
                 let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
@@ -183,10 +189,16 @@ impl Scene {
         self.geometry = Arc::new(g);
     }
 
-    /// The nearest part under a ray, with the world point that was hit.
-    pub fn pick(&self, doc: &Document, origin: DVec3, dir: DVec3) -> Option<(Id, DVec3)> {
+    /// The nearest part under a ray, with the world point that was hit. A
+    /// see-through part is taken only when nothing else is there, so what
+    /// is inside it can be reached. `locked` also takes locked parts.
+    pub fn pick(&self, doc: &Document, origin: DVec3, dir: DVec3, locked: bool) -> Option<(Id, DVec3)> {
+        [false, true].into_iter().find_map(|see_through| self.nearest(doc, origin, dir, |p| p.see_through == see_through && (locked || !p.locked)))
+    }
+
+    fn nearest(&self, doc: &Document, origin: DVec3, dir: DVec3, take: impl Fn(&Part) -> bool) -> Option<(Id, DVec3)> {
         let mut best: Option<(Id, DVec3, f64)> = None;
-        for part in doc.parts.iter().filter(|p| p.visible) {
+        for part in doc.parts.iter().filter(|p| p.visible && take(p)) {
             let Some(Ok(solid)) = self.built.get(&part.id).map(|b| b.solid.as_ref()) else { continue };
             let pose = doc.pose(part);
             let inv = pose.inverse();

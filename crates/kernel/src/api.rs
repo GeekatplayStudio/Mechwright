@@ -251,6 +251,8 @@ pub fn tools() -> Vec<ToolSpec> {
         t("update_part", "Change a part. Only the fields given are changed. `shape` replaces the shape parameters with an object in the form `get_part` returns.", schema(&[
             id, PLACE[0], PLACE[1], PLACE[2], PLACE[3], PLACE[4], PLACE[5], PLACE[6],
             ("visible", "boolean", "Show or hide the part.", false),
+            ("locked", "boolean", "Lock the part, so that it cannot be selected or moved by hand in the window. Commands can still change it.", false),
+            ("see_through", "boolean", "Draw the part see-through in the window. Exports are not affected.", false),
             ("shape", "object", "New shape parameters, as returned by `get_part`.", false),
         ]), false),
         t("delete_parts", "Delete parts, with their joints.", schema(&[("ids", "ids", "Part ids.", true)]), false),
@@ -815,6 +817,12 @@ impl Session {
         if let Some(parent) = part.parent {
             v["parent"] = json!(parent);
         }
+        if part.locked {
+            v["locked"] = json!(true);
+        }
+        if part.see_through {
+            v["see_through"] = json!(true);
+        }
         match self.solid(part) {
             Ok(solid) => {
                 let world = solid.transformed(&self.doc.pose(part));
@@ -1123,7 +1131,7 @@ impl Session {
                         let b = self.part(bolt)?;
                         let solid = self.solid(b)?.transformed(&self.doc.pose(b));
                         let mut hit = Vec::new();
-                        for p in self.doc.parts.iter().filter(|p| p.id != bolt && p.visible) {
+                        for p in self.doc.parts.iter().filter(|p| p.id != bolt && p.visible && !p.locked) {
                             let other = self.solid(p)?.transformed(&self.doc.pose(p));
                             if solid.intersection_opt(&other).is_some_and(|i| i.volume() > 1e-6) {
                                 hit.push(p.id);
@@ -1193,6 +1201,7 @@ impl Session {
                 let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
                 let (position, rotation) = (arg::<[f64; 3]>(args, "position")?, arg::<[f64; 3]>(args, "rotation")?);
                 let (name, visible) = (arg::<String>(args, "name")?, arg::<bool>(args, "visible")?);
+                let (locked, see_through) = (arg::<bool>(args, "locked")?, arg::<bool>(args, "see_through")?);
                 let (wall, open_top, infill) = (arg::<f64>(args, "wall")?, arg::<bool>(args, "open_top")?, arg::<f64>(args, "infill")?);
                 let fonts = self.fonts.as_ref();
                 let part = self.doc.part_mut(id).ok_or(KernelError::Empty)?;
@@ -1227,6 +1236,8 @@ impl Session {
                 if let Some(v) = visible {
                     part.visible = v;
                 }
+                part.locked = locked.unwrap_or(part.locked);
+                part.see_through = see_through.unwrap_or(part.see_through);
                 Ok(self.summary(self.part(id)?, true))
             }
             "delete_parts" => {

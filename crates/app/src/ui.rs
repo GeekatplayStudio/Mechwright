@@ -9,8 +9,9 @@ use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::JointKind;
 
-use crate::app::{App, Draft, GearDialog, Mode, Pending, TOOLS, ToastKind, Tool, tool_info};
+use crate::app::{App, Draft, Flag, GearDialog, Mode, Pending, TOOLS, ToastKind, Tool, tool_info};
 use crate::camera::ViewKind;
+use crate::command::why_not;
 use crate::fonts::strong;
 use crate::i18n::{LANGUAGES, tr, trf};
 use crate::skin::{Depth, faded};
@@ -32,12 +33,17 @@ fn shortcut_text(ui: &Ui, mods: Modifiers, key: Key) -> String {
     ui.ctx().format_shortcut(&KeyboardShortcut::new(mods, key))
 }
 
-fn item(ui: &mut Ui, enabled: bool, glyph: &str, label: String, shortcut: Option<(Modifiers, Key)>) -> bool {
+/// A menu item. With a reason in `why` it is grey and says so.
+fn item(ui: &mut Ui, why: Option<String>, glyph: &str, label: String, shortcut: Option<(Modifiers, Key)>) -> bool {
     let mut button = egui::Button::new(format!("{glyph}  {label}"));
     if let Some((m, k)) = shortcut {
         button = button.shortcut_text(shortcut_text(ui, m, k));
     }
-    let clicked = ui.add_enabled(enabled, button).clicked();
+    let mut response = ui.add_enabled(why.is_none(), button);
+    if let Some(why) = why {
+        response = response.on_disabled_hover_text(why);
+    }
+    let clicked = response.clicked();
     if clicked {
         ui.close();
     }
@@ -49,10 +55,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
     egui::MenuBar::new().ui(ui, |ui| {
         ui.menu_button(tr("menu-file"), |ui| {
             ui.set_min_width(230.0);
-            if item(ui, true, icon::FILE_PLUS, tr("file-new"), Some((CMD, Key::N))) {
+            if item(ui, None, icon::FILE_PLUS, tr("file-new"), Some((CMD, Key::N))) {
                 app.guarded(Pending::New, &ctx);
             }
-            if item(ui, true, icon::FOLDER_OPEN, tr("file-open"), Some((CMD, Key::O))) {
+            if item(ui, None, icon::FOLDER_OPEN, tr("file-open"), Some((CMD, Key::O))) {
                 app.guarded(Pending::Open, &ctx);
             }
             ui.menu_button(format!("{}   {}", icon::CLOCK_COUNTER_CLOCKWISE, tr("file-recent")), |ui| {
@@ -84,28 +90,28 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.load(&path);
                 }
             });
-            if item(ui, true, icon::DOWNLOAD_SIMPLE, tr("file-import-mesh"), None) {
+            if item(ui, None, icon::DOWNLOAD_SIMPLE, tr("file-import-mesh"), None) {
                 app.import_mesh();
             }
-            if item(ui, true, icon::X, tr("file-close-tab"), Some((CMD, Key::W))) {
+            if item(ui, None, icon::X, tr("file-close-tab"), Some((CMD, Key::W))) {
                 app.guarded(Pending::CloseTab(app.active_tab), &ctx);
             }
             ui.separator();
-            if item(ui, true, icon::FLOPPY_DISK, tr("file-save"), Some((CMD, Key::S))) {
+            if item(ui, None, icon::FLOPPY_DISK, tr("file-save"), Some((CMD, Key::S))) {
                 app.save(false);
             }
-            if item(ui, true, icon::FLOPPY_DISK, tr("file-save-as"), Some((CMD_SHIFT, Key::S))) {
+            if item(ui, None, icon::FLOPPY_DISK, tr("file-save-as"), Some((CMD_SHIFT, Key::S))) {
                 app.save(true);
             }
             ui.checkbox(&mut app.settings.autosave, tr("file-autosave")).on_hover_text(tr("file-autosave-hint"));
             ui.separator();
-            if item(ui, true, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
+            if item(ui, None, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
                 app.export(Format::ThreeMf);
             }
-            if item(ui, true, icon::EXPORT, tr("file-export-stl"), None) {
+            if item(ui, None, icon::EXPORT, tr("file-export-stl"), None) {
                 app.export(Format::Stl);
             }
-            if item(ui, true, icon::PRINTER, tr("file-export-bambu"), None) {
+            if item(ui, None, icon::PRINTER, tr("file-export-bambu"), None) {
                 app.export_bambu();
             }
             // Every slicer found on this computer: write the model and open it there.
@@ -124,16 +130,16 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.open_in_slicer(index);
                 }
             });
-            if item(ui, true, icon::FILES, tr("file-export-colours"), None) {
+            if item(ui, None, icon::FILES, tr("file-export-colours"), None) {
                 app.export_by_colour();
             }
-            if item(ui, !app.doc.parts.is_empty(), icon::PLAY, tr("file-record-turntable"), None) {
+            if item(ui, why_not(app, "file-record-turntable"), icon::PLAY, tr("file-record-turntable"), None) {
                 app.record_turntable("gif");
             }
-            if item(ui, !app.doc.parts.is_empty(), icon::PLAY, tr("file-record-video"), None) {
+            if item(ui, why_not(app, "file-record-video"), icon::PLAY, tr("file-record-video"), None) {
                 app.record_turntable("mp4");
             }
-            if item(ui, !app.doc.parts.is_empty(), icon::RULER, tr("file-drawing"), None) {
+            if item(ui, why_not(app, "file-drawing"), icon::RULER, tr("file-drawing"), None) {
                 app.drawing_sheet();
             }
             // The other formats, and the two ways to get one file per part.
@@ -161,66 +167,89 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     }
                 }
             });
-            if item(ui, true, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
+            if item(ui, None, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
                 app.send_to_meshwright();
             }
-            if item(ui, true, icon::CUBE_FOCUS, tr("file-send-blender"), None) {
+            if item(ui, None, icon::CUBE_FOCUS, tr("file-send-blender"), None) {
                 app.send_to_blender();
             }
             ui.separator();
-            if item(ui, true, icon::PLAY, tr("file-run-script"), None) {
+            if item(ui, None, icon::PLAY, tr("file-run-script"), None) {
                 app.run_script();
             }
             ui.separator();
-            if item(ui, true, icon::X, tr("file-quit"), Some((CMD, Key::Q))) {
+            if item(ui, None, icon::X, tr("file-quit"), Some((CMD, Key::Q))) {
                 app.guarded(Pending::Quit, &ctx);
             }
         });
         ui.menu_button(tr("menu-edit"), |ui| {
             ui.set_min_width(230.0);
-            let has = !app.selection.is_empty();
-            if item(ui, app.can_undo(), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo"), Some((CMD, Key::Z))) {
+            if item(ui, why_not(app, "edit-undo"), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo"), Some((CMD, Key::Z))) {
                 app.undo();
             }
-            if item(ui, app.can_redo(), icon::ARROW_CLOCKWISE, tr("edit-redo"), Some((CMD, Key::Y))) {
+            if item(ui, why_not(app, "edit-redo"), icon::ARROW_CLOCKWISE, tr("edit-redo"), Some((CMD, Key::Y))) {
                 app.redo();
             }
             ui.separator();
-            if item(ui, has, icon::COPY, tr("edit-copy"), Some((CMD, Key::C))) {
+            if item(ui, why_not(app, "edit-copy"), icon::COPY, tr("edit-copy"), Some((CMD, Key::C))) {
                 app.copy_selection();
             }
-            if item(ui, has, icon::COPY, tr("edit-cut"), Some((CMD, Key::X))) {
+            if item(ui, why_not(app, "edit-cut"), icon::COPY, tr("edit-cut"), Some((CMD, Key::X))) {
                 app.cut_selection();
             }
-            if item(ui, !app.clipboard.is_empty(), icon::COPY, tr("edit-paste"), Some((CMD, Key::V))) {
+            if item(ui, why_not(app, "edit-paste"), icon::COPY, tr("edit-paste"), Some((CMD, Key::V))) {
                 app.paste();
             }
-            if item(ui, has, icon::X, tr("edit-hide"), Some((Modifiers::NONE, Key::H))) {
+            if item(ui, why_not(app, "edit-hide"), icon::X, tr("edit-hide"), Some((Modifiers::NONE, Key::H))) {
                 app.hide_selection();
             }
-            if item(ui, true, icon::SELECTION_ALL, tr("edit-show-all"), Some((Modifiers::SHIFT, Key::H))) {
+            if item(ui, None, icon::SELECTION_ALL, tr("edit-show-all"), Some((Modifiers::SHIFT, Key::H))) {
                 app.show_all();
             }
-            if item(ui, has, icon::CUBE_FOCUS, tr("edit-isolate"), Some((Modifiers::ALT, Key::H))) {
+            if item(ui, why_not(app, "edit-isolate"), icon::CUBE_FOCUS, tr("edit-isolate"), Some((Modifiers::ALT, Key::H))) {
                 app.isolate_selection();
             }
             ui.separator();
-            if item(ui, has, icon::COPY, tr("edit-duplicate"), Some((CMD, Key::D))) {
+            if item(ui, why_not(app, "edit-lock"), icon::LOCK_KEY, tr("edit-lock"), Some((CMD, Key::L))) {
+                app.lock_selection();
+            }
+            if item(ui, why_not(app, "edit-unlock-all"), icon::LOCK_KEY_OPEN, tr("edit-unlock-all"), Some((CMD_SHIFT, Key::L))) {
+                app.set_flag(Flag::Locked, None, false);
+            }
+            if item(ui, why_not(app, "edit-see-through"), icon::CUBE_TRANSPARENT, tr("edit-see-through"), None) {
+                app.see_through_selection();
+            }
+            ui.menu_button(format!("{}   {}", icon::STACK, tr("parts-all")), |ui| {
+                if item(ui, why_not(app, "parts-all-hide"), icon::EYE_SLASH, tr("parts-all-hide"), None) {
+                    app.set_flag(Flag::Hidden, None, true);
+                }
+                if item(ui, why_not(app, "parts-all-lock"), icon::LOCK_KEY, tr("parts-all-lock"), None) {
+                    app.set_flag(Flag::Locked, None, true);
+                }
+                if item(ui, why_not(app, "parts-all-see-through"), icon::CUBE_TRANSPARENT, tr("parts-all-see-through"), None) {
+                    app.set_flag(Flag::SeeThrough, None, true);
+                }
+                if item(ui, why_not(app, "parts-all-solid"), icon::CUBE, tr("parts-all-solid"), None) {
+                    app.set_flag(Flag::SeeThrough, None, false);
+                }
+            });
+            ui.separator();
+            if item(ui, why_not(app, "edit-duplicate"), icon::COPY, tr("edit-duplicate"), Some((CMD, Key::D))) {
                 app.duplicate_selection();
             }
-            if item(ui, has, icon::TRASH, tr("edit-delete"), Some((Modifiers::NONE, Key::Delete))) {
+            if item(ui, why_not(app, "edit-delete"), icon::TRASH, tr("edit-delete"), Some((Modifiers::NONE, Key::Delete))) {
                 app.delete_selection();
             }
-            if item(ui, true, icon::SELECTION_ALL, tr("edit-select-all"), Some((CMD, Key::A))) {
+            if item(ui, None, icon::SELECTION_ALL, tr("edit-select-all"), Some((CMD, Key::A))) {
                 app.select_all();
             }
         });
         ui.menu_button(tr("menu-view"), |ui| {
             ui.set_min_width(230.0);
-            if item(ui, true, icon::SQUARES_FOUR, tr(if app.settings.four_views { "view-single" } else { "view-four" }), Some((Modifiers::NONE, Key::Space))) {
+            if item(ui, None, icon::SQUARES_FOUR, tr(if app.settings.four_views { "view-single" } else { "view-four" }), Some((Modifiers::NONE, Key::Space))) {
                 app.settings.four_views = !app.settings.four_views;
             }
-            if item(ui, true, icon::CUBE_FOCUS, tr("view-fit"), Some((Modifiers::NONE, Key::F))) {
+            if item(ui, None, icon::CUBE_FOCUS, tr("view-fit"), Some((Modifiers::NONE, Key::F))) {
                 app.zoom_fit();
             }
             ui.separator();
@@ -235,6 +264,14 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             ui.checkbox(&mut app.settings.show_grid, tr("view-grid"));
             ui.checkbox(&mut app.settings.show_edges, tr("view-edges"));
             ui.checkbox(&mut app.settings.snap, tr("view-snap"));
+            ui.menu_button(tr("grid-menu"), |ui| {
+                for step in GRID_STEPS {
+                    if ui.selectable_label(app.settings.snap && app.settings.grid_step == step, format!("{step} mm")).clicked() {
+                        app.set_grid(step);
+                        ui.close();
+                    }
+                }
+            });
             ui.checkbox(&mut app.settings.show_handles, tr("view-handles")).on_hover_text(tr("view-handles-hint"));
         });
         ui.menu_button(tr("menu-add"), |ui| {
@@ -245,31 +282,17 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ui.separator();
                     group = t.group;
                 }
-                if item(ui, true, t.icon, tr(t.key), t.shortcut.map(|k| (Modifiers::NONE, k))) {
+                if item(ui, None, t.icon, tr(t.key), t.shortcut.map(|k| (Modifiers::NONE, k))) {
                     app.set_tool(t.tool);
                 }
             }
             ui.separator();
-            if item(ui, true, icon::GEAR, tr("add-gear"), Some((Modifiers::NONE, Key::G))) {
+            if item(ui, None, icon::GEAR, tr("add-gear"), Some((Modifiers::NONE, Key::G))) {
                 open_gear_dialog(app);
             }
             ui.menu_button(format!("{}   {}", icon::GEAR, tr("add-mechanisms")), |ui| {
-                use serde_json::json;
-                let all = [
-                    ("add-planetary", "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18})),
-                    ("add-cam", "add_cam", json!({"base_radius": 12, "lift": 5})),
-                    ("add-ratchet", "add_ratchet", json!({"teeth": 16, "diameter": 40})),
-                    ("add-geneva", "add_geneva", json!({"slots": 6, "crank_radius": 15})),
-                    ("add-pin-hinge", "add_pin_hinge", json!({"length": 40})),
-                    ("add-dovetail", "add_dovetail", json!({"length": 30})),
-                    ("add-boss", "add_boss", json!({"size": "M3"})),
-                    ("add-escapement", "add_escapement", json!({"diameter": 40, "teeth": 30})),
-                    ("add-four-bar", "add_four_bar", json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65})),
-                    ("add-crank-slider", "add_crank_slider", json!({"crank": 12, "rod": 50})),
-                    ("add-cam-follower", "add_cam_follower", json!({"direction": [1, 0, 0]})),
-                ];
                 // Each opens its form with the usual sizes filled in.
-                for (key, tool, args) in all {
+                for (key, tool, args) in crate::command::mechanisms() {
                     if ui.button(format!("{}…", tr(key))).clicked() {
                         crate::command::open_form(app, tool, &args);
                         ui.close();
@@ -279,57 +302,54 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
         });
         ui.menu_button(tr("menu-tools"), |ui| {
             ui.set_min_width(250.0);
-            let many = app.selection.len() >= 2;
-            let one = app.selection.len() == 1;
-            if item(ui, many, icon::UNITE, tr("bool-union"), Some((CMD, Key::U))) {
+            if item(ui, why_not(app, "bool-union"), icon::UNITE, tr("bool-union"), Some((CMD, Key::U))) {
                 app.combine(BoolOp::Add);
             }
-            if item(ui, many, icon::SUBTRACT, tr("bool-subtract"), Some((CMD_SHIFT, Key::X))) {
+            if item(ui, why_not(app, "bool-subtract"), icon::SUBTRACT, tr("bool-subtract"), Some((CMD_SHIFT, Key::X))) {
                 app.combine(BoolOp::Subtract);
             }
-            if item(ui, many, icon::INTERSECT, tr("bool-intersect"), Some((CMD, Key::I))) {
+            if item(ui, why_not(app, "bool-intersect"), icon::INTERSECT, tr("bool-intersect"), Some((CMD, Key::I))) {
                 app.combine(BoolOp::Intersect);
             }
-            if item(ui, !app.selection.is_empty(), icon::EXCLUDE, tr("bool-separate"), Some((CMD_SHIFT, Key::U))) {
+            if item(ui, why_not(app, "bool-separate"), icon::EXCLUDE, tr("bool-separate"), Some((CMD_SHIFT, Key::U))) {
                 app.separate();
             }
             ui.separator();
-            if item(ui, one, icon::ARROWS_CLOCKWISE, tr("joint-add-hinge"), None) {
+            if item(ui, why_not(app, "joint-add-hinge"), icon::ARROWS_CLOCKWISE, tr("joint-add-hinge"), None) {
                 app.add_joint(JointKind::Hinge);
             }
-            if item(ui, one, icon::ARROWS_HORIZONTAL, tr("joint-add-slider"), None) {
+            if item(ui, why_not(app, "joint-add-slider"), icon::ARROWS_HORIZONTAL, tr("joint-add-slider"), None) {
                 app.add_joint(JointKind::Slider);
             }
             ui.checkbox(&mut app.check_clashes, tr("clash-check"));
             ui.separator();
-            if item(ui, !app.selection.is_empty(), icon::DOWNLOAD_SIMPLE, tr("tool-drop"), None) {
+            if item(ui, why_not(app, "tool-drop"), icon::DOWNLOAD_SIMPLE, tr("tool-drop"), None) {
                 app.drop_to_plate();
             }
-            if item(ui, !app.doc.parts.is_empty(), icon::SQUARES_FOUR, tr("tool-split"), None) {
+            if item(ui, why_not(app, "tool-split"), icon::SQUARES_FOUR, tr("tool-split"), None) {
                 app.split_parts();
             }
-            if item(ui, true, icon::RULER, tr("tool-measure"), Some((Modifiers::NONE, Key::M))) {
+            if item(ui, None, icon::RULER, tr("tool-measure"), Some((Modifiers::NONE, Key::M))) {
                 app.set_tool(Tool::Measure);
             }
             ui.separator();
-            let any = !app.doc.parts.is_empty();
-            if item(ui, any, icon::PRINTER, tr("tool-check-print"), None) {
+            if item(ui, why_not(app, "tool-check-print"), icon::PRINTER, tr("tool-check-print"), None) {
                 app.check_print();
             }
-            if item(ui, any, icon::RULER, tr("tool-check-clearance"), None) {
+            if item(ui, why_not(app, "tool-check-clearance"), icon::RULER, tr("tool-check-clearance"), None) {
                 app.check_clearance();
             }
-            if item(ui, any, icon::RULER, tr("tool-check-walls"), None) {
+            if item(ui, why_not(app, "tool-check-walls"), icon::RULER, tr("tool-check-walls"), None) {
                 app.check_walls();
             }
-            if item(ui, any, icon::PACKAGE, tr("tool-parts-list"), None) {
+            if item(ui, why_not(app, "tool-parts-list"), icon::PACKAGE, tr("tool-parts-list"), None) {
                 app.parts_list();
             }
-            if item(ui, !app.marks.is_empty(), icon::X, tr("tool-clear-marks"), None) {
+            if item(ui, why_not(app, "tool-clear-marks"), icon::X, tr("tool-clear-marks"), None) {
                 app.marks.clear();
             }
             ui.separator();
-            if item(ui, true, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
+            if item(ui, None, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
                 crate::command::toggle(app);
             }
         });
@@ -364,13 +384,13 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 app.run_plugin(p, c);
             }
             ui.separator();
-            if item(ui, true, icon::DOWNLOAD_SIMPLE, tr("plugins-install"), None) {
+            if item(ui, None, icon::DOWNLOAD_SIMPLE, tr("plugins-install"), None) {
                 app.install_plugin();
             }
-            if item(ui, true, icon::FOLDER_OPEN, tr("plugins-open-folder"), None) {
+            if item(ui, None, icon::FOLDER_OPEN, tr("plugins-open-folder"), None) {
                 app.open_plugins_folder();
             }
-            if item(ui, true, icon::ARROWS_CLOCKWISE, tr("plugins-reload"), None) {
+            if item(ui, None, icon::ARROWS_CLOCKWISE, tr("plugins-reload"), None) {
                 app.reload_plugins();
             }
         });
@@ -399,23 +419,26 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             });
         });
         ui.menu_button(tr("menu-help"), |ui| {
-            if item(ui, true, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
+            if item(ui, None, icon::BOOK_OPEN, tr("help-manual"), None) {
+                crate::manual::open(app, "");
+            }
+            if item(ui, None, icon::MAGNIFYING_GLASS, tr("help-commands"), Some((CMD, Key::K))) {
                 crate::command::toggle(app);
             }
-            if item(ui, true, icon::INFO, tr("help-tour"), None) {
+            if item(ui, None, icon::INFO, tr("help-tour"), None) {
                 app.show_tour = true;
             }
-            if item(ui, true, icon::INFO, tr("help-shortcuts"), Some((Modifiers::NONE, Key::F1))) {
+            if item(ui, None, icon::INFO, tr("help-shortcuts"), Some((Modifiers::NONE, Key::F1))) {
                 app.show_shortcuts = true;
             }
-            if item(ui, true, icon::INFO, tr("help-about"), None) {
+            if item(ui, None, icon::INFO, tr("help-about"), None) {
                 app.show_about = true;
             }
         });
     });
 }
 
-fn open_gear_dialog(app: &mut App) {
+pub(crate) fn open_gear_dialog(app: &mut App) {
     app.gear_dialog = Some(GearDialog { spec: GearSpec::default(), mate_teeth: 40, pair: true });
 }
 
@@ -482,6 +505,12 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     }
     if hit(CMD, Key::A) {
         app.select_all();
+    }
+    if hit(CMD_SHIFT, Key::L) {
+        app.set_flag(Flag::Locked, None, false);
+    }
+    if hit(CMD, Key::L) {
+        app.lock_selection();
     }
     if hit(CMD_SHIFT, Key::U) {
         app.separate();
@@ -595,15 +624,17 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
 /// last; clicking it again, or right-clicking, opens the rest.
 struct Family {
     id: &'static str,
+    /// The word under the button.
+    name: &'static str,
     tools: &'static [Tool],
 }
 
 const FAMILIES: &[Family] = &[
-    Family { id: "select", tools: &[Tool::Select, Tool::Lasso] },
-    Family { id: "measure", tools: &[Tool::Measure] },
-    Family { id: "draw", tools: &[Tool::Wall, Tool::Rect, Tool::Circle, Tool::Polygon] },
-    Family { id: "solid", tools: &[Tool::Box, Tool::Cylinder, Tool::Sphere, Tool::Ellipsoid, Tool::Cone, Tool::Pyramid, Tool::Prism] },
-    Family { id: "text", tools: &[Tool::Text] },
+    Family { id: "select", name: "tools-select", tools: &[Tool::Select, Tool::Lasso] },
+    Family { id: "measure", name: "tools-measure", tools: &[Tool::Measure] },
+    Family { id: "draw", name: "tools-draw", tools: &[Tool::Wall, Tool::Rect, Tool::Circle, Tool::Polygon] },
+    Family { id: "solid", name: "tools-solid", tools: &[Tool::Box, Tool::Cylinder, Tool::Sphere, Tool::Ellipsoid, Tool::Cone, Tool::Pyramid, Tool::Prism] },
+    Family { id: "text", name: "tools-text", tools: &[Tool::Text] },
 ];
 
 /// A list that opens beside a toolbar button. Returns true when a press
@@ -631,7 +662,8 @@ fn flyout(ui: &Ui, skin: &crate::skin::Skin, id: &str, button: egui::Rect, add: 
 }
 
 /// One row of a flyout: icon, name and shortcut.
-fn flyout_row(ui: &mut Ui, skin: &crate::skin::Skin, glyph: &str, label: &str, shortcut: &str, active: bool, enabled: bool) -> bool {
+fn flyout_row(ui: &mut Ui, skin: &crate::skin::Skin, glyph: &str, label: &str, shortcut: &str, active: bool, why: Option<String>) -> bool {
+    let enabled = why.is_none();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     let painter = ui.painter();
     if active {
@@ -649,12 +681,14 @@ fn flyout_row(ui: &mut Ui, skin: &crate::skin::Skin, glyph: &str, label: &str, s
     painter.text(rect.left_center() + Vec2::new(16.0, 0.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(17.0), ink);
     painter.text(rect.left_center() + Vec2::new(34.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.5), ink);
     painter.text(rect.right_center() - Vec2::new(8.0, 0.0), egui::Align2::RIGHT_CENTER, shortcut, egui::FontId::proportional(12.0), skin.muted);
+    let response = if let Some(why) = why { response.on_hover_text(why) } else { response };
     response.clicked()
 }
 
 /// The small corner mark that says a button has more behind it.
 fn more_mark(ui: &Ui, skin: &crate::skin::Skin, rect: egui::Rect) {
-    let c = rect.right_bottom() - Vec2::new(8.0, 5.0);
+    // Beside the icon, clear of the name under it.
+    let c = rect.center() + Vec2::new(18.0, 2.0);
     ui.painter().add(egui::Shape::convex_polygon(vec![c, c - Vec2::new(5.0, 0.0), c - Vec2::new(0.0, 5.0)], skin.muted, egui::Stroke::NONE));
 }
 
@@ -662,8 +696,8 @@ fn more_mark(ui: &Ui, skin: &crate::skin::Skin, rect: egui::Rect) {
 pub fn toolbar(app: &mut App, ui: &mut Ui) {
     // The same buttons run down a side, along the top or bottom, or wrap
     // in a window, by the layout they are put in.
-    ui.spacing_mut().item_spacing = if ui.layout().is_horizontal() { Vec2::new(2.0, 4.0) } else { Vec2::new(0.0, 4.0) };
-    ui.add_space(6.0);
+    ui.spacing_mut().item_spacing = if ui.layout().is_horizontal() { Vec2::new(2.0, 1.0) } else { Vec2::new(0.0, 1.0) };
+    ui.add_space(2.0);
     let skin = app.skin.clone();
     for (n, family) in FAMILIES.iter().enumerate() {
         if matches!(n, 2 | 4) {
@@ -682,7 +716,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
             Some(k) => format!("{}  ({})", tr(info.key), k.name()),
             None => tr(info.key),
         };
-        let response = tool_button(app, ui, info.icon, active);
+        let response = tool_button(app, ui, info.icon, &tr(family.name), active);
         if many {
             more_mark(ui, &skin, response.rect);
         }
@@ -705,7 +739,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
                 for t in family.tools {
                     let i = tool_info(*t);
                     let key = i.shortcut.map(|k| k.name().to_owned()).unwrap_or_default();
-                    if flyout_row(ui, &skin, i.icon, &tr(i.key), &key, app.tool == *t, true) {
+                    if flyout_row(ui, &skin, i.icon, &tr(i.key), &key, app.tool == *t, None) {
                         pick = Some(*t);
                     }
                 }
@@ -724,7 +758,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
 
     // Combining parts: the first part selected is kept and changed, the
     // others are what it is joined with or cut by.
-    let response = tool_button(app, ui, icon::UNITE, app.flyout == Some("combine"));
+    let response = tool_button(app, ui, icon::UNITE, &tr("tools-combine"), app.flyout == Some("combine"));
     more_mark(ui, &skin, response.rect);
     let open = app.flyout == Some("combine");
     let response = if open { response } else { response.on_hover_text(tr("family-combine")) };
@@ -732,21 +766,19 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
         app.flyout = if open { None } else { Some("combine") };
     }
     if app.flyout == Some("combine") {
-        let many = app.selection.len() >= 2;
-        let any = !app.selection.is_empty();
         let mut act: Option<Option<BoolOp>> = None;
         let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
         let close = flyout(ui, &skin, "combine", response.rect, |ui| {
-            if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &format!("{cmd}U"), false, many) {
+            if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &format!("{cmd}U"), false, why_not(app, "bool-union")) {
                 act = Some(Some(BoolOp::Add));
             }
-            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}{}X", if cfg!(target_os = "macos") { "⇧" } else { "Shift+" }), false, many) {
+            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}{}X", if cfg!(target_os = "macos") { "⇧" } else { "Shift+" }), false, why_not(app, "bool-subtract")) {
                 act = Some(Some(BoolOp::Subtract));
             }
-            if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &format!("{cmd}I"), false, many) {
+            if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &format!("{cmd}I"), false, why_not(app, "bool-intersect")) {
                 act = Some(Some(BoolOp::Intersect));
             }
-            if flyout_row(ui, &skin, icon::EXCLUDE, &tr("bool-separate"), "", false, any) {
+            if flyout_row(ui, &skin, icon::EXCLUDE, &tr("bool-separate"), "", false, why_not(app, "bool-separate")) {
                 act = Some(None);
             }
             ui.add_space(4.0);
@@ -765,7 +797,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
             None => {}
         }
     }
-    if tool_button(app, ui, icon::GEAR, app.gear_dialog.is_some()).on_hover_text(format!("{}  (G)", tr("add-gear"))).clicked() {
+    if tool_button(app, ui, icon::GEAR, &tr("tools-gear"), app.gear_dialog.is_some()).on_hover_text(format!("{}  (G)", tr("add-gear"))).clicked() {
         open_gear_dialog(app);
     }
     crate::library::toolbar(app, ui);
@@ -856,7 +888,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
                 }
                 response.context_menu(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut app.settings.workspaces[i].name).desired_width(140.0));
-                    if ui.add_enabled(app.settings.workspaces.len() > 1, egui::Button::new(tr("workspace-remove"))).clicked() {
+                    if ui.add_enabled(app.settings.workspaces.len() > 1, egui::Button::new(tr("workspace-remove"))).on_disabled_hover_text(tr("why-last-layout")).clicked() {
                         remove = Some(i);
                         ui.close();
                     }
@@ -889,9 +921,14 @@ fn mode_switch(app: &mut App, ui: &mut Ui) {
     }
 }
 
-pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::Response {
+/// The size of a toolbar button: room for an icon over its name.
+pub const TOOL_BUTTON: Vec2 = Vec2::new(64.0, 40.0);
+
+/// A toolbar button: an icon with its name under it.
+pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, name: &str, active: bool) -> egui::Response {
     let skin = &app.skin;
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(44.0, 36.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(TOOL_BUTTON, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, name));
     let rect = rect.shrink2(Vec2::new(4.0, 0.0));
     let painter = ui.painter();
     if active {
@@ -903,8 +940,24 @@ pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, active: bool) -> egui::R
         painter.rect_filled(rect, skin.radius, skin.hover);
     }
     let color = if active { skin.accent_2 } else if response.hovered() { skin.text } else { skin.muted };
-    painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(19.0), color);
+    painter.text(rect.center() - Vec2::new(0.0, 6.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(19.0), color);
+    // A long word in some language is made smaller rather than cut.
+    let font = egui::FontId::proportional(skin.small_size());
+    let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
+    let room = rect.width() - 2.0;
+    let galley = if galley.size().x > room { painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(font.size * room / galley.size().x), color) } else { galley };
+    painter.galley(egui::pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - 8.0 - galley.size().y / 2.0), galley, color);
     response
+}
+
+/// A small question mark that opens the manual at a section.
+pub fn help_button(ui: &mut Ui, section: &'static str) {
+    let weak = ui.visuals().weak_text_color();
+    let response = ui.add(egui::Button::new(RichText::new(icon::QUESTION).color(weak)).frame(false)).on_hover_text(tr("help-here"));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("help-here")));
+    if response.clicked() {
+        crate::manual::ask(ui.ctx(), section);
+    }
 }
 
 fn divider(ui: &mut Ui) {
@@ -944,16 +997,16 @@ pub fn options_items(app: &mut App, ui: &mut Ui) {
 fn options_row(app: &mut App, ui: &mut Ui, one_row: bool) {
     {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let quick = |ui: &mut Ui, enabled: bool, glyph: &str, tip: String| {
-            ui.add_enabled(enabled, egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(tip).clicked()
+        let quick = |ui: &mut Ui, why: Option<String>, glyph: &str, tip: String| {
+            ui.add_enabled(why.is_none(), egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(tip).on_disabled_hover_text(why.unwrap_or_default()).clicked()
         };
-        if quick(ui, true, icon::FLOPPY_DISK, tr("file-save")) {
+        if quick(ui, None, icon::FLOPPY_DISK, tr("file-save")) {
             app.save(false);
         }
-        if quick(ui, app.can_undo(), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo")) {
+        if quick(ui, why_not(app, "edit-undo"), icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo")) {
             app.undo();
         }
-        if quick(ui, app.can_redo(), icon::ARROW_CLOCKWISE, tr("edit-redo")) {
+        if quick(ui, why_not(app, "edit-redo"), icon::ARROW_CLOCKWISE, tr("edit-redo")) {
             app.redo();
         }
         divider(ui);
@@ -964,6 +1017,7 @@ fn options_row(app: &mut App, ui: &mut Ui, one_row: bool) {
         egui::Frame::new().fill(app.skin.tint()).corner_radius(app.skin.radius).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(pill).color(app.skin.accent_2)).extend());
         });
+        help_button(ui, crate::manual::for_tool(app));
         ui.add_space(4.0);
         if one_row {
             egui::ScrollArea::horizontal().show(ui, |ui| tool_options(app, ui));
@@ -1014,34 +1068,33 @@ fn tool_options(app: &mut App, ui: &mut Ui) {
     match tool {
         Tool::Select | Tool::Lasso if app.mode == Mode::Edit => crate::edit::options(app, ui),
         Tool::Select | Tool::Lasso => {
-            let has = !app.selection.is_empty();
-            let many = app.selection.len() >= 2;
-            let act = |ui: &mut Ui, enabled: bool, glyph: &str, key: &str| {
-                ui.add_enabled(enabled, egui::Button::new(format!("{glyph}  {}", tr(key)))).clicked()
+            let act = |app: &App, ui: &mut Ui, glyph: &str, key: &str| {
+                let why = why_not(app, key);
+                ui.add_enabled(why.is_none(), egui::Button::new(format!("{glyph}  {}", tr(key)))).on_disabled_hover_text(why.unwrap_or_default()).clicked()
             };
-            if act(ui, many, icon::UNITE, "bool-union") {
+            if act(app, ui, icon::UNITE, "bool-union") {
                 app.combine(BoolOp::Add);
             }
-            if act(ui, many, icon::SUBTRACT, "bool-subtract") {
+            if act(app, ui, icon::SUBTRACT, "bool-subtract") {
                 app.combine(BoolOp::Subtract);
             }
-            if act(ui, many, icon::INTERSECT, "bool-intersect") {
+            if act(app, ui, icon::INTERSECT, "bool-intersect") {
                 app.combine(BoolOp::Intersect);
             }
-            if act(ui, has, icon::EXCLUDE, "bool-separate") {
+            if act(app, ui, icon::EXCLUDE, "bool-separate") {
                 app.separate();
             }
             divider(ui);
             ui.label(RichText::new(tr("label-rotate")).weak());
             for (axis, name) in ["X", "Y", "Z"].iter().enumerate() {
-                if ui.add_enabled(has, egui::Button::new(format!("{name} 90°"))).clicked() {
+                if ui.add_enabled(!app.selection.is_empty(), egui::Button::new(format!("{name} 90°"))).on_disabled_hover_text(tr("why-select-any")).clicked() {
                     app.rotate_selection(axis, 90.0);
                 }
             }
-            if act(ui, has, icon::DOWNLOAD_SIMPLE, "tool-drop") {
+            if act(app, ui, icon::DOWNLOAD_SIMPLE, "tool-drop") {
                 app.drop_to_plate();
             }
-            if act(ui, has, icon::COPY, "edit-duplicate") {
+            if act(app, ui, icon::COPY, "edit-duplicate") {
                 app.duplicate_selection();
             }
         }
@@ -1161,15 +1214,52 @@ pub fn hint_key(app: &App) -> String {
     }
 }
 
+/// What else can be done at this moment, shown over the hint.
+fn hint_more(app: &App) -> Option<&'static str> {
+    Some(match (&app.draft, app.tool) {
+        (Draft::Pull { .. }, _) => "hint-more-pull",
+        (Draft::Points { .. }, _) | (_, Tool::Wall | Tool::Polygon) => "hint-more-points",
+        (_, Tool::Select | Tool::Lasso) if app.mode == Mode::Edit => "hint-more-edit",
+        (_, Tool::Select | Tool::Lasso) => "hint-more-select",
+        (_, Tool::Measure) => "hint-more-measure",
+        (_, Tool::Text) => return None,
+        _ => "hint-more-solid",
+    })
+}
+
+/// The steps offered for the grid; any other can be typed.
+pub const GRID_STEPS: [f64; 5] = [0.1, 0.5, 1.0, 5.0, 10.0];
+
+/// Choose what drawing and moving snap to.
+fn grid_menu(app: &mut App, ui: &mut Ui) {
+    ui.set_min_width(170.0);
+    for step in GRID_STEPS {
+        let here = app.settings.snap && app.settings.grid_step == step;
+        if ui.selectable_label(here, format!("{step} mm")).clicked() {
+            app.set_grid(step);
+            ui.close();
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("grid-other")).weak());
+        let mut step = app.settings.grid_step;
+        if ui.add(egui::DragValue::new(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(" mm")).changed() {
+            app.set_grid(step);
+        }
+    });
+    ui.separator();
+    ui.checkbox(&mut app.settings.snap, tr("view-snap"));
+}
+
 pub fn status_bar(app: &mut App, ui: &mut Ui) {
     ui.horizontal_centered(|ui| {
-        let skin = &app.skin;
+        let skin = app.skin.clone();
         let hint = tr(&hint_key(app));
         // The counts on the right come first; the hint gets what is left
         // and is cut short when a long language does not fit.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let tris = app.scene.triangle_count();
-            ui.label(RichText::new(trf("status-counts", &[&app.doc.parts.len(), &tris])).color(skin.muted));
+            ui.label(RichText::new(trf("status-counts", &[&app.doc.parts.len()])).color(skin.muted)).on_hover_text(trf("status-triangles", &[&tris]));
             ui.separator();
             let broken = app.doc.parts.iter().filter(|p| app.scene.built(p.id).is_some_and(|b| !b.report.is_printable())).count();
             if app.doc.parts.is_empty() {
@@ -1190,10 +1280,21 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new(format!("X {:8.2}   Y {:8.2}   Z {:8.2}", c.x, c.y, c.z)).monospace().color(skin.muted));
                 ui.separator();
             }
-            ui.label(RichText::new(format!("{} {} mm", icon::MAGNET, app.settings.grid_step)).color(if app.settings.snap { skin.accent_2 } else { skin.muted }));
+            let grid = if app.settings.snap { trf("grid-step", &[&app.settings.grid_step]) } else { tr("grid-off") };
+            let text = RichText::new(format!("{}  {grid}  {}", icon::MAGNET, icon::CARET_UP)).color(if app.settings.snap { skin.accent_2 } else { skin.muted });
+            // The number is typed in the menu, so only a click outside closes it.
+            let button = egui::Button::new(text).frame(false);
+            let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            egui::containers::menu::MenuButton::from_button(button).config(config).ui(ui, |ui| grid_menu(app, ui)).0.on_hover_text(tr("grid-hint"));
             ui.separator();
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(hint.as_str()).color(skin.muted)).truncate()).on_hover_text(hint.as_str());
+                ui.add(egui::Label::new(RichText::new(hint.as_str()).color(skin.muted)).truncate()).on_hover_ui(|ui| {
+                    ui.set_max_width(360.0);
+                    ui.label(hint.as_str());
+                    if let Some(more) = hint_more(app) {
+                        ui.label(RichText::new(tr(more)).color(skin.muted));
+                    }
+                });
             });
         });
     });
@@ -1201,16 +1302,17 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
 
 pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    crate::manual::answer(app, &ctx);
     let frame = app.skin.window();
     if app.gear_dialog.is_some() {
         let mut open = true;
         let mut add = false;
-        egui::Window::new(format!("{}  {}", icon::GEAR, tr("gear-title"))).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
+        egui::Window::new(format!("{}  {}", icon::GEAR, tr("gear-title"))).default_pos(app.dialog_pos()).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
             let Some(d) = app.gear_dialog.as_mut() else { return };
             gear_fields(ui, &mut d.spec);
             let meshable = matches!(d.spec.kind, GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. });
             ui.add_space(6.0);
-            ui.add_enabled(meshable, egui::Checkbox::new(&mut d.pair, tr("gear-pair")));
+            ui.add_enabled(meshable, egui::Checkbox::new(&mut d.pair, tr("gear-pair"))).on_disabled_hover_text(tr("why-no-pair"));
             if d.pair && meshable {
                 egui::Grid::new("gear_pair").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                     ui.label(tr("gear-mate-teeth"));
@@ -1239,6 +1341,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     }
                     add = true;
                 }
+                help_button(ui, "gears");
             });
         });
         if add {
