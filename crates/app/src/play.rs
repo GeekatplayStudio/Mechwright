@@ -91,6 +91,14 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 crate::library::open(app, thing.key);
             }
         }
+        "form" => {
+            if let Some(key) = words.get(1).and_then(|w| crate::forms::known(w)) {
+                crate::forms::open(app, key);
+            }
+        }
+        // Change a number of the open form: value teeth 20
+        "value" => crate::forms::set(app, words.get(1).copied().unwrap_or(""), words.get(2).copied().unwrap_or("")),
+        "apply" => crate::forms::apply(app),
         "settings" => crate::settings::open_at(app, words.get(1).copied().unwrap_or("")),
         "sendblender" => app.send_to_blender(),
         // Run a plugin command: plugin 0 1

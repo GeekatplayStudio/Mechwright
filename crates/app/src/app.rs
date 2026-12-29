@@ -405,6 +405,28 @@ pub struct GearDialog {
     pub pair: bool,
 }
 
+impl GearDialog {
+    /// Whether a second gear can be meshed with this kind.
+    pub fn can_pair(&self) -> bool {
+        matches!(self.spec.kind, GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. })
+    }
+
+    pub fn pairs(&self) -> bool {
+        self.pair && self.can_pair()
+    }
+
+    /// The second gear. Parallel helical gears must lean opposite ways to
+    /// mesh.
+    pub fn mate(&self) -> GearSpec {
+        let kind = match self.spec.kind {
+            GearKind::Helical { helix_deg } => GearKind::Helical { helix_deg: -helix_deg },
+            GearKind::Herringbone { helix_deg } => GearKind::Herringbone { helix_deg: -helix_deg },
+            k => k,
+        };
+        GearSpec { teeth: self.mate_teeth, kind, ..self.spec.clone() }
+    }
+}
+
 pub struct App {
     pub doc: Document,
     committed: Document,
@@ -478,7 +500,8 @@ pub struct App {
     pub check_clashes: bool,
 
     pub toasts: Vec<Toast>,
-    pub gear_dialog: Option<GearDialog>,
+    /// The form that is open in the side panel.
+    pub form: Option<crate::forms::Form>,
     pub library: crate::library::State,
     pub edit: crate::edit::State,
     pub show_about: bool,
@@ -717,7 +740,7 @@ impl App {
             play_speed: 60.0,
             check_clashes: true,
             toasts: Vec::new(),
-            gear_dialog: None,
+            form: None,
             library: Default::default(),
             edit: Default::default(),
             show_about: false,
@@ -788,6 +811,7 @@ impl App {
                             "parts" => Module::Parts,
                             "properties" => Module::Properties,
                             "print" => Module::Print,
+                            "form" => Module::Form,
                             _ => Module::Motion,
                         };
                         let place = match place {
@@ -816,6 +840,9 @@ impl App {
                     // library:add-cam  settings:keys
                     if let Some(thing) = other.strip_prefix("library:").and_then(|k| crate::library::THINGS.iter().find(|t| t.key == k)) {
                         crate::library::open(&mut app, thing.key);
+                    }
+                    if let Some(key) = other.strip_prefix("open:").and_then(crate::forms::known) {
+                        crate::forms::open(&mut app, key);
                     }
                     if let Some(page) = other.strip_prefix("settings:") {
                         crate::settings::open_at(&mut app, page);
@@ -1334,7 +1361,7 @@ impl App {
     pub fn build_parts(&mut self) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { selection: Vec::new(), hover: None, focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
+        let options = crate::model::DrawOptions { preview: None, selection: Vec::new(), hover: None, focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -1958,6 +1985,14 @@ impl App {
         DVec3::new(self.snap(p.x, free), self.snap(p.y, free), self.snap(p.z, free))
     }
 
+    /// On the grid along a wall, but never off the wall.
+    pub fn snap_on_wall(&self, p: DVec3, normal: DVec3, free: bool) -> DVec3 {
+        let Some(axis) = (0..3).find(|i| normal[*i].abs() > 0.999) else { return p };
+        let mut on = self.snap_point(p, free);
+        on[axis] = p[axis];
+        on
+    }
+
     /// The shape a primitive tool makes with the current options.
     pub fn shape_for(&self, tool: Tool) -> Option<Shape> {
         let p = &self.settings.params;
@@ -2133,37 +2168,6 @@ impl App {
         let joint = self.doc.add_joint(id, kind, origin, [0.0, 0.0, 1.0]);
         self.play_joint = Some(joint);
         self.settings.show_right_panel = true;
-    }
-
-    pub fn add_gear(&mut self) {
-        let Some(dialog) = self.gear_dialog.take() else { return };
-        let at = [0.0, 0.0, 0.0];
-        if dialog.pair {
-            let mut mate = dialog.spec.clone();
-            mate.teeth = dialog.mate_teeth;
-            // Parallel helical gears must lean opposite ways to mesh.
-            mate.kind = match mate.kind {
-                GearKind::Helical { helix_deg } => GearKind::Helical { helix_deg: -helix_deg },
-                GearKind::Herringbone { helix_deg } => GearKind::Herringbone { helix_deg: -helix_deg },
-                k => k,
-            };
-            match self.doc.add_gear_pair(dialog.spec.clone(), mate, at) {
-                Ok((joint, parts)) => {
-                    self.selection = parts.to_vec();
-                    self.play_joint = Some(joint);
-                    self.toast(tr("toast-gears-added"), ToastKind::Good);
-                }
-                Err(e) => {
-                    self.fail(e);
-                    self.gear_dialog = Some(dialog);
-                    return;
-                }
-            }
-        } else {
-            let id = self.doc.add(Shape::Gear(dialog.spec.clone()), Fill::Solid, Transform::at(at));
-            self.selection = vec![id];
-        }
-        self.zoom_fit();
     }
 
     /// Run a build script on top of the open project, as one undo step.
@@ -2380,7 +2384,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

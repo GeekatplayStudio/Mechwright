@@ -16,8 +16,8 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 | --- | --- |
 | ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![The right-click ring with eight named commands round a part](docs/images/manual/ring.png) |
 | Draw a shape in any view: drag the base, move up for the height, hold Alt for a hollow wall. | Right-click for the ring: eight commands with their names, each always in the same direction. |
-| ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage, a crank and slider, and a cam with its follower](docs/images/linkages.png) |
-| Text with a bevel, rounded corners, and a bend about each axis. | Linkages placed assembled: four-bar, crank and slider, cam and follower. |
+| ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage shown see-through while its bars are set in a form](docs/images/manual/mechanisms.png) |
+| Text with a bevel, rounded corners, and a bend about each axis. | Mechanisms are set up in a form and seen in the view before they are added: linkages, cams, gears, hinges and more. |
 
 ![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/manual/layout.png)
 

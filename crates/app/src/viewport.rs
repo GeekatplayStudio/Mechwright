@@ -367,12 +367,20 @@ fn locate_on(app: &App, rect: Rect, index: usize, at: Pos2, on_parts: bool, lock
     if on_parts {
         if let Some((id, hit)) = app.scene.pick(&app.doc, o, d, locked) {
             let part = app.doc.part(id)?;
-            let corner = app
+            // Only a corner that is seen: not one behind the part.
+            let seen = |v: DVec3, s: Pos2| {
+                let (o, d) = cam.ray(rect, s);
+                app.scene.pick(&app.doc, o, d, locked).is_none_or(|(_, hit)| (v - hit).dot(d) < 0.1)
+            };
+            let mut corners: Vec<_> = app
                 .scene
                 .vertices(&app.doc, part)
-                .filter_map(|v| cam.project(rect, v).map(|s| (v, s.distance(at))))
-                .filter(|(_, dist)| *dist < SNAP_PX)
-                .min_by(|a, b| a.1.total_cmp(&b.1));
+                .filter_map(|v| cam.project(rect, v).map(|s| (v, s, s.distance(at))))
+                .filter(|(_, _, dist)| *dist < SNAP_PX)
+                .collect();
+            corners.sort_by(|a, b| a.2.total_cmp(&b.2));
+            corners.dedup_by(|a, b| a.0 == b.0);
+            let corner = corners.into_iter().find(|(v, s, _)| seen(*v, *s));
             return Some((corner.map_or(hit, |c| c.0), Some(id)));
         }
     }
@@ -626,6 +634,27 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
     let cam = app.views[index];
     let on_plane = locate(app, rect, index, at, false).map(|p| app.snap_point(p.0, free));
     app.cursor = on_plane;
+
+    // The open form waits for a place or a part.
+    if app.form.as_ref().is_some_and(|f| f.pick.is_some()) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        if response.clicked_by(primary) {
+            let (o, d) = cam.ray(rect, at);
+            let face = app.scene.pick_face(&app.doc, o, d, true);
+            match face.zip(locate(app, rect, index, at, true)) {
+                Some(((id, hit, normal), (corner, _))) => {
+                    let p = if crate::forms::wants_wall(app) { app.snap_on_wall(hit, normal, free) } else { corner };
+                    crate::forms::picked(app, p, Some(id), Some(normal));
+                }
+                None => {
+                    if let Some(p) = on_plane {
+                        crate::forms::picked(app, p, None, None);
+                    }
+                }
+            }
+        }
+        return;
+    }
 
     match app.tool {
         Tool::Select | Tool::Lasso => select(app, ui, rect, index, response, at),

@@ -212,36 +212,6 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("print-gap-between", "measure_gap", icon::ARROWS_OUT_LINE_HORIZONTAL),
 ];
 
-/// The usual values a form opens with.
-pub fn usual(key: &str) -> Value {
-    match key {
-        "add-planetary" => json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18}),
-        "add-cam" => json!({"base_radius": 12, "lift": 5}),
-        "add-ratchet" => json!({"teeth": 16, "diameter": 40}),
-        "add-geneva" => json!({"slots": 6, "crank_radius": 15}),
-        "add-pin-hinge" => json!({"length": 40}),
-        "add-dovetail" => json!({"length": 30}),
-        "add-boss" => json!({"size": "M3", "kind": "self_tap"}),
-        "add-insert" => json!({"size": "M3", "kind": "heat_set"}),
-        "add-escapement" => json!({"diameter": 40, "teeth": 30}),
-        "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65}),
-        "add-crank-slider" => json!({"crank": 12, "rod": 50}),
-        "add-cam-follower" => json!({"direction": [1, 0, 0]}),
-        "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10]}),
-        "add-fan" => json!({"size": 40, "position": [0, 0, 25], "grille": true}),
-        "add-spring" => json!({"kind": "leaf", "thickness": 1.2, "width": 8, "length": 40, "material": "petg", "movement": 3}),
-        "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
-        "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
-        "add-rock" => json!({"size": [40, 30, 20]}),
-        "modify-circle" => json!({"count": 3}),
-        "modify-snap" => json!({"side": "top"}),
-        "modify-cut-plane" => json!({"offset": 10}),
-        "modify-cut-clearance" => json!({"clearance": 0.2}),
-        "joint-ball" => json!({"center": [0, 0, 10]}),
-        _ => json!({}),
-    }
-}
-
 /// Commands of the API that the window does in its own way: the command and
 /// the home of what does it here. Their raw forms are marked Advanced.
 const COVERED: &[(&str, &str)] = &[
@@ -299,6 +269,13 @@ const COVERED: &[(&str, &str)] = &[
     ("drawing_sheet", "file-drawing"),
 ];
 
+/// The commands that open a form, with the command of the API that does it.
+#[cfg(test)]
+pub fn forms() -> Vec<(&'static str, &'static str)> {
+    let library = crate::library::THINGS.iter().filter_map(|t| Some((t.key, crate::library::tool_of(t.key)?)));
+    FORMS.iter().map(|f| (f.0, f.1)).chain(library).collect()
+}
+
 /// A command as the menus, the ring and the keys use it.
 pub struct Command {
     pub icon: &'static str,
@@ -315,11 +292,11 @@ pub fn by_key(key: &str) -> Option<Command> {
     if let Some(t) = TOOLS.iter().find(|t| t.key == key) {
         return Some(Command { icon: t.icon, on: None, run: Box::new(|a, _| a.set_tool(t.tool)) });
     }
-    if let Some((name, tool, icon)) = FORMS.iter().copied().find(|f| f.0 == key) {
-        return Some(Command { icon, on: None, run: Box::new(move |a, _| open_form(a, tool, &usual(name))) });
+    if let Some((name, _, icon)) = FORMS.iter().copied().find(|f| f.0 == key) {
+        return Some(Command { icon, on: None, run: Box::new(move |a, _| crate::forms::open(a, name)) });
     }
     let thing = crate::library::THINGS.iter().find(|t| t.key == key)?;
-    Some(Command { icon: thing.icon, on: None, run: Box::new(|a, _| crate::library::open(a, thing.key)) })
+    Some(Command { icon: thing.icon, on: None, run: Box::new(|a, _| crate::forms::open(a, thing.key)) })
 }
 
 /// Run a command by name, or say why it cannot be used.
@@ -577,13 +554,16 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     // Window: where each piece is, workspaces, themes and languages.
     for module in MODULES {
         let slot = app.settings.dock.slot(module);
+        let form = module == crate::dock::Module::Form;
         let mut piece = |key: &'static str, on: Option<bool>, run: Run| {
             list.push(Entry::new(lang, "view-panels", format!("{}:{key}", module.key()), both(module.key(), key), run).on(on));
         };
         for place in Place::SHOWN {
             piece(place.key(), lit(slot.place == place), Box::new(move |a, _| a.settings.dock.put(module, place)));
         }
-        if slot.place == Place::Hidden {
+        if form {
+            // It comes and goes with what is being set up.
+        } else if slot.place == Place::Hidden {
             piece("dock-show", None, Box::new(move |a, _| a.settings.dock.send_home(module)));
         } else {
             piece("dock-hide", None, Box::new(move |a, _| a.settings.dock.put(module, Place::Hidden)));
@@ -921,7 +901,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(mut form) = app.command.form.take() else { return };
     let mut open = !ctx.input(|i| i.key_pressed(Key::Escape));
     let mut done = false;
-    egui::Window::new(format!("{}  {}", icon::TERMINAL_WINDOW, title(form.tool))).id(egui::Id::unique("command-form")).frame(frame).collapsible(false).resizable(false).open(&mut open).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).show(&ctx, |ui| {
+    egui::Window::new(format!("{}  {}: {}", icon::TERMINAL_WINDOW, tr("cmd-advanced"), title(form.tool))).id(egui::Id::unique("command-form")).frame(frame).collapsible(false).resizable(false).open(&mut open).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).show(&ctx, |ui| {
         ui.set_max_width(460.0);
         done = form_body(app, ui, &mut form);
     });
@@ -1268,10 +1248,10 @@ pub mod tests {
         assert!(pick(&mut app, "view-grid"));
         assert_eq!(app.settings.show_grid, !grid);
         assert_eq!(entries(&app, "en").iter().find(|e| e.id == "view-grid").unwrap().on, Some(!grid));
-        assert!(pick(&mut app, "add-gear") && app.gear_dialog.is_some());
-        assert!(pick(&mut app, "add-cam") && app.library.open);
+        assert!(pick(&mut app, "add-gear") && app.form.as_ref().is_some_and(|f| f.key == "add-gear"));
+        assert!(pick(&mut app, "add-cam") && app.form.as_ref().is_some_and(|f| f.key == "add-cam"));
         assert!(!pick(&mut app, "modify-circle"), "nothing is selected");
-        assert!(make_form(&app, "add_cam", &usual("add-cam")).unwrap().inputs.iter().any(|i| i.name == "lift" && i.text == "5"));
+        assert!(make_form(&app, "add_cam", &crate::forms_table::usual("add-cam")).unwrap().inputs.iter().any(|i| i.name == "lift" && i.text == "5"));
         assert!(pick(&mut app, "tool-cylinder"));
         assert_eq!(app.settings.recent_commands, ["tool-cylinder", "add-cam", "add-gear", "view-grid"]);
         let list = entries(&app, "en");

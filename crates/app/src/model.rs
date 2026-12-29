@@ -50,8 +50,67 @@ pub struct ViewColors {
     pub axis_y: Color32,
 }
 
+/// Parts as they will be, worked out before they are made: drawn over the
+/// project, in place of the parts they change.
+#[derive(Clone)]
+pub struct Preview {
+    /// Changes with every new one.
+    number: u64,
+    replaced: Arc<Vec<Id>>,
+    tris: Arc<Vec<Vertex>>,
+    edges: Arc<Vec<[f32; 3]>>,
+    bounds: Option<(DVec3, DVec3)>,
+}
+
+impl PartialEq for Preview {
+    fn eq(&self, other: &Self) -> bool {
+        self.number == other.number
+    }
+}
+
+impl Preview {
+    /// What is new or different in `after`. Fails when a part of it cannot
+    /// be built.
+    pub fn between(before: &Document, after: &Document, fonts: &dyn FontProvider) -> Result<Preview, String> {
+        static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let same = |p: &Part| before.part(p.id).is_some_and(|old| old.shape == p.shape && old.fill == p.fill && old.color == p.color && before.pose(old) == after.pose(p));
+        let (mut tris, mut edges) = (Vec::new(), Vec::new());
+        let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+        for part in after.parts.iter().filter(|p| p.visible && !same(p)) {
+            let mesh = build(&part.shape, &part.fill, fonts).map_err(|e| e.to_string())?.mesh();
+            let pose = after.pose(part);
+            let mut color = rgba(Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
+            color[3] = 0.5;
+            for t in &mesh.tris {
+                let p = t.map(|i| pose.transform_point3(mesh.p(i)));
+                let normal = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+                for v in p {
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                    tris.push(Vertex { pos: f3(v), normal, color });
+                }
+            }
+            edges.extend(mesh.feature_edges(28.0).into_iter().flatten().map(|v| f3(pose.transform_point3(DVec3::from_array(v)))));
+        }
+        let replaced = before.parts.iter().filter(|p| after.part(p.id).is_none_or(|now| !same(now))).map(|p| p.id).collect();
+        Ok(Preview {
+            number: NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            replaced: Arc::new(replaced),
+            bounds: (!tris.is_empty()).then_some((lo, hi)),
+            tris: Arc::new(tris),
+            edges: Arc::new(edges),
+        })
+    }
+
+    pub fn bounds(&self) -> Option<(DVec3, DVec3)> {
+        self.bounds
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct DrawOptions {
+    /// What the open form is about to make.
+    pub preview: Option<Preview>,
     pub selection: Vec<Id>,
     pub hover: Option<Id>,
     /// In edit mode, the one part in focus; the others are drawn faint.
@@ -109,6 +168,7 @@ impl Scene {
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
         opts.focus.hash(&mut h);
+        opts.preview.as_ref().map(|p| p.number).hash(&mut h);
         (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits)).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
@@ -138,7 +198,13 @@ impl Scene {
         if opts.show_grid {
             grid(&mut g.lines, opts);
         }
-        for part in doc.parts.iter().filter(|p| p.visible) {
+        if let Some(preview) = &opts.preview {
+            g.ghosts.extend_from_slice(&preview.tris);
+            let color = rgba(opts.colors.selected);
+            g.lines.extend(preview.edges.iter().map(|pos| LineVertex { pos: *pos, color }));
+        }
+        let replaced = |id: Id| opts.preview.as_ref().is_some_and(|p| p.replaced.contains(&id));
+        for part in doc.parts.iter().filter(|p| p.visible && !replaced(p.id)) {
             let Some(b) = self.built.get(&part.id) else { continue };
             let pose = doc.pose(part);
             let ghost = opts.focus.is_some_and(|f| f != part.id);
@@ -195,25 +261,30 @@ impl Scene {
     /// see-through part is taken only when nothing else is there, so what
     /// is inside it can be reached. `locked` also takes locked parts.
     pub fn pick(&self, doc: &Document, origin: DVec3, dir: DVec3, locked: bool) -> Option<(Id, DVec3)> {
+        self.pick_face(doc, origin, dir, locked).map(|b| (b.0, b.1))
+    }
+
+    /// The same, with the way the face that was hit looks.
+    pub fn pick_face(&self, doc: &Document, origin: DVec3, dir: DVec3, locked: bool) -> Option<(Id, DVec3, DVec3)> {
         [false, true].into_iter().find_map(|see_through| self.nearest(doc, origin, dir, |p| p.see_through == see_through && (locked || !p.locked)))
     }
 
-    fn nearest(&self, doc: &Document, origin: DVec3, dir: DVec3, take: impl Fn(&Part) -> bool) -> Option<(Id, DVec3)> {
-        let mut best: Option<(Id, DVec3, f64)> = None;
+    fn nearest(&self, doc: &Document, origin: DVec3, dir: DVec3, take: impl Fn(&Part) -> bool) -> Option<(Id, DVec3, DVec3)> {
+        let mut best: Option<(Id, DVec3, DVec3, f64)> = None;
         for part in doc.parts.iter().filter(|p| p.visible && take(p)) {
             let Some(Ok(solid)) = self.built.get(&part.id).map(|b| b.solid.as_ref()) else { continue };
             let pose = doc.pose(part);
             let inv = pose.inverse();
             let (lo, lf) = (inv.transform_point3(origin), inv.transform_point3(origin + dir * 200_000.0));
-            if let Some((hit, _)) = solid.ray_cast(lo, lf) {
+            if let Some((hit, normal)) = solid.ray_cast(lo, lf) {
                 let world = pose.transform_point3(hit);
                 let dist = (world - origin).dot(dir);
-                if best.is_none_or(|b| dist < b.2) {
-                    best = Some((part.id, world, dist));
+                if best.is_none_or(|b| dist < b.3) {
+                    best = Some((part.id, world, pose.transform_vector3(normal), dist));
                 }
             }
         }
-        best.map(|b| (b.0, b.1))
+        best.map(|b| (b.0, b.1, b.2))
     }
 
     /// World-space corners of everything visible, for snapping and framing.

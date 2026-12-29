@@ -10,6 +10,10 @@ mod dock;
 mod edit;
 mod exporting;
 mod fonts;
+mod forms;
+mod forms_answers;
+mod forms_pictures;
+mod forms_table;
 mod i18n;
 mod play;
 mod plugins;
@@ -68,7 +72,9 @@ impl eframe::App for App {
 
         // Build what changed before anything draws it.
         let grid = mix_grid(&skin);
+        forms::tick(self);
         let options = DrawOptions {
+            preview: forms::preview(self),
             selection: self.selection.clone(),
             hover: self.hover,
             focus: if self.mode == app::Mode::Edit { self.focus } else { None },

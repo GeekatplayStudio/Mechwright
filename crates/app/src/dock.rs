@@ -53,10 +53,12 @@ pub enum Module {
     Properties,
     Motion,
     Print,
+    /// What is being set up. It is there only while a form is open.
+    Form,
 }
 
 /// In the order they stand in a side panel: what was asked for comes first.
-pub const MODULES: [Module; 6] = [Module::Tools, Module::Options, Module::Print, Module::Parts, Module::Properties, Module::Motion];
+pub const MODULES: [Module; 7] = [Module::Tools, Module::Options, Module::Form, Module::Print, Module::Parts, Module::Properties, Module::Motion];
 
 impl Module {
     pub fn title(self) -> String {
@@ -71,6 +73,7 @@ impl Module {
             Module::Properties => "panel-properties",
             Module::Motion => "panel-motion",
             Module::Print => "panel-print",
+            Module::Form => "panel-form",
         }
     }
 
@@ -98,12 +101,12 @@ impl Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     #[serde(deserialize_with = "read_slots")]
-    pub slots: [Slot; 6],
+    pub slots: [Slot; 7],
 }
 
 /// Settings from before a piece existed have fewer places: the new ones
 /// start where they usually are.
-fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 6], D::Error> {
+fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 7], D::Error> {
     let mut slots = Layout::default().slots;
     for (slot, saved) in slots.iter_mut().zip(Vec::<Slot>::deserialize(from)?) {
         *slot = saved;
@@ -113,7 +116,7 @@ fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 6], D:
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }] }
+        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }, Slot::at(Place::Right)] }
     }
 }
 
@@ -135,6 +138,10 @@ impl Layout {
     }
 
     pub fn put(&mut self, module: Module, place: Place) {
+        // A form that is not wanted is closed; its place is kept.
+        if module == Module::Form && place == Place::Hidden {
+            return;
+        }
         let slot = &mut self.slots[module as usize];
         slot.place = place;
         if place.docked() {
@@ -176,6 +183,7 @@ fn body(app: &mut App, ui: &mut Ui, module: Module, flow: Flow) {
         (Module::Properties, _) => crate::panels::properties(app, ui),
         (Module::Motion, _) => crate::panels::motion(app, ui),
         (Module::Print, _) => crate::print::panel(app, ui),
+        (Module::Form, _) => crate::forms::panel(app, ui),
     }
 }
 
@@ -207,9 +215,21 @@ fn place_menu(app: &mut App, ui: &mut Ui, module: Module) {
         }
     }
     if ui.button(format!("{}   {}", icon::EYE_SLASH, tr("dock-hide"))).clicked() {
-        app.settings.dock.put(module, Place::Hidden);
+        hide(app, module);
         ui.close();
     }
+}
+
+fn hide(app: &mut App, module: Module) {
+    if module == Module::Form {
+        crate::forms::close(app);
+    }
+    app.settings.dock.put(module, Place::Hidden);
+}
+
+/// Whether a piece has anything to show now.
+fn there(app: &App, module: Module) -> bool {
+    module != Module::Form || app.form.is_some()
 }
 
 /// The handle of a piece: a small button that opens its menu.
@@ -281,16 +301,23 @@ fn heading(app: &mut App, ui: &mut Ui, module: Module, foldable: bool) {
                 app.settings.dock.toggle_fold(module);
             }
         }
-        ui.label(RichText::new(module.title().to_uppercase()).small().color(app.skin.muted).strong());
+        let title = if module == Module::Form { crate::forms::title(app) } else { module.title() };
+        ui.label(RichText::new(title.to_uppercase()).small().color(app.skin.muted).strong());
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            if module == Module::Form {
+                crate::forms::close_button(app, ui);
+            }
             grip(app, ui, module);
-            crate::ui::help_button(ui, crate::manual::for_panel(module));
+            let section = if module == Module::Form { crate::forms::help_section(app) } else { crate::manual::for_panel(module) };
+            crate::ui::help_button(ui, section);
         });
     });
 }
 
 fn card(app: &mut App, ui: &mut Ui, module: Module) {
-    app.skin.card().show(ui, |ui| {
+    // A form that has just opened is brought into sight, its name first.
+    let fresh = module == Module::Form && app.form.as_mut().is_some_and(|f| std::mem::take(&mut f.fresh));
+    let shown = app.skin.card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         heading(app, ui, module, true);
         if !app.settings.dock.slot(module).collapsed {
@@ -298,6 +325,9 @@ fn card(app: &mut App, ui: &mut Ui, module: Module) {
             body(app, ui, module, Flow::Free);
         }
     });
+    if fresh {
+        shown.response.scroll_to_me(Some(Align::Min));
+    }
 }
 
 /// The panels docked to one side of the window, sharing one strip that
@@ -306,7 +336,7 @@ pub fn cards(app: &mut App, ui: &mut Ui, side: Place) {
     if !app.settings.show_right_panel {
         return;
     }
-    let list: Vec<Module> = MODULES.into_iter().filter(|m| !m.is_bar() && app.settings.dock.slot(*m).place == side).collect();
+    let list: Vec<Module> = MODULES.into_iter().filter(|m| !m.is_bar() && there(app, *m) && app.settings.dock.slot(*m).place == side).collect();
     if list.is_empty() {
         return;
     }
@@ -337,6 +367,9 @@ pub fn cards(app: &mut App, ui: &mut Ui, side: Place) {
 pub fn detached(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     for module in MODULES {
+        if !there(app, module) {
+            continue;
+        }
         match app.settings.dock.slot(module).place {
             Place::Float => {
                 let mut open = true;
@@ -354,7 +387,9 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                         ui.with_layout(egui::Layout::right_to_left(Align::Min), |ui| grip(app, ui, module));
                         egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| body(app, ui, module, Flow::Free));
                     });
-                if !open {
+                if !open && module == Module::Form {
+                    crate::forms::close(app);
+                } else if !open {
                     // Closing a floating window puts the piece back where it was docked.
                     app.settings.dock.send_home(module);
                 }
@@ -375,7 +410,9 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                     });
                     ui.ctx().input(|i| i.viewport().close_requested())
                 });
-                if closed {
+                if closed && module == Module::Form {
+                    crate::forms::close(app);
+                } else if closed {
                     app.settings.dock.send_home(module);
                 }
             }
@@ -389,6 +426,10 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
 pub fn window_menu(app: &mut App, ui: &mut Ui) {
     for module in MODULES {
         let place = app.settings.dock.slot(module).place;
+        // A form comes and goes with what is being set up.
+        if module == Module::Form {
+            continue;
+        }
         let mark = if place == Place::Hidden { icon::EYE_SLASH } else { icon::CHECK };
         ui.menu_button(format!("{mark}   {}", module.title()), |ui| {
             if place == Place::Hidden && ui.button(format!("{}   {}", icon::EYE, tr("dock-show"))).clicked() {

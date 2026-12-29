@@ -208,7 +208,7 @@ pub fn item(app: &mut App, ui: &mut Ui, key: &'static str) {
         let mut on = is_on(app);
         let hint = format!("{key}-hint");
         let text = tr(&hint);
-        let response = ui.checkbox(&mut on, name);
+        let response = crate::ui::checkbox(ui, &mut on, name);
         let response = if text == hint { response } else { response.on_hover_text(text) };
         if response.clicked() {
             (cmd.run)(app, &ctx);

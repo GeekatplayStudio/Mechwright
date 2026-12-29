@@ -25,6 +25,7 @@ macro_rules! pictures {
 }
 
 pictures![
+    "answer.png",
     "boards.png",
     "bolts.png",
     "combine.png",
@@ -46,6 +47,7 @@ pictures![
     "menu-modify.png",
     "menu-print.png",
     "menu-view.png",
+    "opening.png",
     "parts.png",
     "print-show.png",
     "print.png",
@@ -194,6 +196,7 @@ pub fn for_panel(module: Module) -> &'static str {
         Module::Properties => "the-properties-panel",
         Module::Motion => "motion-and-fit",
         Module::Print => "ready-to-print",
+        Module::Form => "forms",
     }
 }
 

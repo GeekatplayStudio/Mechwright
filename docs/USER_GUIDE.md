@@ -180,9 +180,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
 | Check for collisions | Tints material that two parts share |
 
-![The form of Copy in a circle](images/manual/form.png)
-
-Items ending in "…" open a form. What is selected is filled in already. Inputs marked * must be filled in; hold the pointer over a name to read what it means.
+Items ending in "…" open a [form](#forms) at the right. What is selected is filled in already.
 
 ### Print menu
 
@@ -213,7 +211,7 @@ Click **Find a command** at the top right, or press Ctrl+K. It finds every tool,
 - With nothing typed, it shows what you used lately.
 - The key for a command is shown at the right.
 - A grey command cannot run now; the line says why.
-- Commands marked "Advanced" open the raw form of something the window does in a simpler way. They are for people who write scripts.
+- Commands marked "Advanced" open the raw list of inputs of something the window does in a simpler way. They are for people who write scripts. Every one of them says "Advanced" in its title, and nothing in the menus opens them.
 
 In Russian the commands have Russian names, and are found by their English names as well.
 
@@ -457,9 +455,9 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 
 ### A case for a circuit board
 
-1. Click **Library** → Boards and displays, search for the board and pick it.
-2. Tick what needs openings and choose how the board is held.
-3. Click **Make a case**. The base and the lid are laid out for printing.
+1. Click **Library** → Boards and displays, search for the board and click it. Its form opens at the right.
+2. Leave the form on **Make a case**, tick what needs openings and choose how the board is held. The case is shown see-through in the views while you choose.
+3. Press the button at the bottom of the form. The base and the lid are laid out for printing.
 4. Lock the board in the Parts panel, so it stays put while you change the case.
 
 ### Two parts screwed together
@@ -490,8 +488,8 @@ The whole story is in [Ready to print](#ready-to-print).
 Everything ready-made is in one window. Open it with the **Library** button, the G key, or the Add menu.
 
 1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and the boards by name.
-2. Click a picture. Its form opens at the right with sizes that already work.
-3. Change what you like and press **Add**.
+2. Click what you need. The window closes and a [form](#forms) opens at the right, with sizes that already work.
+3. Change what you like and press the button at the bottom of the form, for example **Add cam**. **Library** at the top of the form brings you back.
 
 | Group | What is in it |
 |---|---|
@@ -505,11 +503,50 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 
 Openings are cut into a part you already have: select it before you open them.
 
+## Forms
+
+![The form of Copy in a circle, with the copies shown see-through in the views](images/manual/form.png)
+
+Everything from the Library, and every menu item ending in "…", is set up in a form in the right panel. All forms work the same way:
+
+- **It opens ready to use.** The sizes already work and the selected parts are filled in. Often you only press the button.
+- **You see it first.** The result stands see-through in the views and follows every number you change. Nothing in the project has changed yet.
+- **One button does it.** It is named for what it does: Add cam, Cut in two, Copy. The Enter key does the same. Undo takes all of it back in one step.
+- **Esc or ✕ closes the form** and leaves the project as it was.
+
+| In a form | How to use it |
+|---|---|
+| A number | Drag it left or right, or click it and type |
+| A part | Choose it from the list, or press the crosshair and click the part in a view |
+| A place (X, Y, Z) | Type it, or press the crosshair and click the place in a view. On a wall, a connector opening and a fan mount also take the part and the way through it. |
+| Automatic | The program works this number out. Tick the box to set it yourself. |
+| More | Numbers that are rarely changed |
+| The drawing | Names the sizes of a mechanism. Rest the pointer on a size below, and it lights up in the drawing. |
+| Orange text under a value | Why it cannot work, and what would: "At most 9.5 mm, or too little is left around it". The button waits until it is put right. |
+
+New parts are placed beside what is already there. **Where** moves them. You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
+
+### Forms that answer a question
+
+![Recommend a material, answered with a table](images/manual/answer.png)
+
+Some forms change nothing. They answer, and the answer follows what you choose:
+
+| Form | Where | It tells you |
+|---|---|---|
+| Recommend a material | Print menu | The best materials for heat, sun, bending, food and cost, best first |
+| Weight, time and parts list | Print menu | Grams and hours for each part and for all |
+| Space for a fit | Print menu | The space to leave for a press, snug, sliding or loose fit |
+| Gap between two parts | Print menu | The smallest distance between them |
+| Spring calculator | Library → Springs and bars | The force, the stiffness, and how far the spring can move before it breaks |
+
+**Copy the table** puts a table on the clipboard, for a spreadsheet or a message.
+
 ## Gears
 
-![The form of a gear in the Library](images/manual/gear.png)
+![The form of a gear](images/manual/gear.png)
 
-Library → Gears. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth.
+Library → Gears. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth. The pressure angle, the backlash and the fineness of the teeth are under More.
 
 For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The form shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
 
@@ -517,25 +554,27 @@ Gears with few teeth get an automatic profile shift so the teeth are not undercu
 
 ## Boards, displays and sensors
 
-![The boards in the Library, with one picked](images/manual/boards.png)
+![The form of a board, with its case shown see-through](images/manual/boards.png)
 
-Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or choose a family.
+Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or look through the list, and click the board. **Another board** in its form changes the choice.
 
 Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
 
-| Button | Result |
+At the top of the form, choose what to do with it:
+
+| Choice | Result |
 |---|---|
 | Fit into selected | Select a hollow box you made. It gets mounting posts under the board's holes and openings in its walls for everything you ticked (connectors, buttons, lights, screens, card slots, sensor windows). With "Resize a plain box to fit" on, a plain box is first set to exactly the size the board needs. |
 | Make a case | A new base and lid made for the device, laid out for printing, or assembled if you tick "Show assembled" |
 | Board only | Just the board, to design around |
 
-The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed under the buttons.
+The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed under the button.
 
 The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
 
 ## Bolts, nuts and threads
 
-![The form of a bolt in the Library](images/manual/bolts.png)
+![The form of a bolt](images/manual/bolts.png)
 
 Library → Fasteners adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
 
@@ -558,7 +597,7 @@ Select a part and choose Modify → Joint → Hinge or Slider. In Properties you
 
 ### Ready-made mechanisms
 
-![The mechanisms in the Library](images/manual/mechanisms.png)
+![The form of a four-bar linkage, with the drawing that names its bars](images/manual/mechanisms.png)
 
 Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slides, place a mechanism with usual sizes, already assembled, each moving piece on its own joint:
 
@@ -576,15 +615,17 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
 | Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
-Each entry opens a form with the usual sizes filled in; change them and press Add. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. The spring calculator (Library → Springs and bars) works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. The spring calculator (Library → Springs and bars) works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
 ### Electronics and enclosures
 
+![A USB-C opening shown see-through in the wall of a box](images/manual/opening.png)
+
 The first two are in Library → Openings, the bar in Springs and bars, the outline in Boards and displays, and the plane in the Modify menu:
 
-- **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Give the middle of the opening and the direction through the wall.
+- **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Press the crosshair beside Middle and click the wall: the part and the way through are set too.
 - **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
 - **Bar along a path** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
 - **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
@@ -729,7 +770,9 @@ A design can be kept as a build script: a text file of the steps that make it, w
 
 ## Attached parts and ball joints
 
-A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. Modify → Joint → Attach to a part does this for the selected parts; type the number of the part they should follow, or leave it empty to detach them. Modify → Joint → Ball joint adds a ball to the first selected part and a socket to the second.
+A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. Modify → Joint → Attach to a part does this for the selected parts; with several parts selected, the first stays and the others follow it. Choose None under Follow to let them go.
+
+Modify → Joint → Ball joint adds a ball on a stem to the first selected part and cuts its socket into the second. The ball starts in the side of the socket's part that faces the other one, with a stem long enough to reach. The form says how far the joint will tilt and how firmly it snaps in.
 
 ## Working with other Geekatplay apps
 

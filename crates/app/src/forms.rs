@@ -1,0 +1,1382 @@
+//! The form: one card in the side panel that sets up a gear, a hinge, a cut
+//! or a question, and shows what will come of it in the views before it is
+//! done. What each form asks for is in `forms_table.rs`.
+//!
+//! The result is worked out on a copy of the project by a thread of its
+//! own, so typing never waits. When the button is pressed that same result
+//! becomes the project.
+
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, OnceLock};
+
+use eframe::egui::{self, Align, Layout, RichText, Ui, Vec2};
+use egui_phosphor::regular as icon;
+use gp_kernel::fasteners::{FastenerKind, FastenerSpec, MetricSize};
+use gp_kernel::gears::{GearKind, GearSpec};
+use gp_kernel::glam::DVec3;
+use gp_kernel::scene::{Document, Id};
+use gp_kernel::shape::{Fill, Shape, Transform};
+use gp_kernel::text::FontProvider;
+use serde_json::{Value, json};
+
+use crate::app::{App, GearDialog, ToastKind};
+use crate::dock::Module;
+use crate::fonts::SystemFonts;
+use crate::forms_table::{Ctl, Does, Field, Spec, Values, explain, find, joints_for, parts_for, usual, wrong};
+use crate::i18n::{tr, trf};
+use crate::library::{BoardDo, DeviceDialog, Make};
+use crate::model::Preview;
+
+/// What is being set up.
+pub enum Body {
+    Fields(&'static Spec, Values),
+    Gear(GearDialog),
+    Fastener(FastenerSpec),
+    Board(DeviceDialog),
+}
+
+/// Everything needed to do it, on the project or on a copy.
+#[derive(Clone, PartialEq)]
+pub enum Job {
+    Tool(&'static str, Value),
+    Gear { spec: GearSpec, mate: Option<GearSpec>, at: [f64; 3] },
+    Fastener(FastenerSpec, [f64; 3]),
+    Board(BoardDo, [f64; 3]),
+}
+
+struct Done {
+    result: Result<(Document, Value, Preview), String>,
+    /// What was asked and of which project.
+    job: Job,
+    before: Document,
+}
+
+pub struct Form {
+    /// The command that opened it.
+    pub key: &'static str,
+    pub body: Body,
+    /// Where new parts go. Chosen beside the others until it is changed.
+    pub at: [f64; 3],
+    placed: bool,
+    /// The field that waits for a click in a view.
+    pub pick: Option<&'static str>,
+    more: bool,
+    running: Option<Receiver<Done>>,
+    done: Option<Done>,
+    /// The field the pointer is on, for the picture.
+    hot: &'static str,
+    /// The card has just opened: bring it into sight.
+    pub fresh: bool,
+    /// The parts a ball joint has been placed between.
+    seated: Option<(Id, Id)>,
+    /// The views have been moved so that the result can be seen.
+    framed: bool,
+}
+
+/// The name of the field that says where new parts go.
+pub const WHERE: &str = "position";
+
+/// The fonts of this computer, read once for all previews.
+struct Fonts;
+
+fn fonts() -> &'static SystemFonts {
+    static FONTS: OnceLock<SystemFonts> = OnceLock::new();
+    FONTS.get_or_init(SystemFonts::scan)
+}
+
+impl FontProvider for Fonts {
+    fn font(&self, family: &str) -> Option<Arc<Vec<u8>>> {
+        fonts().font(family)
+    }
+}
+
+/// Do the job on a project. A failure leaves it as it was.
+fn perform(job: &Job, doc: &mut Document) -> Result<Value, String> {
+    let before = doc.clone();
+    let result = match job {
+        Job::Tool(tool, args) => {
+            let mut session = gp_kernel::api::Session::new(Box::new(Fonts), fonts().names().map(str::to_owned).collect());
+            session.doc = std::mem::take(doc);
+            let answer = session.call(tool, args);
+            *doc = session.doc;
+            answer.map_err(|e| e.to_string())
+        }
+        Job::Gear { spec, mate: Some(mate), at } => doc.add_gear_pair(spec.clone(), mate.clone(), *at).map(|_| Value::Null).map_err(|e| e.to_string()),
+        Job::Gear { spec, mate: None, at } => {
+            doc.add(Shape::Gear(spec.clone()), Fill::Solid, Transform::at(*at));
+            Ok(Value::Null)
+        }
+        Job::Fastener(spec, at) => {
+            doc.add(Shape::Fastener(spec.clone()), Fill::Solid, Transform::at(*at));
+            Ok(Value::Null)
+        }
+        Job::Board(what, at) => crate::library::do_board(what, *at, doc, &Fonts).map(|warnings| json!({ "warnings": warnings })),
+    };
+    if result.is_err() {
+        *doc = before;
+    }
+    result
+}
+
+/// Open the form of a command, ready to be used as it is.
+pub fn open(app: &mut App, key: &'static str) {
+    open_with(app, key, &json!({}));
+}
+
+/// The same, with some values already chosen.
+pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
+    let thing = crate::library::THINGS.iter().find(|t| t.key == key);
+    let mut at = [0.0; 3];
+    let mut placed = false;
+    let body = match thing.map(|t| t.make) {
+        Some(Make::Gear(kind)) => {
+            let mut spec = GearSpec { kind, ..Default::default() };
+            if matches!(kind, GearKind::Worm { .. }) {
+                spec.teeth = 1;
+            }
+            Body::Gear(GearDialog { spec, mate_teeth: 40, pair: kind == GearKind::Spur })
+        }
+        Some(Make::Fastener(kind)) => {
+            let spec = crate::library::usual_fastener(kind);
+            if let FastenerKind::Bolt { length, .. } = spec.kind {
+                // Standing on the plate, tip down, or on the part selected.
+                at[2] = length;
+                if let [one] = app.selection[..] {
+                    if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[one])) {
+                        at = [(lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, hi.z];
+                        placed = true;
+                    }
+                }
+            }
+            Body::Fastener(spec)
+        }
+        Some(Make::Board) => Body::Board(DeviceDialog::default()),
+        _ => {
+            let Some(spec) = find(key) else { return };
+            let mut values = usual(key).as_object().cloned().unwrap_or_default();
+            from_selection(app, spec, &mut values);
+            values.extend(given.as_object().cloned().unwrap_or_default());
+            Body::Fields(spec, values)
+        }
+    };
+    app.library.open = false;
+    app.form = Some(Form { key, body, at, placed, pick: None, more: false, running: None, done: None, hot: "", fresh: true, seated: None, framed: false });
+    app.settings.show_right_panel = true;
+    if app.settings.dock.slot(Module::Form).collapsed {
+        app.settings.dock.toggle_fold(Module::Form);
+    }
+}
+
+pub fn close(app: &mut App) {
+    app.form = None;
+}
+
+/// Fill in what the selected parts say: which parts, and where.
+fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
+    let mut left = app.selection.iter().copied();
+    for f in spec.fields {
+        match f.ctl {
+            Ctl::Part if !f.auto => drop(left.next().map(|id| v.insert(f.name.into(), json!(id)))),
+            Ctl::TurningPart => {
+                let can = parts_for(&app.doc, f.ctl);
+                let id = app.selection.iter().find(|id| can.contains(id)).or(can.last());
+                id.map(|id| v.insert(f.name.into(), json!(id)));
+            }
+            Ctl::Parts => drop(v.insert(f.name.into(), json!(left.by_ref().collect::<Vec<Id>>()))),
+            Ctl::Joint | Ctl::LinkedJoint => {
+                let can = joints_for(&app.doc, f.ctl);
+                let taken = v.values().filter_map(Value::as_u64).collect::<Vec<_>>();
+                can.iter().find(|id| !taken.contains(id)).map(|id| v.insert(f.name.into(), json!(id)));
+            }
+            _ => {}
+        }
+    }
+    // As when cutting, the first part stays what it is: the others follow it.
+    if let ("joint-attach", [first, rest @ ..]) = (spec.key, &app.selection[..]) {
+        if !rest.is_empty() {
+            v.insert("ids".into(), json!(rest));
+            v.insert("parent".into(), json!(first));
+        }
+    }
+    let bounds = |name: &str| v.get(name).and_then(Value::as_u64).and_then(|id| app.scene.bounds(&app.doc, Some(&[id])));
+    let round = |p: DVec3| p.to_array().map(|c| (c * 100.0).round() / 100.0);
+    let set = match spec.key {
+        // The middle of the front wall.
+        "add-connector" | "add-fan" => bounds("body").map(|(lo, hi)| ("position", json!(round(DVec3::new((lo.x + hi.x) / 2.0, lo.y, (lo.z + hi.z) / 2.0))))),
+        "modify-cut-plane" => bounds("part").map(|(lo, hi)| ("offset", json!(round((lo + hi) / 2.0)[2]))),
+        "print-fits" => Some(("nozzle", json!(app.settings.print.nozzle))),
+        _ => None,
+    };
+    if let Some((name, value)) = set {
+        v.insert(name.into(), value);
+    }
+}
+
+/// Where a ball sits in the side of its socket's part that faces the other
+/// part, which way its stem points, and how long the stem has to be.
+fn seat(ball: (DVec3, DVec3), socket: (DVec3, DVec3), size: f64) -> (DVec3, DVec3, f64) {
+    let gap = |i: usize| (ball.0[i] - socket.1[i]).max(socket.0[i] - ball.1[i]);
+    let axis = (0..3).max_by(|a, b| gap(*a).total_cmp(&gap(*b))).unwrap_or(2);
+    // Beside each other: in the middle of what they share, or as near as it gets.
+    let mut at = ((ball.0.max(socket.0) + ball.1.min(socket.1)) / 2.0).clamp(socket.0, socket.1);
+    let up = ball.0[axis] + ball.1[axis] >= socket.0[axis] + socket.1[axis];
+    // More than half of the ball is held.
+    let deep = (size * 0.3).min((socket.1[axis] - socket.0[axis]) / 2.0);
+    at[axis] = if up { socket.1[axis] - deep } else { socket.0[axis] + deep };
+    let mut way = DVec3::ZERO;
+    way[axis] = if up { 1.0 } else { -1.0 };
+    (at, way, deep + gap(axis).max(0.0) - size / 2.0 + 1.0)
+}
+
+/// Put the ball of a ball joint between its two parts, each time other
+/// parts are chosen.
+fn seat_ball(app: &App, form: &mut Form) {
+    let Body::Fields(spec, v) = &mut form.body else { return };
+    let id = |name: &str| v.get(name).and_then(Value::as_u64);
+    let (true, Some(a), Some(b)) = (spec.key == "joint-ball", id("ball_part"), id("socket_part")) else { return };
+    if a == b || form.seated == Some((a, b)) {
+        return;
+    }
+    let bounds = |id: Id| app.scene.bounds(&app.doc, Some(&[id]));
+    let Some((ball, socket)) = bounds(a).zip(bounds(b)) else { return };
+    form.seated = Some((a, b));
+    let size = crate::forms_table::num(v, "diameter");
+    let round = |n: f64| (n * 100.0).round() / 100.0;
+    let (at, way, stem) = seat(ball, socket, size);
+    v.insert("center".into(), json!(at.to_array().map(round)));
+    v.insert("direction".into(), json!(way.to_array()));
+    // The usual stem is half as long as the ball is wide: longer only when it has to reach.
+    if stem > size / 2.0 {
+        v.insert("stem_length".into(), json!(round(stem)));
+    } else {
+        v.remove("stem_length");
+    }
+}
+
+/// A socket can only be cut where its part is.
+fn ball_outside(app: &App, v: &Values) -> Option<(&'static str, String)> {
+    let id = v.get("socket_part").and_then(Value::as_u64)?;
+    let (lo, hi) = app.scene.bounds(&app.doc, Some(&[id]))?;
+    let at = DVec3::from_array(serde_json::from_value(v.get("center")?.clone()).ok()?);
+    let inside = at.cmpge(lo - 0.01).all() && at.cmple(hi + 0.01).all();
+    (!inside).then(|| ("center", trf("err-ball-outside", &[&part_name(&app.doc, id)])))
+}
+
+impl Form {
+    /// Whether it makes new parts that need a place.
+    fn has_place(&self) -> bool {
+        match &self.body {
+            // A follower goes to its cam, a bar follows its points.
+            Body::Fields(s, _) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar"].contains(&s.key),
+            Body::Board(d) => d.what != crate::library::What::Fit,
+            _ => true,
+        }
+    }
+
+    fn does(&self) -> Does {
+        match &self.body {
+            Body::Fields(s, _) => s.does,
+            Body::Board(d) if d.what == crate::library::What::Fit => Does::Changes,
+            _ => Does::Adds,
+        }
+    }
+
+    /// What is missing or cannot work: the field and what to do.
+    fn wrong(&self, app: &App) -> Option<(&'static str, String)> {
+        match &self.body {
+            Body::Fields(s, v) => wrong(s, &app.doc, v).or_else(|| if s.key == "joint-ball" { ball_outside(app, v) } else { None }),
+            Body::Board(d) => match d.picked {
+                None => Some(("board", tr("device-pick"))),
+                Some(_) if d.what == crate::library::What::Fit && app.selection.len() != 1 => Some(("fit", tr("device-fit-hint"))),
+                Some(_) => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn job(&self, app: &App) -> Option<Job> {
+        Some(match &self.body {
+            Body::Fields(s, v) => {
+                let mut args = Values::new();
+                for f in s.fields.iter().filter(|f| f.shown(v)) {
+                    if let Some(value) = v.get(f.name).filter(|x| !x.is_null() && x.as_str() != Some("")) {
+                        args.insert(f.name.into(), value.clone());
+                    }
+                }
+                if self.has_place() {
+                    args.insert(WHERE.into(), json!(self.at));
+                }
+                Job::Tool(s.tool, Value::Object(args))
+            }
+            Body::Gear(d) => {
+                let mate = d.pairs().then(|| d.mate());
+                Job::Gear { spec: d.spec.clone(), mate, at: self.at }
+            }
+            Body::Fastener(s) => Job::Fastener(s.clone(), self.at),
+            Body::Board(d) => Job::Board(d.order(app.selection.first().copied())?, self.at),
+        })
+    }
+
+    /// The result that belongs to what is asked now.
+    fn current(&self, app: &App) -> Option<&Done> {
+        let job = self.job(app)?;
+        self.done.as_ref().filter(|d| d.job == job && d.before == app.doc)
+    }
+
+    /// Whether the views should show what will come of it.
+    fn shown(&self) -> Option<&Preview> {
+        match &self.done.as_ref()?.result {
+            Ok((_, _, preview)) if matches!(self.does(), Does::Adds | Does::Changes) => Some(preview),
+            _ => None,
+        }
+    }
+}
+
+/// The shapes to show in the views for the form that is open.
+pub fn preview(app: &App) -> Option<Preview> {
+    let form = app.form.as_ref()?;
+    // Before a free place is found the parts would jump.
+    if form.has_place() && !form.placed || form.wrong(app).is_some() {
+        return None;
+    }
+    form.shown().cloned()
+}
+
+/// Ask for the result again when something has changed, and take it when it
+/// is there. Called before the parts are drawn.
+pub fn tick(app: &mut App) {
+    let Some(mut form) = app.form.take() else { return };
+    seat_ball(app, &mut form);
+    if let Some(running) = &form.running {
+        match running.try_recv() {
+            Ok(done) => {
+                form.done = Some(done);
+                form.running = None;
+            }
+            Err(TryRecvError::Disconnected) => form.running = None,
+            Err(TryRecvError::Empty) => {}
+        }
+    }
+    let blocked = form.wrong(app).is_some() || form.does() == Does::Writes;
+    let job = if blocked { None } else { form.job(app) };
+    if let (Some(job), None) = (job, &form.running) {
+        if form.current(app).is_none() {
+            form.running = Some(start(job, app));
+        } else if form.has_place() && !form.placed {
+            form.at = free_place(app, &form);
+            form.placed = true;
+        } else if !form.framed {
+            form.framed = true;
+            if let Some((lo, hi)) = form.shown().and_then(Preview::bounds) {
+                bring_into_view(app, lo, hi);
+            }
+        }
+    }
+    app.form = Some(form);
+}
+
+fn start(job: Job, app: &App) -> Receiver<Done> {
+    let (tell, answer) = channel();
+    let (before, wake) = (app.doc.clone(), app.wake.clone());
+    std::thread::spawn(move || {
+        let mut doc = before.clone();
+        // A library that fails must not leave the form waiting.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let answer = perform(&job, &mut doc)?;
+            let preview = Preview::between(&before, &doc, &Fonts)?;
+            Ok((doc, answer, preview))
+        }));
+        let result = result.unwrap_or_else(|_| Err(String::new()));
+        let _ = tell.send(Done { result, job, before });
+        wake.request_repaint();
+    });
+    answer
+}
+
+/// The origin, or beside everything when something stands there already.
+fn free_place(app: &App, form: &Form) -> [f64; 3] {
+    let Some((lo, hi)) = form.shown().and_then(Preview::bounds) else { return form.at };
+    let taken: Vec<_> = app.doc.parts.iter().filter(|p| p.visible).filter_map(|p| app.scene.bounds(&app.doc, Some(&[p.id]))).collect();
+    let free = |d: DVec3| taken.iter().all(|(a, b)| lo.x + d.x > b.x + 1.0 || hi.x + d.x < a.x - 1.0 || lo.y + d.y > b.y + 1.0 || hi.y + d.y < a.y - 1.0);
+    let half = [app.settings.print.size[0] / 2.0, app.settings.print.size[1] / 2.0];
+    let on_plate = |d: DVec3| lo.x + d.x >= -half[0] && hi.x + d.x <= half[0] && lo.y + d.y >= -half[1] && hi.y + d.y <= half[1];
+    let step = 10.0;
+    let mut tries: Vec<DVec3> = (-20..=20).flat_map(|x| (-20..=20).map(move |y| DVec3::new(f64::from(x) * step, f64::from(y) * step, 0.0))).collect();
+    tries.sort_by(|a, b| a.length().total_cmp(&b.length()));
+    let beside = || DVec3::new((taken.iter().map(|t| t.1.x).fold(0.0, f64::max) + step - lo.x).ceil(), 0.0, 0.0);
+    let d = tries.into_iter().find(|d| free(*d) && on_plate(*d)).unwrap_or_else(beside);
+    (DVec3::from_array(form.at) + d).to_array()
+}
+
+/// Move the views only when the result would be outside them.
+fn bring_into_view(app: &mut App, lo: DVec3, hi: DVec3) {
+    let all = app.scene.bounds(&app.doc, None).map_or((lo, hi), |(a, b)| (lo.min(a), hi.max(b)));
+    for (cam, rect) in app.views.iter_mut().zip(app.view_rects) {
+        let corner = |i: usize| DVec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z });
+        let seen = |p: DVec3| cam.project(rect, p).is_some_and(|s| rect.contains(s));
+        if !(0..8).all(|i| seen(corner(i))) {
+            cam.fit(all.0, all.1);
+        }
+    }
+}
+
+/// Do what the form says. The button and the Enter key both come here.
+pub fn apply(app: &mut App) {
+    let Some(form) = app.form.take() else { return };
+    let does = form.does();
+    let refused = form.wrong(app);
+    let (None, Some(job), false) = (&refused, form.job(app), does == Does::Answers) else {
+        if let Some((_, why)) = refused {
+            app.toast(why, ToastKind::Info);
+        }
+        app.form = Some(form);
+        return;
+    };
+    let before = app.doc.clone();
+    let ready = form.current(app).and_then(|d| d.result.as_ref().ok()).map(|(doc, answer, _)| (doc.clone(), answer.clone()));
+    let answer = match ready {
+        Some((doc, answer)) => {
+            app.doc = doc;
+            Ok(answer)
+        }
+        None => perform(&job, &mut app.doc),
+    };
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(e) => {
+            let spec = if let Body::Fields(s, _) = &form.body { Some(*s) } else { None };
+            app.toast(explain(spec, &e).1, ToastKind::Bad);
+            app.form = Some(form);
+            return;
+        }
+    };
+    let new: Vec<Id> = app.doc.parts.iter().map(|p| p.id).filter(|id| before.part(*id).is_none()).collect();
+    let changed: Vec<Id> = app.doc.parts.iter().filter(|p| before.part(p.id).is_some_and(|old| old != *p)).map(|p| p.id).collect();
+    let pick = if new.is_empty() { changed } else { new };
+    if !pick.is_empty() {
+        app.selection = pick;
+    }
+    if let Some(joint) = app.doc.joints.iter().find(|j| !before.joints.iter().any(|b| b.id == j.id)) {
+        app.play_joint = Some(joint.id);
+    }
+    let name = tr(form.key);
+    match (&form.body, does) {
+        (Body::Fields(_, v), Does::Writes) => {
+            app.toast(trf("form-written", &[&v.get("folder").and_then(Value::as_str).unwrap_or("")]), ToastKind::Good);
+        }
+        (Body::Gear(d), _) if d.pairs() => app.toast(tr("toast-gears-added"), ToastKind::Good),
+        _ => app.toast(trf("cmd-done", &[&name.trim_end_matches('…')]), ToastKind::Good),
+    }
+    for warning in answer["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        app.toast(warning, ToastKind::Info);
+    }
+}
+
+/// The one of the six directions that is closest.
+fn main_way(n: DVec3) -> DVec3 {
+    let axis = (0..3).max_by(|a, b| n[*a].abs().total_cmp(&n[*b].abs())).unwrap_or(2);
+    let mut way = DVec3::ZERO;
+    way[axis] = n[axis].signum();
+    way
+}
+
+/// Whether the click that is waited for means a spot on a wall, where the
+/// corners of the part are of no use.
+pub fn wants_wall(app: &App) -> bool {
+    let Some(Form { body: Body::Fields(spec, _), pick: Some(name), .. }) = &app.form else { return false };
+    spec.fields.iter().any(|f| f.name == *name && f.ctl == Ctl::Point) && (spec.key == "joint-ball" || spec.fields.iter().any(|f| f.name == "body"))
+}
+
+/// A click in a view while the form waits for one: a place, a part, or a
+/// wall with the way through it.
+pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>) {
+    let Some(form) = app.form.as_mut() else { return };
+    let Some(name) = form.pick else { return };
+    let point = at;
+    let at = |p: DVec3| json!(p.to_array().map(|c| (c * 1000.0).round() / 1000.0));
+    if let Body::Fields(spec, v) = &mut form.body {
+        if let Some(field) = spec.fields.iter().find(|f| f.name == name) {
+            match (field.ctl, part) {
+                (Ctl::Point, _) => {
+                    v.insert(name.into(), at(point));
+                    // On a wall: the way through it, and the part it is in.
+                    if let (Some(id), Some(n), true) = (part, normal, spec.fields.iter().any(|f| f.name == "body")) {
+                        v.insert("body".into(), json!(id));
+                        v.insert("direction".into(), json!((-main_way(n)).to_array()));
+                    }
+                    // The ball sinks into the side that was clicked, its stem outwards.
+                    if let ("joint-ball", Some(id), Some(n)) = (spec.key, part, normal) {
+                        if v.get("socket_part").and_then(Value::as_u64) == Some(id) {
+                            let way = main_way(n);
+                            v.insert(name.into(), at(point - way * crate::forms_table::num(v, "diameter") * 0.3));
+                            v.insert("direction".into(), json!(way.to_array()));
+                        }
+                    }
+                }
+                (Ctl::Part | Ctl::TurningPart, Some(id)) => {
+                    if !parts_for(&app.doc, field.ctl).contains(&id) {
+                        app.toast(tr("form-no-hinge"), ToastKind::Info);
+                        return;
+                    }
+                    v.insert(name.into(), json!(id));
+                }
+                // A click beside the parts chooses nothing.
+                _ => return,
+            }
+            form.pick = None;
+            return;
+        }
+    }
+    if name == WHERE {
+        let was = form.at[2];
+        form.at = serde_json::from_value(at(point)).unwrap_or(form.at);
+        // A bolt hangs from its head: its height stays its own on the plate.
+        if part.is_none() && matches!(form.body, Body::Fastener(_)) {
+            form.at[2] = was;
+        }
+        form.placed = true;
+    }
+    form.pick = None;
+}
+
+/// The card's heading.
+pub fn title(app: &App) -> String {
+    app.form.as_ref().map_or_else(|| tr("panel-form"), |f| tr(f.key).trim_end_matches('…').to_owned())
+}
+
+/// The section of the manual about a form.
+fn help(key: &str) -> &'static str {
+    match crate::library::group_of(key) {
+        Some("library-gears") => "gears",
+        Some("library-fasteners") => "bolts-nuts-and-threads",
+        Some("library-boards") => "boards-displays-and-sensors",
+        Some("library-openings") => "electronics-and-enclosures",
+        _ => "forms",
+    }
+}
+
+/// The form, in its card.
+pub fn panel(app: &mut App, ui: &mut Ui) {
+    let Some(mut form) = app.form.take() else { return };
+    let skin = app.skin.clone();
+    let from_library = crate::library::group_of(form.key).is_some();
+    let back = from_library && ui.button(format!("{}  {}", icon::BOOKS, tr("tools-library"))).on_hover_text(tr("form-back")).clicked();
+    let mut act = false;
+    ui.add(egui::Label::new(RichText::new(tr(&format!("{}-about", form.key))).weak()).wrap());
+    ui.add_space(4.0);
+
+    let wrong = form.wrong(app);
+    let refused = match (&wrong, form.current(app).map(|d| &d.result)) {
+        (None, Some(Err(e))) => Some(explain(if let Body::Fields(s, _) = &form.body { Some(*s) } else { None }, e)),
+        _ => None,
+    };
+    let problem = wrong.or(refused);
+    let hot = form.hot;
+    let mut now_hot = "";
+    let mut pick = form.pick;
+    let mut more = form.more;
+    // The values scroll when the window is low, so that the button is always seen.
+    let room = (ui.clip_rect().height() - 190.0).max(150.0);
+    egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+        match &mut form.body {
+            Body::Fields(spec, v) => {
+                crate::forms_pictures::show(ui, &skin, spec.key, v, hot);
+                // A part that has been deleted is no longer chosen.
+                for f in spec.fields.iter().filter(|f| matches!(f.ctl, Ctl::Part | Ctl::TurningPart)) {
+                    if v.get(f.name).and_then(Value::as_u64).is_some_and(|id| app.doc.part(id).is_none()) {
+                        v.remove(f.name);
+                    }
+                }
+                let mut rows = |ui: &mut Ui, v: &mut Values, more: bool| {
+                    for f in spec.fields.iter().filter(|f| f.more == more) {
+                        if !f.shown(v) {
+                            continue;
+                        }
+                        let say = problem.as_ref().filter(|p| p.0 == f.name).map(|p| p.1.as_str());
+                        if field(app, ui, f, spec.key, v, &mut pick, say) {
+                            now_hot = f.name;
+                        }
+                    }
+                };
+                rows(ui, v, false);
+                // What is wrong must not stay hidden under More.
+                if spec.fields.iter().any(|f| f.more && problem.as_ref().is_some_and(|p| p.0 == f.name)) {
+                    more = true;
+                }
+                if spec.fields.iter().any(|f| f.more && f.shown(v)) {
+                    let arrow = if more { icon::CARET_DOWN } else { icon::CARET_RIGHT };
+                    if ui.add(egui::Button::new(RichText::new(format!("{arrow}  {}", tr("form-more"))).color(skin.muted)).frame(false)).clicked() {
+                        more = !more;
+                    }
+                    if more {
+                        rows(ui, v, true);
+                    }
+                }
+            }
+            Body::Gear(d) => crate::ui::gear_form(ui, &skin, d),
+            Body::Fastener(s) => crate::library::fastener_form(ui, s),
+            Body::Board(d) => crate::library::board_form(app, ui, d),
+        }
+        form.more = more;
+        form.hot = now_hot;
+        if form.has_place() {
+            let before = form.at;
+            let hint = matches!(form.body, Body::Fastener(_)).then(|| tr("fastener-place-hint"));
+            place_row(ui, &tr("form-where"), hint.as_deref(), |ui| point(ui, &skin, &mut form.at, WHERE, &mut pick));
+            form.placed |= before != form.at;
+        }
+        if let (None, Some(Done { result: Ok((_, answer, _)), .. }), Body::Fields(spec, v)) = (&problem, &form.done, &form.body) {
+            crate::forms_answers::show(ui, &skin, spec, v, answer);
+        }
+    });
+    form.pick = pick;
+
+    // What is said about no field in particular.
+    let has_row = |name: &str| matches!(&form.body, Body::Fields(s, _) if s.fields.iter().any(|f| f.name == name));
+    if let Some((_, say)) = problem.as_ref().filter(|p| !has_row(p.0)) {
+        ui.add(egui::Label::new(RichText::new(format!("{}  {say}", icon::INFO)).color(skin.warning).small()).wrap());
+    }
+    if form.pick.is_some() {
+        ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CROSSHAIR, tr("form-click"))).color(skin.accent_2).small()).wrap());
+    }
+
+    let label = match &mut form.body {
+        Body::Fields(s, _) => s.button,
+        Body::Gear(d) if d.pairs() => "gear-add-pair",
+        Body::Gear(_) => "gear-add",
+        Body::Fastener(s) => crate::library::fastener_button(s),
+        Body::Board(d) => d.what.button(),
+    };
+    if !label.is_empty() || form.running.is_some() {
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            if !label.is_empty() {
+                let button = ui.add_enabled_ui(problem.is_none(), |ui| crate::ui::primary_button(ui, &skin, &tr(label))).inner;
+                let button = match &problem {
+                    Some((_, why)) => button.on_disabled_hover_text(why),
+                    None => button.on_hover_text(tr("form-enter")),
+                };
+                act = button.clicked();
+            }
+            // Working for longer than a moment is worth saying.
+            if form.running.is_some() {
+                ui.spinner();
+            }
+        });
+    }
+    app.form = Some(form);
+    if act {
+        apply(app);
+    } else if back {
+        close_to_library(app);
+    }
+}
+
+/// The ✕ in the card's heading.
+pub fn close_button(app: &mut App, ui: &mut Ui) {
+    let x = ui.add(egui::Button::new(icon::X).frame(false)).on_hover_text(tr("form-close"));
+    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("form-close")));
+    if x.clicked() {
+        close(app);
+    }
+}
+
+/// The section of the manual about the open form.
+pub fn help_section(app: &App) -> &'static str {
+    app.form.as_ref().map_or("forms", |f| help(f.key))
+}
+
+fn close_to_library(app: &mut App) {
+    if let Some(form) = app.form.take() {
+        crate::library::open(app, form.key);
+    }
+}
+
+/// The name of a value on the left and its control on the right. True while
+/// the pointer is on it.
+fn row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) -> bool {
+    let wide = ui.available_width();
+    let left = (wide * 0.4).clamp(64.0, 150.0);
+    let inner = ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(Vec2::new(left, 22.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(left);
+            let label = ui.add(egui::Label::new(name).wrap());
+            if let Some(hint) = hint {
+                label.on_hover_text(hint);
+            }
+        });
+        ui.vertical(|ui| {
+            ui.set_width((wide - left - 12.0).max(80.0));
+            ui.horizontal_wrapped(control);
+        });
+    });
+    ui.rect_contains_pointer(inner.response.rect)
+}
+
+/// The same for a place: its three numbers need the whole width, under the name.
+fn place_row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) -> bool {
+    let inner = ui.vertical(|ui| {
+        let label = ui.add(egui::Label::new(name).wrap());
+        if let Some(hint) = hint {
+            label.on_hover_text(hint);
+        }
+        ui.horizontal_wrapped(control);
+    });
+    ui.rect_contains_pointer(inner.response.rect)
+}
+
+/// Three numbers, and a button that takes them from a click in a view.
+fn point(ui: &mut Ui, skin: &crate::skin::Skin, at: &mut [f64; 3], name: &'static str, pick: &mut Option<&'static str>) {
+    ui.spacing_mut().item_spacing.x = 4.0;
+    for (value, axis) in at.iter_mut().zip(["X ", "Y ", "Z "]) {
+        ui.add(egui::DragValue::new(value).speed(0.2).max_decimals(2).prefix(axis));
+    }
+    pick_button(ui, skin, name, pick, "form-pick-place");
+}
+
+fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static str, pick: &mut Option<&'static str>, hint: &str) {
+    let on = *pick == Some(name);
+    let text = RichText::new(icon::CROSSHAIR).color(if on { skin.accent_2 } else { skin.text });
+    let button = ui.add(egui::Button::selectable(on, text).frame_when_inactive(true)).on_hover_text(tr(hint));
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(hint)));
+    if button.clicked() {
+        *pick = if on { None } else { Some(name) };
+    }
+}
+
+const WAYS: [([f64; 3], &str); 6] = [([1.0, 0.0, 0.0], "way-right"), ([-1.0, 0.0, 0.0], "way-left"), ([0.0, 1.0, 0.0], "way-back"), ([0.0, -1.0, 0.0], "way-front"), ([0.0, 0.0, 1.0], "way-up"), ([0.0, 0.0, -1.0], "way-down")];
+
+/// The name of a part, for a list that people choose from.
+fn part_name(doc: &Document, id: Id) -> String {
+    doc.part(id).map_or_else(String::new, |p| p.name.clone())
+}
+
+fn joint_name(doc: &Document, id: Id) -> String {
+    doc.joints.iter().find(|j| j.id == id).map_or_else(String::new, |j| format!("{} · {}", part_name(doc, j.part), j.name))
+}
+
+/// One field: its name, its control, and what is wrong with it under it.
+fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mut Option<&'static str>, wrong: Option<&str>) -> bool {
+    let skin = &app.skin;
+    let salt = (key, f.name);
+    let hint_key = format!("{}-hint", f.label);
+    let hint = tr(&hint_key);
+    let control = |ui: &mut Ui| {
+        let mut value = v.get(f.name).cloned().unwrap_or(Value::Null);
+        // Left to the program until a number is wanted.
+        if f.auto && matches!(f.ctl, Ctl::Mm(..) | Ctl::Num(..)) {
+            let mut own = !value.is_null();
+            // Nothing is worked out for a limit: without a number there is none.
+            let limit = f.name == "max_temp_c";
+            let name = if own { String::new() } else { tr(if limit { "form-any" } else { "form-auto" }) };
+            if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).changed() {
+                value = if own { json!(first_value(f.name, v)) } else { Value::Null };
+            }
+            if !own {
+                v.insert(f.name.into(), value);
+                return;
+            }
+        }
+        let number = value.as_f64().unwrap_or(0.0);
+        match f.ctl {
+            Ctl::Mm(from, to) => {
+                let mut n = number;
+                if ui.add(egui::DragValue::new(&mut n).speed(0.1).range(from..=to).max_decimals(2).suffix(" mm")).changed() {
+                    value = json!(n);
+                }
+            }
+            Ctl::Num(from, to, unit) => {
+                let unit = if f.name == "movement" { if v.get("kind").and_then(Value::as_str) == Some("spiral") { "°" } else { " mm" } } else { unit };
+                let mut n = number;
+                if ui.add(egui::DragValue::new(&mut n).speed(((to - from) / 500.0).clamp(0.01, 0.5)).range(from..=to).max_decimals(2).suffix(unit)).changed() {
+                    value = json!(n);
+                }
+            }
+            Ctl::Count(from, to) => {
+                let mut n = number as i64;
+                if ui.add(egui::DragValue::new(&mut n).speed(0.1).range(from..=to)).changed() {
+                    value = json!(n);
+                }
+                if f.name == "seed" && ui.button(icon::DICE_FIVE).on_hover_text(tr("form-seed-next")).clicked() {
+                    value = json!(n % to + 1);
+                }
+            }
+            Ctl::Odd(from, to) => {
+                let mut n = number as i64;
+                if ui.add(egui::DragValue::new(&mut n).speed(0.05).range(from..=to)).changed() {
+                    value = json!(if n % 2 == 0 { if n > number as i64 { n + 1 } else { n - 1 } } else { n }.clamp(from, to));
+                }
+            }
+            Ctl::Flag => {
+                let mut on = value.as_bool().unwrap_or(false);
+                if crate::ui::checkbox(ui, &mut on, "").changed() {
+                    value = json!(on);
+                }
+            }
+            Ctl::Choice(list) => {
+                let now = value.as_str().unwrap_or("").to_owned();
+                let shown = list.iter().find(|c| c.0 == now).map_or_else(String::new, |c| tr(c.1));
+                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    for (id, name) in list {
+                        if ui.selectable_label(now == *id, tr(name)).clicked() {
+                            value = json!(id);
+                        }
+                    }
+                });
+            }
+            Ctl::Sizes(list) => {
+                egui::ComboBox::from_id_salt(salt).selected_text(format!("{number} mm")).show_ui(ui, |ui| {
+                    for size in list {
+                        if ui.selectable_label(number == *size, format!("{size} mm")).clicked() {
+                            value = json!(size);
+                        }
+                    }
+                });
+            }
+            Ctl::Thread => {
+                let now = value.as_str().unwrap_or("").to_owned();
+                egui::ComboBox::from_id_salt(salt).selected_text(&now).show_ui(ui, |ui| {
+                    for size in MetricSize::ALL {
+                        if ui.selectable_label(now == size.name(), size.name()).clicked() {
+                            value = json!(size.name());
+                        }
+                    }
+                });
+            }
+            Ctl::Either(yes, no) => {
+                let choices = [(Value::Null, "form-any"), (json!(true), yes), (json!(false), no)];
+                let shown = choices.iter().find(|c| c.0 == value).map_or("form-any", |c| c.1);
+                egui::ComboBox::from_id_salt(salt).selected_text(tr(shown)).show_ui(ui, |ui| {
+                    for (choice, name) in choices {
+                        if ui.selectable_label(choice == value, tr(name)).clicked() {
+                            value = choice;
+                        }
+                    }
+                });
+            }
+            Ctl::Color => {
+                let mut own = !value.is_null();
+                let name = if own { String::new() } else { tr("form-auto") };
+                if crate::ui::checkbox(ui, &mut own, name).changed() {
+                    value = if own { json!(hex(app.skin.accent.to_array())) } else { Value::Null };
+                }
+                if let Some(mut rgb) = value.as_str().and_then(read_hex) {
+                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                        value = json!(hex([rgb[0], rgb[1], rgb[2], 255]));
+                    }
+                }
+            }
+            Ctl::Text | Ctl::LongText => {
+                let mut text = value.as_str().unwrap_or("").to_owned();
+                let edit = if f.ctl == Ctl::Text { egui::TextEdit::singleline(&mut text) } else { egui::TextEdit::multiline(&mut text).desired_rows(3) };
+                if ui.add(edit.desired_width(ui.available_width() - 8.0)).changed() {
+                    value = json!(text);
+                }
+            }
+            Ctl::Tags => {
+                let id = ui.scope_id().with(salt);
+                let list = || value.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+                // What is typed is kept as typed, or a comma would vanish.
+                let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(list);
+                if ui.add(egui::TextEdit::singleline(&mut text).hint_text(tr("form-tags-example")).desired_width(ui.available_width() - 8.0)).changed() {
+                    let words: Vec<&str> = text.split(',').map(str::trim).filter(|w| !w.is_empty()).collect();
+                    value = json!(words);
+                    ui.data_mut(|d| d.insert_temp(id, text));
+                }
+            }
+            Ctl::Point => {
+                let mut at: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
+                let before = at;
+                point(ui, skin, &mut at, f.name, pick);
+                if at != before {
+                    value = json!(at);
+                }
+            }
+            Ctl::Way => {
+                let now: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
+                let shown = WAYS.iter().find(|w| w.0 == now).map_or_else(|| tr("way-other"), |w| tr(w.1));
+                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    for (way, name) in WAYS {
+                        if ui.selectable_label(way == now, tr(name)).clicked() {
+                            value = json!(way);
+                        }
+                    }
+                });
+            }
+            Ctl::Axis => {
+                for (axis, name) in [([1.0, 0.0, 0.0], "X"), ([0.0, 1.0, 0.0], "Y"), ([0.0, 0.0, 1.0], "Z")] {
+                    let now: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
+                    if ui.selectable_label(now == axis, name).clicked() {
+                        value = json!(axis);
+                        if key == "modify-cut-plane" {
+                            // Another direction: start again in the middle.
+                            if let Some((lo, hi)) = v.get("part").and_then(Value::as_u64).and_then(|id| app.scene.bounds(&app.doc, Some(&[id]))) {
+                                let middle = ((lo + hi) / 2.0).dot(DVec3::from_array(axis));
+                                v.insert("offset".into(), json!((middle * 100.0).round() / 100.0));
+                            }
+                        }
+                    }
+                }
+            }
+            Ctl::Points(least) => {
+                let mut list: Vec<[f64; 3]> = serde_json::from_value(value.clone()).unwrap_or_default();
+                let before = list.clone();
+                let mut gone = None;
+                for (i, at) in list.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 3.0;
+                        for value in at.iter_mut() {
+                            ui.add(egui::DragValue::new(value).speed(0.2).max_decimals(2));
+                        }
+                        if before.len() > least && ui.add(egui::Button::new(icon::X).frame(false)).on_hover_text(tr("form-point-remove")).clicked() {
+                            gone = Some(i);
+                        }
+                    });
+                    ui.end_row();
+                }
+                gone.map(|i| list.remove(i));
+                if ui.button(format!("{}  {}", icon::PLUS, tr("form-point-add"))).clicked() {
+                    // On from the last two, so that it is seen at once.
+                    let n = list.len();
+                    let last = DVec3::from_array(list[n - 1]);
+                    let step = if n > 1 { last - DVec3::from_array(list[n - 2]) } else { DVec3::X * 10.0 };
+                    list.push((last + step).to_array());
+                }
+                if list != before {
+                    value = json!(list);
+                }
+            }
+            Ctl::Part | Ctl::TurningPart => {
+                let now = value.as_u64();
+                let shown = now.map_or_else(|| tr(if f.auto { "form-none" } else { "form-choose" }), |id| part_name(&app.doc, id));
+                let wide = (ui.available_width() - 44.0).max(70.0);
+                // Long names are cut, so that the button stays beside the list.
+                ui.allocate_ui(Vec2::new(wide, ui.spacing().interact_size.y), |ui| egui::ComboBox::from_id_salt(salt).width(wide).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    if f.auto && ui.selectable_label(now.is_none(), tr("form-none")).clicked() {
+                        value = Value::Null;
+                    }
+                    for id in parts_for(&app.doc, f.ctl) {
+                        if ui.push_id(id, |ui| ui.selectable_label(now == Some(id), part_name(&app.doc, id))).inner.clicked() {
+                            value = json!(id);
+                        }
+                    }
+                }));
+                pick_button(ui, skin, f.name, pick, "form-pick-part");
+            }
+            Ctl::Parts => {
+                let ids: Vec<Id> = serde_json::from_value(value.clone()).unwrap_or_default();
+                let mut left: Vec<Id> = ids.iter().copied().filter(|id| app.doc.part(*id).is_some()).collect();
+                left.retain(|id| !ui.push_id(id, |ui| ui.button(format!("{}  {}", part_name(&app.doc, *id), icon::X))).inner.on_hover_text(tr("form-leave-out")).clicked());
+                let others: Vec<Id> = app.selection.iter().copied().filter(|id| Some(*id) != v.get("body").and_then(Value::as_u64)).collect();
+                if others != left && !others.is_empty() && ui.button(tr("form-take-selected")).on_hover_text(tr("form-take-selected-hint")).clicked() {
+                    left = others;
+                }
+                if left != ids {
+                    value = json!(left);
+                }
+            }
+            Ctl::Joint | Ctl::LinkedJoint => {
+                let now = value.as_u64();
+                let shown = now.map_or_else(|| tr("form-choose"), |id| joint_name(&app.doc, id));
+                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    for id in joints_for(&app.doc, f.ctl) {
+                        if ui.push_id(id, |ui| ui.selectable_label(now == Some(id), joint_name(&app.doc, id))).inner.clicked() {
+                            value = json!(id);
+                        }
+                    }
+                });
+            }
+            Ctl::Material => {
+                let now = value.as_str().unwrap_or("").to_owned();
+                let shown = gp_kernel::materials::find(&now).map_or(now.as_str(), |m| m.name.as_str());
+                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    for m in gp_kernel::materials::library() {
+                        if ui.selectable_label(m.id == now, m.name.as_str()).clicked() {
+                            value = json!(m.id);
+                        }
+                    }
+                });
+            }
+            Ctl::Folder | Ctl::File(_) => {
+                if ui.button(format!("{}  {}", icon::FOLDER_OPEN, tr("cmd-browse"))).clicked() {
+                    let dialog = rfd::FileDialog::new();
+                    let found = match f.ctl {
+                        Ctl::File(ending) => dialog.add_filter(ending, &[ending]).pick_file(),
+                        _ => dialog.pick_folder(),
+                    };
+                    if let Some(path) = found {
+                        value = json!(path.display().to_string());
+                    }
+                }
+                let path = std::path::Path::new(value.as_str().unwrap_or(""));
+                if let Some(name) = path.file_name() {
+                    ui.add(egui::Label::new(name.to_string_lossy()).truncate()).on_hover_text(path.display().to_string());
+                }
+            }
+        }
+        if v.get(f.name) != Some(&value) && !(value.is_null() && !v.contains_key(f.name)) {
+            v.insert(f.name.into(), value);
+        }
+    };
+    let hint = (hint != hint_key).then_some(hint.as_str());
+    let over = if f.ctl == Ctl::Point { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    if let Some(wrong) = wrong {
+        ui.add(egui::Label::new(RichText::new(format!("{}  {wrong}", icon::WARNING)).color(skin.warning).small()).wrap());
+    }
+    over
+}
+
+/// A number to start from when one is no longer left to the program: what
+/// the program would have taken.
+fn first_value(name: &str, v: &Values) -> f64 {
+    let n = |name: &str| crate::forms_table::num(v, name);
+    let first = match name {
+        "height" => 10.0,
+        "tooth_depth" => std::f64::consts::PI * n("diameter") / n("teeth").max(1.0) * 0.3,
+        "pin_diameter" => n("crank_radius") / 5.0,
+        "stem_diameter" | "stem_length" => n("diameter") / 2.0,
+        "max_temp_c" => 60.0,
+        _ => 0.0,
+    };
+    (first * 10.0).round() / 10.0
+}
+
+fn hex(c: [u8; 4]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
+fn read_hex(text: &str) -> Option<[u8; 3]> {
+    let part = |at: usize| u8::from_str_radix(text.get(at..at + 2)?, 16).ok();
+    Some([part(1)?, part(3)?, part(5)?])
+}
+
+/// The command with this name, if it has a form.
+pub fn known(key: &str) -> Option<&'static str> {
+    let own = crate::library::THINGS.iter().map(|t| t.key);
+    own.chain(crate::forms_table::SPECS.iter().map(|s| s.key)).find(|k| *k == key)
+}
+
+/// Change a value of the open form by its name, for scripts and tests.
+pub fn set(app: &mut App, name: &str, value: &str) {
+    let value: Value = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
+    match app.form.as_mut().map(|f| &mut f.body) {
+        Some(Body::Fields(_, v)) => drop(v.insert(name.into(), value)),
+        Some(Body::Gear(d)) if name == "teeth" => d.spec.teeth = value.as_u64().unwrap_or(20) as u32,
+        Some(Body::Board(d)) => d.picked = value.as_str().map(str::to_owned),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::forms_table::SPECS;
+
+    /// Two boxes with hinges that are linked, the first selected.
+    fn app(name: &str) -> (App, egui::Context) {
+        let (mut app, ctx) = crate::command::tests::app(name);
+        for i in 0..2 {
+            app.run_command("add_box", json!({"width": 30, "depth": 30, "height": 30, "position": [i * 32, 0, 0]})).unwrap();
+        }
+        let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
+        for id in &ids {
+            app.run_command("add_joint", json!({"part": id, "kind": "hinge", "origin": [0, 0, 0], "axis": [0, 0, 1]})).unwrap();
+        }
+        let joints: Vec<Id> = app.doc.joints.iter().map(|j| j.id).collect();
+        app.run_command("link_joints", json!({"driver": joints[0], "driven": joints[1]})).unwrap();
+        app.selection = ids;
+        app.build_parts();
+        (app, ctx)
+    }
+
+    /// Let the thread finish and take what it found.
+    fn settle(app: &mut App) {
+        for _ in 0..2000 {
+            tick(app);
+            let form = app.form.as_ref().unwrap();
+            if form.running.is_none() && (form.current(app).is_some() && (form.placed || !form.has_place()) || form.wrong(app).is_some()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the form never got an answer");
+    }
+
+    /// Those that need a file or a folder from the disk.
+    fn needs_file(key: &str) -> bool {
+        ["add-board-outline", "file-publish"].contains(&key)
+    }
+
+    #[test]
+    fn every_command_with_a_raw_form_has_a_real_one() {
+        for (key, tool) in crate::command::forms() {
+            let spec = find(key).unwrap_or_else(|| panic!("{key} has no form"));
+            assert_eq!(spec.tool, tool, "{key}");
+        }
+        for t in &crate::library::THINGS {
+            assert!(!matches!(t.make, Make::Form(_)) || find(t.key).is_some(), "{} has no form", t.key);
+        }
+    }
+
+    #[test]
+    fn every_field_exists_has_a_name_and_few_are_shown() {
+        let tools = gp_kernel::api::tools();
+        for lang in ["en", "ru"] {
+            let has = |key: &str| assert_ne!(crate::i18n::tr_in(lang, key), key, "no text for {key} ({lang})");
+            for spec in SPECS {
+                let schema = &tools.iter().find(|t| t.name == spec.tool).unwrap().input_schema;
+                has(&format!("{}-about", spec.key));
+                if spec.does != Does::Answers {
+                    has(spec.button);
+                }
+                for f in spec.fields {
+                    has(f.label);
+                    let prop = &schema["properties"][f.name];
+                    assert!(prop.is_object(), "{} has no {}", spec.tool, f.name);
+                    if let Ctl::Choice(list) = f.ctl {
+                        list.iter().for_each(|c| has(c.1));
+                        for option in prop["enum"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                            assert!(list.iter().any(|c| c.0 == option), "{}: {} cannot be {option}", spec.key, f.name);
+                        }
+                    }
+                }
+                for need in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    assert!(need == WHERE || spec.fields.iter().any(|f| f.name == need), "{} does not ask for {need}", spec.key);
+                }
+                // The place of new parts is one more line.
+                let values = usual(spec.key).as_object().cloned().unwrap();
+                let shown = spec.fields.iter().filter(|f| !f.more && f.shown(&values)).count();
+                assert!(shown <= 6, "{} shows {shown} fields", spec.key);
+            }
+        }
+        for t in &crate::library::THINGS {
+            assert_ne!(tr(&format!("{}-about", t.key)), format!("{}-about", t.key));
+        }
+    }
+
+    #[test]
+    fn every_form_works_as_it_opens_and_is_shown_first() {
+        let (mut app, ctx) = app("open");
+        let keys = SPECS.iter().map(|s| s.key).chain(["add-gear", "add-rack", "add-worm", "add-bevel", "add-bolt", "add-nut", "add-washer", "add-standoff"]);
+        for key in keys.filter(|k| !needs_file(k)) {
+            app.end_frame(&ctx);
+            let before = app.doc.clone();
+            open(&mut app, key);
+            if key == "joint-link" {
+                // They are linked one to one already.
+                set(&mut app, "ratio", "2");
+            }
+            settle(&mut app);
+            let form = app.form.as_ref().unwrap();
+            assert_eq!(form.wrong(&app), None, "{key}");
+            let done = form.current(&app).unwrap_or_else(|| panic!("{key} is not worked out"));
+            assert!(done.result.is_ok(), "{key}: {:?}", done.result.as_ref().err());
+            assert_eq!(app.doc, before, "{key} changed the project before it was asked to");
+            let does = form.does();
+            match does {
+                Does::Adds => assert!(preview(&app).is_some_and(|p| p.bounds().is_some()), "{key} shows nothing"),
+                Does::Changes if !key.starts_with("joint-") || key == "joint-ball" => assert!(preview(&app).is_some_and(|p| p.bounds().is_some()), "{key} shows nothing"),
+                _ => {}
+            }
+            apply(&mut app);
+            if does == Does::Answers {
+                assert!(app.form.is_some());
+                close(&mut app);
+                continue;
+            }
+            assert!(app.form.is_none(), "{key} stays open: {:?}", app.toasts.last().map(|t| &t.text));
+            assert_ne!(app.doc, before, "{key} did nothing");
+            // One step back takes all of it away.
+            app.end_frame(&ctx);
+            app.undo();
+            assert_eq!(app.doc.parts, before.parts, "{key}");
+            app.selection = before.parts.iter().map(|p| p.id).collect();
+        }
+    }
+
+    #[test]
+    fn new_parts_stand_beside_the_others() {
+        let (mut app, _) = app("free");
+        open(&mut app, "add-ratchet");
+        settle(&mut app);
+        let (lo, hi) = preview(&app).unwrap().bounds().unwrap();
+        for part in &app.doc.parts {
+            let (a, b) = app.scene.bounds(&app.doc, Some(&[part.id])).unwrap();
+            assert!(lo.x > b.x || hi.x < a.x || lo.y > b.y || hi.y < a.y, "it stands in {}", part.name);
+        }
+        // Where it was put by hand is kept.
+        let form = app.form.as_mut().unwrap();
+        form.at = [0.0, 80.0, 0.0];
+        settle(&mut app);
+        assert_eq!(app.form.as_ref().unwrap().at, [0.0, 80.0, 0.0]);
+    }
+
+    #[test]
+    fn a_ball_sits_in_its_socket_and_reaches_the_other_part() {
+        let part = |x: f64| (DVec3::new(x, 0.0, 0.0), DVec3::new(x + 30.0, 30.0, 30.0));
+        let (at, way, stem) = seat(part(50.0), part(0.0), 8.0);
+        assert_eq!((at, way), (DVec3::new(27.6, 15.0, 15.0), DVec3::X));
+        // From the ball's surface into the part.
+        assert!(at.x + 4.0 + stem > 50.0, "{stem}");
+        assert_eq!(seat(part(0.0), part(50.0), 8.0).1, -DVec3::X);
+
+        let (mut app, _) = app("seat");
+        open(&mut app, "joint-ball");
+        settle(&mut app);
+        assert_eq!(app.form.as_ref().unwrap().wrong(&app), None);
+        set(&mut app, "center", "[0, 0, 90]");
+        assert_eq!(app.form.as_ref().unwrap().wrong(&app).unwrap().0, "center");
+        // A click on the top of the socket's part puts it right.
+        app.form.as_mut().unwrap().pick = Some("center");
+        assert!(wants_wall(&app));
+        let on = app.snap_on_wall(DVec3::new(40.3, 2.2, 30.0), DVec3::Z, false);
+        let socket = app.doc.parts[1].id;
+        picked(&mut app, on, Some(socket), Some(DVec3::Z));
+        let form = app.form.as_ref().unwrap();
+        let Body::Fields(_, v) = &form.body else { panic!() };
+        assert_eq!((&v["center"], &v["direction"]), (&json!([40.0, 2.0, 27.6]), &json!([0.0, 0.0, 1.0])));
+        assert_eq!(form.wrong(&app), None);
+    }
+
+    #[test]
+    fn a_click_on_a_wall_sets_the_part_the_place_and_the_way_through() {
+        let (mut app, _) = app("wall");
+        open(&mut app, "add-connector");
+        app.form.as_mut().unwrap().pick = Some("position");
+        let second = app.doc.parts[1].id;
+        picked(&mut app, DVec3::new(47.0, 3.0, 12.0), Some(second), Some(DVec3::X));
+        let form = app.form.as_ref().unwrap();
+        let Body::Fields(_, v) = &form.body else { panic!() };
+        assert_eq!((form.pick, &v["body"], &v["direction"]), (None, &json!(second), &json!([-1.0, 0.0, 0.0])));
+        assert_eq!(v["position"], json!([47.0, 3.0, 12.0]));
+        settle(&mut app);
+        assert!(app.form.as_ref().unwrap().current(&app).unwrap().result.is_ok());
+    }
+
+    /// A number from 0 to 1 that is the same in every run.
+    struct Dice(u64);
+    impl Dice {
+        fn roll(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 33) as f64 / (1u64 << 31) as f64
+        }
+    }
+
+    /// Numbers that a form accepts give a part, and the number it names
+    /// when it refuses does work.
+    #[test]
+    fn what_a_form_accepts_can_be_made() {
+        let (app, _) = app("dice");
+        let specs: Vec<&'static Spec> = SPECS.iter().filter(|s| s.does == Does::Adds && !needs_file(s.key)).collect();
+        // Each on a thread of its own: they do not depend on each other.
+        std::thread::scope(|scope| {
+            for (n, spec) in specs.into_iter().enumerate() {
+                let (doc, app) = (app.doc.clone(), &app);
+                let mut start = usual(spec.key).as_object().cloned().unwrap();
+                from_selection(app, spec, &mut start);
+                scope.spawn(move || {
+                    let mut dice = Dice(n as u64 + 11);
+                    let (mut made, mut refused) = (0, 0);
+                    for _ in 0..60 {
+                        let mut v = start.clone();
+                        for f in spec.fields {
+                            // Mostly near the usual sizes, sometimes at the ends.
+                            let mut near = |from: f64, to: f64| {
+                                let usual = start.get(f.name).and_then(Value::as_f64).unwrap_or(from + 1.0);
+                                let n = if dice.roll() < 0.1 { if dice.roll() < 0.5 { from } else { usual * 3.0 } } else { usual * (0.3 + 2.0 * dice.roll()) };
+                                (n.clamp(from, to) * 10.0).round() / 10.0
+                            };
+                            let value = match f.ctl {
+                                Ctl::Mm(from, to) | Ctl::Num(from, to, _) => json!(near(from, to)),
+                                Ctl::Count(from, to) => json!(near(from as f64, to as f64) as i64),
+                                Ctl::Odd(from, to) => json!((near(from as f64, to as f64) as i64 | 1).min(to)),
+                                Ctl::Choice(list) => json!(list[(dice.roll() * list.len() as f64) as usize].0),
+                                Ctl::Thread => json!(MetricSize::ALL[(dice.roll() * 10.0) as usize].name()),
+                                _ => continue,
+                            };
+                            if f.auto && dice.roll() < 0.5 { v.remove(f.name) } else { v.insert(f.name.into(), value) };
+                        }
+                        // Follow the advice until nothing is wrong.
+                        for _ in 0..8 {
+                            let Some((name, say)) = wrong(spec, &doc, &v) else { break };
+                            refused += 1;
+                            let field = spec.fields.iter().find(|f| f.name == name).unwrap_or_else(|| panic!("{}: no field {name}", spec.key));
+                            let numbers: Vec<f64> = say.split(|c: char| !c.is_ascii_digit() && c != '.').filter_map(|w| w.trim_end_matches('.').parse().ok()).collect();
+                            let Some(number) = numbers.first() else { break };
+                            if name == "size" {
+                                v.insert("size".into(), json!("M3"));
+                                continue;
+                            }
+                            if matches!(field.ctl, Ctl::Count(..) | Ctl::Odd(..)) { v.insert(name.into(), json!(*number as i64)) } else { v.insert(name.into(), json!(number)) };
+                            let again = wrong(spec, &doc, &v);
+                            assert!(again.as_ref().is_none_or(|a| a.0 != name), "{}: {name} was told {say:?}, and then {again:?} with {v:?}", spec.key);
+                        }
+                        if wrong(spec, &doc, &v).is_some() {
+                            continue;
+                        }
+                        let args: Values = spec.fields.iter().filter(|f| f.shown(&v)).filter_map(|f| Some((f.name.to_owned(), v.get(f.name)?.clone()))).collect();
+                        let mut doc = doc.clone();
+                        match perform(&Job::Tool(spec.tool, Value::Object(args)), &mut doc) {
+                            Ok(_) => made += 1,
+                            Err(e) => assert!(!explain(Some(spec), &e).0.is_empty(), "{}: {e} with {v:?}", spec.key),
+                        }
+                    }
+                    assert!(made > 20, "{}: only {made} of 60 could be made, {refused} refusals", spec.key);
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_refusal_stands_at_its_field_and_stops_the_button() {
+        let (mut app, _) = app("refuse");
+        open(&mut app, "add-four-bar");
+        set(&mut app, "crank", "64");
+        let (field, say) = app.form.as_ref().unwrap().wrong(&app).unwrap();
+        assert_eq!(field, "crank");
+        assert!(say.contains("mm"), "{say}");
+        assert!(preview(&app).is_none());
+        let before = app.doc.clone();
+        apply(&mut app);
+        assert!(app.form.is_some() && app.doc == before);
+        // Only the work itself finds that a cut misses.
+        open(&mut app, "modify-cut-plane");
+        set(&mut app, "offset", "500");
+        settle(&mut app);
+        let form = app.form.as_ref().unwrap();
+        let error = form.current(&app).unwrap().result.as_ref().err().unwrap();
+        assert_eq!(explain(find("modify-cut-plane"), error), ("offset", tr("err-plane")));
+    }
+
+    #[test]
+    fn answers_are_words_and_not_data() {
+        let (mut app, _) = app("answers");
+        for spec in SPECS.iter().filter(|s| s.does == Does::Answers) {
+            open(&mut app, spec.key);
+            settle(&mut app);
+            let form = app.form.as_ref().unwrap();
+            let Body::Fields(_, v) = &form.body else { panic!() };
+            let (_, answer, _) = form.current(&app).unwrap().result.as_ref().ok().unwrap();
+            let a = crate::forms_answers::answer(spec.tool, v, answer);
+            assert!(!a.lines.is_empty() || !a.rows.is_empty(), "{} says nothing", spec.key);
+            let all: Vec<&String> = a.lines.iter().map(|l| &l.1).chain(a.rows.iter().flatten()).chain(&a.head).collect();
+            assert!(all.iter().all(|t| !t.contains(['{', '_', '"'])), "{}: {all:?}", spec.key);
+            assert!(a.rows.iter().all(|r| r.len() == a.rows[0].len()));
+        }
+    }
+
+    #[test]
+    fn every_form_is_drawn_in_both_languages_and_narrow() {
+        let (mut app, ctx) = app("drawn");
+        let keys: Vec<&'static str> = SPECS.iter().map(|s| s.key).chain(["add-gear", "add-bolt", "add-device"]).collect();
+        for key in keys {
+            open(&mut app, key);
+            for width in [160.0, 340.0] {
+                app.form.as_mut().unwrap().more = width > 200.0;
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 900.0))), ..Default::default() };
+                ctx.run_ui(input, |ui| panel(&mut app, ui)).textures_delta.clear();
+                assert!(app.form.is_some(), "{key}");
+            }
+        }
+    }
+}

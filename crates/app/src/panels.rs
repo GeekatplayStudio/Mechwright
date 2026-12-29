@@ -264,7 +264,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                 Profile::Path { points, width, closed } => {
                     row(ui, &tr("label-wall"), |ui| drop(mm(ui, width)));
                     row(ui, &tr("label-points"), |ui| drop(ui.label(points.len().to_string())));
-                    row(ui, &tr("label-closed"), |ui| drop(ui.checkbox(closed, "")));
+                    row(ui, &tr("label-closed"), |ui| drop(crate::ui::checkbox(ui, closed, "")));
                 }
             }
             row(ui, &tr("label-height"), |ui| drop(mm(ui, height)));
@@ -340,7 +340,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                         ui.label(RichText::new(icon::WARNING).color(skin.warning)).on_hover_text(tr("hint-thin-wall"));
                     }
                 });
-                row(ui, &tr("label-open-top"), |ui| drop(ui.checkbox(open_top, "")));
+                row(ui, &tr("label-open-top"), |ui| drop(crate::ui::checkbox(ui, open_top, "")));
                 let mut pct = *infill * 100.0;
                 row(ui, &tr("label-infill"), |ui| {
                     if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").max_decimals(0)).on_hover_text(tr("hint-infill")).changed() {
@@ -419,7 +419,7 @@ fn joint_editor(app: &mut App, ui: &mut Ui, part: Id) {
             });
             row(ui, &tr("joint-origin"), |ui| vec3(ui, &mut j.origin, "", 0.1));
             row(ui, &tr("joint-limits"), |ui| {
-                ui.checkbox(&mut j.limited, "");
+                crate::ui::checkbox(ui, &mut j.limited, "");
                 ui.add_enabled(j.limited, egui::DragValue::new(&mut j.min).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
                 ui.add_enabled(j.limited, egui::DragValue::new(&mut j.max).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
             });
@@ -447,7 +447,7 @@ fn joint_editor(app: &mut App, ui: &mut Ui, part: Id) {
 
 pub fn motion(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().slider_width = 170.0;
-    ui.checkbox(&mut app.check_clashes, tr("clash-check"));
+    crate::ui::checkbox(ui, &mut app.check_clashes, tr("clash-check"));
     if app.check_clashes {
         if app.scene.clashes.is_empty() {
             ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("clash-none"))).color(app.skin.success));

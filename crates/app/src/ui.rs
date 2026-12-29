@@ -132,12 +132,17 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
             app.settings_form.open = false;
         } else if app.library.open {
             crate::library::close(app);
+        } else if app.form.as_ref().is_some_and(|f| f.pick.is_some()) {
+            // Only the waiting for a click ends.
+            app.form.as_mut().map(|f| f.pick = None);
         } else if app.draft != Draft::None {
             app.draft = Draft::None;
         } else if app.mode == Mode::Edit && !crate::edit::escape(app) {
             app.toggle_mode();
         } else if app.tool != Tool::Select {
             app.set_tool(Tool::Select);
+        } else if app.form.is_some() {
+            crate::forms::close(app);
         } else {
             app.selection.clear();
             app.marks.clear();
@@ -151,6 +156,7 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
                 let cam = app.views[index];
                 crate::viewport::finish_points(app, at, &cam, app.view_rects[index]);
             }
+            Draft::None if app.form.is_some() => crate::forms::apply(app),
             _ => {}
         }
     }
@@ -507,7 +513,7 @@ fn fill_controls(app: &mut App, ui: &mut Ui) {
     ui.add(egui::DragValue::new(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm"))
         .on_hover_text(tr("hint-wall"));
     if p.wall > 0.0 {
-        ui.checkbox(&mut p.open_top, tr("label-open-top"));
+        crate::ui::checkbox(ui, &mut p.open_top, tr("label-open-top"));
         ui.label(RichText::new(tr("label-infill")).weak());
         ui.add(egui::DragValue::new(&mut p.infill).speed(1.0).range(0.0..=100.0).max_decimals(0).suffix(" %"))
             .on_hover_text(tr("hint-infill"));
@@ -701,6 +707,9 @@ pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut 
 /// The one line that says what to do now.
 pub fn hint_key(app: &App) -> String {
     use gp_kernel::edit::ElementKind;
+    if app.form.as_ref().is_some_and(|f| f.pick.is_some()) {
+        return "form-click".into();
+    }
     match (&app.draft, app.tool) {
         (Draft::Pull { .. }, _) => "hint-pull".into(),
         (Draft::Points { .. }, _) => "hint-points".into(),
@@ -750,7 +759,7 @@ fn grid_menu(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.separator();
-    ui.checkbox(&mut app.settings.snap, tr("view-snap"));
+    crate::ui::checkbox(ui, &mut app.settings.snap, tr("view-snap"));
 }
 
 pub fn status_bar(app: &mut App, ui: &mut Ui) {
@@ -824,7 +833,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                 ui.add_space(8.0);
                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                     for project in &mut question.projects {
-                        ui.checkbox(&mut project.save, project.name.as_str());
+                        crate::ui::checkbox(ui, &mut project.save, project.name.as_str());
                     }
                 });
             }
@@ -900,48 +909,32 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// The form of a gear or a pair of them. True when it is to be added.
-pub fn gear_form(app: &mut App, ui: &mut Ui) -> bool {
-    let skin = app.skin.clone();
-    let mut add = false;
-    let Some(d) = app.gear_dialog.as_mut() else { return false };
+/// The form of a gear or a pair of them.
+pub fn gear_form(ui: &mut Ui, skin: &crate::skin::Skin, d: &mut crate::app::GearDialog) {
     gear_fields(ui, &mut d.spec);
-    let meshable = matches!(d.spec.kind, GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. });
+    let meshable = d.can_pair();
     ui.add_space(6.0);
-    ui.add_enabled(meshable, egui::Checkbox::new(&mut d.pair, tr("gear-pair"))).on_disabled_hover_text(tr("why-no-pair"));
-    if d.pair && meshable {
+    ui.add_enabled_ui(meshable, |ui| checkbox(ui, &mut d.pair, tr("gear-pair"))).inner.on_disabled_hover_text(tr("why-no-pair"));
+    if d.pairs() {
         egui::Grid::new("gear_pair").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
             ui.label(tr("gear-mate-teeth"));
             ui.add(egui::DragValue::new(&mut d.mate_teeth).range(4..=400));
             ui.end_row();
-            let mut mate = d.spec.clone();
-            mate.teeth = d.mate_teeth;
             ui.label(tr("gear-ratio"));
             ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), skin.sized(13.0)));
             ui.end_row();
             ui.label(tr("gear-distance"));
-            let distance = gp_kernel::gears::mesh_pair(&d.spec, &mate).map(|m| m.center_distance).unwrap_or(0.0);
+            let distance = gp_kernel::gears::mesh_pair(&d.spec, &d.mate()).map(|m| m.center_distance).unwrap_or(0.0);
             ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
             ui.end_row();
         });
     }
     if d.spec.teeth < d.spec.min_teeth_without_undercut() && meshable {
-        ui.label(RichText::new(tr("gear-shift-note")).weak().small());
+        ui.add(egui::Label::new(RichText::new(tr("gear-shift-note")).weak().small()).wrap());
     }
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
-        let label = if d.pair && meshable { tr("gear-add-pair") } else { tr("gear-add") };
-        if primary_button(ui, &skin, &label).clicked() {
-            if !meshable {
-                d.pair = false;
-            }
-            add = true;
-        }
-        help_button(ui, "gears");
-    });
-    add
 }
 
+/// The numbers of a gear, shared by its form and the Properties panel.
 pub fn gear_fields(ui: &mut Ui, spec: &mut GearSpec) {
     let kinds: [(&str, GearKind); 6] = [
         ("gear-spur", GearKind::Spur),
@@ -1002,6 +995,8 @@ pub fn gear_fields(ui: &mut Ui, spec: &mut GearSpec) {
         ui.label(tr("gear-bore"));
         mm(ui, &mut spec.bore);
         ui.end_row();
+    });
+    egui::CollapsingHeader::new(tr("form-more")).id_salt("gear-more").show(ui, |ui| egui::Grid::new("gear-fine").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
         ui.label(tr("gear-pressure"));
         ui.add(egui::DragValue::new(&mut spec.pressure_angle_deg).speed(0.5).range(14.5..=30.0).suffix("°"));
         ui.end_row();
@@ -1011,7 +1006,18 @@ pub fn gear_fields(ui: &mut Ui, spec: &mut GearSpec) {
         ui.label(tr("gear-flank")).on_hover_text(tr("gear-flank-hint"));
         ui.add(egui::DragValue::new(&mut spec.flank_points).range(2..=16));
         ui.end_row();
-    });
+    }));
+}
+
+/// A box to tick, with an edge that is seen when it is empty.
+pub fn checkbox<'a>(ui: &mut Ui, on: &'a mut bool, name: impl egui::IntoAtoms<'a>) -> egui::Response {
+    ui.scope(|ui| {
+        let v = ui.visuals_mut();
+        v.widgets.inactive.bg_stroke = v.widgets.hovered.bg_stroke;
+        v.widgets.inactive.bg_fill = v.extreme_bg_color;
+        ui.add(egui::Checkbox::new(on, name))
+    })
+    .inner
 }
 
 pub fn primary_button(ui: &mut Ui, skin: &crate::skin::Skin, label: &str) -> egui::Response {
