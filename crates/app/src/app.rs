@@ -219,6 +219,8 @@ pub struct Settings {
     pub autosave: bool,
     /// Projects opened lately, newest first.
     pub recent: Vec<String>,
+    /// Commands run lately from the command search, newest first.
+    pub recent_commands: Vec<String>,
     /// Where the window was, to put it back there.
     pub window: Option<WindowState>,
     /// Named panel layouts, and which one is in use.
@@ -255,6 +257,7 @@ impl Default for Settings {
             accept_files: true,
             autosave: true,
             recent: Vec::new(),
+            recent_commands: Vec::new(),
             window: None,
             workspaces: Vec::new(),
             workspace: 0,
@@ -571,7 +574,7 @@ impl App {
     /// The app with its settings and the projects of the last session, but
     /// without what the command line asks for. Needs no window, so tests can
     /// use it.
-    fn build(ctx: &egui::Context, gpu_ok: bool, data_dir: PathBuf, mut settings: Settings) -> Self {
+    pub(crate) fn build(ctx: &egui::Context, gpu_ok: bool, data_dir: PathBuf, mut settings: Settings) -> Self {
         let _ = std::fs::create_dir_all(&data_dir);
         if settings.language.is_empty() {
             settings.language = i18n::system_language().into();

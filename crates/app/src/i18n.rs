@@ -59,6 +59,13 @@ pub fn tr(key: &str) -> String {
     s.current.get(key).or_else(|| s.english.get(key)).map_or_else(|| key.to_owned(), |v| (*v).to_owned())
 }
 
+/// The text of a key in a given language, whatever the window shows.
+pub fn tr_in(code: &str, key: &str) -> String {
+    static ALL: OnceLock<HashMap<&'static str, HashMap<&'static str, &'static str>>> = OnceLock::new();
+    let all = ALL.get_or_init(|| LANGUAGES.iter().map(|l| (l.0, parse(l.2))).collect());
+    [code, LANGUAGES[0].0].iter().find_map(|c| all.get(c)?.get(key)).map_or_else(|| key.to_owned(), |v| (*v).to_owned())
+}
+
 /// Translation with `{0}`, `{1}`… replaced by `args`.
 pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
     let mut out = tr(key);

@@ -254,22 +254,8 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 open_gear_dialog(app);
             }
             ui.menu_button(format!("{}   {}", icon::GEAR, tr("add-mechanisms")), |ui| {
-                use serde_json::json;
-                let all = [
-                    ("add-planetary", "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18})),
-                    ("add-cam", "add_cam", json!({"base_radius": 12, "lift": 5})),
-                    ("add-ratchet", "add_ratchet", json!({"teeth": 16, "diameter": 40})),
-                    ("add-geneva", "add_geneva", json!({"slots": 6, "crank_radius": 15})),
-                    ("add-pin-hinge", "add_pin_hinge", json!({"length": 40})),
-                    ("add-dovetail", "add_dovetail", json!({"length": 30})),
-                    ("add-boss", "add_boss", json!({"size": "M3"})),
-                    ("add-escapement", "add_escapement", json!({"diameter": 40, "teeth": 30})),
-                    ("add-four-bar", "add_four_bar", json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65})),
-                    ("add-crank-slider", "add_crank_slider", json!({"crank": 12, "rod": 50})),
-                    ("add-cam-follower", "add_cam_follower", json!({"direction": [1, 0, 0]})),
-                ];
                 // Each opens its form with the usual sizes filled in.
-                for (key, tool, args) in all {
+                for (key, tool, args) in crate::command::mechanisms() {
                     if ui.button(format!("{}…", tr(key))).clicked() {
                         crate::command::open_form(app, tool, &args);
                         ui.close();
@@ -415,7 +401,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
     });
 }
 
-fn open_gear_dialog(app: &mut App) {
+pub(crate) fn open_gear_dialog(app: &mut App) {
     app.gear_dialog = Some(GearDialog { spec: GearSpec::default(), mate_teeth: 40, pair: true });
 }
 

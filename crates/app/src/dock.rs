@@ -25,11 +25,14 @@ pub enum Place {
 }
 
 impl Place {
-    fn docked(self) -> bool {
+    /// Everywhere a piece can be, apart from hidden.
+    pub const SHOWN: [Place; 6] = [Place::Left, Place::Right, Place::Top, Place::Bottom, Place::Float, Place::Window];
+
+    pub fn docked(self) -> bool {
         matches!(self, Place::Left | Place::Right | Place::Top | Place::Bottom)
     }
 
-    fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             Place::Left => "dock-left",
             Place::Right => "dock-right",
@@ -55,13 +58,17 @@ pub const MODULES: [Module; 5] = [Module::Tools, Module::Options, Module::Parts,
 
 impl Module {
     pub fn title(self) -> String {
-        tr(match self {
+        tr(self.key())
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
             Module::Tools => "dock-tools",
             Module::Options => "dock-options",
             Module::Parts => "panel-parts",
             Module::Properties => "panel-properties",
             Module::Motion => "panel-motion",
-        })
+        }
     }
 
     /// Toolbars are thin strips; the others are panels with a heading.
@@ -122,12 +129,12 @@ impl Layout {
     }
 
     /// Back to the side it was last docked to.
-    fn send_home(&mut self, module: Module) {
+    pub fn send_home(&mut self, module: Module) {
         let slot = &mut self.slots[module as usize];
         slot.place = if slot.home.docked() { slot.home } else { Layout::default().slots[module as usize].place };
     }
 
-    fn toggle_fold(&mut self, module: Module) {
+    pub fn toggle_fold(&mut self, module: Module) {
         let slot = &mut self.slots[module as usize];
         slot.collapsed = !slot.collapsed;
     }
@@ -374,11 +381,16 @@ pub fn window_menu(app: &mut App, ui: &mut Ui) {
         });
     }
     if ui.button(format!("{}   {}", icon::ARROW_COUNTER_CLOCKWISE, tr("dock-reset"))).clicked() {
-        app.settings.dock = Layout::default();
-        app.settings.show_right_panel = true;
-        app.settings.views_out = [false; 4];
+        usual_arrangement(app);
         ui.close();
     }
+}
+
+/// Every piece and every view back where it is at first.
+pub fn usual_arrangement(app: &mut App) {
+    app.settings.dock = Layout::default();
+    app.settings.show_right_panel = true;
+    app.settings.views_out = [false; 4];
 }
 
 #[cfg(test)]
