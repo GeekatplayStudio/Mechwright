@@ -43,7 +43,10 @@ impl eframe::App for App {
         // Closing the window with unsaved work asks first.
         if ctx.input(|i| i.viewport().close_requested()) && self.any_dirty() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.confirm_discard = Some(Pending::Quit);
+            // Once: asking again would undo the ticks.
+            if !self.confirm_discard.as_ref().is_some_and(|q| q.then == Pending::Quit) {
+                self.guarded(Pending::Quit, &ctx);
+            }
         }
 
         ui::shortcuts(self, ui);

@@ -458,7 +458,7 @@ pub struct App {
     pub clipboard: Vec<gp_kernel::scene::Part>,
     /// Slicers found on this computer, looked up once.
     pub slicers: Vec<crate::slicers::Slicer>,
-    pub confirm_discard: Option<Pending>,
+    pub confirm_discard: Option<Unanswered>,
     inbox: Option<crate::link::Inbox>,
     /// The plugins found in the plugins folder.
     pub plugins: Vec<crate::plugins::Plugin>,
@@ -478,6 +478,22 @@ pub enum Pending {
     /// A file named by another program or the command line.
     OpenFile(PathBuf),
     Quit,
+}
+
+/// A project the question about unsaved changes is about.
+#[derive(Clone)]
+pub struct Unsaved {
+    uid: u64,
+    pub name: String,
+    /// Ticked: save it. Unticked: its changes are given up.
+    pub save: bool,
+}
+
+/// The question about unsaved changes, and what happens once it is answered.
+#[derive(Clone)]
+pub struct Unanswered {
+    pub then: Pending,
+    pub projects: Vec<Unsaved>,
 }
 
 /// Open a file with the program the system uses for it.
@@ -552,10 +568,11 @@ fn same_design(a: &Document, b: &Document) -> bool {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
-        let data_dir = data_dir();
+    /// The app with its settings and the projects of the last session, but
+    /// without what the command line asks for. Needs no window, so tests can
+    /// use it.
+    fn build(ctx: &egui::Context, gpu_ok: bool, data_dir: PathBuf, mut settings: Settings) -> Self {
         let _ = std::fs::create_dir_all(&data_dir);
-        let mut settings = load_settings();
         if settings.language.is_empty() {
             settings.language = i18n::system_language().into();
         }
@@ -575,8 +592,8 @@ impl App {
             },
             Skin::new,
         );
-        crate::fonts::install(&cc.egui_ctx);
-        skin.apply(&cc.egui_ctx, true);
+        crate::fonts::install(ctx);
+        skin.apply(ctx, true);
         let fonts = SystemFonts::scan();
         if settings.params.font.is_empty() || !fonts.names().any(|n| n == settings.params.font) {
             settings.params.font = fonts.default_name();
@@ -598,7 +615,7 @@ impl App {
             themes,
             saved_settings: settings.clone(),
             settings,
-            gpu_ok: crate::render::install(cc),
+            gpu_ok,
             selection: Vec::new(),
             hover: None,
             tool: Tool::Select,
@@ -647,7 +664,7 @@ impl App {
             inbox: None,
             plugins: crate::plugins::scan(&crate::plugins::dir()),
             plugin_running: None,
-            wake: cc.egui_ctx.clone(),
+            wake: ctx.clone(),
             last_autosave: 0.0,
             autosave_due: false,
             last_change: 0.0,
@@ -663,6 +680,11 @@ impl App {
             (s.float_parts, s.float_properties, s.float_motion) = (false, false, false);
         }
         app.restore_session();
+        app
+    }
+
+    pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
+        let mut app = Self::build(&cc.egui_ctx, crate::render::install(cc), data_dir(), load_settings());
         if !app.settings.tour_seen {
             app.settings.tour_seen = true;
             app.show_tour = true;
@@ -889,10 +911,54 @@ impl App {
             _ => false,
         };
         if risky {
-            self.confirm_discard = Some(action);
+            self.ask_unsaved(action);
         } else {
             self.run_pending(action, ctx);
         }
+    }
+
+    /// Ask about every project the action would lose changes of. Ticks from
+    /// a question that is already open are kept.
+    fn ask_unsaved(&mut self, then: Pending) {
+        let before = self.confirm_discard.take().map(|q| q.projects).unwrap_or_default();
+        let projects = (0..self.tabs.len())
+            .filter(|i| self.tab_dirty(*i) && !matches!(then, Pending::CloseTab(only) if only != *i))
+            .map(|i| {
+                let uid = self.tab_uid_at(i);
+                // Two projects without a file have the same name: say what is in them.
+                let name = match self.tab_path(i) {
+                    Some(_) => self.tab_title(i),
+                    None => trf("discard-untitled", &[&self.tab_title(i), &self.tab_doc(i).parts.len()]),
+                };
+                Unsaved { uid, name, save: before.iter().find(|b| b.uid == uid).is_none_or(|b| b.save) }
+            })
+            .collect();
+        self.confirm_discard = Some(Unanswered { then, projects });
+    }
+
+    /// Carry out the answer: with `save`, write every ticked project first.
+    /// Nothing is given up, closed or quit unless all of those were written;
+    /// otherwise the question stays, with what is left. `pick` finds a file
+    /// for a project that has none.
+    pub fn answer_unsaved(&mut self, save: bool, ctx: &egui::Context, pick: impl Fn(&App, usize) -> Option<PathBuf>) {
+        let Some(question) = self.confirm_discard.clone() else { return };
+        let wanted = |p: &Unsaved| save && p.save;
+        for project in question.projects.iter().filter(|p| wanted(p)) {
+            let Some(i) = self.tab_index(project.uid).filter(|i| self.tab_dirty(*i)) else { continue };
+            let path = self.tab_path(i).map(Path::to_path_buf).or_else(|| pick(self, i));
+            if !path.is_some_and(|path| self.save_tab(i, path)) {
+                self.ask_unsaved(question.then);
+                return;
+            }
+        }
+        for project in question.projects.iter().filter(|p| !wanted(p)) {
+            if let Some(i) = self.tab_index(project.uid) {
+                self.set_dirty(i, false);
+            }
+        }
+        self.confirm_discard = None;
+        // Asks again if something else has changed in the meantime.
+        self.guarded(question.then, ctx);
     }
 
     pub fn run_pending(&mut self, action: Pending, ctx: &egui::Context) {
@@ -907,11 +973,8 @@ impl App {
             }
             Pending::OpenFile(path) => self.load(&path),
             Pending::Quit => {
-                // Unsaved work was given up; saved projects reopen next time.
-                self.dirty = false;
-                for tab in self.tabs.iter_mut().flatten() {
-                    tab.dirty = false;
-                }
+                // Every project is saved or given up by now; those with a
+                // file reopen next time.
                 self.write_session();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
@@ -945,22 +1008,31 @@ impl App {
     pub fn save(&mut self, save_as: bool) -> bool {
         let path = match (&self.path, save_as) {
             (Some(p), false) => Some(p.clone()),
-            _ => {
-                // Save As starts from the project's own name and folder.
-                let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
-                let mut dialog = rfd::FileDialog::new().add_filter(tr("file-filter"), &[FILE_EXT]).set_file_name(format!("{stem}.{FILE_EXT}"));
-                if let Some(folder) = self.path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()) {
-                    dialog = dialog.set_directory(folder);
-                }
-                dialog.save_file()
-            }
+            _ => self.pick_save_path(self.active_tab),
         };
-        let Some(path) = path else { return false };
-        match self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
+        path.is_some_and(|path| self.save_tab(self.active_tab, path))
+    }
+
+    /// Ask where to save a project, starting from its own name and folder.
+    pub fn pick_save_path(&self, index: usize) -> Option<PathBuf> {
+        let stem = self.tab_title(index);
+        let mut dialog = rfd::FileDialog::new().set_title(trf("save-which", &[&stem])).add_filter(tr("file-filter"), &[FILE_EXT]).set_file_name(format!("{stem}.{FILE_EXT}"));
+        if let Some(folder) = self.tab_path(index).and_then(Path::parent).filter(|d| d.is_dir()) {
+            dialog = dialog.set_directory(folder);
+        }
+        dialog.save_file()
+    }
+
+    /// Write one project, in front or not, to `path`.
+    fn save_tab(&mut self, index: usize, path: PathBuf) -> bool {
+        match self.tab_doc(index).to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
             Ok(()) => {
                 self.note_recent(&path);
-                self.path = Some(path);
-                self.dirty = false;
+                match &mut self.tabs[index] {
+                    Some(tab) => tab.path = Some(path),
+                    None => self.path = Some(path),
+                }
+                self.set_dirty(index, false);
                 self.write_session();
                 self.toast(tr("toast-saved"), ToastKind::Good);
                 true
@@ -1503,6 +1575,25 @@ impl App {
             Some(None) => self.dirty,
             None => false,
         }
+    }
+
+    fn set_dirty(&mut self, index: usize, dirty: bool) {
+        match &mut self.tabs[index] {
+            Some(tab) => tab.dirty = dirty,
+            None => self.dirty = dirty,
+        }
+    }
+
+    fn tab_doc(&self, index: usize) -> &Document {
+        self.tabs[index].as_ref().map_or(&self.doc, |t| &t.doc)
+    }
+
+    fn tab_uid_at(&self, index: usize) -> u64 {
+        self.tabs[index].as_ref().map_or(self.tab_uid, |t| t.uid)
+    }
+
+    fn tab_index(&self, uid: u64) -> Option<usize> {
+        (0..self.tabs.len()).find(|i| self.tab_uid_at(*i) == uid)
     }
 
     pub fn any_dirty(&self) -> bool {
@@ -2089,5 +2180,131 @@ impl App {
             value = value.rem_euclid(360.0);
         }
         self.doc.drive(joint.id, value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Key, Modifiers};
+
+    /// An app in a folder of its own, and the folder.
+    fn app(name: &str) -> (App, egui::Context, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("mechwright-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let settings = Settings { language: "en".into(), autosave: false, ..Settings::default() };
+        (App::build(&ctx, false, dir.join("home"), settings), ctx, dir)
+    }
+
+    /// Put `boxes` boxes in the front project, as unsaved work.
+    fn fill(app: &mut App, boxes: usize) {
+        for i in 0..boxes {
+            app.api("add_box", serde_json::json!({"width": 10, "depth": 10, "height": 10, "position": [i * 5, 0, 0]})).unwrap();
+        }
+        app.dirty = true;
+    }
+
+    fn parts_in(path: &Path) -> usize {
+        Document::from_json(&std::fs::read_to_string(path).unwrap()).unwrap().parts.len()
+    }
+
+    /// Three unsaved projects: a.gpb, one without a file, and c.gpb in front.
+    fn three(name: &str) -> (App, egui::Context, PathBuf) {
+        let (mut app, ctx, dir) = app(name);
+        app.path = Some(dir.join("a.gpb"));
+        fill(&mut app, 1);
+        app.new_tab(Document::default(), None);
+        fill(&mut app, 2);
+        app.new_tab(Document::default(), Some(dir.join("c.gpb")));
+        fill(&mut app, 3);
+        (app, ctx, dir)
+    }
+
+    #[test]
+    fn quitting_saves_every_project_not_only_the_one_in_front() {
+        let (mut app, ctx, dir) = three("quit");
+        app.guarded(Pending::Quit, &ctx);
+        assert_eq!(app.confirm_discard.as_ref().unwrap().projects.len(), 3);
+        app.answer_unsaved(true, &ctx, |_, _| Some(dir.join("b.gpb")));
+        assert!(app.confirm_discard.is_none() && !app.any_dirty());
+        assert_eq!(["a.gpb", "b.gpb", "c.gpb"].map(|f| parts_in(&dir.join(f))), [1, 2, 3]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn giving_up_on_a_file_name_loses_nothing() {
+        let (mut app, ctx, dir) = three("cancel");
+        app.guarded(Pending::Quit, &ctx);
+        // The last one is unticked, and no name is chosen for the second.
+        app.confirm_discard.as_mut().unwrap().projects[2].save = false;
+        app.answer_unsaved(true, &ctx, |_, _| None);
+        let left = app.confirm_discard.as_ref().expect("still asking");
+        assert_eq!(left.projects.iter().map(|p| p.save).collect::<Vec<_>>(), [true, false], "the ticks are kept");
+        assert!(app.tab_dirty(1) && app.tab_dirty(2), "neither is given up");
+        assert_eq!(parts_in(&dir.join("a.gpb")), 1);
+        // Now an answer that goes through: the unticked one is not written.
+        app.answer_unsaved(true, &ctx, |_, _| Some(dir.join("b.gpb")));
+        assert!(app.confirm_discard.is_none() && dir.join("b.gpb").exists() && !dir.join("c.gpb").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn closing_a_project_behind_saves_that_one() {
+        let (mut app, ctx, dir) = three("close");
+        app.guarded(Pending::CloseTab(0), &ctx);
+        assert_eq!(app.confirm_discard.as_ref().unwrap().projects.len(), 1);
+        app.answer_unsaved(true, &ctx, |_, _| None);
+        assert_eq!(parts_in(&dir.join("a.gpb")), 1);
+        assert!(!dir.join("c.gpb").exists(), "the front project is left alone");
+        assert_eq!((app.tabs.len(), app.active_tab, app.doc.parts.len(), app.dirty), (2, 1, 3, true));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn press(app: &mut App, ctx: &egui::Context, modifiers: Modifiers, key: Key) {
+        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let input = egui::RawInput { events: vec![egui::Event::ModifiersChanged(modifiers), event], ..Default::default() };
+        ctx.run_ui(input, |ui| crate::ui::shortcuts(app, ui)).textures_delta.clear();
+    }
+
+    #[test]
+    fn making_the_interface_smaller_does_not_cut_parts() {
+        let (mut app, ctx, dir) = app("keys");
+        fill(&mut app, 2);
+        app.select_all();
+        let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+        press(&mut app, &ctx, ctrl, Key::Minus);
+        assert_eq!(app.doc.parts.len(), 2);
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        assert!(ctx.zoom_factor() < 1.0, "the key reaches the interface size");
+        press(&mut app, &ctx, Modifiers { shift: true, ..ctrl }, Key::X);
+        assert_eq!(app.doc.parts.len(), 1, "cut out has its own key");
+        assert!(app.clipboard.is_empty(), "and is not taken for Cut");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn nothing_is_changed_by_keys_while_the_question_is_open() {
+        let (mut app, ctx, dir) = three("modal");
+        app.guarded(Pending::Quit, &ctx);
+        app.select_all();
+        press(&mut app, &ctx, Modifiers::NONE, Key::Delete);
+        assert_eq!(app.doc.parts.len(), 3);
+        press(&mut app, &ctx, Modifiers::NONE, Key::Escape);
+        assert!(app.confirm_discard.is_none() && app.any_dirty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn edit_mode_has_hints_of_its_own() {
+        let (mut app, _, dir) = app("hints");
+        fill(&mut app, 1);
+        assert_eq!(crate::ui::hint_key(&app), "tool-select-hint");
+        app.enter_edit(app.doc.parts[0].id);
+        assert!(crate::ui::hint_key(&app).starts_with("edit-status-"));
+        app.set_tool(Tool::Measure);
+        assert_eq!(crate::ui::hint_key(&app), "tool-measure-hint");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

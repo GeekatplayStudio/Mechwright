@@ -78,6 +78,9 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 crate::edit::apply(app, crate::edit::Op::Typed);
             }
         }
+        // The question about unsaved work: quit, then answer save
+        "quit" => app.guarded(crate::app::Pending::Quit, ctx),
+        "answer" => app.answer_unsaved(words.get(1) == Some(&"save"), ctx, |_, _| None),
         "sendblender" => app.send_to_blender(),
         // Run a plugin command: plugin 0 1
         "plugin" => {

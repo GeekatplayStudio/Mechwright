@@ -8,11 +8,11 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 |---|---|
 | Menu bar | File, Edit, View, Add, Tools, Plugins, Window, Help |
 | Tool options bar (top) | Save, undo, redo, then the settings of the tool in use. While you pull a shape up, its live numbers appear here and can be typed. |
-| Project tabs | One tab per open project, with a dot on tabs that have unsaved changes. The workspaces (saved window layouts) sit at the right end. |
+| Project tabs | One tab per open project, with a dot on tabs that have unsaved changes. Quitting with unsaved changes lists every such project; tick the ones to save. The workspaces (saved window layouts) sit at the right end. |
 | Toolbar (left) | One button per family of tools: selection, Measure, drawing, ready-made shapes, Text, Combine, Gear and Fasteners. A button with a corner mark holds several tools: click it again, or right-click it, to choose another. |
 | Views (centre) | One to four views. Each view's name is a menu for switching between Perspective, Top, Front, Right, Bottom, Back and Left. |
 | Side panel (right) | Parts, Properties, and Motion and fit. |
-| Status bar (bottom) | A hint for the current tool, the pointer position, the grid step, collisions, and whether everything is print ready |
+| Status bar (bottom) | A hint for the current tool, the pointer position, the grid step, collisions, and whether every part is watertight (a closed solid a slicer can read). Overhangs, thin walls and gaps have checks of their own in the Tools menu. |
 
 ### Arranging the window
 
@@ -83,7 +83,7 @@ At any point while pulling a shape up you can type exact numbers in the options 
 
 ## Editing parts
 
-Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The Copies section makes a row of copies from typed numbers: the step between them, how much each is turned more than the one before, and how many. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is print ready.
+Select a part to see its measurements in Properties. Every number can be dragged or typed: position, rotation, the shape's own sizes, and the wall. The Copies section makes a row of copies from typed numbers: the step between them, how much each is turned more than the one before, and how many. The "Measured" section shows the real size, volume and triangle count of the built solid and whether it is watertight.
 
 After you make a part, the Select tool takes over so you can move it straight away.
 
@@ -104,7 +104,7 @@ The first part you select is the main one, shown in a stronger tint. With two or
 | Command | Result |
 |---|---|
 | Join | One part made of all of them |
-| Cut out | The other parts are removed from the first one you selected |
+| Cut out (Ctrl+Shift+X) | The other parts are removed from the first one you selected |
 | Keep overlap | Only the material they share |
 | Separate | Undoes any of the above; the original parts come back |
 

@@ -335,7 +335,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
                     row(ui, &tr("info-triangles"), |ui| drop(ui.label(RichText::new(r.triangles.to_string()).monospace())));
                 });
                 if r.is_printable() {
-                    ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("status-printable"))).color(skin.success));
+                    ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("info-watertight"))).color(skin.success)).on_hover_text(tr("status-watertight-hint"));
                 } else {
                     ui.label(RichText::new(format!("{}  {}", icon::WARNING, trf("info-not-printable", &[&r.open_edges, &r.non_manifold_edges]))).color(skin.danger));
                 }

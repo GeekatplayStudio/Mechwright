@@ -284,7 +284,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, many, icon::UNITE, tr("bool-union"), Some((CMD, Key::U))) {
                 app.combine(BoolOp::Add);
             }
-            if item(ui, many, icon::SUBTRACT, tr("bool-subtract"), Some((CMD, Key::Minus))) {
+            if item(ui, many, icon::SUBTRACT, tr("bool-subtract"), Some((CMD_SHIFT, Key::X))) {
                 app.combine(BoolOp::Subtract);
             }
             if item(ui, many, icon::INTERSECT, tr("bool-intersect"), Some((CMD, Key::I))) {
@@ -423,6 +423,13 @@ fn open_gear_dialog(app: &mut App) {
 pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
+    // The question about unsaved work has the keyboard to itself.
+    if app.confirm_discard.is_some() {
+        if hit(Modifiers::NONE, Key::Escape) {
+            app.confirm_discard = None;
+        }
+        return;
+    }
     if hit(CMD_SHIFT, Key::S) {
         app.save(true);
     }
@@ -482,7 +489,8 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if hit(CMD, Key::U) {
         app.combine(BoolOp::Add);
     }
-    if hit(CMD, Key::Minus) {
+    // Ctrl+- belongs to the size of the interface, with Ctrl+= and Ctrl+0.
+    if hit(CMD_SHIFT, Key::X) {
         app.combine(BoolOp::Subtract);
     }
     if hit(CMD, Key::I) {
@@ -732,7 +740,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui) {
             if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &format!("{cmd}U"), false, many) {
                 act = Some(Some(BoolOp::Add));
             }
-            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}-"), false, many) {
+            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}{}X", if cfg!(target_os = "macos") { "⇧" } else { "Shift+" }), false, many) {
                 act = Some(Some(BoolOp::Subtract));
             }
             if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &format!("{cmd}I"), false, many) {
@@ -1135,14 +1143,28 @@ pub fn text_controls(ui: &mut Ui, fonts: &crate::fonts::SystemFonts, text: &mut 
     });
 }
 
+/// The one line that says what to do now.
+pub fn hint_key(app: &App) -> String {
+    use gp_kernel::edit::ElementKind;
+    match (&app.draft, app.tool) {
+        (Draft::Pull { .. }, _) => "hint-pull".into(),
+        (Draft::Points { .. }, _) => "hint-points".into(),
+        (_, Tool::Lasso) if app.mode == Mode::Edit => "edit-status-lasso".into(),
+        (_, Tool::Select) if app.mode == Mode::Edit => match (app.edit.selected.is_empty(), app.edit.kind) {
+            (false, _) => "edit-status-selected",
+            (_, ElementKind::Vertex) => "edit-status-points",
+            (_, ElementKind::Edge) => "edit-status-edges",
+            (_, ElementKind::Face) => "edit-status-faces",
+        }
+        .into(),
+        (_, tool) => format!("{}-hint", tool_info(tool).key),
+    }
+}
+
 pub fn status_bar(app: &mut App, ui: &mut Ui) {
     ui.horizontal_centered(|ui| {
         let skin = &app.skin;
-        let hint = match (&app.draft, app.tool) {
-            (Draft::Pull { .. }, _) => tr("hint-pull"),
-            (Draft::Points { .. }, _) => tr("hint-points"),
-            (_, tool) => tr(&format!("{}-hint", tool_info(tool).key)),
-        };
+        let hint = tr(&hint_key(app));
         // The counts on the right come first; the hint gets what is left
         // and is cut short when a long language does not fit.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1156,7 +1178,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new(format!("{}  {}", icon::WARNING, trf("status-broken", &[&broken]))).color(skin.danger));
                 ui.separator();
             } else {
-                ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("status-printable"))).color(skin.success));
+                ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("status-watertight"))).color(skin.success)).on_hover_text(tr("status-watertight-hint"));
                 ui.separator();
             }
             if !app.scene.clashes.is_empty() {
@@ -1225,30 +1247,44 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             app.gear_dialog = None;
         }
     }
-    if let Some(pending) = app.confirm_discard.clone() {
+    if app.confirm_discard.is_some() {
+        // Some(true) saves what is ticked, Some(false) saves nothing.
+        let mut answer = None;
         egui::Modal::new(egui::Id::unique("discard")).frame(frame).show(&ctx, |ui| {
-            ui.set_width(380.0);
-            ui.label(strong(tr("discard-title"), 15.0));
-            ui.add_space(4.0);
-            ui.label(tr("discard-body"));
-            ui.add_space(12.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary_button(ui, &app.skin, &tr("discard-save")).clicked() {
-                    app.confirm_discard = None;
-                    if app.save(false) {
-                        app.run_pending(pending.clone(), &ctx);
+            let Some(question) = app.confirm_discard.as_mut() else { return };
+            ui.set_width(400.0);
+            if let [only] = &question.projects[..] {
+                ui.label(strong(trf("discard-title-one", &[&only.name]), 15.0));
+                ui.add_space(4.0);
+                ui.label(tr("discard-body"));
+            } else {
+                ui.label(strong(tr("discard-title"), 15.0));
+                ui.add_space(4.0);
+                ui.label(trf("discard-body-many", &[&question.projects.len()]));
+                ui.add_space(8.0);
+                egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                    for project in &mut question.projects {
+                        ui.checkbox(&mut project.save, project.name.as_str());
                     }
+                });
+            }
+            ui.add_space(12.0);
+            let any = question.projects.iter().any(|p| p.save);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add_enabled_ui(any, |ui| primary_button(ui, &app.skin, &tr("discard-save"))).inner.on_disabled_hover_text(tr("discard-none-ticked")).clicked() {
+                    answer = Some(true);
                 }
                 if ui.button(tr("discard-drop")).clicked() {
-                    app.confirm_discard = None;
-                    app.dirty = false;
-                    app.run_pending(pending.clone(), &ctx);
+                    answer = Some(false);
                 }
                 if ui.button(tr("action-cancel")).clicked() {
                     app.confirm_discard = None;
                 }
             });
         });
+        if let Some(save) = answer {
+            app.answer_unsaved(save, &ctx, App::pick_save_path);
+        }
     }
     if app.show_about {
         egui::Window::new(tr("help-about")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_about).show(&ctx, |ui| {

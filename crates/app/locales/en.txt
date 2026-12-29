@@ -210,7 +210,7 @@ keys-f = F
 keys-f-what = Zoom to fit
 
 status-counts = {0} parts · {1} triangles
-status-printable = Print ready
+status-watertight = All parts watertight
 status-broken = {0} parts cannot be printed
 status-clash = {0} collisions, {1} mm³
 
@@ -582,3 +582,15 @@ view-layout-four = Four
 view-window-out = Give this view a window of its own
 view-window-back = Put this view back in the main window
 view-all-out = Every view is in a window of its own.
+status-watertight-hint = Every part is a closed solid that a slicer can read. This does not look at overhangs, thin walls or gaps: use the checks in the Tools menu for those.
+info-watertight = Watertight
+discard-title-one = Save your changes to {0}?
+discard-body-many = {0} projects have changes that are not saved yet. Tick the ones to save; the others lose their changes.
+discard-untitled = {0} (parts: {1})
+discard-none-ticked = Tick at least one project, or choose Don't save.
+save-which = Save {0}
+edit-status-points = Click a point to select it. Keys 1, 2, 3: points, edges, faces.
+edit-status-edges = Click an edge to select it. Keys 1, 2, 3: points, edges, faces.
+edit-status-faces = Click a face to select it. Keys 1, 2, 3: points, edges, faces.
+edit-status-lasso = Draw a loop around what to select. Ctrl adds to it.
+edit-status-selected = Drag it or a handle to change the shape. Esc goes back.
