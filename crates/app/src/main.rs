@@ -20,8 +20,10 @@ mod manual;
 mod mcp;
 mod model;
 mod panels;
+mod menus;
 mod pie;
 mod render;
+mod settings;
 mod skin;
 #[cfg(test)]
 mod house_rules;
@@ -81,7 +83,7 @@ impl eframe::App for App {
         print::tick(self, &ctx);
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
-        egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| ui::menu_bar(self, ui));
+        egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| menus::bar(self, ui));
         dock::bars(self, ui, dock::Place::Top);
         egui::Panel::top("tabs")
             .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin { left: 8, right: 4, top: 3, bottom: 0 }))
@@ -115,6 +117,8 @@ impl eframe::App for App {
         }
         exporting::show(self, ui);
         library::dialogs(self, ui);
+        settings::show(self, ui);
+        self.settings.zoom = ctx.zoom_factor();
         ui::toasts(self, ui);
         self.end_frame(&ctx);
     }

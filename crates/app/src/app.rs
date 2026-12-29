@@ -236,6 +236,14 @@ pub struct Settings {
     pub blender_exe: String,
     /// Move and turn handles on what is selected.
     pub show_handles: bool,
+    /// Names under the toolbar's icons.
+    pub tool_names: bool,
+    /// Which mouse buttons turn and move the view.
+    pub navigation: crate::settings::Navigation,
+    /// Keys that were changed, by command. An empty text means no key.
+    pub keys: std::collections::BTreeMap<String, String>,
+    /// The size of the interface; 1 is as designed.
+    pub zoom: f32,
     /// The short tour has been shown once.
     pub tour_seen: bool,
     pub params: Params,
@@ -270,6 +278,10 @@ impl Default for Settings {
             meshwright_exe: String::new(),
             blender_exe: String::new(),
             show_handles: true,
+            tool_names: true,
+            navigation: Default::default(),
+            keys: Default::default(),
+            zoom: 1.0,
             tour_seen: false,
             params: Params::default(),
         }
@@ -471,6 +483,7 @@ pub struct App {
     pub edit: crate::edit::State,
     pub show_about: bool,
     pub show_shortcuts: bool,
+    pub settings_form: crate::settings::State,
     /// Parts copied with Ctrl+C, kept across project tabs.
     pub clipboard: Vec<gp_kernel::scene::Part>,
     /// Slicers found on this computer, looked up once.
@@ -709,6 +722,7 @@ impl App {
             edit: Default::default(),
             show_about: false,
             show_shortcuts: false,
+            settings_form: Default::default(),
             clipboard: Vec::new(),
             slicers: crate::slicers::installed(),
             confirm_discard: None,
@@ -725,6 +739,9 @@ impl App {
             app.settings.workspaces = default_workspaces();
         }
         name_workspaces(&mut app.settings.workspaces);
+        if (0.5..=3.0).contains(&app.settings.zoom) {
+            ctx.set_zoom_factor(app.settings.zoom);
+        }
         // Settings from before the panels could be moved about.
         let s = &mut app.settings;
         if s.float_parts || s.float_properties || s.float_motion {
@@ -795,6 +812,13 @@ impl App {
                     }
                     if let Some(index) = other.strip_prefix("viewout:").and_then(|n| n.parse::<usize>().ok()).filter(|n| *n < 4) {
                         app.settings.views_out[index] = true;
+                    }
+                    // library:add-cam  settings:keys
+                    if let Some(thing) = other.strip_prefix("library:").and_then(|k| crate::library::THINGS.iter().find(|t| t.key == k)) {
+                        crate::library::open(&mut app, thing.key);
+                    }
+                    if let Some(page) = other.strip_prefix("settings:") {
+                        crate::settings::open_at(&mut app, page);
                     }
                     if let Some(tool) = other.strip_prefix("form:") {
                         crate::command::open_form(&mut app, tool, &serde_json::json!({}));
@@ -1432,6 +1456,19 @@ impl App {
         cam.kind = crate::camera::ViewKind::Perspective;
         cam.yaw = yaw;
         cam.pitch = pitch;
+    }
+
+    /// Mirror images of what is selected, in place of it, across a plane
+    /// through its middle: 0 left to right, 1 front to back, 2 up and down.
+    pub fn mirror(&mut self, axis: usize) {
+        let Some((lo, hi)) = self.scene.bounds(&self.doc, Some(&self.selection)) else { return };
+        let mut normal = [0.0; 3];
+        normal[axis] = 1.0;
+        let middle = (lo + hi) / 2.0;
+        let args = serde_json::json!({ "ids": self.selection, "normal": normal, "point": [middle.x, middle.y, middle.z], "keep_original": false });
+        if let Some(done) = self.run_command("mirror_parts", args) {
+            self.selection = done["ids"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_u64).collect();
+        }
     }
 
     /// Split parts made of separate bodies and lay everything (or the

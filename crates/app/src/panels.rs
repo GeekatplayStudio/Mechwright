@@ -149,19 +149,6 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
         [id] => id,
         _ => {
             ui.label(trf("props-many", &[&app.selection.len()]));
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("{}  {}", icon::UNITE, tr("bool-union"))).clicked() {
-                    app.combine(BoolOp::Add);
-                }
-                if ui.button(format!("{}  {}", icon::SUBTRACT, tr("bool-subtract"))).clicked() {
-                    app.combine(BoolOp::Subtract);
-                }
-                if ui.button(format!("{}  {}", icon::INTERSECT, tr("bool-intersect"))).clicked() {
-                    app.combine(BoolOp::Intersect);
-                }
-            });
-            ui.label(RichText::new(tr("props-subtract-note")).weak().small());
             if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
                 let s = hi - lo;
                 ui.add_space(4.0);

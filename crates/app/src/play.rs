@@ -84,6 +84,14 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
         "print" => crate::print::open(app),
         "language" => app.set_language(words.get(1).copied().unwrap_or("en")),
         "theme" => app.set_theme(ctx, words.get(1).copied().unwrap_or("")),
+        // Any command by its name: do library-open
+        "do" => crate::command::run(app, ctx, words.get(1).copied().unwrap_or("")),
+        "library" => {
+            if let Some(thing) = words.get(1).and_then(|w| crate::library::THINGS.iter().find(|t| t.key == *w)) {
+                crate::library::open(app, thing.key);
+            }
+        }
+        "settings" => crate::settings::open_at(app, words.get(1).copied().unwrap_or("")),
         "sendblender" => app.send_to_blender(),
         // Run a plugin command: plugin 0 1
         "plugin" => {

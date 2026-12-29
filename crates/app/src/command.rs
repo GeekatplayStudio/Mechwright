@@ -22,7 +22,8 @@ use crate::exporting::{Files, open_with};
 use crate::i18n::{LANGUAGES, tr, tr_in, trf};
 
 /// Commands of the API that only make sense for a program driving the app.
-const HIDDEN: [&str; 14] = [
+#[cfg(test)]
+pub const HIDDEN: [&str; 14] = [
     "new_project", "open_project", "save_project", "undo", "redo", "checkpoint", "restore_checkpoint", "batch", "run_script", "save_script", "show_in_window", "send_to_meshwright", "snapshot", "list_fonts",
 ];
 
@@ -77,12 +78,13 @@ const NONE: Modifiers = Modifiers::NONE;
 /// How many commands the search remembers.
 const RECENT: usize = 8;
 
-type Shortcut = Option<(Modifiers, Key)>;
-type Run = Box<dyn Fn(&mut App, &egui::Context)>;
+pub type Shortcut = Option<(Modifiers, Key)>;
+pub type Run = Box<dyn Fn(&mut App, &egui::Context)>;
 
-/// A command of the window itself, by the locale key of its menu item.
+/// A command of the window itself, by the locale key of its name. Where it
+/// is found is in `menus.rs`.
 struct Action {
-    menu: &'static str,
+    icon: &'static str,
     key: &'static str,
     shortcut: Shortcut,
     /// For a setting that is on or off: whether it is on.
@@ -90,104 +92,313 @@ struct Action {
     run: fn(&mut App, &egui::Context),
 }
 
-const fn act(menu: &'static str, key: &'static str, shortcut: Shortcut, run: fn(&mut App, &egui::Context)) -> Action {
-    Action { menu, key, shortcut, on: None, run }
+const fn act(icon: &'static str, key: &'static str, shortcut: Shortcut, run: fn(&mut App, &egui::Context)) -> Action {
+    Action { icon, key, shortcut, on: None, run }
 }
 
-const fn toggle_of(menu: &'static str, key: &'static str, on: fn(&App) -> bool, run: fn(&mut App, &egui::Context)) -> Action {
-    Action { menu, key, shortcut: None, on: Some(on), run }
+const fn toggle_of(key: &'static str, on: fn(&App) -> bool, run: fn(&mut App, &egui::Context)) -> Action {
+    Action { icon: icon::CHECK, key, shortcut: None, on: Some(on), run }
 }
 
-/// The menu items that are always there. Those that depend on what is
-/// found on this computer or chosen in the settings are made in `entries`.
+/// The commands that are always there. Those that depend on what is found
+/// on this computer or chosen in the settings are made in `entries`.
 const ACTIONS: &[Action] = &[
-    act("menu-file", "file-new", Some((CMD, Key::N)), |a, c| a.guarded(Pending::New, c)),
-    act("menu-file", "file-open", Some((CMD, Key::O)), |a, c| a.guarded(Pending::Open, c)),
-    act("menu-file", "file-recent-clear", None, |a, _| a.settings.recent.clear()),
-    act("menu-file", "file-import-mesh", None, |a, _| a.import_mesh()),
-    act("menu-file", "file-close-tab", Some((CMD, Key::W)), |a, c| a.guarded(Pending::CloseTab(a.active_tab), c)),
-    act("menu-file", "file-save", Some((CMD, Key::S)), |a, _| {
+    act(icon::FILE_PLUS, "file-new", Some((CMD, Key::N)), |a, c| a.guarded(Pending::New, c)),
+    act(icon::FOLDER_OPEN, "file-open", Some((CMD, Key::O)), |a, c| a.guarded(Pending::Open, c)),
+    act(icon::BROOM, "file-recent-clear", None, |a, _| a.settings.recent.clear()),
+    act(icon::FILE_ARROW_DOWN, "file-import-mesh", None, |a, _| a.import_mesh()),
+    act(icon::X, "file-close-tab", Some((CMD, Key::W)), |a, c| a.guarded(Pending::CloseTab(a.active_tab), c)),
+    act(icon::FLOPPY_DISK, "file-save", Some((CMD, Key::S)), |a, _| {
         a.save(false);
     }),
-    act("menu-file", "file-save-as", Some((CMD_SHIFT, Key::S)), |a, _| {
+    act(icon::FLOPPY_DISK_BACK, "file-save-as", Some((CMD_SHIFT, Key::S)), |a, _| {
         a.save(true);
     }),
-    toggle_of("menu-file", "file-autosave", |a| a.settings.autosave, |a, _| a.settings.autosave ^= true),
-    act("menu-file", "file-print", Some((CMD, Key::P)), |a, _| crate::print::open(a)),
-    act("menu-file", "file-export", None, |a, _| crate::exporting::open(a)),
-    act("menu-file", "file-export-again", Some((CMD, Key::E)), |a, _| crate::exporting::again(a)),
-    act("menu-file", "file-record-turntable", None, |a, _| a.record_turntable("gif")),
-    act("menu-file", "file-record-video", None, |a, _| a.record_turntable("mp4")),
-    act("menu-file", "file-drawing", None, |a, _| a.drawing_sheet()),
-    act("menu-file", "file-send-meshwright", Some((CMD_SHIFT, Key::E)), |a, _| a.send_to_meshwright()),
-    act("menu-file", "file-send-blender", None, |a, _| a.send_to_blender()),
-    act("menu-file", "file-run-script", None, |a, _| a.run_script()),
-    act("menu-file", "file-quit", Some((CMD, Key::Q)), |a, c| a.guarded(Pending::Quit, c)),
-    act("menu-edit", "edit-undo", Some((CMD, Key::Z)), |a, _| a.undo()),
-    act("menu-edit", "edit-redo", Some((CMD, Key::Y)), |a, _| a.redo()),
-    act("menu-edit", "edit-copy", Some((CMD, Key::C)), |a, _| a.copy_selection()),
-    act("menu-edit", "edit-cut", Some((CMD, Key::X)), |a, _| a.cut_selection()),
-    act("menu-edit", "edit-paste", Some((CMD, Key::V)), |a, _| a.paste()),
-    act("menu-edit", "edit-hide", Some((NONE, Key::H)), |a, _| a.hide_selection()),
-    act("menu-edit", "edit-show-all", Some((Modifiers::SHIFT, Key::H)), |a, _| a.show_all()),
-    act("menu-edit", "edit-isolate", Some((Modifiers::ALT, Key::H)), |a, _| a.isolate_selection()),
-    act("menu-edit", "edit-lock", Some((CMD, Key::L)), |a, _| a.lock_selection()),
-    act("menu-edit", "edit-unlock-all", Some((CMD_SHIFT, Key::L)), |a, _| a.set_flag(Flag::Locked, None, false)),
-    act("menu-edit", "edit-see-through", None, |a, _| a.see_through_selection()),
-    act("menu-edit", "parts-all-hide", None, |a, _| a.set_flag(Flag::Hidden, None, true)),
-    act("menu-edit", "parts-all-lock", None, |a, _| a.set_flag(Flag::Locked, None, true)),
-    act("menu-edit", "parts-all-see-through", None, |a, _| a.set_flag(Flag::SeeThrough, None, true)),
-    act("menu-edit", "parts-all-solid", None, |a, _| a.set_flag(Flag::SeeThrough, None, false)),
-    act("menu-edit", "edit-duplicate", Some((CMD, Key::D)), |a, _| a.duplicate_selection()),
-    act("menu-edit", "edit-delete", Some((NONE, Key::Delete)), |a, _| a.delete_selection()),
-    act("menu-edit", "edit-select-all", Some((CMD, Key::A)), |a, _| a.select_all()),
-    act("menu-view", "view-fit", Some((NONE, Key::F)), |a, _| a.zoom_fit()),
-    toggle_of("menu-view", "view-grid", |a| a.settings.show_grid, |a, _| a.settings.show_grid ^= true),
-    toggle_of("menu-view", "view-edges", |a| a.settings.show_edges, |a, _| a.settings.show_edges ^= true),
-    toggle_of("menu-view", "view-snap", |a| a.settings.snap, |a, _| a.settings.snap ^= true),
-    toggle_of("menu-view", "view-handles", |a| a.settings.show_handles, |a, _| a.settings.show_handles ^= true),
-    act("menu-add", "add-gear", Some((NONE, Key::G)), |a, _| crate::ui::open_gear_dialog(a)),
-    act("dock-tools", "add-fastener", None, |a, _| crate::library::open_fastener_dialog(a)),
-    act("dock-tools", "add-device", None, |a, _| crate::library::open_device_dialog(a)),
-    act("menu-tools", "bool-union", Some((CMD, Key::U)), |a, _| a.combine(BoolOp::Add)),
-    act("menu-tools", "bool-subtract", Some((CMD_SHIFT, Key::X)), |a, _| a.combine(BoolOp::Subtract)),
-    act("menu-tools", "bool-intersect", Some((CMD, Key::I)), |a, _| a.combine(BoolOp::Intersect)),
-    act("menu-tools", "bool-separate", Some((CMD_SHIFT, Key::U)), |a, _| a.separate()),
-    act("menu-tools", "joint-add-hinge", None, |a, _| a.add_joint(JointKind::Hinge)),
-    act("menu-tools", "joint-add-slider", None, |a, _| a.add_joint(JointKind::Slider)),
-    toggle_of("menu-tools", "clash-check", |a| a.check_clashes, |a, _| a.check_clashes ^= true),
-    act("menu-tools", "tool-drop", None, |a, _| a.drop_to_plate()),
-    act("menu-tools", "tool-split", None, |a, _| a.split_parts()),
-    act("menu-tools", "tool-clear-marks", None, |a, _| a.marks.clear()),
-    act("menu-plugins", "plugins-install", None, |a, _| a.install_plugin()),
-    act("menu-plugins", "plugins-open-folder", None, |a, _| a.open_plugins_folder()),
-    act("menu-plugins", "plugins-reload", None, |a, _| a.reload_plugins()),
-    toggle_of("menu-window", "window-side-panel", |a| a.settings.show_right_panel, |a, _| a.settings.show_right_panel ^= true),
-    act("menu-window", "dock-reset", None, |a, _| crate::dock::usual_arrangement(a)),
-    toggle_of("menu-window", "window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
-    act("menu-help", "help-commands", Some((CMD, Key::K)), |a, _| toggle(a)),
-    act("menu-help", "help-manual", None, |a, _| crate::manual::open(a, "")),
-    act("menu-help", "help-tour", None, |a, _| a.show_tour = true),
-    act("menu-help", "help-shortcuts", Some((NONE, Key::F1)), |a, _| a.show_shortcuts = true),
-    act("menu-help", "help-about", None, |a, _| a.show_about = true),
+    toggle_of("file-autosave", |a| a.settings.autosave, |a, _| a.settings.autosave ^= true),
+    act(icon::LIST_CHECKS, "file-print", Some((CMD, Key::P)), |a, _| crate::print::open(a)),
+    act(icon::EXPORT, "file-export", None, |a, _| crate::exporting::open(a)),
+    act(icon::REPEAT, "file-export-again", Some((CMD, Key::E)), |a, _| crate::exporting::again(a)),
+    act(icon::GIF, "file-record-turntable", None, |a, _| a.record_turntable("gif")),
+    act(icon::VIDEO_CAMERA, "file-record-video", None, |a, _| a.record_turntable("mp4")),
+    act(icon::BLUEPRINT, "file-drawing", None, |a, _| a.drawing_sheet()),
+    act(icon::PAPER_PLANE_TILT, "file-send-meshwright", Some((CMD_SHIFT, Key::E)), |a, _| a.send_to_meshwright()),
+    act(icon::SHARE_NETWORK, "file-send-blender", None, |a, _| a.send_to_blender()),
+    act(icon::SCROLL, "file-run-script", None, |a, _| a.run_script()),
+    act(icon::SIGN_OUT, "file-quit", Some((CMD, Key::Q)), |a, c| a.guarded(Pending::Quit, c)),
+    act(icon::SLIDERS_HORIZONTAL, "settings-title", Some((CMD, Key::Comma)), |a, _| crate::settings::open(a)),
+    toggle_of("settings-names", |a| a.settings.tool_names, |a, _| a.settings.tool_names ^= true),
+    act(icon::ARROW_COUNTER_CLOCKWISE, "edit-undo", Some((CMD, Key::Z)), |a, _| a.undo()),
+    act(icon::ARROW_CLOCKWISE, "edit-redo", Some((CMD, Key::Y)), |a, _| a.redo()),
+    act(icon::COPY, "edit-copy", Some((CMD, Key::C)), |a, _| a.copy_selection()),
+    act(icon::SCISSORS, "edit-cut", Some((CMD, Key::X)), |a, _| a.cut_selection()),
+    act(icon::CLIPBOARD, "edit-paste", Some((CMD, Key::V)), |a, _| a.paste()),
+    act(icon::EYE_SLASH, "edit-hide", Some((NONE, Key::H)), |a, _| a.hide_selection()),
+    act(icon::EYE, "edit-show-all", Some((Modifiers::SHIFT, Key::H)), |a, _| a.show_all()),
+    act(icon::CUBE_FOCUS, "edit-isolate", Some((Modifiers::ALT, Key::H)), |a, _| a.isolate_selection()),
+    act(icon::LOCK_KEY, "edit-lock", Some((CMD, Key::L)), |a, _| a.lock_selection()),
+    act(icon::LOCK_KEY_OPEN, "edit-unlock-all", Some((CMD_SHIFT, Key::L)), |a, _| a.set_flag(Flag::Locked, None, false)),
+    act(icon::CUBE_TRANSPARENT, "edit-see-through", None, |a, _| a.see_through_selection()),
+    act(icon::EYE_CLOSED, "parts-all-hide", None, |a, _| a.set_flag(Flag::Hidden, None, true)),
+    act(icon::LOCK_SIMPLE, "parts-all-lock", None, |a, _| a.set_flag(Flag::Locked, None, true)),
+    act(icon::GHOST, "parts-all-see-through", None, |a, _| a.set_flag(Flag::SeeThrough, None, true)),
+    act(icon::SQUARE, "parts-all-solid", None, |a, _| a.set_flag(Flag::SeeThrough, None, false)),
+    act(icon::COPY_SIMPLE, "edit-duplicate", Some((CMD, Key::D)), |a, _| a.duplicate_selection()),
+    act(icon::TRASH, "edit-delete", Some((NONE, Key::Delete)), |a, _| a.delete_selection()),
+    act(icon::SELECTION_ALL, "edit-select-all", Some((CMD, Key::A)), |a, _| a.select_all()),
+    act(icon::CORNERS_OUT, "view-fit", Some((NONE, Key::F)), |a, _| a.zoom_fit()),
+    act(icon::SQUARES_FOUR, "view-four", Some((NONE, Key::Space)), |a, _| a.settings.four_views ^= true),
+    act(icon::BOUNDING_BOX, "look-corner", Some((NONE, Key::Num0)), |a, _| a.look_from(0)),
+    act(icon::NUMBER_ONE, "look-front", Some((NONE, Key::Num1)), |a, _| a.look_from(1)),
+    act(icon::NUMBER_TWO, "look-back", Some((NONE, Key::Num2)), |a, _| a.look_from(2)),
+    act(icon::NUMBER_THREE, "look-right", Some((NONE, Key::Num3)), |a, _| a.look_from(3)),
+    act(icon::NUMBER_FOUR, "look-left", Some((NONE, Key::Num4)), |a, _| a.look_from(4)),
+    act(icon::NUMBER_FIVE, "look-top", Some((NONE, Key::Num5)), |a, _| a.look_from(5)),
+    act(icon::NUMBER_SIX, "look-bottom", Some((NONE, Key::Num6)), |a, _| a.look_from(6)),
+    toggle_of("view-grid", |a| a.settings.show_grid, |a, _| a.settings.show_grid ^= true),
+    toggle_of("view-edges", |a| a.settings.show_edges, |a, _| a.settings.show_edges ^= true),
+    toggle_of("view-snap", |a| a.settings.snap, |a, _| a.settings.snap ^= true),
+    toggle_of("view-handles", |a| a.settings.show_handles, |a, _| a.settings.show_handles ^= true),
+    act(icon::PLUS, "workspace-add", None, |a, _| a.add_workspace()),
+    act(icon::MINUS, "workspace-remove", None, |a, _| a.remove_workspace(a.settings.workspace)),
+    act(icon::ARROW_U_UP_LEFT, "dock-reset", None, |a, _| crate::dock::usual_arrangement(a)),
+    toggle_of("window-side-panel", |a| a.settings.show_right_panel, |a, _| a.settings.show_right_panel ^= true),
+    toggle_of("window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
+    act(icon::BOOKS, "library-open", Some((NONE, Key::G)), |a, _| crate::library::toggle(a)),
+    act(icon::PENCIL_SIMPLE, "mode-edit", Some((NONE, Key::E)), |a, _| a.toggle_mode()),
+    act(icon::UNITE, "bool-union", Some((CMD, Key::U)), |a, _| a.combine(BoolOp::Add)),
+    act(icon::SUBTRACT, "bool-subtract", Some((CMD_SHIFT, Key::X)), |a, _| a.combine(BoolOp::Subtract)),
+    act(icon::INTERSECT, "bool-intersect", Some((CMD, Key::I)), |a, _| a.combine(BoolOp::Intersect)),
+    act(icon::EXCLUDE, "bool-separate", Some((CMD_SHIFT, Key::U)), |a, _| a.separate()),
+    act(icon::FLIP_HORIZONTAL, "mirror-x", None, |a, _| a.mirror(0)),
+    act(icon::ARROWS_IN_LINE_HORIZONTAL, "mirror-y", None, |a, _| a.mirror(1)),
+    act(icon::FLIP_VERTICAL, "mirror-z", None, |a, _| a.mirror(2)),
+    act(icon::ARROW_ARC_LEFT, "turn-x", None, |a, _| a.rotate_selection(0, 90.0)),
+    act(icon::ARROW_BEND_UP_RIGHT, "turn-y", None, |a, _| a.rotate_selection(1, 90.0)),
+    act(icon::ARROW_ARC_RIGHT, "turn-z", None, |a, _| a.rotate_selection(2, 90.0)),
+    act(icon::ARROW_LINE_DOWN, "tool-drop", None, |a, _| a.drop_to_plate()),
+    act(icon::DOTS_THREE_OUTLINE, "props-copies-make", None, |a, _| a.make_copies()),
+    act(icon::ARROWS_CLOCKWISE, "joint-add-hinge", None, |a, _| a.add_joint(JointKind::Hinge)),
+    act(icon::ARROWS_HORIZONTAL, "joint-add-slider", None, |a, _| a.add_joint(JointKind::Slider)),
+    toggle_of("clash-check", |a| a.check_clashes, |a, _| a.check_clashes ^= true),
+    act(icon::DOTS_NINE, "print-arrange", None, |a, _| crate::print::arrange(a)),
+    act(icon::ARROWS_SPLIT, "tool-split", None, |a, _| a.split_parts()),
+    act(icon::ERASER, "tool-clear-marks", None, |a, _| a.marks.clear()),
+    act(icon::DOWNLOAD_SIMPLE, "plugins-install", None, |a, _| a.install_plugin()),
+    act(icon::FOLDER, "plugins-open-folder", None, |a, _| a.open_plugins_folder()),
+    act(icon::RECYCLE, "plugins-reload", None, |a, _| a.reload_plugins()),
+    act(icon::MAGNIFYING_GLASS, "help-commands", Some((CMD, Key::K)), |a, _| toggle(a)),
+    act(icon::BOOK_OPEN, "help-manual", None, |a, _| crate::manual::open(a, "")),
+    act(icon::SIGNPOST, "help-tour", None, |a, _| a.show_tour = true),
+    act(icon::KEYBOARD, "help-shortcuts", Some((NONE, Key::F1)), |a, _| a.show_shortcuts = true),
+    act(icon::INFO, "help-about", None, |a, _| a.show_about = true),
 ];
 
-/// The mechanisms of the Add menu: name, command, and the usual sizes its
-/// form opens with.
-pub fn mechanisms() -> [(&'static str, &'static str, Value); 11] {
-    [
-        ("add-planetary", "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18})),
-        ("add-cam", "add_cam", json!({"base_radius": 12, "lift": 5})),
-        ("add-ratchet", "add_ratchet", json!({"teeth": 16, "diameter": 40})),
-        ("add-geneva", "add_geneva", json!({"slots": 6, "crank_radius": 15})),
-        ("add-pin-hinge", "add_pin_hinge", json!({"length": 40})),
-        ("add-dovetail", "add_dovetail", json!({"length": 30})),
-        ("add-boss", "add_boss", json!({"size": "M3"})),
-        ("add-escapement", "add_escapement", json!({"diameter": 40, "teeth": 30})),
-        ("add-four-bar", "add_four_bar", json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65})),
-        ("add-crank-slider", "add_crank_slider", json!({"crank": 12, "rod": 50})),
-        ("add-cam-follower", "add_cam_follower", json!({"direction": [1, 0, 0]})),
-    ]
+/// Commands that open the form of an API command: name, command and icon.
+const FORMS: &[(&str, &str, &str)] = &[
+    ("file-publish", "export_package", icon::PACKAGE),
+    ("add-hull", "add_hull", icon::DIAMOND),
+    ("add-rock", "add_rock", icon::MOUNTAINS),
+    ("modify-circle", "circular_copy", icon::CIRCLES_THREE),
+    ("modify-snap", "snap_parts", icon::STACK_SIMPLE),
+    ("modify-cut-plane", "cut_plane", icon::KNIFE),
+    ("modify-cut-clearance", "cut_with_clearance", icon::STAMP),
+    ("joint-ball", "add_ball_joint", icon::BASEBALL),
+    ("joint-link", "link_joints", icon::LINK),
+    ("joint-unlink", "unlink_joint", icon::LINK_BREAK),
+    ("joint-attach", "set_parent", icon::PAPERCLIP),
+    ("print-parts", "parts_list", icon::LIST_BULLETS),
+    ("print-material", "recommend_material", icon::FLASK),
+    ("print-fits", "fit_clearance", icon::GAUGE),
+    ("print-gap-between", "measure_gap", icon::ARROWS_OUT_LINE_HORIZONTAL),
+];
+
+/// The usual values a form opens with.
+pub fn usual(key: &str) -> Value {
+    match key {
+        "add-planetary" => json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18}),
+        "add-cam" => json!({"base_radius": 12, "lift": 5}),
+        "add-ratchet" => json!({"teeth": 16, "diameter": 40}),
+        "add-geneva" => json!({"slots": 6, "crank_radius": 15}),
+        "add-pin-hinge" => json!({"length": 40}),
+        "add-dovetail" => json!({"length": 30}),
+        "add-boss" => json!({"size": "M3", "kind": "self_tap"}),
+        "add-insert" => json!({"size": "M3", "kind": "heat_set"}),
+        "add-escapement" => json!({"diameter": 40, "teeth": 30}),
+        "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65}),
+        "add-crank-slider" => json!({"crank": 12, "rod": 50}),
+        "add-cam-follower" => json!({"direction": [1, 0, 0]}),
+        "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10]}),
+        "add-fan" => json!({"size": 40, "position": [0, 0, 25], "grille": true}),
+        "add-spring" => json!({"kind": "leaf", "thickness": 1.2, "width": 8, "length": 40, "material": "petg", "movement": 3}),
+        "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
+        "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
+        "add-rock" => json!({"size": [40, 30, 20]}),
+        "modify-circle" => json!({"count": 3}),
+        "modify-snap" => json!({"side": "top"}),
+        "modify-cut-plane" => json!({"offset": 10}),
+        "modify-cut-clearance" => json!({"clearance": 0.2}),
+        "joint-ball" => json!({"center": [0, 0, 10]}),
+        _ => json!({}),
+    }
+}
+
+/// Commands of the API that the window does in its own way: the command and
+/// the home of what does it here. Their raw forms are marked Advanced.
+const COVERED: &[(&str, &str)] = &[
+    ("list_parts", "window-side-panel"),
+    ("get_part", "window-side-panel"),
+    ("update_part", "window-side-panel"),
+    ("set_material", "window-side-panel"),
+    ("list_materials", "print-material"),
+    ("estimate_strength", "window-side-panel"),
+    ("cut_fastener_holes", "window-side-panel"),
+    ("add_box", "tool-box"),
+    ("add_cylinder", "tool-cylinder"),
+    ("add_sphere", "tool-sphere"),
+    ("add_pyramid", "tool-pyramid"),
+    ("add_extrusion", "tool-polygon"),
+    ("add_text", "tool-text"),
+    ("add_fastener", "add-bolt"),
+    ("fastener_info", "add-bolt"),
+    ("add_gear", "add-gear"),
+    ("add_gear_pair", "add-gear"),
+    ("gear_info", "add-gear"),
+    ("delete_parts", "edit-delete"),
+    ("duplicate_parts", "edit-duplicate"),
+    ("list_elements", "mode-edit"),
+    ("chamfer_edges", "mode-edit"),
+    ("fillet_edges", "mode-edit"),
+    ("push_pull_face", "mode-edit"),
+    ("move_elements", "mode-edit"),
+    ("split_edge", "mode-edit"),
+    ("combine", "bool-union"),
+    ("separate", "bool-separate"),
+    ("add_joint", "joint-add-hinge"),
+    ("set_joint", "window-side-panel"),
+    ("remove_joint", "window-side-panel"),
+    ("list_joints", "window-side-panel"),
+    ("list_devices", "add-device"),
+    ("device_info", "add-device"),
+    ("add_device", "add-device"),
+    ("add_enclosure", "add-device"),
+    ("fit_device", "add-device"),
+    ("check_fit", "clash-check"),
+    ("check_mesh", "file-print"),
+    ("check_overhangs", "file-print"),
+    ("check_clearance", "file-print"),
+    ("check_thin_walls", "file-print"),
+    ("export", "file-export"),
+    ("export_by_colour", "file-export"),
+    ("list_export_formats", "file-export"),
+    ("split_parts", "tool-split"),
+    ("mirror_parts", "mirror-x"),
+    ("arrange_plate", "print-arrange"),
+    ("import_mesh", "file-import-mesh"),
+    ("set_visibility", "edit-hide"),
+    ("animate", "file-record-turntable"),
+    ("drawing_sheet", "file-drawing"),
+];
+
+/// A command as the menus, the ring and the keys use it.
+pub struct Command {
+    pub icon: &'static str,
+    /// For a setting that is on or off: whether it is on.
+    pub on: Option<fn(&App) -> bool>,
+    pub run: Run,
+}
+
+/// The command with this name, wherever it comes from.
+pub fn by_key(key: &str) -> Option<Command> {
+    if let Some(a) = ACTIONS.iter().find(|a| a.key == key) {
+        return Some(Command { icon: a.icon, on: a.on, run: Box::new(a.run) });
+    }
+    if let Some(t) = TOOLS.iter().find(|t| t.key == key) {
+        return Some(Command { icon: t.icon, on: None, run: Box::new(|a, _| a.set_tool(t.tool)) });
+    }
+    if let Some((name, tool, icon)) = FORMS.iter().copied().find(|f| f.0 == key) {
+        return Some(Command { icon, on: None, run: Box::new(move |a, _| open_form(a, tool, &usual(name))) });
+    }
+    let thing = crate::library::THINGS.iter().find(|t| t.key == key)?;
+    Some(Command { icon: thing.icon, on: None, run: Box::new(|a, _| crate::library::open(a, thing.key)) })
+}
+
+/// Run a command by name, or say why it cannot be used.
+pub fn run(app: &mut App, ctx: &egui::Context, key: &str) {
+    if let Some(why) = why_not(app, key) {
+        app.toast(why, ToastKind::Info);
+    } else if let Some(command) = by_key(key) {
+        (command.run)(app, ctx);
+    }
+}
+
+/// The names of all commands, in the order of the tables.
+pub fn all_keys() -> Vec<&'static str> {
+    let own = ACTIONS.iter().map(|a| a.key).chain(TOOLS.iter().map(|t| t.key));
+    own.chain(FORMS.iter().map(|f| f.0)).chain(crate::library::THINGS.iter().map(|t| t.key)).collect()
+}
+
+/// The command of the window that does what this command of the API does.
+#[cfg(test)]
+pub fn home_of_tool(tool: &str) -> Option<&'static str> {
+    let form = FORMS.iter().find(|f| f.1 == tool).map(|f| f.0);
+    form.or_else(|| crate::library::thing_of_tool(tool)).or_else(|| COVERED.iter().find(|c| c.0 == tool).map(|c| c.1))
+}
+
+/// The key a command has before anyone changes it.
+pub fn usual_key(key: &str) -> Shortcut {
+    match ACTIONS.iter().find(|a| a.key == key) {
+        Some(a) => a.shortcut,
+        None => TOOLS.iter().find(|t| t.key == key).and_then(|t| t.shortcut).map(|k| (NONE, k)),
+    }
+}
+
+/// The key a command has now. An empty text in the settings means none.
+pub fn key_of(app: &App, key: &str) -> Shortcut {
+    match app.settings.keys.get(key) {
+        Some(text) => read_key(text),
+        None => usual_key(key),
+    }
+}
+
+/// A key as it is shown: "Ctrl+," rather than "Ctrl+Comma".
+pub fn key_text(ctx: &egui::Context, mods: Modifiers, key: Key) -> String {
+    let text = ctx.format_shortcut(&KeyboardShortcut::new(mods, key));
+    match key {
+        Key::Comma => text.replace(key.name(), ","),
+        Key::Period => text.replace(key.name(), "."),
+        _ => text,
+    }
+}
+
+/// "Ctrl+Shift+X", the same on every system, for the settings file.
+pub fn write_key(mods: Modifiers, key: Key) -> String {
+    let mut text = String::new();
+    for (held, name) in [(mods.command || mods.ctrl, "Ctrl+"), (mods.alt, "Alt+"), (mods.shift, "Shift+")] {
+        if held {
+            text.push_str(name);
+        }
+    }
+    text + key.name()
+}
+
+pub fn read_key(text: &str) -> Shortcut {
+    let mut mods = NONE;
+    let mut rest = text;
+    for (name, held) in [("Ctrl+", CMD), ("Alt+", Modifiers::ALT), ("Shift+", Modifiers::SHIFT)] {
+        if let Some(after) = rest.strip_prefix(name) {
+            mods = mods | held;
+            rest = after;
+        }
+    }
+    Key::from_name(rest).map(|k| (mods, k))
+}
+
+/// Every command that has a key, those with more held down first: Ctrl+S
+/// would otherwise take Ctrl+Shift+S.
+pub fn keys(app: &App) -> Vec<(&'static str, Modifiers, Key)> {
+    let mut list: Vec<_> = all_keys().into_iter().filter_map(|name| key_of(app, name).map(|(m, k)| (name, m, k))).collect();
+    list.sort_by_key(|(_, m, _)| std::cmp::Reverse(u8::from(m.command) + u8::from(m.alt) + u8::from(m.shift)));
+    list
 }
 
 /// Why the menu item with this locale key cannot be used now, as a short
@@ -198,15 +409,19 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "edit-undo" => (!app.can_undo(), "why-nothing-to-undo"),
         "edit-redo" => (!app.can_redo(), "why-nothing-to-redo"),
         "edit-paste" => (app.clipboard.is_empty(), "why-nothing-copied"),
-        "edit-copy" | "edit-cut" | "edit-hide" | "edit-isolate" | "edit-duplicate" | "edit-delete" | "edit-lock" | "edit-see-through" | "tool-drop" => (chosen == 0, "why-select-any"),
+        "edit-copy" | "edit-cut" | "edit-hide" | "edit-isolate" | "edit-duplicate" | "edit-delete" | "edit-lock" | "edit-see-through" | "tool-drop" | "props-copies-make" | "mirror-x" | "mirror-y" | "mirror-z" | "turn-x" | "turn-y" | "turn-z" | "modify-circle" | "joint-attach" => (chosen == 0, "why-select-any"),
         // Only what was combined can be taken apart.
         "bool-separate" => (!app.doc.parts.iter().any(|p| app.selection.contains(&p.id) && matches!(p.shape, Shape::Group { .. })), "why-not-combined"),
-        "bool-union" | "bool-subtract" | "bool-intersect" => (chosen < 2, "why-select-two"),
-        "joint-add-hinge" | "joint-add-slider" => (chosen != 1, "why-select-one"),
-        "file-record-turntable" | "file-record-video" | "file-drawing" | "file-export" | "file-export-again" | "tool-split" => (app.doc.parts.is_empty(), "why-no-parts"),
+        "bool-union" | "bool-subtract" | "bool-intersect" | "modify-snap" | "modify-cut-clearance" | "joint-ball" | "print-gap-between" => (chosen < 2, "why-select-two"),
+        "joint-add-hinge" | "joint-add-slider" | "modify-cut-plane" | "add-connector" | "add-fan" => (chosen != 1, "why-select-one"),
+        "file-record-turntable" | "file-record-video" | "file-drawing" | "file-export" | "file-export-again" | "file-publish" | "tool-split" | "print-arrange" | "print-parts" | "mode-edit" => (app.doc.parts.is_empty(), "why-no-parts"),
         "parts-all-hide" | "parts-all-lock" | "parts-all-see-through" => (app.doc.parts.is_empty(), "why-no-parts"),
         "edit-unlock-all" => (!app.doc.parts.iter().any(|p| p.locked), "why-none-locked"),
         "parts-all-solid" => (!app.doc.parts.iter().any(|p| p.see_through), "why-none-see-through"),
+        "workspace-remove" => (app.settings.workspaces.len() < 2, "why-last-layout"),
+        "joint-link" => (app.doc.joints.len() < 2, "why-two-joints"),
+        "joint-unlink" => (app.doc.links.is_empty(), "why-no-links"),
+        "add-cam-follower" => (app.doc.joints.is_empty(), "why-no-cam"),
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),
         "file-recent-clear" => (app.settings.recent.is_empty(), "why-no-recent"),
         "file-open-in-slicer" => (app.slicers.is_empty(), "file-slicer-none"),
@@ -221,7 +436,7 @@ struct Entry {
     /// What it is remembered by in the list of recent commands.
     id: String,
     name: String,
-    /// The menu it is in. Empty for a command that is only here.
+    /// Where it is, in words.
     place: String,
     about: String,
     /// Its name in this language and in English, as compared with the query.
@@ -236,8 +451,9 @@ struct Entry {
 
 impl Entry {
     /// `name` gives the name in the language with the given code.
-    fn new(lang: &str, menu: &str, id: impl Into<String>, name: impl Fn(&str) -> String, run: impl Fn(&mut App, &egui::Context) + 'static) -> Entry {
-        let place = if menu.is_empty() { String::new() } else { tr_in(lang, menu) };
+    /// `home` is the command or submenu it is found under.
+    fn new(lang: &str, home: &str, id: impl Into<String>, name: impl Fn(&str) -> String, run: impl Fn(&mut App, &egui::Context) + 'static) -> Entry {
+        let place = if home.is_empty() { tr_in(lang, "cmd-advanced") } else { crate::menus::home(lang, home) };
         let names = [fold(&name(lang)), fold(&name("en"))];
         let words = format!("{} {} {}", names[0], names[1], fold(&place));
         Entry { id: id.into(), name: name(lang), place, about: String::new(), names, words, shortcut: None, on: None, why: None, run: Box::new(run) }
@@ -285,18 +501,25 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
         move |l: &str| format!("{}: {item}", tr_in(l, &menu))
     };
     let both = |menu: &'static str, key: &'static str| move |l: &str| format!("{}: {}", tr_in(l, menu), tr_in(l, key));
+    let specs = gp_kernel::api::tools();
     let mut list = Vec::new();
 
-    for t in TOOLS {
-        let menu = match t.group {
-            0 if t.key == "tool-measure" => "menu-tools",
-            0 => "dock-tools",
-            _ => "menu-add",
+    for key in all_keys() {
+        let Some(command) = by_key(key) else { continue };
+        let on = match TOOLS.iter().find(|t| t.key == key) {
+            Some(t) => lit(app.tool == t.tool),
+            None => command.on.map(|on| on(app)),
         };
-        list.push(Entry::new(lang, menu, t.key, |l| tr_in(l, t.key), |a, _| a.set_tool(t.tool)).shortcut(t.shortcut.map(|k| (NONE, k))).on(lit(app.tool == t.tool)));
-    }
-    for c in ACTIONS {
-        list.push(Entry::new(lang, c.menu, c.key, |l| tr_in(l, c.key), c.run).shortcut(c.shortcut).on(c.on.map(|on| on(app))).why(why_not(app, c.key)));
+        // This one is named after what it changes to.
+        let name = if key == "view-four" && app.settings.four_views { "view-single" } else { key };
+        let mut entry = Entry::new(lang, key, key, |l| tr_in(l, name), command.run).shortcut(key_of(app, key)).on(on).why(why_not(app, key));
+        // A form is also found by the words of what it does.
+        let form = FORMS.iter().find(|f| f.0 == key).map(|f| f.1).or_else(|| crate::library::tool_of(key));
+        if let Some(spec) = form.and_then(|tool| specs.iter().find(|s| s.name == tool)) {
+            let (name, about) = named(lang, spec.name, spec.description);
+            entry = entry.about(about).also(&name).also(&label(spec.name)).also(spec.description);
+        }
+        list.push(entry);
     }
 
     // File: recent projects, slicers, and the formats three ways.
@@ -304,44 +527,41 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
         let file = std::path::PathBuf::from(path);
         let name = file.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
         let why = (!file.exists()).then(|| tr("why-file-missing"));
-        list.push(Entry::new(lang, "menu-file", format!("file-recent:{path}"), under("file-recent", name), move |a, _| a.load(&file)).about(path).why(why));
+        list.push(Entry::new(lang, "file-recent", format!("file-recent:{path}"), under("file-recent", name), move |a, _| a.load(&file)).about(path).why(why));
     }
     if app.slicers.is_empty() {
-        list.push(Entry::new(lang, "menu-file", "file-open-in-slicer", |l| tr_in(l, "file-open-in-slicer"), |_, _| {}).why(why_not(app, "file-open-in-slicer")));
+        list.push(Entry::new(lang, "file-open-in-slicer", "file-open-in-slicer", |l| tr_in(l, "file-open-in-slicer"), |_, _| {}).why(why_not(app, "file-open-in-slicer")));
     }
     for (index, slicer) in app.slicers.iter().enumerate() {
-        list.push(Entry::new(lang, "menu-file", format!("file-open-in-slicer:{}", slicer.name), under("file-open-in-slicer", slicer.name.to_owned()), move |a, _| a.open_in_slicer(index)).about(&tr_in(lang, "file-slicer-hint")));
+        list.push(Entry::new(lang, "file-open-in-slicer", format!("file-open-in-slicer:{}", slicer.name), under("file-open-in-slicer", slicer.name.to_owned()), move |a, _| a.open_in_slicer(index)).about(&tr_in(lang, "file-slicer-hint")));
     }
     // The Export window with something already chosen in it.
     for (_, ext, _) in &FORMATS {
         let upper = ext.to_uppercase();
         let why = || why_not(app, "file-export");
-        list.push(Entry::new(lang, "menu-file", format!("file-export-as:{ext}"), under("file-export-other", format!("{upper}…")), |a, _| open_with(a, ext, Files::One, false)).about(&tr_in(lang, &format!("format-{ext}"))).why(why()));
-        list.push(Entry::new(lang, "menu-file", format!("file-export-each:{ext}"), under("file-export-each", upper.clone()), |a, _| open_with(a, ext, Files::PerPart, false)).why(why()));
-        list.push(Entry::new(lang, "menu-file", format!("file-export-pack:{ext}"), under("file-export-pack", upper), |a, _| open_with(a, ext, Files::PerPart, true)).why(why()));
+        list.push(Entry::new(lang, "file-export", format!("file-export-as:{ext}"), under("file-export-other", format!("{upper}…")), |a, _| open_with(a, ext, Files::One, false)).about(&tr_in(lang, &format!("format-{ext}"))).why(why()));
+        list.push(Entry::new(lang, "file-export", format!("file-export-each:{ext}"), under("file-export-each", upper.clone()), |a, _| open_with(a, ext, Files::PerPart, false)).why(why()));
+        list.push(Entry::new(lang, "file-export", format!("file-export-pack:{ext}"), under("file-export-pack", upper), |a, _| open_with(a, ext, Files::PerPart, true)).why(why()));
     }
-    list.push(Entry::new(lang, "menu-file", "file-export-colours", |l| tr_in(l, "file-export-colours"), |a, _| open_with(a, "stl", Files::PerColour, false)).why(why_not(app, "file-export")));
-    list.push(Entry::new(lang, "menu-file", "file-export-bambu", |l| tr_in(l, "file-export-bambu"), |a, _| open_with(a, crate::exporting::BAMBU, Files::One, false)).about(&tr_in(lang, "format-bambu")).why(why_not(app, "file-export-bambu")));
+    list.push(Entry::new(lang, "file-export", "file-export-colours", |l| tr_in(l, "file-export-colours"), |a, _| open_with(a, "stl", Files::PerColour, false)).why(why_not(app, "file-export")));
+    list.push(Entry::new(lang, "file-export", "file-export-bambu", |l| tr_in(l, "file-export-bambu"), |a, _| open_with(a, crate::exporting::BAMBU, Files::One, false)).about(&tr_in(lang, "format-bambu")).why(why_not(app, "file-export-bambu")));
 
-    // View: the menu item is named after what it changes to.
-    let other = if app.settings.four_views { "view-single" } else { "view-four" };
-    list.push(Entry::new(lang, "menu-view", "view-four", |l| tr_in(l, other), |a, _| a.settings.four_views ^= true).shortcut(Some((NONE, Key::Space))));
     for kind in ViewKind::ALL {
         let on = lit(app.views[app.active_view].kind == kind);
-        list.push(Entry::new(lang, "menu-view", kind.key(), |l| tr_in(l, kind.key()), move |a, _| a.views[a.active_view].kind = kind).on(on));
+        list.push(Entry::new(lang, "view-kind", kind.key(), |l| tr_in(l, kind.key()), move |a, _| a.views[a.active_view].kind = kind).on(on));
     }
     for step in crate::ui::GRID_STEPS {
         let on = lit(app.settings.snap && app.settings.grid_step == step);
-        list.push(Entry::new(lang, "menu-view", format!("grid-step:{step}"), under("grid-menu", format!("{step} mm")), move |a, _| a.set_grid(step)).on(on));
+        list.push(Entry::new(lang, "grid-menu", format!("grid-step:{step}"), under("grid-menu", format!("{step} mm")), move |a, _| a.set_grid(step)).on(on));
     }
-    list.push(Entry::new(lang, "menu-view", "view-layout-one", both("view-layout", "view-layout-one"), |a, _| a.settings.four_views = false).on(lit(!app.settings.four_views)));
+    list.push(Entry::new(lang, "view-layout", "view-layout-one", both("view-layout", "view-layout-one"), |a, _| a.settings.four_views = false).on(lit(!app.settings.four_views)));
     for layout in ViewLayout::ALL {
         let on = lit(app.settings.four_views && app.settings.view_layout == layout);
         let run = move |a: &mut App, _: &egui::Context| {
             a.settings.view_layout = layout;
             a.settings.four_views = true;
         };
-        list.push(Entry::new(lang, "menu-view", layout.key(), both("view-layout", layout.key()), run).on(on));
+        list.push(Entry::new(lang, "view-layout", layout.key(), both("view-layout", layout.key()), run).on(on));
     }
 
     // Plugins, each command with the name of its plugin.
@@ -358,7 +578,7 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     for module in MODULES {
         let slot = app.settings.dock.slot(module);
         let mut piece = |key: &'static str, on: Option<bool>, run: Run| {
-            list.push(Entry::new(lang, "menu-window", format!("{}:{key}", module.key()), both(module.key(), key), run).on(on));
+            list.push(Entry::new(lang, "view-panels", format!("{}:{key}", module.key()), both(module.key(), key), run).on(on));
         };
         for place in Place::SHOWN {
             piece(place.key(), lit(slot.place == place), Box::new(move |a, _| a.settings.dock.put(module, place)));
@@ -373,32 +593,22 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
         }
     }
     for (index, w) in app.settings.workspaces.iter().enumerate() {
-        list.push(Entry::new(lang, "menu-window", format!("workspace:{}", w.name), under("workspace", w.name.clone()), move |a, _| a.set_workspace(index)).on(lit(app.settings.workspace == index)));
+        list.push(Entry::new(lang, "workspace", format!("workspace:{}", w.name), under("workspace", w.name.clone()), move |a, _| a.set_workspace(index)).on(lit(app.settings.workspace == index)));
     }
     for theme in &app.themes {
         let id = theme.id.clone();
-        list.push(Entry::new(lang, "menu-window", format!("window-theme:{id}"), under("window-theme", theme.name.clone()), move |a, c| a.set_theme(c, &id)).on(lit(app.settings.theme == theme.id)));
+        list.push(Entry::new(lang, "window-theme", format!("window-theme:{id}"), under("window-theme", theme.name.clone()), move |a, c| a.set_theme(c, &id)).on(lit(app.settings.theme == theme.id)));
     }
     for (code, name, _) in LANGUAGES {
-        list.push(Entry::new(lang, "menu-window", format!("window-language:{code}"), under("window-language", name.to_owned()), move |a, _| a.set_language(code)).on(lit(app.settings.language == code)));
+        list.push(Entry::new(lang, "window-language", format!("window-language:{code}"), under("window-language", name.to_owned()), move |a, _| a.set_language(code)).on(lit(app.settings.language == code)));
     }
 
-    // The commands of the API, each with its form. A mechanism has one
-    // entry, which opens the form with the usual sizes as the menu does.
-    let mechanisms = mechanisms();
-    for spec in gp_kernel::api::tools() {
-        if HIDDEN.contains(&spec.name) {
-            continue;
-        }
+    // What the window does in its own way can also be done by its raw form,
+    // for those who write scripts.
+    for spec in specs.iter().filter(|s| COVERED.iter().any(|c| c.0 == s.name)) {
         let tool = spec.name;
-        let (name, about) = named(lang, tool, spec.description);
-        let entry = match mechanisms.iter().find(|m| m.1 == tool) {
-            Some((key, _, sizes)) => {
-                let sizes = sizes.clone();
-                Entry::new(lang, "menu-add", *key, |l| format!("{}…", tr_in(l, key)), move |a, _| open_form(a, tool, &sizes)).also(&name)
-            }
-            None => Entry::new(lang, "", format!("form:{tool}"), |l| format!("{}…", named(l, tool, "").0), move |a, _| open_form(a, tool, &json!({}))),
-        };
+        let (_, about) = named(lang, tool, spec.description);
+        let entry = Entry::new(lang, "", format!("form:{tool}"), |l| format!("{}…", named(l, tool, "").0), move |a, _| open_form(a, tool, &json!({})));
         list.push(entry.about(about).also(&label(tool)).also(spec.description));
     }
     list
@@ -437,7 +647,7 @@ fn suggestions(app: &App, list: &[Entry]) -> (Vec<usize>, usize) {
     let mut rows: Vec<usize> = app.settings.recent_commands.iter().filter_map(|id| at(id)).collect();
     let recent = rows.len();
     let drawing = TOOLS.iter().filter(|t| t.group > 0).map(|t| t.key);
-    for row in drawing.chain(["add-gear", "add-fastener", "add-device"]).filter_map(at) {
+    for row in drawing.chain(["library-open", "add-gear", "add-bolt", "add-device"]).filter_map(at) {
         if !rows.contains(&row) {
             rows.push(row);
         }
@@ -520,7 +730,14 @@ fn as_text(kind: Kind, v: &Value) -> String {
 
 /// Open the form for one command, with some inputs already filled in.
 pub fn open_form(app: &mut App, tool: &str, defaults: &Value) {
-    let Some(spec) = gp_kernel::api::tools().into_iter().find(|t| t.name == tool) else { return };
+    if let Some(form) = make_form(app, tool, defaults) {
+        app.command.form = Some(form);
+        app.command.open = false;
+    }
+}
+
+pub fn make_form(app: &App, tool: &str, defaults: &Value) -> Option<Form> {
+    let spec = gp_kernel::api::tools().into_iter().find(|t| t.name == tool)?;
     let required: Vec<&str> = spec.input_schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let mut inputs: Vec<Input> = spec.input_schema["properties"]
         .as_object()
@@ -544,18 +761,22 @@ pub fn open_form(app: &mut App, tool: &str, defaults: &Value) {
             };
             // What is selected is what the command most likely means.
             if input.text.is_empty() && !app.selection.is_empty() {
-                if kind == Kind::Ids && (input.required || name == "ids") {
+                if kind == Kind::Ids && name == "tools" {
+                    // The first part is what they are cut from.
+                    input.text = app.selection[1..].iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+                } else if kind == Kind::Ids && (input.required || name == "ids") {
                     input.text = app.selection.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-                } else if kind == Kind::Integer && input.required && ["part", "body", "id"].contains(&name.as_str()) {
+                } else if kind == Kind::Integer && input.required && ["part", "body", "id", "a", "ball_part"].contains(&name.as_str()) {
                     input.text = app.selection[0].to_string();
+                } else if let (Kind::Integer, true, Some(second)) = (kind, ["to", "b", "socket_part"].contains(&name.as_str()), app.selection.get(1)) {
+                    input.text = second.to_string();
                 }
             }
             input
         })
         .collect();
     inputs.sort_by_key(|i| !i.required);
-    app.command.form = Some(Form { tool: spec.name, about: named(crate::i18n::language(), spec.name, spec.description).1, reads: spec.read_only, inputs, result: String::new() });
-    app.command.open = false;
+    Some(Form { tool: spec.name, about: named(crate::i18n::language(), spec.name, spec.description).1, reads: spec.read_only, inputs, result: String::new() })
 }
 
 fn numbers(text: &str) -> Option<Vec<f64>> {
@@ -621,7 +842,7 @@ fn row(ui: &mut Ui, entry: &Entry, chosen: bool) -> egui::Response {
     let note = entry.why.as_ref().unwrap_or(&entry.place);
     let mut button = egui::Button::selectable(chosen, (format!("{mark}{}", entry.name), RichText::new(note).weak().small())).truncate();
     if let Some((mods, key)) = entry.shortcut {
-        button = button.shortcut_text(ui.ctx().format_shortcut(&KeyboardShortcut::new(mods, key)));
+        button = button.shortcut_text(key_text(ui.ctx(), mods, key));
     }
     let row = ui.add_enabled(entry.why.is_none(), button);
     match &entry.why {
@@ -699,92 +920,107 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     let Some(mut form) = app.command.form.take() else { return };
     let mut open = !ctx.input(|i| i.key_pressed(Key::Escape));
-    let mut run = false;
+    let mut done = false;
     egui::Window::new(format!("{}  {}", icon::TERMINAL_WINDOW, title(form.tool))).id(egui::Id::unique("command-form")).frame(frame).collapsible(false).resizable(false).open(&mut open).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).show(&ctx, |ui| {
         ui.set_max_width(460.0);
-        ui.label(RichText::new(form.about).weak());
-        ui.add_space(6.0);
-        egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-            egui::Grid::new("command-inputs").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                for input in &mut form.inputs {
-                    let name = label(&input.name);
-                    let label = if input.required { RichText::new(format!("{name} *")).strong() } else { RichText::new(name) };
-                    ui.label(label).on_hover_text(input.about.as_str());
-                    ui.horizontal(|ui| match input.kind {
-                        Kind::Flag => {
-                            for (value, key) in [(0, "cmd-default"), (1, "cmd-yes"), (2, "cmd-no")] {
-                                ui.selectable_value(&mut input.choice, value, tr(key));
+        done = form_body(app, ui, &mut form);
+    });
+    if open && !done {
+        app.command.form = Some(form);
+    }
+}
+
+/// The inputs of a command, its result and its button. True once it has
+/// been done and there is no more to do with it.
+pub fn form_body(app: &mut App, ui: &mut Ui, form: &mut Form) -> bool {
+    let mut run = false;
+    let mut done = false;
+    ui.label(RichText::new(form.about).weak());
+    ui.add_space(6.0);
+    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+        egui::Grid::new("command-inputs").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            for input in &mut form.inputs {
+                let name = label(&input.name);
+                let label = if input.required { RichText::new(format!("{name} *")).strong() } else { RichText::new(name) };
+                ui.label(label).on_hover_text(input.about.as_str());
+                ui.horizontal(|ui| match input.kind {
+                    Kind::Flag => {
+                        for (value, key) in [(0, "cmd-default"), (1, "cmd-yes"), (2, "cmd-no")] {
+                            ui.selectable_value(&mut input.choice, value, tr(key));
+                        }
+                    }
+                    Kind::Choice => {
+                        let shown = if input.text.is_empty() { tr("cmd-default") } else { input.text.clone() };
+                        egui::ComboBox::from_id_salt(("command-choice", input.name.as_str())).width(150.0).selected_text(shown).show_ui(ui, |ui| {
+                            if !input.required {
+                                ui.selectable_value(&mut input.text, String::new(), tr("cmd-default"));
+                            }
+                            for option in input.options.iter().filter(|o| !o.is_empty()) {
+                                ui.selectable_value(&mut input.text, option.clone(), option.as_str());
+                            }
+                        }).response.on_hover_text(input.about.as_str());
+                    }
+                    Kind::File | Kind::Folder => {
+                        ui.add(egui::TextEdit::singleline(&mut input.text).desired_width(200.0));
+                        if ui.button(tr("cmd-browse")).clicked() {
+                            if let Some(path) = browse(form.tool, input) {
+                                input.text = path;
                             }
                         }
-                        Kind::Choice => {
-                            let shown = if input.text.is_empty() { tr("cmd-default") } else { input.text.clone() };
-                            egui::ComboBox::from_id_salt(("command-choice", input.name.as_str())).width(150.0).selected_text(shown).show_ui(ui, |ui| {
-                                if !input.required {
-                                    ui.selectable_value(&mut input.text, String::new(), tr("cmd-default"));
-                                }
-                                for option in input.options.iter().filter(|o| !o.is_empty()) {
-                                    ui.selectable_value(&mut input.text, option.clone(), option.as_str());
-                                }
-                            }).response.on_hover_text(input.about.as_str());
-                        }
-                        Kind::File | Kind::Folder => {
-                            ui.add(egui::TextEdit::singleline(&mut input.text).desired_width(200.0));
-                            if ui.button(tr("cmd-browse")).clicked() {
-                                if let Some(path) = browse(form.tool, input) {
-                                    input.text = path;
-                                }
-                            }
-                        }
-                        kind => {
-                            let hint = match kind {
-                                Kind::Vec3 => "x, y, z",
-                                Kind::Ids => "1, 2, 3",
-                                Kind::Json if input.about.contains("[[") => "[[0, 0, 0], [10, 0, 0]]",
-                                Kind::Json => "[\"a\", \"b\"]",
-                                _ => "",
-                            };
-                            ui.add(egui::TextEdit::singleline(&mut input.text).hint_text(hint).desired_width(if matches!(kind, Kind::Number | Kind::Integer) { 90.0 } else { 240.0 })).on_hover_text(input.about.as_str());
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-        });
-        if !form.result.is_empty() {
-            ui.add_space(6.0);
-            ui.label(RichText::new(tr("cmd-result")).weak().small());
-            egui::ScrollArea::vertical().id_salt("command-result").max_height(180.0).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut form.result.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
-            });
-        }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("cmd-required")).weak().small());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if crate::ui::primary_button(ui, &app.skin, &tr(if form.reads { "cmd-run" } else { "cmd-apply" })).clicked() {
-                    run = true;
-                }
-            });
+                    }
+                    kind => {
+                        let hint = match kind {
+                            Kind::Vec3 => "x, y, z",
+                            Kind::Ids => "1, 2, 3",
+                            Kind::Json if input.about.contains("[[") => "[[0, 0, 0], [10, 0, 0]]",
+                            Kind::Json => "[\"a\", \"b\"]",
+                            _ => "",
+                        };
+                        ui.add(egui::TextEdit::singleline(&mut input.text).hint_text(hint).desired_width(if matches!(kind, Kind::Number | Kind::Integer) { 90.0 } else { 240.0 })).on_hover_text(input.about.as_str());
+                    }
+                });
+                ui.end_row();
+            }
         });
     });
+    if !form.result.is_empty() {
+        ui.add_space(6.0);
+        ui.label(RichText::new(tr("cmd-result")).weak().small());
+        egui::ScrollArea::vertical().id_salt("command-result").max_height(180.0).show(ui, |ui| {
+            ui.add(egui::TextEdit::multiline(&mut form.result.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
+        });
+    }
+    ui.add_space(8.0);
+    if form.inputs.iter().any(|i| i.required) {
+        ui.add(egui::Label::new(RichText::new(tr("cmd-required")).weak().small()).wrap());
+        ui.add_space(4.0);
+    }
+    let does = if form.reads {
+        "cmd-run"
+    } else if form.tool.starts_with("add_") || form.tool.starts_with("import_") {
+        "fastener-add"
+    } else {
+        "cmd-apply"
+    };
+    if crate::ui::primary_button(ui, &app.skin, &tr(does)).clicked() {
+        run = true;
+    }
     if run {
-        match arguments(&form) {
+        match arguments(form) {
             Err(name) => app.toast(trf("cmd-bad-input", &[&label(&name)]), ToastKind::Bad),
             Ok(args) => {
-                if let Some(done) = app.run_command(form.tool, args) {
-                    form.result = serde_json::to_string_pretty(&done).unwrap_or_default();
+                if let Some(answer) = app.run_command(form.tool, args) {
+                    form.result = serde_json::to_string_pretty(&answer).unwrap_or_default();
                     if !form.reads {
                         // Done: a second Apply would do it twice.
                         app.toast(trf("cmd-done", &[&title(form.tool)]), ToastKind::Good);
-                        open = false;
+                        done = true;
                     }
                 }
             }
         }
     }
-    if open {
-        app.command.form = Some(form);
-    }
+    done
 }
 
 /// Ctrl+K opens the search with the keyboard in it.
@@ -796,14 +1032,13 @@ pub fn toggle(app: &mut App) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     #[test]
     fn every_window_command_has_a_name_and_every_tool_gets_inputs() {
         for c in ACTIONS {
             assert_ne!(tr(c.key), c.key, "no text for {}", c.key);
-            assert_ne!(tr(c.menu), c.menu, "no text for {}", c.menu);
         }
         for spec in gp_kernel::api::tools() {
             for (name, prop) in spec.input_schema["properties"].as_object().unwrap() {
@@ -851,7 +1086,7 @@ mod tests {
     }
 
     /// An app in a folder of its own, with one plugin, slicer and recent file.
-    fn app(name: &str) -> (App, egui::Context) {
+    pub fn app(name: &str) -> (App, egui::Context) {
         let dir = std::env::temp_dir().join(format!("mechwright-command-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let ctx = egui::Context::default();
@@ -869,54 +1104,31 @@ mod tests {
         app.selection.clear();
     }
 
-    /// The source of the menu bar.
-    fn menu_source() -> &'static str {
-        let source = include_str!("ui.rs");
-        let from = source.find("pub fn menu_bar").expect("the menu bar is in ui.rs");
-        &source[from..from + source[from..].find("\n}").unwrap()]
-    }
-
-    /// The locale keys written in a piece of source.
-    fn keys_in(source: &str) -> Vec<&str> {
-        let texts = crate::i18n::parse(LANGUAGES[0].2);
-        source.split('"').filter(|s| texts.contains_key(s)).collect()
-    }
-
-    /// Text in the menus that is not a command: headings, the names of
-    /// submenus, tooltips, and what an empty submenu says.
-    const NOT_COMMANDS: [&str; 20] = [
-        "parts-all", "grid-menu",
-        "menu-file", "menu-edit", "menu-view", "menu-add", "menu-tools", "menu-plugins", "menu-window", "menu-help",
-        "file-recent", "file-open-in-slicer", "add-mechanisms", "window-theme", "window-language",
-        "file-autosave-hint", "file-slicer-hint", "view-handles-hint", "window-accept-files-hint",
-        "file-recent-empty",
-    ];
-    const EMPTY_TEXTS: [&str; 2] = ["file-slicer-none", "plugins-none"];
-
     #[test]
-    fn every_menu_item_and_tool_is_found_by_its_name() {
+    fn every_command_is_found_by_its_name_and_says_where_it_is() {
         let (mut app, _) = app("names");
-        let mut keys: Vec<&str> = keys_in(menu_source()).into_iter().filter(|k| !NOT_COMMANDS.contains(k) && !EMPTY_TEXTS.contains(k) && !k.starts_with("why-")).collect();
-        assert!(keys.len() > 50, "the menu bar was not read: {keys:?}");
-        keys.extend(TOOLS.iter().map(|t| t.key));
+        let mut keys = all_keys();
+        assert!(keys.len() > 100);
         keys.extend(ViewKind::ALL.iter().map(|k| k.key()));
-        keys.extend(mechanisms().iter().map(|m| m.0));
-        keys.extend(["dock-reset", "add-fastener", "add-device"]);
         for lang in ["en", "ru"] {
             // The item that changes the number of views has a name for each state.
-            let mut found: Vec<&str> = Vec::new();
             for four in [false, true] {
                 app.settings.four_views = four;
                 let list = entries(&app, lang);
-                let has = |query: &str, name: &str| find(&list, query).iter().any(|i| list[*i].name.trim_end_matches('…') == name.trim_end_matches('…'));
-                found.extend(keys.iter().filter(|k| {
-                    let name = tr_in(lang, k);
-                    has(&name, &name) && has(&tr_in("en", k), &name)
-                }));
+                for key in &keys {
+                    let entry = list.iter().find(|e| e.id == *key).unwrap_or_else(|| panic!("{key} is not in the search"));
+                    assert!(!entry.place.is_empty(), "{key} does not say where it is");
+                    assert_eq!(entry.shortcut, key_of(&app, key), "the key of {key}");
+                    let name = if *key == "view-four" && four { "view-single" } else { key };
+                    for query in [tr_in(lang, name), tr_in("en", name)] {
+                        assert!(find(&list, &query).iter().any(|i| list[*i].id == *key), "{query} does not find {key} ({lang})");
+                    }
+                }
             }
-            let missing: Vec<&&str> = keys.iter().filter(|k| !found.contains(k)).collect();
-            assert!(missing.is_empty(), "not found in the search ({lang}): {missing:?}");
         }
+        // The raw forms of what the window does itself are marked.
+        let list = entries(&app, "en");
+        assert!(list.iter().filter(|e| e.id.starts_with("form:")).all(|e| e.place == "Advanced"));
     }
 
     #[test]
@@ -964,34 +1176,6 @@ mod tests {
     }
 
     #[test]
-    fn the_search_shows_the_keys_the_menus_show() {
-        let (app, _) = app("keys");
-        let list = entries(&app, "en");
-        let mut seen = 0;
-        for line in menu_source().lines() {
-            let Some(key) = line.split("Key::").nth(1).map(|k| k.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("")) else { continue };
-            for id in keys_in(line) {
-                let Some(entry) = list.iter().find(|e| e.id == id) else { continue };
-                let mods = if line.contains("CMD_SHIFT") {
-                    CMD_SHIFT
-                } else if line.contains("CMD") {
-                    CMD
-                } else if line.contains("Modifiers::SHIFT") {
-                    Modifiers::SHIFT
-                } else if line.contains("Modifiers::ALT") {
-                    Modifiers::ALT
-                } else {
-                    NONE
-                };
-                assert_eq!(entry.shortcut.map(|(m, k)| (m, format!("{k:?}"))), Some((mods, key.to_owned())), "the key of {id}");
-                seen += 1;
-            }
-        }
-        let shown = ACTIONS.iter().filter(|c| c.shortcut.is_some()).count();
-        assert!(seen >= shown, "only {seen} of {shown} keys were compared");
-    }
-
-    #[test]
     fn items_say_why_they_cannot_be_used() {
         let (mut app, ctx) = app("why");
         let any = ["edit-copy", "edit-cut", "edit-hide", "edit-isolate", "edit-duplicate", "edit-delete", "edit-lock", "tool-drop"];
@@ -1034,6 +1218,32 @@ mod tests {
     }
 
     #[test]
+    fn arranging_and_mirroring_keep_parts_on_the_plate_and_selected() {
+        let (mut app, ctx) = app("arrange");
+        cubes(&mut app, 4);
+        app.end_frame(&ctx);
+        app.build_parts();
+        run(&mut app, &ctx, "print-arrange");
+        let (lo, hi) = app.scene.bounds(&app.doc, None).unwrap();
+        assert!((lo.x + hi.x).abs() < 1e-6 && (lo.y + hi.y).abs() < 1e-6, "in the middle of the plate: {lo} {hi}");
+        // Only the selected parts move, to a place that is free.
+        let ids: Vec<_> = app.doc.parts.iter().map(|p| p.id).collect();
+        app.selection = ids[..2].to_vec();
+        let still = app.doc.parts[3].transform;
+        run(&mut app, &ctx, "print-arrange");
+        assert_eq!(app.doc.parts[3].transform, still);
+        let (moved, _) = app.scene.bounds(&app.doc, Some(&ids[..2])).unwrap();
+        let (_, others) = app.scene.bounds(&app.doc, Some(&ids[2..])).unwrap();
+        assert!(moved.x > others.x, "{moved} stands in {others}");
+        run(&mut app, &ctx, "mirror-x");
+        assert_eq!((app.doc.parts.len(), app.selection.len()), (4, 2));
+        // What cannot run says why instead.
+        app.selection.clear();
+        run(&mut app, &ctx, "mirror-x");
+        assert_eq!(app.toasts.last().map(|t| t.text.clone()), Some(tr("why-select-any")));
+    }
+
+    #[test]
     fn choosing_runs_the_command_and_remembers_it() {
         let (mut app, ctx) = app("recent");
         let pick = |app: &mut App, id: &str| {
@@ -1059,7 +1269,9 @@ mod tests {
         assert_eq!(app.settings.show_grid, !grid);
         assert_eq!(entries(&app, "en").iter().find(|e| e.id == "view-grid").unwrap().on, Some(!grid));
         assert!(pick(&mut app, "add-gear") && app.gear_dialog.is_some());
-        assert!(pick(&mut app, "add-cam") && app.command.form.as_ref().is_some_and(|f| f.inputs.iter().any(|i| i.name == "lift" && i.text == "5")));
+        assert!(pick(&mut app, "add-cam") && app.library.open);
+        assert!(!pick(&mut app, "modify-circle"), "nothing is selected");
+        assert!(make_form(&app, "add_cam", &usual("add-cam")).unwrap().inputs.iter().any(|i| i.name == "lift" && i.text == "5"));
         assert!(pick(&mut app, "tool-cylinder"));
         assert_eq!(app.settings.recent_commands, ["tool-cylinder", "add-cam", "add-gear", "view-grid"]);
         let list = entries(&app, "en");

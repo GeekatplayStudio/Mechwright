@@ -18,7 +18,8 @@ fn sources() -> Vec<(String, Vec<String>)> {
         .filter(|p| p.extension().is_some_and(|e| e == "rs") && !p.ends_with("house_rules.rs"))
         .map(|p| {
             let text = std::fs::read_to_string(&p).unwrap();
-            let code = text.split("#[cfg(test)]\nmod tests").next().unwrap().split("#[cfg(test)]\r\nmod tests").next().unwrap();
+            let text = text.replace('\r', "").replace("pub mod tests", "mod tests");
+            let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
             let lines = code.lines().map(|l| if l.trim_start().starts_with("//") { String::new() } else { l.to_owned() }).collect();
             (p.file_name().unwrap().to_string_lossy().into_owned(), lines)
         })

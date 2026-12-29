@@ -230,37 +230,40 @@ fn typed(app: &mut App) {
     }
 }
 
-pub fn pie_items(app: &App) -> Vec<Item> {
-    let item = |glyph: &'static str, key: &str, op: Op, enabled: bool| Item { icon: glyph, label: tr(key), action: Action::Edit(op), enabled, active: false };
-    let kind = |glyph: &'static str, key: &str, k: ElementKind| Item { icon: glyph, label: tr(key), action: Action::Edit(Op::Kind(k)), enabled: true, active: app.edit.kind == k };
+/// The ring in Edit mode, and the rest of what can be done.
+pub fn ring(app: &App) -> (crate::pie::Ring, Vec<Item>) {
+    let need = |yes: bool, key: &str| (!yes).then(|| tr(key));
+    let item = |glyph: &'static str, key: &str, op: Op, why: Option<String>| Item { icon: glyph, label: tr(key), action: Action::Edit(op), why, active: false };
+    let kind = |glyph: &'static str, key: &str, k: ElementKind| Some(Item { active: app.edit.kind == k, ..item(glyph, key, Op::Kind(k), None) });
     let s = &app.edit;
     let edges = s.selected.iter().filter(|e| matches!(e, Element::Edge(_))).count();
     let faces = s.selected.iter().filter(|e| matches!(e, Element::Face(_))).count();
-    let mut list = vec![
+    // The two places at the left change with what is being edited.
+    let (low, left) = match s.kind {
+        ElementKind::Edge => (Some(item(icon::POLYGON, "edit-chamfer", Op::Chamfer, need(edges > 0, "why-edges"))), Some(item(icon::CIRCLE_NOTCH, "edit-fillet", Op::Fillet, need(edges > 0, "why-edges")))),
+        ElementKind::Face => (Some(item(icon::ARROW_FAT_LINES_DOWN, "edit-push", Op::PushPull(false), need(faces == 1, "why-one-face"))), Some(item(icon::ARROW_FAT_LINES_UP, "edit-pull", Op::PushPull(true), need(faces == 1, "why-one-face")))),
+        ElementKind::Vertex => (None, None),
+    };
+    let leave = Item { label: tr("mode-leave"), icon: icon::CUBE, ..crate::pie::command(app, "mode-edit") };
+    let more = Item { icon: icon::DOTS_THREE_CIRCLE, label: tr("pie-more"), action: Action::More, why: None, active: false };
+    let ring = [
+        Some(leave),
         kind(icon::DOT_OUTLINE, "edit-points", ElementKind::Vertex),
         kind(icon::LINE_SEGMENT, "edit-edges", ElementKind::Edge),
         kind(icon::SQUARE, "edit-faces", ElementKind::Face),
+        Some(more),
+        low,
+        left,
+        Some(crate::pie::command(app, "view-fit")),
     ];
-    for t in [Tool::Select, Tool::Lasso] {
-        let info = crate::app::tool_info(t);
-        list.push(Item { icon: info.icon, label: tr(info.key), action: Action::Tool(t), enabled: true, active: app.tool == t });
+    let mut rest = vec![crate::pie::command(app, "tool-select"), crate::pie::command(app, "tool-lasso")];
+    if s.kind == ElementKind::Edge {
+        rest.push(item(icon::SPLIT_HORIZONTAL, "edit-split", Op::SplitEdge, need(edges == 1, "why-one-edge")));
+        rest.push(item(icon::LINE_SEGMENTS, "edit-run", Op::SelectRun, need(edges > 0, "why-edges")));
     }
-    match s.kind {
-        ElementKind::Edge => {
-            list.push(item(icon::POLYGON, "edit-chamfer", Op::Chamfer, edges > 0));
-            list.push(item(icon::CIRCLE_NOTCH, "edit-fillet", Op::Fillet, edges > 0));
-            list.push(item(icon::SPLIT_HORIZONTAL, "edit-split", Op::SplitEdge, edges == 1));
-            list.push(item(icon::LINE_SEGMENTS, "edit-run", Op::SelectRun, edges > 0));
-        }
-        ElementKind::Face => {
-            list.push(item(icon::ARROW_FAT_LINES_UP, "edit-pull", Op::PushPull(true), faces == 1));
-            list.push(item(icon::ARROW_FAT_LINES_DOWN, "edit-push", Op::PushPull(false), faces == 1));
-        }
-        ElementKind::Vertex => {}
-    }
-    list.push(item(icon::ARROWS_OUT_CARDINAL, "edit-apply-typed", Op::Typed, !s.selected.is_empty()));
-    list.push(item(icon::SELECTION_ALL, "edit-select-all", Op::SelectAll, true));
-    list
+    rest.push(item(icon::ARROWS_OUT_CARDINAL, "edit-apply-typed", Op::Typed, need(!s.selected.is_empty(), "why-pick-element")));
+    rest.push(item(icon::SELECTION_ALL, "edit-select-all", Op::SelectAll, None));
+    (ring, rest)
 }
 
 pub fn apply(app: &mut App, op: Op) {

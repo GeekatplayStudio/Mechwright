@@ -247,8 +247,8 @@ pub fn bars(app: &mut App, ui: &mut Ui, side: Place) {
         let mut area = panel(side, id).show_separator_line(false);
         area = match (slot.collapsed, module, across) {
             (true, _, _) => area.frame(frame.inner_margin(egui::Margin::same(1))).exact_size(20.0).resizable(false),
-            (_, Module::Tools, false) => area.frame(frame.inner_margin(egui::Margin::symmetric(4, 0))).exact_size(crate::ui::TOOL_BUTTON.x + 8.0).resizable(false),
-            (_, Module::Tools, true) => area.frame(frame.inner_margin(egui::Margin::symmetric(6, 2))).exact_size(crate::ui::TOOL_BUTTON.y + 8.0).resizable(false),
+            (_, Module::Tools, false) => area.frame(frame.inner_margin(egui::Margin::symmetric(4, 0))).exact_size(crate::ui::tool_size(app).x + 8.0).resizable(false),
+            (_, Module::Tools, true) => area.frame(frame.inner_margin(egui::Margin::symmetric(6, 2))).exact_size(crate::ui::tool_size(app).y + 8.0).resizable(false),
             (_, Module::Options, true) => area.frame(frame.inner_margin(egui::Margin::symmetric(6, 0))).exact_size(44.0).resizable(false),
             _ => area.frame(frame.inner_margin(egui::Margin::same(8))).default_size(240.0).size_range(160.0..=520.0).resizable(true),
         };
@@ -397,10 +397,6 @@ pub fn window_menu(app: &mut App, ui: &mut Ui) {
             }
             place_menu(app, ui, module);
         });
-    }
-    if ui.button(format!("{}   {}", icon::ARROW_COUNTER_CLOCKWISE, tr("dock-reset"))).clicked() {
-        usual_arrangement(app);
-        ui.close();
     }
 }
 

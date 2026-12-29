@@ -47,21 +47,32 @@ pub struct Settings {
     /// Width, depth and height the printer can build, mm.
     pub size: [f64; 3],
     pub nozzle: f64,
+    /// Thinnest wall and smallest gap, mm; 0 takes them from the nozzle.
+    pub wall: f64,
+    pub gap: f64,
     /// The slicer opened last, by name.
     pub slicer: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { size: PRINTERS[0].0, nozzle: 0.4, slicer: String::new() }
+        Self { size: PRINTERS[0].0, nozzle: 0.4, wall: 0.0, gap: 0.0, slicer: String::new() }
     }
 }
 
 impl Settings {
     /// Two lines side by side: anything thinner comes out weak or not at all.
     fn thinnest(&self) -> f64 {
+        if self.wall > 0.0 {
+            return self.wall;
+        }
         // Whole hundredths, so that 0.6 does not become 1.2000000000000002.
         (self.nozzle * 200.0).round() / 100.0
+    }
+
+    /// Anything closer together than this is printed as one.
+    fn smallest_gap(&self) -> f64 {
+        if self.gap > 0.0 { self.gap } else { (self.nozzle * 75.0).round() / 100.0 }
     }
 }
 
@@ -427,7 +438,7 @@ fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool,
     if stopped() {
         return;
     }
-    match session.call("check_clearance", &json!({ "ids": ids, "nozzle": printer.nozzle })) {
+    match session.call("check_clearance", &json!({ "ids": ids, "nozzle": printer.nozzle, "min_gap": printer.smallest_gap() })) {
         Ok(v) => say(Answer::Found(Check::Room, v["too_close"].as_array().into_iter().flatten().filter_map(|r| too_close(r, &bodies)).collect()), to),
         Err(e) => say(failed(Check::Room, e), to),
     }
@@ -584,6 +595,30 @@ fn put_down(app: &mut App, ids: &[Id]) {
     }
 }
 
+/// Lay what is selected, or everything that is printed and not locked,
+/// side by side: in the middle of the plate, or beside the parts that stay.
+pub fn arrange(app: &mut App) {
+    let ids: Vec<Id> = if app.selection.is_empty() { app.doc.parts.iter().filter(|p| !p.locked && is_printed(p)).map(|p| p.id).collect() } else { app.selection.clone() };
+    if ids.is_empty() {
+        app.toast(tr("why-all-locked"), crate::app::ToastKind::Info);
+        return;
+    }
+    let width = (app.settings.print.size[0] - 10.0).max(10.0);
+    if app.run_command("arrange_plate", json!({ "ids": ids, "plate_width": width })).is_none() {
+        return;
+    }
+    let others: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && !ids.contains(&p.id)).map(|p| p.id).collect();
+    let stay = if others.is_empty() { None } else { app.scene.bounds(&app.doc, Some(&others)) };
+    if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&ids)) {
+        let x = match stay {
+            Some((_, end)) => end.x + 5.0 - lo.x,
+            None => -(lo.x + hi.x) / 2.0,
+        };
+        shift(&mut app.doc, |id| ids.contains(&id), DVec3::new(x, -(lo.y + hi.y) / 2.0, 0.0));
+    }
+    app.zoom_fit();
+}
+
 /// Move the whole design so that what is printed stands in the middle.
 fn centre(app: &mut App) {
     let printed: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p)).map(|p| p.id).collect();
@@ -670,7 +705,32 @@ fn size_text(s: [f64; 3]) -> String {
     format!("{} × {} × {}", s[0], s[1], s[2])
 }
 
-fn printer_fields(app: &mut App, ui: &mut Ui) {
+/// The limits of the checks, for Settings.
+pub fn limit_fields(app: &mut App, ui: &mut Ui) {
+    let p = &mut app.settings.print;
+    let (wall, gap) = (p.thinnest(), p.smallest_gap());
+    egui::Grid::new("print-limits").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        for (name, value, now) in [("print-min-wall", &mut p.wall, wall), ("print-min-gap", &mut p.gap, gap)] {
+            ui.label(tr(name)).on_hover_text(tr("print-limit-hint"));
+            ui.horizontal(|ui| {
+                let mut shown = now;
+                if ui.add(egui::DragValue::new(&mut shown).speed(0.01).range(0.05..=10.0).max_decimals(2).suffix(" mm")).changed() {
+                    *value = shown;
+                }
+                if *value > 0.0 {
+                    if ui.button(tr("print-from-nozzle")).clicked() {
+                        *value = 0.0;
+                    }
+                } else {
+                    ui.label(egui::RichText::new(tr("print-is-from-nozzle")).weak());
+                }
+            });
+            ui.end_row();
+        }
+    });
+}
+
+pub fn printer_fields(app: &mut App, ui: &mut Ui) {
     let muted = app.skin.muted;
     let p = &mut app.settings.print;
     egui::Grid::new("print-printer").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {

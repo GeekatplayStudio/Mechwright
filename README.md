@@ -14,8 +14,8 @@ The model in the pictures is Klikko, a wind-up robot that prints in one piece wi
 
 | | |
 | --- | --- |
-| ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![Edit mode with the typed changes in Properties and the right-click ring](docs/images/edit.png) |
-| Draw a shape in any view: drag the base, move up for the height, hold Alt for a hollow wall. | Edit mode: arrows, rings and squares on the selection, the same changes typed in Properties, and the right-click ring. |
+| ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![The right-click ring with eight named commands round a part](docs/images/manual/ring.png) |
+| Draw a shape in any view: drag the base, move up for the height, hold Alt for a hollow wall. | Right-click for the ring: eight commands with their names, each always in the same direction. |
 | ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage, a crank and slider, and a cam with its follower](docs/images/linkages.png) |
 | Text with a bevel, rounded corners, and a bend about each axis. | Linkages placed assembled: four-bar, crank and slider, cam and follower. |
 
@@ -30,9 +30,11 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
 - Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
 - Drop a project, a mesh (STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
-- Hold Alt while dragging a part or a handle to pull a copy off it; in Edit mode, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
+- Hold Alt while dragging a part or a handle to pull a copy off it; in Edit shape, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
 - Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
-- A right-click ring of commands that follows what is selected and shows the tool in use.
+- A right-click ring of eight named commands that keep their directions, so they can be picked without looking.
+- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name.
+- Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved like in Blender, Fusion or Bambu Studio.
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
 - Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
@@ -51,7 +53,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
-- Edit mode for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
+- Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
 - Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
 - A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and connector openings.
 - A printing-materials table and a quick strength estimate that suggests wall, infill or material changes.

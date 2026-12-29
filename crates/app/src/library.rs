@@ -1,9 +1,10 @@
-//! Ready-made things to add: fasteners and materials, with the strength
-//! estimate that goes with a material.
+//! The Library: one window for everything ready-made, from gears to boards.
+//! Also materials, with the strength estimate that goes with them.
 
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::devices::{self, Accuracy, EnclosureOptions, Family, LidStyle, PostStyle};
+use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::fasteners::{FastenerKind, FastenerSpec, Head, MetricSize};
 use gp_kernel::materials::{self, Axis, FixedEnd, LoadCase, PrintSettings, StrengthReport, Verdict};
 use gp_kernel::scene::Id;
@@ -19,17 +20,153 @@ pub struct State {
     pub fastener: Option<FastenerSpec>,
     pub strength: Strength,
     pub devices: Option<DeviceDialog>,
+    /// The Library window: whether it is open, what is searched for, the
+    /// group shown and the thing picked.
+    pub open: bool,
+    query: String,
+    group: &'static str,
+    picked: &'static str,
+    form: Option<crate::command::Form>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { fastener: None, strength: Strength::default(), devices: None }
+        State { fastener: None, strength: Strength::default(), devices: None, open: false, query: String::new(), group: GROUPS[0].1, picked: "", form: None }
+    }
+}
+
+/// What the form of a thing is.
+#[derive(Clone, Copy, PartialEq)]
+enum Make {
+    Gear(GearKind),
+    Fastener(usize),
+    Board,
+    /// The form of a command of the API.
+    Form(&'static str),
+}
+
+/// Something ready-made: the group it is in, its name and its picture.
+pub struct Thing {
+    pub group: &'static str,
+    pub key: &'static str,
+    pub icon: &'static str,
+    make: Make,
+}
+
+pub const GROUPS: [(&str, &str); 7] = [
+    (icon::GEAR, "library-gears"),
+    (icon::NUT, "library-fasteners"),
+    (icon::CPU, "library-boards"),
+    (icon::USB, "library-openings"),
+    (icon::DOOR_OPEN, "library-slides"),
+    (icon::ENGINE, "library-mechanisms"),
+    (icon::WAVE_SINE, "library-springs"),
+];
+
+const fn thing(group: &'static str, key: &'static str, icon: &'static str, make: Make) -> Thing {
+    Thing { group, key, icon, make }
+}
+
+pub const THINGS: [Thing; 26] = [
+    thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
+    thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
+    thing("library-gears", "add-worm", icon::SCREWDRIVER, Make::Gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 })),
+    thing("library-gears", "add-bevel", icon::GEAR_FINE, Make::Gear(GearKind::Bevel { mate_teeth: 20 })),
+    thing("library-gears", "add-planetary", icon::PLANET, Make::Form("add_planetary_gears")),
+    thing("library-fasteners", "add-bolt", icon::PUSH_PIN, Make::Fastener(0)),
+    thing("library-fasteners", "add-nut", icon::NUT, Make::Fastener(1)),
+    thing("library-fasteners", "add-washer", icon::DISC, Make::Fastener(2)),
+    thing("library-fasteners", "add-standoff", icon::CASTLE_TURRET, Make::Fastener(3)),
+    thing("library-fasteners", "add-boss", icon::LIGHTHOUSE, Make::Form("add_boss")),
+    thing("library-fasteners", "add-insert", icon::THERMOMETER, Make::Form("add_boss")),
+    thing("library-boards", "add-device", icon::CPU, Make::Board),
+    thing("library-boards", "add-board-outline", icon::CIRCUITRY, Make::Form("import_board_outline")),
+    thing("library-openings", "add-connector", icon::USB, Make::Form("cut_connector")),
+    thing("library-openings", "add-fan", icon::FAN, Make::Form("cut_fan_mount")),
+    thing("library-slides", "add-pin-hinge", icon::DOOR_OPEN, Make::Form("add_pin_hinge")),
+    thing("library-slides", "add-dovetail", icon::BIRD, Make::Form("add_dovetail")),
+    thing("library-mechanisms", "add-cam", icon::DROP, Make::Form("add_cam")),
+    thing("library-mechanisms", "add-cam-follower", icon::ARROWS_DOWN_UP, Make::Form("add_cam_follower")),
+    thing("library-mechanisms", "add-ratchet", icon::GEAR_SIX, Make::Form("add_ratchet")),
+    thing("library-mechanisms", "add-geneva", icon::STAR_FOUR, Make::Form("add_geneva")),
+    thing("library-mechanisms", "add-escapement", icon::ANCHOR, Make::Form("add_escapement")),
+    thing("library-mechanisms", "add-four-bar", icon::PARALLELOGRAM, Make::Form("add_four_bar")),
+    thing("library-mechanisms", "add-crank-slider", icon::ENGINE, Make::Form("add_crank_slider")),
+    thing("library-springs", "add-spring", icon::WAVE_SINE, Make::Form("spring_info")),
+    thing("library-springs", "add-path-bar", icon::PATH, Make::Form("add_path_bar")),
+];
+
+pub fn group_of(key: &str) -> Option<&'static str> {
+    THINGS.iter().find(|t| t.key == key).map(|t| t.group)
+}
+
+/// The API command whose form a thing opens.
+pub fn tool_of(key: &str) -> Option<&'static str> {
+    THINGS.iter().find(|t| t.key == key).and_then(|t| if let Make::Form(tool) = t.make { Some(tool) } else { None })
+}
+
+#[cfg(test)]
+pub fn thing_of_tool(tool: &str) -> Option<&'static str> {
+    THINGS.iter().find(|t| matches!(t.make, Make::Form(name) if name == tool)).map(|t| t.key)
+}
+
+/// Open the Library at one thing, with its form ready.
+pub fn open(app: &mut App, key: &'static str) {
+    let Some(thing) = THINGS.iter().find(|t| t.key == key) else { return };
+    let lib = &mut app.library;
+    lib.open = true;
+    lib.query.clear();
+    lib.group = thing.group;
+    pick(app, thing);
+}
+
+/// Close the Library, or open it where it was.
+pub fn toggle(app: &mut App) {
+    if app.library.open {
+        close(app);
+    } else {
+        let last = THINGS.iter().find(|t| t.key == app.library.picked).map_or(THINGS[0].key, |t| t.key);
+        open(app, last);
+    }
+}
+
+pub fn close(app: &mut App) {
+    app.library.open = false;
+    app.library.form = None;
+    app.library.fastener = None;
+    app.library.devices = None;
+    app.gear_dialog = None;
+}
+
+/// Get the form of a thing ready, with values that work.
+fn pick(app: &mut App, thing: &'static Thing) {
+    app.library.picked = thing.key;
+    app.library.form = None;
+    app.library.fastener = None;
+    app.gear_dialog = None;
+    if thing.make != Make::Board {
+        app.library.devices = None;
+    }
+    match thing.make {
+        Make::Gear(kind) => {
+            let mut spec = GearSpec { kind, ..Default::default() };
+            if matches!(kind, GearKind::Worm { .. }) {
+                spec.teeth = 1;
+            }
+            app.gear_dialog = Some(crate::app::GearDialog { spec, mate_teeth: 40, pair: kind == GearKind::Spur });
+        }
+        Make::Fastener(kind) => {
+            let mut spec = FastenerSpec::default();
+            spec.kind = fastener_kinds(&spec)[kind].1;
+            app.library.fastener = Some(spec);
+        }
+        Make::Board => new_devices(app),
+        Make::Form(tool) => app.library.form = crate::command::make_form(app, tool, &crate::command::usual(thing.key)),
     }
 }
 
 /// The device browser and its case settings.
 pub struct DeviceDialog {
-    search: String,
     family: Option<Family>,
     picked: Option<String>,
     options: EnclosureOptions,
@@ -41,9 +178,9 @@ pub struct DeviceDialog {
     warnings: Vec<String>,
 }
 
-pub fn open_device_dialog(app: &mut App) {
+fn new_devices(app: &mut App) {
     if app.library.devices.is_none() {
-        app.library.devices = Some(DeviceDialog { search: String::new(), family: None, picked: None, options: EnclosureOptions::default(), openings: [true; 6], resize: true, with_board: true, assembled: false, warnings: Vec::new() });
+        app.library.devices = Some(DeviceDialog { family: None, picked: None, options: EnclosureOptions::default(), openings: [true; 6], resize: true, with_board: true, assembled: false, warnings: Vec::new() });
     }
 }
 
@@ -103,22 +240,6 @@ impl Default for Strength {
 const AXES: [(Axis, &str); 3] = [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")];
 const LOADS: [&str; 4] = ["load-tension", "load-compression", "load-cantilever", "load-supported"];
 
-pub fn open_fastener_dialog(app: &mut App) {
-    app.library.fastener = Some(FastenerSpec::default());
-}
-
-/// Extra toolbar buttons for the libraries.
-pub fn toolbar(app: &mut App, ui: &mut Ui) {
-    let open = app.library.fastener.is_some();
-    if crate::ui::tool_button(app, ui, icon::NUT, &tr("tools-fastener"), open).on_hover_text(tr("add-fastener")).clicked() {
-        open_fastener_dialog(app);
-    }
-    let open = app.library.devices.is_some();
-    if crate::ui::tool_button(app, ui, icon::CPU, &tr("tools-device"), open).on_hover_text(tr("add-device")).clicked() {
-        open_device_dialog(app);
-    }
-}
-
 fn axis_combo(ui: &mut Ui, salt: &str, value: &mut usize) -> bool {
     let before = *value;
     egui::ComboBox::from_id_salt(salt).width(48.0).selected_text(AXES[*value].1).show_ui(ui, |ui| {
@@ -129,14 +250,18 @@ fn axis_combo(ui: &mut Ui, salt: &str, value: &mut usize) -> bool {
     before != *value
 }
 
-/// The fields of a fastener, shared by the dialog and the properties panel.
-pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
-    let kinds: [(&str, FastenerKind); 4] = [
+fn fastener_kinds(spec: &FastenerSpec) -> [(&'static str, FastenerKind); 4] {
+    [
         ("fastener-bolt", FastenerKind::Bolt { head: Head::SocketCap, length: spec.size.diameter() * 4.0 }),
         ("fastener-nut", FastenerKind::Nut),
         ("fastener-washer", FastenerKind::Washer),
         ("fastener-standoff", FastenerKind::Standoff { height: 6.0, outer: spec.size.diameter() + 3.0 }),
-    ];
+    ]
+}
+
+/// The fields of a fastener, shared by the Library and the properties panel.
+pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
+    let kinds = fastener_kinds(spec);
     let heads = [("head-socket", Head::SocketCap), ("head-hex", Head::Hex), ("head-countersunk", Head::Countersunk), ("head-pan", Head::Pan), ("head-none", Head::None)];
     let same = |a: &FastenerKind, b: &FastenerKind| std::mem::discriminant(a) == std::mem::discriminant(b);
     egui::Grid::new("fastener").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
@@ -196,126 +321,108 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
     }
 }
 
-fn device_dialog(app: &mut App, ui: &mut Ui) {
-    if app.library.devices.is_none() {
-        return;
-    }
+/// The boards that match the search, to pick one from.
+fn device_list(app: &mut App, ui: &mut Ui) {
+    let search = app.library.query.clone();
+    let Some(d) = app.library.devices.as_mut() else { return };
+    let label = d.family.and_then(|f| FAMILIES.iter().find(|x| x.0 == f)).map_or_else(|| tr("device-all"), |f| if f.1.contains('-') { tr(f.1) } else { f.1.to_string() });
+    egui::ComboBox::from_id_salt("device_family").width(ui.available_width() - 8.0).selected_text(label).show_ui(ui, |ui| {
+        ui.selectable_value(&mut d.family, None, tr("device-all"));
+        for (family, name) in FAMILIES {
+            ui.selectable_value(&mut d.family, Some(family), if name.contains('-') { tr(name) } else { name.to_string() });
+        }
+    });
+    let found: Vec<&devices::Device> = if search.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&search) };
+    egui::ScrollArea::vertical().id_salt("device-list").auto_shrink([false, false]).show(ui, |ui| {
+        for dev in found.iter().filter(|x| d.family.is_none_or(|f| x.family == f)) {
+            let on = d.picked.as_deref() == Some(dev.id.as_str());
+            let mark = if dev.accuracy == Accuracy::Approximate { "  ≈" } else { "" };
+            let row = egui::Button::selectable(on, format!("{}{mark}", dev.name)).truncate();
+            if ui.add(row).on_hover_text(format!("{} · {} · {} × {} mm", dev.name, dev.maker, dev.board.width, dev.board.depth)).clicked() {
+                d.picked = Some(dev.id.clone());
+                d.warnings.clear();
+            }
+        }
+    });
+}
+
+fn device_form(app: &mut App, ui: &mut Ui) {
     enum Do {
         Board,
         Case,
         Fit(Id),
     }
-    let ctx = ui.ctx().clone();
-    let frame = app.skin.window();
     let skin = app.skin.clone();
     let target = match app.selection.as_slice() {
         [one] if !matches!(app.doc.part(*one).map(|p| &p.shape), Some(Shape::Device(_) | Shape::Fastener(_))) => Some(*one),
         _ => None,
     };
-    let mut open = true;
     let mut act = None;
-    let at = app.dialog_pos();
-    egui::Window::new(format!("{}  {}", icon::CPU, tr("device-title"))).default_pos(at).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
-        let Some(d) = app.library.devices.as_mut() else { return };
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut d.search).hint_text(tr("device-search")).desired_width(210.0));
-            let label = d.family.and_then(|f| FAMILIES.iter().find(|x| x.0 == f)).map_or_else(|| tr("device-all"), |f| if f.1.contains('-') { tr(f.1) } else { f.1.to_string() });
-            egui::ComboBox::from_id_salt("device_family").selected_text(label).show_ui(ui, |ui| {
-                ui.selectable_value(&mut d.family, None, tr("device-all"));
-                for (family, name) in FAMILIES {
-                    ui.selectable_value(&mut d.family, Some(family), if name.contains('-') { tr(name) } else { name.to_string() });
-                }
-            });
-        });
-        let found: Vec<&devices::Device> = if d.search.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&d.search) };
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(250.0);
-                egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                    for dev in found.iter().filter(|x| d.family.is_none_or(|f| x.family == f)) {
-                        let on = d.picked.as_deref() == Some(dev.id.as_str());
-                        let mark = if dev.accuracy == Accuracy::Approximate { "  ≈" } else { "" };
-                        if ui.selectable_label(on, format!("{}{mark}", dev.name)).on_hover_text(format!("{} · {} × {} mm", dev.maker, dev.board.width, dev.board.depth)).clicked() {
-                            d.picked = Some(dev.id.clone());
-                            d.warnings.clear();
-                        }
-                    }
-                });
-            });
-            ui.separator();
-            ui.vertical(|ui| {
-                ui.set_width(300.0);
-                let Some(id) = d.picked.clone() else {
-                    ui.label(RichText::new(tr("device-pick")).weak());
-                    return;
-                };
-                // The buttons under the settings stay in reach in a low window.
-                let room = (ctx.content_rect().height() - 330.0).clamp(120.0, 480.0);
-                egui::ScrollArea::vertical().id_salt("device-settings").max_height(room).show(ui, |ui| {
-                    device_facts(ui, &id);
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(tr("device-openings")).color(skin.accent).small().strong());
-                    ui.horizontal_wrapped(|ui| {
-                        for (i, group) in gp_kernel::api::OPENING_GROUPS.iter().enumerate() {
-                            ui.checkbox(&mut d.openings[i], tr(&format!("opening-{group}")));
-                        }
-                    });
-                    egui::Grid::new("device_opts").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.label(tr("device-posts"));
-                        let posts = [(PostStyle::PilotHole, "posts-pilot"), (PostStyle::ThroughHoleForBolt, "posts-bolt"), (PostStyle::PegSnap, "posts-peg")];
-                        let current = posts.iter().find(|p| p.0 == d.options.post_style).map_or("posts-pilot", |p| p.1);
-                        egui::ComboBox::from_id_salt("device_posts").selected_text(tr(current)).show_ui(ui, |ui| {
-                            for (style, key) in posts {
-                                ui.selectable_value(&mut d.options.post_style, style, tr(key));
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(tr("device-clearance"));
-                        mm(ui, &mut d.options.clearance);
-                        ui.end_row();
-                        ui.label(tr("label-wall")).on_hover_text(tr("device-wall-hint"));
-                        mm(ui, &mut d.options.wall);
-                        ui.end_row();
-                        ui.label(tr("device-lid")).on_hover_text(tr("device-wall-hint"));
-                        let lids = [(LidStyle::Lipped, "lid-lipped"), (LidStyle::Flat, "lid-flat"), (LidStyle::None, "lid-none")];
-                        let current = lids.iter().find(|l| l.0 == d.options.lid).map_or("lid-lipped", |l| l.1);
-                        egui::ComboBox::from_id_salt("device_lid").selected_text(tr(current)).show_ui(ui, |ui| {
-                            for (style, key) in lids {
-                                ui.selectable_value(&mut d.options.lid, style, tr(key));
-                            }
-                        });
-                        ui.end_row();
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut d.options.lid_screws, tr("device-lid-screws"));
-                        ui.checkbox(&mut d.options.vents, tr("device-vents"));
-                        ui.checkbox(&mut d.assembled, tr("device-assembled"));
-                    });
-                    ui.checkbox(&mut d.with_board, tr("device-with-board"));
-                    ui.checkbox(&mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
-                });
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(target.is_some(), egui::Button::new(format!("{}  {}", icon::ARROWS_IN, tr("device-fit")))).on_hover_text(tr("device-fit-hint")).on_disabled_hover_text(tr("device-fit-hint")).clicked() {
-                        act = target.map(Do::Fit);
-                    }
-                    if crate::ui::primary_button(ui, &skin, &tr("device-case")).on_hover_text(tr("device-case-hint")).clicked() {
-                        act = Some(Do::Case);
-                    }
-                    if ui.button(tr("device-board")).on_hover_text(tr("device-board-hint")).clicked() {
-                        act = Some(Do::Board);
-                    }
-                    crate::ui::help_button(ui, "boards-displays-and-sensors");
-                });
-                for w in &d.warnings {
-                    ui.label(RichText::new(format!("{}  {w}", icon::WARNING)).color(skin.warning).small());
-                }
-            });
-        });
-    });
-    if !open {
-        app.library.devices = None;
+    let Some(d) = app.library.devices.as_mut() else { return };
+    let Some(id) = d.picked.clone() else {
+        ui.label(RichText::new(tr("device-pick")).weak());
         return;
+    };
+    // The buttons under the settings stay in reach in a low window.
+    let room = (ui.available_height() - 60.0).max(120.0);
+    egui::ScrollArea::vertical().id_salt("device-settings").max_height(room).show(ui, |ui| {
+        device_facts(ui, &id);
+        ui.add_space(6.0);
+        ui.label(RichText::new(tr("device-openings")).color(skin.accent).small().strong());
+        ui.horizontal_wrapped(|ui| {
+            for (i, group) in gp_kernel::api::OPENING_GROUPS.iter().enumerate() {
+                ui.checkbox(&mut d.openings[i], tr(&format!("opening-{group}")));
+            }
+        });
+        egui::Grid::new("device_opts").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label(tr("device-posts"));
+            let posts = [(PostStyle::PilotHole, "posts-pilot"), (PostStyle::ThroughHoleForBolt, "posts-bolt"), (PostStyle::PegSnap, "posts-peg")];
+            let current = posts.iter().find(|p| p.0 == d.options.post_style).map_or("posts-pilot", |p| p.1);
+            egui::ComboBox::from_id_salt("device_posts").selected_text(tr(current)).show_ui(ui, |ui| {
+                for (style, key) in posts {
+                    ui.selectable_value(&mut d.options.post_style, style, tr(key));
+                }
+            });
+            ui.end_row();
+            ui.label(tr("device-clearance"));
+            mm(ui, &mut d.options.clearance);
+            ui.end_row();
+            ui.label(tr("label-wall")).on_hover_text(tr("device-wall-hint"));
+            mm(ui, &mut d.options.wall);
+            ui.end_row();
+            ui.label(tr("device-lid")).on_hover_text(tr("device-wall-hint"));
+            let lids = [(LidStyle::Lipped, "lid-lipped"), (LidStyle::Flat, "lid-flat"), (LidStyle::None, "lid-none")];
+            let current = lids.iter().find(|l| l.0 == d.options.lid).map_or("lid-lipped", |l| l.1);
+            egui::ComboBox::from_id_salt("device_lid").selected_text(tr(current)).show_ui(ui, |ui| {
+                for (style, key) in lids {
+                    ui.selectable_value(&mut d.options.lid, style, tr(key));
+                }
+            });
+            ui.end_row();
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut d.options.lid_screws, tr("device-lid-screws"));
+            ui.checkbox(&mut d.options.vents, tr("device-vents"));
+            ui.checkbox(&mut d.assembled, tr("device-assembled"));
+        });
+        ui.checkbox(&mut d.with_board, tr("device-with-board"));
+        ui.checkbox(&mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
+    });
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(target.is_some(), egui::Button::new(format!("{}  {}", icon::ARROWS_IN, tr("device-fit")))).on_hover_text(tr("device-fit-hint")).on_disabled_hover_text(tr("device-fit-hint")).clicked() {
+            act = target.map(Do::Fit);
+        }
+        if crate::ui::primary_button(ui, &skin, &tr("device-case")).on_hover_text(tr("device-case-hint")).clicked() {
+            act = Some(Do::Case);
+        }
+        if ui.button(tr("device-board")).on_hover_text(tr("device-board-hint")).clicked() {
+            act = Some(Do::Board);
+        }
+        crate::ui::help_button(ui, "boards-displays-and-sensors");
+    });
+    for w in &d.warnings {
+        ui.label(RichText::new(format!("{}  {w}", icon::WARNING)).color(skin.warning).small());
     }
     let Some(act) = act else { return };
     let Some(d) = app.library.devices.as_ref() else { return };
@@ -358,37 +465,169 @@ fn device_dialog(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// The library windows.
+/// Whether a name answers what is typed in the search.
+fn matches(thing: &Thing, query: &str) -> bool {
+    let fold = |t: &str| t.to_lowercase().replace('ё', "е");
+    let mut words = String::new();
+    for (lang, _, _) in crate::i18n::LANGUAGES {
+        for key in [thing.key, thing.group] {
+            words.push_str(&fold(&crate::i18n::tr_in(lang, key)));
+            words.push(' ');
+        }
+    }
+    fold(query).split_whitespace().all(|w| words.contains(w))
+}
+
+/// One thing as a tile: its picture over its name.
+fn tile(ui: &mut Ui, skin: &crate::skin::Skin, thing: &Thing, chosen: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::new(98.0, 78.0), egui::Sense::click());
+    let name = tr(thing.key);
+    let name = name.trim_end_matches('…');
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
+    let (fill, ink) = if chosen {
+        (skin.tint(), skin.text)
+    } else if response.hovered() {
+        (skin.hover, skin.text)
+    } else {
+        (skin.elevated, skin.text)
+    };
+    let painter = ui.painter_at(rect);
+    painter.rect(rect.shrink(1.0), skin.radius, fill, egui::Stroke::new(1.0, if chosen || response.has_focus() { skin.accent } else { skin.border }), egui::StrokeKind::Inside);
+    painter.text(rect.center_top() + egui::Vec2::new(0.0, 24.0), egui::Align2::CENTER_CENTER, thing.icon, skin.font(26.0), if chosen { skin.accent_2 } else { skin.muted });
+    let mut job = egui::text::LayoutJob::simple(name.to_owned(), egui::FontId::proportional(skin.small_size()), ink, rect.width() - 8.0);
+    job.halign = egui::Align::Center;
+    job.wrap.max_rows = 2;
+    let galley = painter.layout_job(job);
+    painter.galley(egui::pos2(rect.center().x, rect.bottom() - 20.0 - galley.size().y / 2.0), galley, ink);
+    response.on_hover_text(name).clicked()
+}
+
+/// The Library window: groups, what is in the group, and its form.
 pub fn dialogs(app: &mut App, ui: &mut Ui) {
-    device_dialog(app, ui);
-    if app.library.fastener.is_none() {
+    if !app.library.open {
         return;
     }
     let ctx = ui.ctx().clone();
     let frame = app.skin.window();
     let skin = app.skin.clone();
     let mut open = true;
-    let mut add = false;
-    let at = app.dialog_pos();
-    egui::Window::new(format!("{}  {}", icon::NUT, tr("fastener-title"))).default_pos(at).frame(frame).collapsible(false).resizable(false).open(&mut open).show(&ctx, |ui| {
-        let Some(spec) = app.library.fastener.as_mut() else { return };
+    let mut choose = None;
+    let room = ctx.content_rect();
+    let height = (room.height() - 150.0).clamp(300.0, 520.0);
+    egui::Window::new(format!("{}  {}", icon::BOOKS, tr("library-title")))
+        .id(egui::Id::unique("library"))
+        .default_pos(room.center() - egui::Vec2::new(410.0, height / 2.0 + 30.0))
+        .frame(frame)
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .show(&ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut app.library.query).hint_text(tr("library-search")).desired_width(340.0));
+                crate::ui::help_button(ui, "the-library");
+            });
+            ui.add_space(6.0);
+            let searching = !app.library.query.trim().is_empty();
+            ui.horizontal_top(|ui| {
+                ui.set_height(height);
+                ui.vertical(|ui| {
+                    ui.set_width(168.0);
+                    for (glyph, group) in GROUPS {
+                        let on = !searching && app.library.group == group;
+                        let row = egui::Button::selectable(on, format!("{glyph}   {}", tr(group))).truncate().min_size(egui::Vec2::new(164.0, 28.0));
+                        if ui.add(row).clicked() {
+                            app.library.query.clear();
+                            app.library.group = group;
+                            choose = THINGS.iter().find(|t| t.group == group);
+                        }
+                    }
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(214.0);
+                    let query = app.library.query.clone();
+                    let shown: Vec<&'static Thing> = THINGS.iter().filter(|t| if searching { matches(t, &query) } else { t.group == app.library.group }).collect();
+                    let boards = app.library.devices.is_some();
+                    // A board is searched for by its own name as well.
+                    let found = searching && !boards && !devices::search(&query).is_empty();
+                    egui::ScrollArea::vertical().id_salt("library-things").max_height(if boards { 190.0 } else { height }).show(ui, |ui| {
+                        egui::Grid::new("library-tiles").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
+                            for (i, thing) in shown.iter().enumerate() {
+                                if tile(ui, &skin, thing, app.library.picked == thing.key) {
+                                    choose = Some(thing);
+                                }
+                                if i % 2 == 1 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                        if found && !shown.iter().any(|t| t.make == Make::Board) && ui.button(format!("{}  {}", icon::CPU, tr("library-in-boards"))).clicked() {
+                            choose = THINGS.iter().find(|t| t.make == Make::Board);
+                        }
+                        if shown.is_empty() && !found && !boards {
+                            ui.label(RichText::new(tr("cmd-none")).weak());
+                        }
+                    });
+                    if boards {
+                        ui.add_space(4.0);
+                        device_list(app, ui);
+                    }
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(390.0);
+                    if let Some(thing) = THINGS.iter().find(|t| t.key == app.library.picked) {
+                        ui.label(crate::fonts::strong(tr(thing.key).trim_end_matches('…'), skin.sized(15.0)));
+                        ui.add_space(4.0);
+                    }
+                    thing_form(app, ui);
+                });
+            });
+        });
+    if let Some(thing) = choose {
+        pick(app, thing);
+    } else if !open {
+        close(app);
+    }
+}
+
+/// The form of what is picked, with its button.
+fn thing_form(app: &mut App, ui: &mut Ui) {
+    let skin = app.skin.clone();
+    if app.library.devices.is_some() {
+        device_form(app, ui);
+    } else if app.gear_dialog.is_some() {
+        if crate::ui::gear_form(app, ui) {
+            app.add_gear();
+            // Still there when it could not be made.
+            app.library.open = app.gear_dialog.is_some();
+        }
+    } else if let Some(mut form) = app.library.form.take() {
+        let picked = app.library.picked;
+        // Greyed in the menus, but the Library can be open already.
+        if let Some(why) = crate::command::why_not(app, picked) {
+            ui.label(RichText::new(format!("{}  {why}", icon::INFO)).color(skin.warning));
+            ui.add_space(4.0);
+        }
+        if crate::command::form_body(app, ui, &mut form) {
+            app.library.open = false;
+        } else {
+            app.library.form = Some(form);
+        }
+    } else if let Some(spec) = app.library.fastener.as_mut() {
         fastener_fields(ui, spec);
         let i = gp_kernel::fasteners::info(spec.size);
         ui.add_space(4.0);
         ui.label(RichText::new(trf("fastener-facts", &[&i.pitch, &i.tap_drill, &i.clearance_normal])).weak().small());
         ui.label(RichText::new(tr("fastener-place-hint")).weak().small());
         ui.add_space(10.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.horizontal(|ui| {
             if crate::ui::primary_button(ui, &skin, &tr("fastener-add")).clicked() {
-                add = true;
+                add_fastener(app);
+                app.library.open = app.library.fastener.is_some();
             }
             crate::ui::help_button(ui, "bolts-nuts-and-threads");
         });
-    });
-    if add {
-        add_fastener(app);
-    } else if !open {
-        app.library.fastener = None;
     }
 }
 
@@ -629,4 +868,47 @@ fn report(ui: &mut Ui, skin: &crate::skin::Skin, r: &StrengthReport) {
             ui.label(RichText::new(format!("•  {a}")).weak().small());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everything_in_the_library_opens_with_values_that_work() {
+        let (mut app, _) = crate::command::tests::app("library");
+        for t in &THINGS {
+            open(&mut app, t.key);
+            assert!(app.library.open && app.library.picked == t.key);
+            let ready = match t.make {
+                Make::Gear(kind) => app.gear_dialog.as_ref().is_some_and(|d| d.spec.kind == kind),
+                Make::Fastener(_) => app.library.fastener.as_ref().is_some_and(|f| f.build().is_ok()),
+                Make::Board => app.library.devices.is_some(),
+                Make::Form(_) => app.library.form.is_some(),
+            };
+            assert!(ready, "{} has no form", t.key);
+            assert!(GROUPS.iter().any(|g| g.1 == t.group));
+        }
+        // Those that need nothing else give a part at once.
+        for t in &THINGS {
+            let Make::Form(tool) = t.make else { continue };
+            if ["add-cam-follower", "add-board-outline", "add-connector", "add-fan"].contains(&t.key) {
+                continue;
+            }
+            assert!(app.run_command(tool, crate::command::usual(t.key)).is_some(), "{} does not work as it opens: {:?}", t.key, app.toasts.last().map(|t| &t.text));
+        }
+        close(&mut app);
+        assert!(app.gear_dialog.is_none() && app.library.form.is_none());
+        toggle(&mut app);
+        assert_eq!(app.library.picked, THINGS[THINGS.len() - 1].key, "it opens where it was");
+    }
+
+    #[test]
+    fn the_library_is_searched_in_both_languages() {
+        let found = |q: &str| THINGS.iter().filter(|t| matches(t, q)).map(|t| t.key).collect::<Vec<_>>();
+        assert!(found("insert").contains(&"add-insert"));
+        assert!(found("гайка").contains(&"add-nut"));
+        assert!(found("mechanisms").len() == 7);
+        assert!(found("no such thing").is_empty());
+    }
 }

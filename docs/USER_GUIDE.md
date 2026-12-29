@@ -2,7 +2,7 @@
 
 Mechwright Studio is for designing mechanical parts and containers for 3D printing. Everything is measured in millimetres, Z points up, and every part is a closed solid, so what you see is what the slicer gets.
 
-This manual is built into the program. **Help → User manual** opens it in your browser, also without internet. The small question marks in the program open it at the right section: beside the tool's name, on every panel, and in the Gear, Bolts and Boards windows.
+This manual is built into the program. **Help → User manual** opens it in your browser, also without internet. The small question marks in the program open it at the right section: beside the tool's name, on every panel, and in the Library, Settings and Export windows.
 
 ## Quick start: your first part
 
@@ -25,10 +25,10 @@ A small open box, from nothing to a file for the slicer.
 | | Area | What it is for |
 |---|---|---|
 | 1 | Menus | Every command. See [The menus](#the-menus). |
-| 2 | Options bar | Save, undo and redo; Object or Edit mode; then the settings of the tool in use |
+| 2 | Options bar | Save, undo and redo; Whole parts or Edit shape; then the settings of the tool in use |
 | 3 | Project tabs | One tab per open project. A dot means unsaved changes. |
-| 4 | Workspaces | Saved window layouts: Design, Drafting, Assembly, and your own |
-| 5 | Toolbar | The tools, each with its name |
+| 4 | Find a command | Every command, theme and setting by name (Ctrl+K). See [Finding any command](#finding-any-command). |
+| 5 | Toolbar | Seven tools, each with its name |
 | 6 | View | Where you work. The buttons at its top left choose the direction and the number of views. |
 | 7 | Parts | Every part in the project: hide, lock or see through it |
 | 8 | Properties | The exact numbers of what is selected. Motion and fit is below it. |
@@ -42,20 +42,18 @@ A small open box, from nothing to a file for the slicer.
 | Button | What it holds |
 |---|---|
 | Select | Select and move (V), Lasso select (Q) |
-| Measure | Distance between two points (M) |
 | Draw | Wall (L), Rectangle (R), Circle (C), Outline (P) |
 | Shapes | Box (B), Cylinder (Y), Sphere (S), Oval, Cone, Pyramid, Prism |
 | Text | Raised letters (T) |
+| Library | Everything ready-made: gears, bolts, boards, hinges, mechanisms (G). See [The Library](#the-library). |
 | Combine | Join, Cut out, Keep overlap, Separate |
-| Gear | Gears and meshed pairs (G) |
-| Bolts | Bolts, nuts, washers and standoffs |
-| Boards | Circuit boards, displays and sensors, with cases for them |
+| Measure | Distance between two points (M) |
 
-A small triangle beside an icon means there are more tools behind it: click the button again, or right-click it. The button remembers the tool you used last.
+A small triangle beside an icon means there are more tools behind it: click the button again, or right-click it. The button remembers the tool you used last. The names can be switched off in Settings → General.
 
 ### The options bar
 
-The options bar changes with the tool. For Select it holds the commands for selected parts; for a shape, its usual sizes; while you draw, the live numbers, which you can type.
+The options bar changes with the tool: for a shape it holds the usual sizes; while you draw, the live numbers, which you can type. What is done to parts you already have is in the [Modify menu](#modify-menu) and [the ring](#the-ring).
 
 A grey button cannot be used right now. Hold the pointer over it to read why, for example "Select two or more parts first."
 
@@ -108,55 +106,99 @@ The toolbar, the tool options bar and the three panels (Parts, Properties, Motio
 | Float over the views | A small window inside the app that can be dragged, resized and rolled up with the arrow in its title. Closing it puts the piece back where it was docked. |
 | Own window | A separate window that can go to another screen. Closing it puts the piece back. |
 | Fold / Unfold | A docked piece shrinks to its handle or its heading. The arrow in a panel's heading does the same. |
-| Hide | The piece disappears. Window menu → its name → Show brings it back. |
+| Hide | The piece disappears. View → Panels → its name → Show brings it back. |
 
-The Window menu lists every piece with the same choices, and "Usual arrangement" puts everything back.
+View → Panels lists every piece with the same choices. View → Layout → Usual arrangement puts everything back.
 
 ![Four views of one project](images/manual/views.png)
 
 **Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several.
 
-The arrangement is remembered, and each workspace (the names at the right end of the tabs) keeps its own.
+**Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, Moving parts, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
 
 ## The menus
 
-Everything in the menus can also be found by name with [Ctrl+K](#finding-any-command).
+Each command has one place. Everything can also be found by name with [Ctrl+K](#finding-any-command), which says where the command is, so you can find it there next time.
+
+| Looking for | Menu |
+|---|---|
+| Opening, saving, exporting, settings | File |
+| Undo, copy, select, hide, lock | Edit |
+| How things are shown, panels | View |
+| Something new | Add |
+| Changing or combining parts | Modify |
+| Checks, the plate, weight, the slicer | Print |
 
 ### File menu
 
 ![The File menu](images/manual/menu-file.png)
 
-New, Open, Import mesh and Save; Check and print (Ctrl+P); Export, and Export again (Ctrl+E); Open in slicer; the turntable recordings and the drawing sheet; sending to other programs; and running a build script. See [Saving and exporting](#saving-and-exporting).
+New, Open, Save and Import mesh; Export, and Export again (Ctrl+E); a folder of files for publishing or selling a model; sending to Blender or Meshwright; running a build script; and [Settings](#settings) (Ctrl+,). See [Saving and exporting](#saving-and-exporting).
 
 ### Edit menu
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo, copy and paste, hide and show, lock and unlock, see-through, duplicate and delete. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo, copy and paste, duplicate and delete; the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
 ![The View menu](images/manual/menu-view.png)
 
-One view or several, the direction to look from, Zoom to fit, and what is drawn: the grid, the edges, and the move and turn handles. Grid step is here too.
+| Item | What it does |
+|---|---|
+| Look from | Turns the view to the front, back, right, left, above, below, or the corner (keys 1 to 6, and 0) |
+| Kind of view | Perspective, or a flat view such as Top or Front |
+| Number of views | One, two, three or four |
+| Show grid, Show edges, Move and turn handles | What is drawn |
+| Grid step | What drawing and moving snap to |
+| Layout, Panels | See [Arranging the window](#arranging-the-window) |
 
 ### Add menu
 
 ![The Add menu](images/manual/menu-add.png)
 
-Every drawing tool and shape, gears, and ready-made [mechanisms](#ready-made-mechanisms).
+Every drawing tool and shape, then everything in [the Library](#the-library), group by group. Shapes also has two that are typed rather than drawn: a shape around a list of points, and a rock.
 
-### Tools menu
+### Modify menu
 
-![The Tools menu](images/manual/menu-tools.png)
+![The Modify menu](images/manual/menu-modify.png)
 
-Combining parts, hinges and sliders, laying parts on the plate, and measuring. The checks before printing are in the [Print panel](#ready-to-print).
+Everything that changes or combines the parts you have selected. A grey line says why when the pointer rests on it.
 
-### Window menu
+| Item | What it does |
+|---|---|
+| Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
+| Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
+| Mirror | Turns the selection into its mirror image, where it stands. It becomes a plain shape without sizes to type. For a mirrored pair, duplicate the part first. |
+| Turn 90°, Drop to plate | A quarter turn about an axis; down until it rests on the plate |
+| Copy in a row | As many copies as Properties → Copies says |
+| Copy in a circle | Copies around an axis: legs, spokes, bolt circles |
+| Snap together | Puts the first selected part on top of, under or beside the second |
+| Cut by a plane | Cuts one part in two, to print it in pieces |
+| Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
+| Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
+| Check for collisions | Tints material that two parts share |
 
-![The Window menu](images/manual/menu-window.png)
+![The form of Copy in a circle](images/manual/form.png)
 
-Where each toolbar and panel goes, files from other programs, the theme and the language.
+Items ending in "…" open a form. What is selected is filled in already. Inputs marked * must be filled in; hold the pointer over a name to read what it means.
+
+### Print menu
+
+![The Print menu](images/manual/menu-print.png)
+
+| Item | What it does |
+|---|---|
+| Check and print (Ctrl+P) | Opens the [Print panel](#ready-to-print) |
+| Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate. Locked parts stay where they are. |
+| Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
+| Weight, time and parts list | Plastic and hours for each part and for all of them |
+| Recommend a material | The best materials for heat, sun, bending and cost |
+| Space for a fit | How much room to leave for a tight, sliding or loose fit |
+| Gap between two parts | The smallest distance between the two selected parts |
+| Open in slicer | Every slicer found on this computer |
+| Drawing sheet, Record turntable | See [Pictures, drawings and imports](#pictures-drawings-and-imports) |
 
 ### Plugins and Help
 
@@ -166,18 +208,56 @@ Plugins holds the commands of installed [plugins](#plugins). Help holds this man
 
 ![The command search](images/manual/search.png)
 
-Ctrl+K finds every tool, menu item, theme, language and plugin command by name. Type a few letters, choose with the arrow keys and press Enter.
+Click **Find a command** at the top right, or press Ctrl+K. It finds every tool, menu item, theme, language and plugin command by name, and says which menu it is in. Type a few letters, choose with the arrow keys and press Enter.
 
 - With nothing typed, it shows what you used lately.
 - The key for a command is shown at the right.
 - A grey command cannot run now; the line says why.
-- Commands marked "…" open a form. Inputs marked * must be filled in. Hold the pointer over a name to read what it means.
+- Commands marked "Advanced" open the raw form of something the window does in a simpler way. They are for people who write scripts.
 
-![The form of a cam](images/manual/form.png)
+In Russian the commands have Russian names, and are found by their English names as well.
 
-Commands of the programming interface are in the list too. In Russian they have Russian names, and are found by their English names as well.
+## Settings
+
+![The Settings window](images/manual/settings.png)
+
+File → Settings, or Ctrl+comma. Each change works at once.
+
+| Page | What is on it |
+|---|---|
+| General | Language, theme, the size of the interface, names under the toolbar icons |
+| Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
+| Printer | The plate, the nozzle, and the thinnest wall and smallest gap the Print checks accept |
+| Mouse and keys | How the mouse moves the view, and the key of every command |
+| Files | Saving automatically, and where settings and plugins are kept |
+| Other apps | Whether other programs may send files here, and where Blender and Meshwright are |
+
+### Changing a key
+
+![The list of keys](images/manual/keys.png)
+
+1. Open Settings → Mouse and keys and find the command by its name, or by the key it has.
+2. Click its key. It says "Press a key…".
+3. Press the new key, with Ctrl, Alt or Shift if you like. Esc leaves it as it was.
+
+A key given to two commands turns red and names the other one. The button at the end of the line takes the key away or puts the usual one back. Enter, Tab and Esc always mean the same and cannot be given to anything else.
+
+### Moving the view like another program
+
+"Moves the view like" sets the mouse to what your hand is used to:
+
+| | Turn the view | Move the view |
+|---|---|---|
+| Mechwright | Right-drag | Middle-drag, or Shift + right-drag |
+| Blender | Middle-drag, or right-drag | Shift + middle-drag |
+| Fusion | Shift + middle-drag, or right-drag | Middle-drag |
+| Bambu Studio | Left-drag on empty space | Right-drag or middle-drag |
+
+In the Bambu Studio style, Shift + left-drag selects with a rectangle. A right-click opens [the ring](#the-ring) in all four.
 
 ## Looking around
+
+These are the usual mouse buttons; they can be changed to those of [another program](#moving-the-view-like-another-program).
 
 | Action | Result |
 |---|---|
@@ -186,7 +266,7 @@ Commands of the programming interface are in the list too. In Russian they have 
 | Wheel | Zoom toward the pointer |
 | F | Zoom to fit the selection, or everything |
 | Space | Switch between one view and four |
-| 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (in Object mode) |
+| 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (with Whole parts on) |
 | 0 | Look from the corner again |
 | Alt + left-drag on empty space | Turn the view, for a mouse or pad without a right button. With Shift it moves the view. |
 
@@ -270,7 +350,20 @@ A selected part shows three arrows and up to three rings at its middle. Drag an 
 
 ![The ring of commands around a part](images/manual/ring.png)
 
-Right-click opens a ring of commands for what is selected. Hold the pointer over an icon to read its name. With nothing selected the ring holds the tools, with the one in use lit. Click the centre, press Esc or click elsewhere to close it.
+Right-click opens a ring of at most eight commands, each with its name. A command is always in the same direction, so after a while you can right-click, move that way and click without looking. A click anywhere in a direction is enough; it does not have to hit the icon.
+
+| Direction | Nothing selected | One part | Two or more |
+|---|---|---|---|
+| Up | Select, or the tool in use | Edit shape | Join |
+| Up right | Box | Duplicate | Duplicate |
+| Right | Cylinder | Turn 90° | Cut out |
+| Down right | Rectangle | Drop to plate | Drop to plate |
+| Down | More… | More… | More… |
+| Down left | Text | Delete | Delete |
+| Left | Library | Hide | Keep overlap |
+| Up left | Zoom to fit | Zoom to fit | Zoom to fit |
+
+**More…** lists everything else that fits, with names and keys. In Edit shape the right side chooses points, edges or faces, and the left side holds what can be done to them. While you draw, the ring finishes, takes back a point or cancels. Click the centre, press Esc or click far away to close it.
 
 ### Locking, hiding and seeing through
 
@@ -314,15 +407,15 @@ The first part you select is the main one, shown in a stronger tint. Ctrl-click 
 
 Combined parts keep their ingredients, so Separate always works, even after saving.
 
-### Object and Edit mode
+### Whole parts and Edit shape
 
-The switch in the options bar (or the Tab key) changes between working with whole parts and reshaping one part. In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc returns to Object mode.
+The switch in the options bar (or E, or the Tab key) changes between working with whole parts and reshaping one part. In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc goes back to whole parts.
 
 ## Edit mode: points, edges and faces
 
 ![A face selected in Edit mode, with its handles](images/manual/edit.png)
 
-Select a part and switch to Edit mode (Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
+Select a part and choose **Edit shape** (E or Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
 
 | Action | Result |
 |---|---|
@@ -364,7 +457,7 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 
 ### A case for a circuit board
 
-1. Click **Boards**, search for the board and pick it.
+1. Click **Library** → Boards and displays, search for the board and pick it.
 2. Tick what needs openings and choose how the board is held.
 3. Click **Make a case**. The base and the lid are laid out for printing.
 4. Lock the board in the Parts panel, so it stays put while you change the case.
@@ -372,7 +465,7 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 ### Two parts screwed together
 
 1. Stand the parts as they will be assembled.
-2. Click **Bolts**, choose the size and length, and add the bolt. Move it so its shank passes through both.
+2. Click **Library** → Fasteners → Bolt, choose the size and length, and add the bolt. Move it so its shank passes through both.
 3. Select the bolt and the part it slides through; in Properties press **Cut clearance hole**.
 4. Select the bolt and the part it grips; press **Cut thread**.
 
@@ -390,21 +483,43 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 
 The whole story is in [Ready to print](#ready-to-print).
 
+## The Library
+
+![The Library window](images/manual/library.png)
+
+Everything ready-made is in one window. Open it with the **Library** button, the G key, or the Add menu.
+
+1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and the boards by name.
+2. Click a picture. Its form opens at the right with sizes that already work.
+3. Change what you like and press **Add**.
+
+| Group | What is in it |
+|---|---|
+| Gears | [Gear or meshed pair](#gears), rack, worm, bevel gear, planetary gears |
+| Fasteners | [Bolt, nut, washer, standoff](#bolts-nuts-and-threads), screw post, heat-set insert post |
+| Boards and displays | [The boards](#boards-displays-and-sensors), and board outlines from KiCad |
+| Openings | [Connector openings and fan mounts](#electronics-and-enclosures) |
+| Hinges and slides | Pin hinge, dovetail slide |
+| Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
+| Springs and bars | Spring calculator, bar along a path |
+
+Openings are cut into a part you already have: select it before you open them.
+
 ## Gears
 
-![The Gear window](images/manual/gear.png)
+![The form of a gear in the Library](images/manual/gear.png)
 
-The Gear button (G), or Add → Gear, opens this window. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth.
+Library → Gears. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth.
 
-For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The dialog shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
+For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The form shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
 
 Gears with few teeth get an automatic profile shift so the teeth are not undercut. The default backlash of 0.1 mm suits most printers.
 
 ## Boards, displays and sensors
 
-![The Boards window with a board picked](images/manual/boards.png)
+![The boards in the Library, with one picked](images/manual/boards.png)
 
-The Boards button on the toolbar opens a library of electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Search by name, or filter by family.
+Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or choose a family.
 
 Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
 
@@ -414,15 +529,15 @@ Each device records its outline, mounting holes, and the position and size of it
 | Make a case | A new base and lid made for the device, laid out for printing, or assembled if you tick "Show assembled" |
 | Board only | Just the board, to design around |
 
-The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed in the dialog.
+The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed under the buttons.
 
 The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
 
 ## Bolts, nuts and threads
 
-![The Bolts window](images/manual/bolts.png)
+![The form of a bolt in the Library](images/manual/bolts.png)
 
-The Bolts button on the toolbar adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
+Library → Fasteners adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
 
 Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties:
 
@@ -437,15 +552,15 @@ Threads below M3 are very fine. They print on a well-tuned printer with a small 
 
 ## Motion and fit
 
-Select a part and choose Tools → Add hinge or Add slider. In Properties you can set the axis, the pivot point, limits and the current position.
+Select a part and choose Modify → Joint → Hinge or Slider. In Properties you can set the axis, the pivot point, limits and the current position.
 
 "Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
 
 ### Ready-made mechanisms
 
-![The list of mechanisms](images/manual/mechanisms.png)
+![The mechanisms in the Library](images/manual/mechanisms.png)
 
-Add → Mechanisms places a mechanism with usual sizes, already assembled, each moving piece on its own joint:
+Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slides, place a mechanism with usual sizes, already assembled, each moving piece on its own joint:
 
 | Mechanism | What you get |
 |---|---|
@@ -455,27 +570,27 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 | Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. |
 | Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
 | Dovetail slide | A rail and the block that slides along it. |
-| Screw boss | A post with a hole sized for an M3 heat-set insert. |
+| Screw post, heat-set insert post | A round post with a hole for a screw that cuts its own thread, or for a brass insert that is melted in. |
 | Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
 | Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. The crank has to be able to go all the way round: the shortest bar and the longest together must be shorter than the other two. |
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
 | Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
-Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+Each entry opens a form with the usual sizes filled in; change them and press Add. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. The spring calculator (Library → Springs and bars) works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
 ### Electronics and enclosures
 
-These are in the command search (Ctrl+K):
+The first two are in Library → Openings, the bar in Springs and bars, the outline in Boards and displays, and the plane in the Modify menu:
 
-- **Cut connector** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Give the middle of the opening and the direction through the wall.
-- **Cut fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
-- **Add path bar** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
-- **Import board outline** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
-- **Cut plane** cuts a part in two along a flat plane, to print a tall part as pieces.
+- **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Give the middle of the opening and the direction through the wall.
+- **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
+- **Bar along a path** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
+- **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
+- **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
 
-For pockets that another part must fit into, `cut_with_clearance` cuts the body with space left all round, and `fit_clearance` lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).
+For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).
 
 ## Measuring
 
@@ -598,7 +713,7 @@ Every file for printing is tidied as it is written: points closer than a million
 
 ### Laying parts out for printing
 
-Tools → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
+Print → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
 
 A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
 
@@ -606,9 +721,7 @@ A part that is split becomes a plain mesh: it loses its shape settings and its j
 
 Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
 
-With "Save automatically" on (File menu), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
-
-**Workspaces** are saved window layouts: one view or four, and which panels are docked or floating. Design, Drafting and Assembly come ready-made. Right-click a workspace to rename or remove it, or save the current layout as a new one.
+With "Save automatically" on (Settings → Files), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
 
 ## Build scripts
 
@@ -616,17 +729,17 @@ A design can be kept as a build script: a text file of the steps that make it, w
 
 ## Attached parts and ball joints
 
-A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. For now, attaching and ball joints are made through the API, an assistant or a script (`set_parent`, `add_ball_joint`), not from a menu.
+A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. Modify → Joint → Attach to a part does this for the selected parts; type the number of the part they should follow, or leave it empty to detach them. Modify → Joint → Ball joint adds a ball to the first selected part and a socket to the second.
 
 ## Working with other Geekatplay apps
 
-**Check in Meshwright** (File menu, Ctrl+Shift+E) writes the design as 3MF and opens it in Meshwright Studio, where it can be checked against your printer, repaired and sent to a slicer. If Meshwright is already open, the model appears in that window. If Mechwright cannot find Meshwright, it asks once where the program is and remembers the answer. The 3MF copy is kept in the `handoff` folder next to the settings.
+**Check in Meshwright** (File → Send to, Ctrl+Shift+E) writes the design as 3MF and opens it in Meshwright Studio, where it can be checked against your printer, repaired and sent to a slicer. If Meshwright is already open, the model appears in that window. If Mechwright cannot find Meshwright, it asks once where the program is and remembers the answer. The 3MF copy is kept in the `handoff` folder next to the settings.
 
-**Accept files from other apps** (Window menu, on by default) lets other Geekatplay apps, the Blender add-on, the ComfyUI nodes and AI assistants on this computer ask the Mechwright window to open a project, take in a mesh or a build script, or write out its model. If you have unsaved changes you are asked before a project is opened. Web pages and other computers cannot reach it. Turn it off and Mechwright stops listening.
+**Accept files from other apps** (Settings → Other apps, on by default) lets other Geekatplay apps, the Blender add-on, the ComfyUI nodes and AI assistants on this computer ask the Mechwright window to open a project, take in a mesh or a build script, or write out its model. If you have unsaved changes you are asked before a project is opened. Web pages and other computers cannot reach it. Turn it off and Mechwright stops listening.
 
 ## Blender and ComfyUI
 
-**Send to Blender** (File menu) hands the selection, or the whole design, to Blender in its colours and at its real size. With the Mechwright Bridge add-on installed, an open Blender brings it in by itself; otherwise Blender is started with the model. The add-on also adds "Send Selected to Mechwright" and "Get Model from Mechwright" to Blender. The ComfyUI nodes build designs from scripts, turn generated meshes into printable solids and make pictures of a design for image models. Installing and using both is described in [INTEGRATIONS.md](INTEGRATIONS.md).
+**Send to Blender** (File → Send to) hands the selection, or the whole design, to Blender in its colours and at its real size. With the Mechwright Bridge add-on installed, an open Blender brings it in by itself; otherwise Blender is started with the model. The add-on also adds "Send Selected to Mechwright" and "Get Model from Mechwright" to Blender. The ComfyUI nodes build designs from scripts, turn generated meshes into printable solids and make pictures of a design for image models. Installing and using both is described in [INTEGRATIONS.md](INTEGRATIONS.md).
 
 ## Plugins
 
@@ -634,4 +747,4 @@ The Plugins menu lists the commands of every plugin installed. A plugin is a fol
 
 ## Themes and languages
 
-Window → Theme switches between the Geekatplay themes. Window → Language switches between English and Russian. Both take effect at once, also in windows that are already open, and are remembered. The colours of the axes, marks and handles change with the theme so that they can be read on a light and on a dark background. Text that comes from scripts and other programs, and some error messages, are in English.
+Settings → General switches between the Geekatplay themes, and between English and Russian. Both take effect at once, also in windows that are already open, and are remembered. The colours of the axes, marks and handles change with the theme so that they can be read on a light and on a dark background. Text that comes from scripts and other programs, and some error messages, are in English.

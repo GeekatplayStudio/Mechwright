@@ -8,6 +8,7 @@ use gp_kernel::profile::Profile;
 use crate::app::{App, Draft, HandleDrag, Mode, MoveDrag, SelectDrag, Tool};
 use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
+use crate::settings::Motion;
 use crate::skin::faded;
 
 mod labels;
@@ -320,10 +321,21 @@ fn navigate(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::R
     let cam = &mut app.views[index];
     let delta = response.drag_delta();
     let (shift, scroll, hover) = ui.input(|i| (i.modifiers.shift, i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-    if response.dragged_by(egui::PointerButton::Middle) || (response.dragged_by(egui::PointerButton::Secondary) && (shift || cam.is_flat())) {
-        cam.pan(delta.x, delta.y, rect);
+    let style = app.settings.navigation;
+    let motion = if response.dragged_by(egui::PointerButton::Middle) {
+        Some(style.middle(shift))
     } else if response.dragged_by(egui::PointerButton::Secondary) {
-        cam.orbit(delta.x, delta.y);
+        Some(style.right(shift))
+    } else {
+        None
+    };
+    if let Some(motion) = motion {
+        // A flat view has nothing to turn.
+        if motion == Motion::Pan || cam.is_flat() {
+            cam.pan(delta.x, delta.y, rect);
+        } else {
+            cam.orbit(delta.x, delta.y);
+        }
     } else if app.orbiting && response.dragged_by(egui::PointerButton::Primary) {
         // Alt with the left button, for mice and pads without a right one.
         if shift || cam.is_flat() {
@@ -445,7 +457,8 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
     app.hover = picked.and_then(|p| p.1);
 
     // Alt-drag that starts on empty space turns the view.
-    if alt && response.drag_started_by(primary) && app.hover.is_none() {
+    let turns = alt || (app.settings.navigation.left_turns() && !shift && app.tool == Tool::Select && handle_at(app, &cam, rect, at).is_none());
+    if turns && response.drag_started_by(primary) && app.hover.is_none() {
         app.orbiting = true;
     }
     if app.orbiting {
