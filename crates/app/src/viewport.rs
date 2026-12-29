@@ -10,6 +10,8 @@ use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
 use crate::skin::{faded, mix};
 
+mod labels;
+
 /// Tools whose base is drawn from corner to corner; the others are drawn
 /// from the centre out.
 fn by_corners(tool: Tool) -> bool {
@@ -799,6 +801,117 @@ pub fn finish_points(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
     offset_anchor(app, cam, rect);
 }
 
+/// The box around the selection on screen: for each axis its four edges,
+/// and the outline of the whole. `None` when it is out of sight or a corner
+/// is behind the camera.
+fn box_on_screen(cam: &Camera, rect: Rect, lo: DVec3, hi: DVec3) -> Option<([[[Pos2; 2]; 4]; 3], Vec<Pos2>)> {
+    // Bit 0, 1, 2 of a corner's number: the high side in X, Y, Z.
+    let mut c = [Pos2::ZERO; 8];
+    for (i, p) in c.iter_mut().enumerate() {
+        let side = |axis: usize| if i >> axis & 1 == 1 { hi[axis] } else { lo[axis] };
+        *p = cam.project(rect, DVec3::new(side(0), side(1), side(2)))?;
+    }
+    if !Rect::from_points(&c).intersects(rect) {
+        return None;
+    }
+    let edges = [0, 1, 2].map(|axis| {
+        let (u, v) = (1 << ((axis + 1) % 3), 1 << ((axis + 2) % 3));
+        [0, u, v, u | v].map(|from| [c[from], c[from | 1 << axis]])
+    });
+    Some((edges, labels::hull(&c)))
+}
+
+/// The room move and turn handles take on screen, in small pieces.
+/// `squares` is where along the arrows the stretch squares sit, if any.
+/// Handles left out at this angle count too, so that labels do not jump
+/// when one appears.
+pub(crate) fn handle_rects(cam: &Camera, rect: Rect, pivot: DVec3, len: f64, squares: Option<f64>) -> Vec<Rect> {
+    let mut out = Vec::new();
+    let mut line = |pts: &[DVec3], half: f32| {
+        let pts: Vec<Pos2> = pts.iter().filter_map(|p| cam.project(rect, *p)).collect();
+        out.extend(pts.windows(2).map(|w| Rect::from_two_pos(w[0], w[1]).expand(half)));
+    };
+    for (axis, dir) in AXES.iter().enumerate() {
+        let arrow: Vec<DVec3> = (0..=6).map(|i| pivot + *dir * len * (0.2 + 0.8 * f64::from(i) / 6.0)).collect();
+        line(&arrow, 5.0);
+        line(&ring_points(pivot, axis, len), 2.0);
+        if let Some(at) = squares {
+            line(&[pivot + *dir * len * at; 2], 5.0);
+        }
+    }
+    if squares.is_some() {
+        line(&[pivot; 2], 6.0);
+    }
+    out
+}
+
+/// The part of a view labels may use, and what is already drawn in it: the
+/// axis triad and the scale bar. The buttons take the strip at the top.
+fn label_area(rect: Rect) -> (Rect, [Rect; 2]) {
+    let area = Rect::from_min_max(rect.min + Vec2::new(4.0, 38.0), rect.max - Vec2::splat(4.0));
+    let corner = rect.left_bottom();
+    let triad = Rect::from_min_max(corner + Vec2::new(0.0, -70.0), corner + Vec2::new(70.0, 0.0));
+    let scale = Rect::from_min_max(corner + Vec2::new(80.0, -38.0), corner + Vec2::new(210.0, 0.0));
+    (area, [triad, scale])
+}
+
+/// The width, depth and height of the selection beside its box.
+fn size_labels(app: &App, painter: &egui::Painter, rect: Rect, index: usize, lo: DVec3, hi: DVec3) {
+    let cam = &app.views[index];
+    let skin = &app.skin;
+    let Some((edges, outline)) = box_on_screen(cam, rect, lo, hi) else { return };
+    let handles = match handle_frame(app, cam, rect) {
+        Some((pivot, len)) => handle_rects(cam, rect, pivot, len, None),
+        None if app.mode == Mode::Edit => crate::edit::handle_rects(app, cam, rect),
+        None => Vec::new(),
+    };
+    let (area, taken) = label_area(rect);
+
+    // The places of the last frame, as long as it showed the same thing.
+    let id = egui::Id::unique(("size-labels", index));
+    let shows = (app.selection.clone(), cam.kind);
+    let mut places = [None; 3];
+    if let Some((before, was)) = painter.ctx().data(|d| d.get_temp::<((Vec<gp_kernel::scene::Id>, ViewKind), [Option<labels::Place>; 3])>(id)) {
+        if before == shows {
+            places = was;
+        }
+    }
+
+    // A size seen end-on matters least.
+    let mut axes: Vec<usize> = (0..3).filter(|a| hi[*a] - lo[*a] > 1e-6).collect();
+    axes.sort_by_key(|a| AXES[*a].dot(cam.to_eye()).abs() > 0.97);
+    let texts: Vec<_> = axes.iter().map(|a| painter.layout_no_wrap(fmt_mm(hi[*a] - lo[*a]), FontId::monospace(12.0), skin.text)).collect();
+    let wanted: Vec<labels::Label> = axes.iter().zip(&texts).map(|(a, t)| labels::Label { size: t.size() + Vec2::new(10.0, 4.0), edges: edges[*a], was: places[*a] }).collect();
+    let placed = labels::place(area, &outline, &handles, &taken, &wanted);
+
+    let dim = Stroke::new(1.0, faded(skin.accent_2, 0.75));
+    for (axis, got) in axes.iter().zip(&placed) {
+        places[*axis] = got.map(|g| g.1);
+        let [a, b] = edges[*axis][got.map_or(0, |g| g.1.edge)];
+        painter.line_segment([a, b], dim);
+        if let Some((r, _)) = got {
+            // A label that had to move away keeps a thin line to its edge.
+            let middle = a + (b - a) / 2.0;
+            if r.distance_to_pos(middle) > 16.0 {
+                painter.line_segment([middle, r.clamp(middle)], Stroke::new(1.0, faded(skin.accent_2, 0.35)));
+            }
+        }
+    }
+    for (text, got) in texts.into_iter().zip(&placed) {
+        if let Some((r, _)) = got {
+            label_box(painter, skin, *r, text);
+        }
+    }
+    painter.ctx().data_mut(|d| d.insert_temp(id, (shows, places)));
+}
+
+/// A label's text on its plate.
+fn label_box(painter: &egui::Painter, skin: &crate::skin::Skin, r: Rect, text: std::sync::Arc<egui::Galley>) {
+    painter.rect_filled(r, 4.0, faded(skin.panel, 0.92));
+    painter.rect_stroke(r, 4.0, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
+    painter.galley(r.min + Vec2::new(5.0, 2.0), text, skin.text);
+}
+
 fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
     let cam = &app.views[index];
     let skin = &app.skin;
@@ -843,9 +956,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
             let font = FontId::monospace(12.0);
             let galley = painter.layout_no_wrap(text, font, skin.text);
             let r = Rect::from_center_size(p + Vec2::new(0.0, -14.0), galley.size() + Vec2::new(10.0, 4.0));
-            painter.rect_filled(r, 4.0, faded(skin.panel, 0.92));
-            painter.rect_stroke(r, 4.0, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
-            painter.galley(r.min + Vec2::new(5.0, 2.0), galley, skin.text);
+            label_box(painter, skin, r, galley);
         }
     };
     let dot = |at: DVec3, color: Color32| {
@@ -999,22 +1110,10 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
     }
 
     // Size of what is selected, along the edges of its bounding box.
-    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && app.handle_drag.is_none() {
+    let still = app.handle_drag.is_none() && !(app.mode == Mode::Edit && crate::edit::dragging(app));
+    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still {
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
-            let dim = Stroke::new(1.0, faded(skin.accent_2, 0.75));
-            let s = hi - lo;
-            seg(lo, lo + DVec3::X * s.x, dim);
-            seg(lo, lo + DVec3::Y * s.y, dim);
-            seg(lo, lo + DVec3::Z * s.z, dim);
-            if s.x > 1e-6 {
-                label(lo + DVec3::X * s.x / 2.0, fmt_mm(s.x));
-            }
-            if s.y > 1e-6 {
-                label(lo + DVec3::Y * s.y / 2.0, fmt_mm(s.y));
-            }
-            if s.z > 1e-6 {
-                label(lo + DVec3::Z * s.z / 2.0, fmt_mm(s.z));
-            }
+            size_labels(app, painter, rect, index, lo, hi);
         }
     }
 

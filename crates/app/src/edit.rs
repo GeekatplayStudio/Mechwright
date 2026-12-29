@@ -497,6 +497,16 @@ fn gizmo_frame(app: &App, cam: &Camera, rect: Rect) -> Option<(DVec3, f64, bool)
 /// Where the square that stretches along an axis sits.
 const SCALE_AT: f64 = 1.22;
 
+/// Whether a handle of the gizmo is being dragged.
+pub fn dragging(app: &App) -> bool {
+    app.edit.gizmo.is_some()
+}
+
+/// The room the gizmo takes in a view, for labels to keep clear of.
+pub fn handle_rects(app: &App, cam: &Camera, rect: Rect) -> Vec<Rect> {
+    gizmo_frame(app, cam, rect).map_or_else(Vec::new, |(pivot, len, many)| crate::viewport::handle_rects(cam, rect, pivot, len, many.then_some(SCALE_AT)))
+}
+
 fn gizmo_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(Grip, usize)> {
     let (pivot, len, many) = gizmo_frame(app, cam, rect)?;
     let mut best: Option<(f32, Grip, usize)> = None;
