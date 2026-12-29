@@ -9,7 +9,7 @@ use eframe::egui::{self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichTe
 use egui_phosphor::regular as icon;
 use serde_json::{Map, Value, json};
 
-use gp_kernel::export::{FORMATS, Format};
+use gp_kernel::export::FORMATS;
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::scene::JointKind;
 
@@ -18,6 +18,7 @@ use gp_kernel::shape::Shape;
 use crate::app::{App, Flag, Pending, TOOLS, ToastKind, ViewLayout};
 use crate::camera::ViewKind;
 use crate::dock::{MODULES, Place};
+use crate::exporting::{Files, open_with};
 use crate::i18n::{LANGUAGES, tr, tr_in, trf};
 
 /// Commands of the API that only make sense for a program driving the app.
@@ -112,10 +113,9 @@ const ACTIONS: &[Action] = &[
         a.save(true);
     }),
     toggle_of("menu-file", "file-autosave", |a| a.settings.autosave, |a, _| a.settings.autosave ^= true),
-    act("menu-file", "file-export-3mf", Some((CMD, Key::E)), |a, _| a.export(Format::ThreeMf)),
-    act("menu-file", "file-export-stl", None, |a, _| a.export(Format::Stl)),
-    act("menu-file", "file-export-bambu", None, |a, _| a.export_bambu()),
-    act("menu-file", "file-export-colours", None, |a, _| a.export_by_colour()),
+    act("menu-file", "file-print", Some((CMD, Key::P)), |a, _| crate::print::open(a)),
+    act("menu-file", "file-export", None, |a, _| crate::exporting::open(a)),
+    act("menu-file", "file-export-again", Some((CMD, Key::E)), |a, _| crate::exporting::again(a)),
     act("menu-file", "file-record-turntable", None, |a, _| a.record_turntable("gif")),
     act("menu-file", "file-record-video", None, |a, _| a.record_turntable("mp4")),
     act("menu-file", "file-drawing", None, |a, _| a.drawing_sheet()),
@@ -158,10 +158,6 @@ const ACTIONS: &[Action] = &[
     toggle_of("menu-tools", "clash-check", |a| a.check_clashes, |a, _| a.check_clashes ^= true),
     act("menu-tools", "tool-drop", None, |a, _| a.drop_to_plate()),
     act("menu-tools", "tool-split", None, |a, _| a.split_parts()),
-    act("menu-tools", "tool-check-print", None, |a, _| a.check_print()),
-    act("menu-tools", "tool-check-clearance", None, |a, _| a.check_clearance()),
-    act("menu-tools", "tool-check-walls", None, |a, _| a.check_walls()),
-    act("menu-tools", "tool-parts-list", None, |a, _| a.parts_list()),
     act("menu-tools", "tool-clear-marks", None, |a, _| a.marks.clear()),
     act("menu-plugins", "plugins-install", None, |a, _| a.install_plugin()),
     act("menu-plugins", "plugins-open-folder", None, |a, _| a.open_plugins_folder()),
@@ -207,13 +203,14 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "bool-separate" => (!app.doc.parts.iter().any(|p| app.selection.contains(&p.id) && matches!(p.shape, Shape::Group { .. })), "why-not-combined"),
         "bool-union" | "bool-subtract" | "bool-intersect" => (chosen < 2, "why-select-two"),
         "joint-add-hinge" | "joint-add-slider" => (chosen != 1, "why-select-one"),
-        "file-record-turntable" | "file-record-video" | "file-drawing" | "tool-split" | "tool-check-print" | "tool-check-clearance" | "tool-check-walls" | "tool-parts-list" => (app.doc.parts.is_empty(), "why-no-parts"),
+        "file-record-turntable" | "file-record-video" | "file-drawing" | "file-export" | "file-export-again" | "tool-split" => (app.doc.parts.is_empty(), "why-no-parts"),
         "parts-all-hide" | "parts-all-lock" | "parts-all-see-through" => (app.doc.parts.is_empty(), "why-no-parts"),
         "edit-unlock-all" => (!app.doc.parts.iter().any(|p| p.locked), "why-none-locked"),
         "parts-all-solid" => (!app.doc.parts.iter().any(|p| p.see_through), "why-none-see-through"),
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),
         "file-recent-clear" => (app.settings.recent.is_empty(), "why-no-recent"),
         "file-open-in-slicer" => (app.slicers.is_empty(), "file-slicer-none"),
+        "file-export-bambu" => (!app.slicers.iter().any(|s| s.project), "why-no-bambu"),
         _ => (false, ""),
     };
     blocked.then(|| tr(reason))
@@ -315,14 +312,16 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     for (index, slicer) in app.slicers.iter().enumerate() {
         list.push(Entry::new(lang, "menu-file", format!("file-open-in-slicer:{}", slicer.name), under("file-open-in-slicer", slicer.name.to_owned()), move |a, _| a.open_in_slicer(index)).about(&tr_in(lang, "file-slicer-hint")));
     }
-    for (n, (format, ext, _)) in FORMATS.iter().enumerate() {
+    // The Export window with something already chosen in it.
+    for (_, ext, _) in &FORMATS {
         let upper = ext.to_uppercase();
-        if n >= 2 {
-            list.push(Entry::new(lang, "menu-file", format!("file-export-as:{ext}"), under("file-export-other", format!("{upper}…")), |a, _| a.export(*format)).about(&tr_in(lang, &format!("format-{ext}"))));
-        }
-        list.push(Entry::new(lang, "menu-file", format!("file-export-each:{ext}"), under("file-export-each", upper.clone()), |a, _| a.export_each(*format)).about(&tr_in(lang, "file-export-each-hint")));
-        list.push(Entry::new(lang, "menu-file", format!("file-export-pack:{ext}"), under("file-export-pack", upper), |a, _| a.export_pack(*format)).about(&tr_in(lang, "file-export-pack-hint")));
+        let why = || why_not(app, "file-export");
+        list.push(Entry::new(lang, "menu-file", format!("file-export-as:{ext}"), under("file-export-other", format!("{upper}…")), |a, _| open_with(a, ext, Files::One, false)).about(&tr_in(lang, &format!("format-{ext}"))).why(why()));
+        list.push(Entry::new(lang, "menu-file", format!("file-export-each:{ext}"), under("file-export-each", upper.clone()), |a, _| open_with(a, ext, Files::PerPart, false)).why(why()));
+        list.push(Entry::new(lang, "menu-file", format!("file-export-pack:{ext}"), under("file-export-pack", upper), |a, _| open_with(a, ext, Files::PerPart, true)).why(why()));
     }
+    list.push(Entry::new(lang, "menu-file", "file-export-colours", |l| tr_in(l, "file-export-colours"), |a, _| open_with(a, "stl", Files::PerColour, false)).why(why_not(app, "file-export")));
+    list.push(Entry::new(lang, "menu-file", "file-export-bambu", |l| tr_in(l, "file-export-bambu"), |a, _| open_with(a, crate::exporting::BAMBU, Files::One, false)).about(&tr_in(lang, "format-bambu")).why(why_not(app, "file-export-bambu")));
 
     // View: the menu item is named after what it changes to.
     let other = if app.settings.four_views { "view-single" } else { "view-four" };
@@ -885,11 +884,11 @@ mod tests {
 
     /// Text in the menus that is not a command: headings, the names of
     /// submenus, tooltips, and what an empty submenu says.
-    const NOT_COMMANDS: [&str; 26] = [
+    const NOT_COMMANDS: [&str; 20] = [
         "parts-all", "grid-menu",
         "menu-file", "menu-edit", "menu-view", "menu-add", "menu-tools", "menu-plugins", "menu-window", "menu-help",
-        "file-recent", "file-open-in-slicer", "file-export-other", "file-export-as", "file-export-each", "file-export-pack", "add-mechanisms", "window-theme", "window-language",
-        "file-autosave-hint", "file-slicer-hint", "file-export-each-hint", "file-export-pack-hint", "view-handles-hint", "window-accept-files-hint",
+        "file-recent", "file-open-in-slicer", "add-mechanisms", "window-theme", "window-language",
+        "file-autosave-hint", "file-slicer-hint", "view-handles-hint", "window-accept-files-hint",
         "file-recent-empty",
     ];
     const EMPTY_TEXTS: [&str; 2] = ["file-slicer-none", "plugins-none"];
@@ -933,12 +932,10 @@ mod tests {
             for (code, name, _) in LANGUAGES {
                 has(name, format!("window-language:{code}"));
             }
-            for (n, (_, ext, _)) in FORMATS.iter().enumerate() {
+            for (_, ext, _) in &FORMATS {
                 has(&tr_in(lang, "file-export-each"), format!("file-export-each:{ext}"));
                 has(&format!("{} {ext}", tr_in(lang, "file-export-pack")), format!("file-export-pack:{ext}"));
-                if n >= 2 {
-                    has(&format!("{}…", ext.to_uppercase()), format!("file-export-as:{ext}"));
-                }
+                has(&format!("{}…", ext.to_uppercase()), format!("file-export-as:{ext}"));
             }
             for module in MODULES {
                 for place in Place::SHOWN {
@@ -1000,7 +997,7 @@ mod tests {
         let any = ["edit-copy", "edit-cut", "edit-hide", "edit-isolate", "edit-duplicate", "edit-delete", "edit-lock", "tool-drop"];
         let two = ["bool-union", "bool-subtract", "bool-intersect"];
         let one = ["joint-add-hinge", "joint-add-slider"];
-        let parts = ["file-record-turntable", "file-record-video", "file-drawing", "tool-split", "tool-check-print", "tool-check-clearance", "tool-check-walls", "tool-parts-list"];
+        let parts = ["file-record-turntable", "file-record-video", "file-drawing", "file-export", "file-export-again", "tool-split"];
         let all = |app: &App, keys: &[&str], reason: Option<&str>| {
             for key in keys {
                 assert_eq!(why_not(app, key), reason.map(tr), "{key}");
@@ -1014,7 +1011,7 @@ mod tests {
         all(&app, &["edit-redo"], Some("why-nothing-to-redo"));
         all(&app, &["edit-paste"], Some("why-nothing-copied"));
         all(&app, &["tool-clear-marks"], Some("why-no-marks"));
-        all(&app, &["file-new", "file-export-3mf", "edit-select-all", "edit-show-all", "tool-measure", "file-recent-clear"], None);
+        all(&app, &["file-new", "file-print", "edit-select-all", "edit-show-all", "tool-measure", "file-recent-clear"], None);
 
         cubes(&mut app, 2);
         app.end_frame(&ctx);

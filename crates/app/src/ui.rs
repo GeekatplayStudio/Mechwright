@@ -3,7 +3,6 @@
 
 use eframe::egui::{self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
-use gp_kernel::export::{FORMATS, Format};
 use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
@@ -49,6 +48,9 @@ fn item(ui: &mut Ui, why: Option<String>, glyph: &str, label: String, shortcut: 
     }
     clicked
 }
+
+/// A legal line, the same in every language.
+const COPYRIGHT: &str = "© 2026 Geekatplay Studio. MIT License.";
 
 pub fn menu_bar(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
@@ -105,14 +107,14 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             }
             ui.checkbox(&mut app.settings.autosave, tr("file-autosave")).on_hover_text(tr("file-autosave-hint"));
             ui.separator();
-            if item(ui, None, icon::EXPORT, tr("file-export-3mf"), Some((CMD, Key::E))) {
-                app.export(Format::ThreeMf);
+            if item(ui, None, icon::PRINTER, tr("file-print"), Some((CMD, Key::P))) {
+                crate::print::open(app);
             }
-            if item(ui, None, icon::EXPORT, tr("file-export-stl"), None) {
-                app.export(Format::Stl);
+            if item(ui, why_not(app, "file-export"), icon::EXPORT, tr("file-export"), None) {
+                crate::exporting::open(app);
             }
-            if item(ui, None, icon::PRINTER, tr("file-export-bambu"), None) {
-                app.export_bambu();
+            if item(ui, why_not(app, "file-export-again"), icon::EXPORT, tr("file-export-again"), Some((CMD, Key::E))) {
+                crate::exporting::again(app);
             }
             // Every slicer found on this computer: write the model and open it there.
             ui.menu_button(format!("{}   {}", icon::PRINTER, tr("file-open-in-slicer")), |ui| {
@@ -130,9 +132,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     app.open_in_slicer(index);
                 }
             });
-            if item(ui, None, icon::FILES, tr("file-export-colours"), None) {
-                app.export_by_colour();
-            }
             if item(ui, why_not(app, "file-record-turntable"), icon::PLAY, tr("file-record-turntable"), None) {
                 app.record_turntable("gif");
             }
@@ -142,31 +141,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
             if item(ui, why_not(app, "file-drawing"), icon::RULER, tr("file-drawing"), None) {
                 app.drawing_sheet();
             }
-            // The other formats, and the two ways to get one file per part.
-            ui.menu_button(format!("{}   {}", icon::EXPORT, tr("file-export-other")), |ui| {
-                for (format, ext, _) in FORMATS.iter().skip(2) {
-                    if ui.button(trf("file-export-as", &[&ext.to_uppercase()])).on_hover_text(tr(&format!("format-{ext}"))).clicked() {
-                        app.export(*format);
-                        ui.close();
-                    }
-                }
-            });
-            ui.menu_button(format!("{}   {}", icon::FILES, tr("file-export-each")), |ui| {
-                for (format, ext, _) in &FORMATS {
-                    if ui.button(ext.to_uppercase()).on_hover_text(tr("file-export-each-hint")).clicked() {
-                        app.export_each(*format);
-                        ui.close();
-                    }
-                }
-            });
-            ui.menu_button(format!("{}   {}", icon::PACKAGE, tr("file-export-pack")), |ui| {
-                for (format, ext, _) in &FORMATS {
-                    if ui.button(ext.to_uppercase()).on_hover_text(tr("file-export-pack-hint")).clicked() {
-                        app.export_pack(*format);
-                        ui.close();
-                    }
-                }
-            });
             if item(ui, None, icon::PAPER_PLANE_TILT, tr("file-send-meshwright"), Some((CMD_SHIFT, Key::E))) {
                 app.send_to_meshwright();
             }
@@ -333,18 +307,6 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 app.set_tool(Tool::Measure);
             }
             ui.separator();
-            if item(ui, why_not(app, "tool-check-print"), icon::PRINTER, tr("tool-check-print"), None) {
-                app.check_print();
-            }
-            if item(ui, why_not(app, "tool-check-clearance"), icon::RULER, tr("tool-check-clearance"), None) {
-                app.check_clearance();
-            }
-            if item(ui, why_not(app, "tool-check-walls"), icon::RULER, tr("tool-check-walls"), None) {
-                app.check_walls();
-            }
-            if item(ui, why_not(app, "tool-parts-list"), icon::PACKAGE, tr("tool-parts-list"), None) {
-                app.parts_list();
-            }
             if item(ui, why_not(app, "tool-clear-marks"), icon::X, tr("tool-clear-marks"), None) {
                 app.marks.clear();
             }
@@ -435,6 +397,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 app.show_about = true;
             }
         });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| crate::print::button(app, ui));
     });
 }
 
@@ -485,7 +448,10 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
         app.send_to_meshwright();
     }
     if hit(CMD, Key::E) {
-        app.export(Format::ThreeMf);
+        crate::exporting::again(app);
+    }
+    if hit(CMD, Key::P) {
+        crate::print::toggle(app);
     }
     if hit(CMD, Key::K) {
         crate::command::toggle(app);
@@ -650,7 +616,7 @@ fn flyout(ui: &Ui, skin: &crate::skin::Skin, id: &str, button: egui::Rect, add: 
                 .stroke(skin.outline())
                 .corner_radius(skin.panel_radius)
                 .inner_margin(egui::Margin::same(6))
-                .shadow(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                .shadow(skin.cast(Depth::Float))
                 .show(ui, |ui| {
                     ui.set_width(208.0);
                     ui.spacing_mut().item_spacing.y = 2.0;
@@ -678,9 +644,9 @@ fn flyout_row(ui: &mut Ui, skin: &crate::skin::Skin, glyph: &str, label: &str, s
     } else {
         skin.text
     };
-    painter.text(rect.left_center() + Vec2::new(16.0, 0.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(17.0), ink);
-    painter.text(rect.left_center() + Vec2::new(34.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.5), ink);
-    painter.text(rect.right_center() - Vec2::new(8.0, 0.0), egui::Align2::RIGHT_CENTER, shortcut, egui::FontId::proportional(12.0), skin.muted);
+    painter.text(rect.left_center() + Vec2::new(16.0, 0.0), egui::Align2::CENTER_CENTER, glyph, skin.font(17.0), ink);
+    painter.text(rect.left_center() + Vec2::new(34.0, 0.0), egui::Align2::LEFT_CENTER, label, skin.font(13.5), ink);
+    painter.text(rect.right_center() - Vec2::new(8.0, 0.0), egui::Align2::RIGHT_CENTER, shortcut, skin.font(12.0), skin.muted);
     let response = if let Some(why) = why { response.on_hover_text(why) } else { response };
     response.clicked()
 }
@@ -816,7 +782,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
             let active = i == app.active_tab;
             let title = app.tab_title(i);
             let dirty = app.tab_dirty(i);
-            let galley = ui.painter().layout_no_wrap(title.clone(), egui::FontId::proportional(13.0), skin.text);
+            let galley = ui.painter().layout_no_wrap(title.clone(), skin.font(13.0), skin.text);
             let width = (galley.size().x + 58.0).clamp(110.0, 220.0);
             let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 29.0), egui::Sense::click());
             let painter = ui.painter_at(rect);
@@ -832,14 +798,14 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
                 painter.circle_filled(egui::pos2(x + 3.0, rect.center().y), 3.5, skin.accent);
                 x += 12.0;
             }
-            painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &title, egui::FontId::proportional(13.0), ink);
+            painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &title, skin.font(13.0), ink);
             let cross = egui::Rect::from_center_size(egui::pos2(rect.right() - 15.0, rect.center().y), Vec2::splat(18.0));
             let over_cross = response.hover_pos().is_some_and(|p| cross.contains(p));
             if over_cross {
                 painter.rect_filled(cross, 4.0, skin.hover);
             }
             if active || response.hovered() {
-                painter.text(cross.center(), egui::Align2::CENTER_CENTER, icon::X, egui::FontId::proportional(12.0), if over_cross { skin.text } else { skin.muted });
+                painter.text(cross.center(), egui::Align2::CENTER_CENTER, icon::X, skin.font(12.0), if over_cross { skin.text } else { skin.muted });
             }
             if response.clicked() {
                 if over_cross {
@@ -855,7 +821,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
                 response.on_hover_text(path.display().to_string());
             }
         }
-        if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(14.0)).frame(false)).on_hover_text(tr("tab-new")).clicked() {
+        if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(app.skin.sized(14.0))).frame(false)).on_hover_text(tr("tab-new")).clicked() {
             app.guarded(Pending::New, &ctx);
         }
         if let Some(i) = go {
@@ -869,7 +835,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.add_space(6.0);
-            if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(13.0)).frame(false)).on_hover_text(tr("workspace-add")).clicked() {
+            if ui.add(egui::Button::new(RichText::new(icon::PLUS).size(app.skin.sized(13.0))).frame(false)).on_hover_text(tr("workspace-add")).clicked() {
                 app.add_workspace();
             }
             let mut pick = None;
@@ -877,7 +843,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
             for i in (0..app.settings.workspaces.len()).rev() {
                 let active = i == app.settings.workspace;
                 let name = app.settings.workspaces[i].name.clone();
-                let text = RichText::new(name).size(12.5).color(if active { skin.accent_2 } else { skin.muted });
+                let text = RichText::new(name).size(skin.sized(12.5)).color(if active { skin.accent_2 } else { skin.muted });
                 let response = ui.add(egui::Button::new(text).frame(false));
                 if active {
                     let r = response.rect;
@@ -910,7 +876,7 @@ fn mode_switch(app: &mut App, ui: &mut Ui) {
     for (mode, key, glyph) in [(Mode::Object, "mode-object", icon::CUBE), (Mode::Edit, "mode-edit", icon::PENCIL_SIMPLE)] {
         let active = app.mode == mode;
         let text = RichText::new(format!("{glyph}  {}", tr(key))).color(if active { skin.accent_2 } else { skin.muted });
-        let response = ui.add(egui::Button::new(text).frame(false)).on_hover_text(format!("{}  (Tab)", tr("mode-hint")));
+        let response = ui.add(egui::Button::new(text).frame(false)).on_hover_text(format!("{}  ({})", tr("mode-hint"), shortcut_text(ui, Modifiers::NONE, Key::Tab)));
         if active {
             let r = response.rect;
             ui.painter().hline(r.x_range(), r.bottom() + 2.0, egui::Stroke::new(2.0, skin.accent));
@@ -940,7 +906,7 @@ pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, name: &str, active: bool
         painter.rect_filled(rect, skin.radius, skin.hover);
     }
     let color = if active { skin.accent_2 } else if response.hovered() { skin.text } else { skin.muted };
-    painter.text(rect.center() - Vec2::new(0.0, 6.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(19.0), color);
+    painter.text(rect.center() - Vec2::new(0.0, 6.0), egui::Align2::CENTER_CENTER, glyph, skin.font(19.0), color);
     // A long word in some language is made smaller rather than cut.
     let font = egui::FontId::proportional(skin.small_size());
     let galley = painter.layout_no_wrap(name.to_owned(), font.clone(), color);
@@ -997,8 +963,9 @@ pub fn options_items(app: &mut App, ui: &mut Ui) {
 fn options_row(app: &mut App, ui: &mut Ui, one_row: bool) {
     {
         ui.spacing_mut().item_spacing.x = 6.0;
+        let large = app.skin.sized(16.0);
         let quick = |ui: &mut Ui, why: Option<String>, glyph: &str, tip: String| {
-            ui.add_enabled(why.is_none(), egui::Button::new(RichText::new(glyph).size(16.0)).frame(false)).on_hover_text(tip).on_disabled_hover_text(why.unwrap_or_default()).clicked()
+            ui.add_enabled(why.is_none(), egui::Button::new(RichText::new(glyph).size(large)).frame(false)).on_hover_text(tip).on_disabled_hover_text(why.unwrap_or_default()).clicked()
         };
         if quick(ui, None, icon::FLOPPY_DISK, tr("file-save")) {
             app.save(false);
@@ -1102,7 +1069,7 @@ fn tool_options(app: &mut App, ui: &mut Ui) {
             ui.label(RichText::new(tr("tool-measure-hint")).weak());
             if let [a, b] = app.measure[..] {
                 divider(ui);
-                ui.label(strong(format!("{:.3} mm", (b - a).length()), 13.0));
+                ui.label(strong(format!("{:.3} mm", (b - a).length()), app.skin.sized(13.0)));
             }
         }
         Tool::Rect | Tool::Circle | Tool::Polygon => {
@@ -1303,7 +1270,8 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
 pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     crate::manual::answer(app, &ctx);
-    let frame = app.skin.window();
+    let skin = app.skin.clone();
+    let frame = skin.window();
     if app.gear_dialog.is_some() {
         let mut open = true;
         let mut add = false;
@@ -1321,11 +1289,11 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     let mut mate = d.spec.clone();
                     mate.teeth = d.mate_teeth;
                     ui.label(tr("gear-ratio"));
-                    ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), 13.0));
+                    ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), skin.sized(13.0)));
                     ui.end_row();
                     ui.label(tr("gear-distance"));
                     let distance = gp_kernel::gears::mesh_pair(&d.spec, &mate).map(|m| m.center_distance).unwrap_or(0.0);
-                    ui.label(strong(format!("{distance:.3} mm"), 13.0));
+                    ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
                     ui.end_row();
                 });
             }
@@ -1357,11 +1325,11 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             let Some(question) = app.confirm_discard.as_mut() else { return };
             ui.set_width(400.0);
             if let [only] = &question.projects[..] {
-                ui.label(strong(trf("discard-title-one", &[&only.name]), 15.0));
+                ui.label(strong(trf("discard-title-one", &[&only.name]), skin.sized(15.0)));
                 ui.add_space(4.0);
                 ui.label(tr("discard-body"));
             } else {
-                ui.label(strong(tr("discard-title"), 15.0));
+                ui.label(strong(tr("discard-title"), skin.sized(15.0)));
                 ui.add_space(4.0);
                 ui.label(trf("discard-body-many", &[&question.projects.len()]));
                 ui.add_space(8.0);
@@ -1391,21 +1359,21 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     }
     if app.show_about {
         egui::Window::new(tr("help-about")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_about).show(&ctx, |ui| {
-            ui.label(strong(tr("app-name"), 18.0));
+            ui.label(strong(tr("app-name"), skin.sized(18.0)));
             ui.label(RichText::new(format!("{} {}", tr("about-version"), env!("CARGO_PKG_VERSION"))).weak());
             ui.add_space(6.0);
             ui.label(tr("about-body"));
-            ui.label(RichText::new("© 2026 Geekatplay Studio. MIT License.").weak());
+            ui.label(RichText::new(COPYRIGHT).weak());
         });
     }
     if app.show_tour {
         egui::Window::new(tr("help-tour")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_tour).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
             ui.set_max_width(460.0);
-            ui.label(strong(tr("tour-title"), 16.0));
+            ui.label(strong(tr("tour-title"), skin.sized(16.0)));
             ui.add_space(6.0);
             for (glyph, key) in [(icon::CURSOR, "tour-1"), (icon::CUBE, "tour-2"), (icon::ARROWS_OUT_CARDINAL, "tour-3"), (icon::UNITE, "tour-4"), (icon::MAGNIFYING_GLASS, "tour-5"), (icon::PRINTER, "tour-6")] {
                 ui.horizontal_top(|ui| {
-                    ui.label(RichText::new(glyph).color(app.skin.accent_2).size(16.0));
+                    ui.label(RichText::new(glyph).color(app.skin.accent_2).size(app.skin.sized(16.0)));
                     ui.add(egui::Label::new(tr(key)).wrap());
                 });
                 ui.add_space(4.0);
@@ -1559,7 +1527,7 @@ pub fn toasts(app: &mut App, ui: &mut Ui) {
                     .show(ui, |ui| {
                         ui.set_max_width(380.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(glyph).color(color).size(16.0));
+                            ui.label(RichText::new(glyph).color(color).size(app.skin.sized(16.0)));
                             ui.label(&t.text);
                         });
                     });

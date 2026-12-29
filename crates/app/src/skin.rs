@@ -55,6 +55,13 @@ pub fn mix(base: Color32, top: Color32, amount: f32) -> Color32 {
     Color32::from_rgb(part(base.r(), top.r()), part(base.g(), top.g()), part(base.b(), top.b()))
 }
 
+/// Red, green and blue of the X, Y and Z axes, on a dark and on a light view.
+const AXES_ON_DARK: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
+const AXES_ON_LIGHT: [Color32; 3] = [Color32::from_rgb(0xb8, 0x2a, 0x22), Color32::from_rgb(0x1b, 0x7a, 0x3a), Color32::from_rgb(0x1d, 0x5f, 0xc4)];
+
+/// The text size of a theme that changes nothing; sizes are given for it.
+const NORMAL_TEXT: f32 = 13.0;
+
 /// `color` let through by `amount`, from 0 (nothing) to 1 (all of it).
 #[must_use]
 pub fn faded(color: Color32, amount: f32) -> Color32 {
@@ -136,6 +143,42 @@ impl Skin {
     #[must_use]
     pub fn track(&self) -> Color32 {
         faded(self.text, if self.dark { 0.12 } else { 0.14 })
+    }
+
+    /// The colours of the X, Y and Z axes.
+    #[must_use]
+    pub const fn axes(&self) -> [Color32; 3] {
+        if self.dark { AXES_ON_DARK } else { AXES_ON_LIGHT }
+    }
+
+    /// `color` standing out more from the background, for what is pointed at.
+    #[must_use]
+    pub fn lit(&self, color: Color32, amount: f32) -> Color32 {
+        mix(color, if self.dark { Color32::WHITE } else { Color32::BLACK }, amount)
+    }
+
+    /// Over the whole window, while something is dropped on it.
+    #[must_use]
+    pub fn veil(&self) -> Color32 {
+        faded(self.background, 0.82)
+    }
+
+    /// A size given for the normal text size, at the text size of this theme.
+    #[must_use]
+    pub fn sized(&self, at_normal: f32) -> f32 {
+        at_normal * self.text_size / NORMAL_TEXT
+    }
+
+    /// Text and icons painted by hand; the size is as in `sized`.
+    #[must_use]
+    pub fn font(&self, at_normal: f32) -> FontId {
+        FontId::proportional(self.sized(at_normal))
+    }
+
+    /// Numbers painted by hand.
+    #[must_use]
+    pub fn digits(&self) -> FontId {
+        FontId::monospace(self.sized(12.0))
     }
 
     /// Behind a label that lies on the picture.
@@ -251,7 +294,7 @@ impl Skin {
         .into();
     }
 
-    fn visuals(&self) -> egui::Visuals {
+    pub fn visuals(&self) -> egui::Visuals {
         let mut v = if self.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
         let corner = self.corner();
         let state = |fill: Color32, line: Stroke, text: Color32| WidgetVisuals {
@@ -272,8 +315,8 @@ impl Skin {
             active: state(self.hover, on, self.text),
             open: state(self.hover, on, self.text),
         };
-        v.selection.bg_fill = mix(self.elevated, self.accent, if self.dark { 0.34 } else { 0.3 });
-        v.selection.stroke = Stroke::new(1.5, self.accent);
+        v.selection.bg_fill = mix(self.elevated, self.accent, if self.dark { 0.26 } else { 0.3 });
+        v.selection.stroke = Stroke::new(1.5, self.text);
         v.override_text_color = None;
         v.weak_text_color = Some(self.muted);
         v.hyperlink_color = self.accent_2;

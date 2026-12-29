@@ -1,0 +1,1135 @@
+//! The Print panel and its button: will this print, what is wrong, how to
+//! put it right, and on to the slicer.
+//!
+//! Two checks are quick and run at once after every change; the other
+//! three run on a thread of their own. The button says "Ready to print"
+//! only when all five have looked at the design exactly as it is now.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use eframe::egui::{self, Key, Modifiers, RichText, Ui, Vec2};
+use egui_phosphor::regular as icon;
+use gp_kernel::glam::DVec3;
+use gp_kernel::scene::{Document, Id, Part};
+use gp_kernel::shape::{Fill, Shape};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::app::{App, Mode};
+use crate::dock::{Module, Place};
+use crate::fonts::SystemFonts;
+use crate::i18n::{tr, trf};
+
+/// How long the design rests before the slow checks start: with the panel
+/// open somebody is waiting for them, otherwise they stay out of the way.
+const REST_OPEN: f64 = 0.3;
+const REST_CLOSED: f64 = 3.0;
+
+/// Build sizes of common printers, mm, and whose they are.
+const PRINTERS: [([f64; 3], &str); 8] = [
+    ([256.0, 256.0, 256.0], "Bambu Lab X1, P1, A1"),
+    ([180.0, 180.0, 180.0], "Bambu Lab A1 mini"),
+    ([350.0, 320.0, 325.0], "Bambu Lab H2D"),
+    ([250.0, 210.0, 220.0], "Prusa MK4"),
+    ([250.0, 210.0, 210.0], "Prusa MK3"),
+    ([220.0, 220.0, 250.0], "Creality Ender-3"),
+    ([300.0, 300.0, 300.0], ""),
+    ([300.0, 300.0, 400.0], "Creality CR-10"),
+];
+
+const NOZZLES: [f64; 4] = [0.2, 0.4, 0.6, 0.8];
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Width, depth and height the printer can build, mm.
+    pub size: [f64; 3],
+    pub nozzle: f64,
+    /// The slicer opened last, by name.
+    pub slicer: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { size: PRINTERS[0].0, nozzle: 0.4, slicer: String::new() }
+    }
+}
+
+impl Settings {
+    /// Two lines side by side: anything thinner comes out weak or not at all.
+    fn thinnest(&self) -> f64 {
+        // Whole hundredths, so that 0.6 does not become 1.2000000000000002.
+        (self.nozzle * 200.0).round() / 100.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check {
+    Solid,
+    Fits,
+    Air,
+    Walls,
+    Room,
+}
+
+const CHECKS: [Check; 5] = [Check::Solid, Check::Air, Check::Walls, Check::Room, Check::Fits];
+
+impl Check {
+    fn passed(self) -> &'static str {
+        match self {
+            Check::Solid => "print-ok-solid",
+            Check::Fits => "print-ok-fits",
+            Check::Air => "print-ok-air",
+            Check::Walls => "print-ok-walls",
+            Check::Room => "print-ok-room",
+        }
+    }
+
+    fn found(self) -> &'static str {
+        match self {
+            Check::Solid => "print-bad-solid",
+            Check::Fits => "print-bad-fits",
+            Check::Air => "print-bad-air",
+            Check::Walls => "print-bad-walls",
+            Check::Room => "print-bad-room",
+        }
+    }
+
+    /// What accepting a problem of this kind is called.
+    fn accept(self) -> &'static str {
+        match self {
+            Check::Solid => "print-accept-solid",
+            Check::Fits => "print-accept-fits",
+            Check::Air => "print-accept-air",
+            Check::Walls => "print-accept-walls",
+            Check::Room => "print-accept-room",
+        }
+    }
+
+    /// The print fails, rather than comes out worse.
+    fn fatal(self) -> bool {
+        matches!(self, Check::Solid | Check::Fits)
+    }
+
+    /// Its place among the checks that run on a thread.
+    fn slow(self) -> Option<usize> {
+        match self {
+            Check::Air => Some(0),
+            Check::Walls => Some(1),
+            Check::Room => Some(2),
+            _ => None,
+        }
+    }
+}
+
+/// What exactly is wrong, where one check can find different things.
+#[derive(Clone, Debug, PartialEq)]
+enum Cause {
+    Plain,
+    /// It has no shape at all: nothing can be written for it.
+    Unbuilt(String),
+    /// One part is larger than the printer.
+    TooBig,
+    /// It would fit, but stands over the edge.
+    OverEdge,
+    /// All of it together is larger than the printer.
+    TooMuch,
+    /// The check itself did not finish.
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub check: Check,
+    pub parts: Vec<Id>,
+    cause: Cause,
+    /// The measured size: places in mid-air, or mm.
+    amount: f64,
+    /// Grows as it gets worse. What was accepted counts again once worse.
+    worse: f64,
+    marks: Vec<DVec3>,
+}
+
+impl Problem {
+    fn new(check: Check, parts: Vec<Id>, cause: Cause) -> Problem {
+        Problem { check, parts, cause, amount: 0.0, worse: 0.0, marks: Vec::new() }
+    }
+
+    fn can_accept(&self) -> bool {
+        !matches!(self.cause, Cause::Unbuilt(_) | Cause::Failed(_) | Cause::TooBig | Cause::OverEdge)
+    }
+
+    fn covered_by(&self, a: &Accepted) -> bool {
+        a.check == self.check && a.parts == self.parts && self.can_accept() && self.worse <= a.worse + 1e-6
+    }
+}
+
+/// A problem the user has decided to print with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Accepted {
+    check: Check,
+    parts: Vec<Id>,
+    worse: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Empty,
+    Checking,
+    ToFix { count: usize, fatal: bool },
+    Ready,
+}
+
+/// Weight in grams, hours of printing and mm² of steep overhang.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Estimate {
+    grams: f64,
+    hours: f64,
+}
+
+enum Answer {
+    Found(Check, Vec<Problem>),
+    Steep(f64),
+    Estimate(Estimate),
+}
+
+struct Job {
+    answers: Receiver<Answer>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    /// The design and the printer the answers below are about.
+    about: Option<(Document, Settings)>,
+    /// The design is being changed right now, so the answers are old.
+    stale: bool,
+    since: f64,
+    printed: usize,
+    quick: Vec<Problem>,
+    slow: [Option<Vec<Problem>>; 3],
+    estimate: Option<Estimate>,
+    steep: f64,
+    job: Option<Job>,
+    pub accepted: Vec<Accepted>,
+    /// The rings in the views were put there by Show.
+    marked: bool,
+}
+
+impl State {
+    pub fn verdict(&self) -> Verdict {
+        if self.about.is_none() || self.stale {
+            return Verdict::Checking;
+        }
+        if self.printed == 0 {
+            return Verdict::Empty;
+        }
+        let open: Vec<&Problem> = self.problems().filter(|p| !self.is_accepted(p)).collect();
+        if !open.is_empty() {
+            return Verdict::ToFix { count: open.len(), fatal: open.iter().any(|p| p.check.fatal()) };
+        }
+        if self.slow.iter().any(Option::is_none) { Verdict::Checking } else { Verdict::Ready }
+    }
+
+    fn problems(&self) -> impl Iterator<Item = &Problem> {
+        self.quick.iter().chain(self.slow.iter().flatten().flatten())
+    }
+
+    fn is_accepted(&self, p: &Problem) -> bool {
+        self.accepted.iter().any(|a| p.covered_by(a))
+    }
+
+    fn done(&self, check: Check) -> bool {
+        check.slow().is_none_or(|i| self.slow[i].is_some())
+    }
+
+    /// Forget everything, as when another project comes on screen.
+    pub fn forget(&mut self) {
+        *self = State { accepted: std::mem::take(&mut self.accepted), ..State::default() };
+    }
+}
+
+/// The parts that go to the printer. Boards are there to design around.
+pub fn is_printed(part: &Part) -> bool {
+    part.visible && !matches!(part.shape, Shape::Device(_))
+}
+
+/// Called once a frame, after the parts are built: keep the answers up to
+/// date with the design.
+pub fn tick(app: &mut App, ctx: &egui::Context) {
+    let now = ctx.input(|i| i.time);
+    let same = app.print.about.as_ref().is_some_and(|(doc, printer)| *printer == app.settings.print && *doc == app.doc);
+    if !same {
+        app.print.job = None;
+        app.print.stale = true;
+        let busy = ctx.input(|i| i.pointer.any_down()) || app.drag.is_some() || app.handle_drag.is_some() || app.playing;
+        if busy {
+            return;
+        }
+        if std::mem::take(&mut app.print.marked) {
+            app.marks.clear();
+        }
+        let quick = quick_checks(app);
+        let s = &mut app.print;
+        *s = State {
+            about: Some((app.doc.clone(), app.settings.print.clone())),
+            since: now,
+            printed: app.doc.parts.iter().filter(|p| is_printed(p)).count(),
+            quick,
+            accepted: std::mem::take(&mut s.accepted),
+            ..State::default()
+        };
+    }
+    app.print.stale = false;
+    if app.print.printed == 0 {
+        return;
+    }
+    if app.print.job.is_none() && app.print.slow.iter().any(Option::is_none) {
+        let rest = app.print.since + if is_open(app) { REST_OPEN } else { REST_CLOSED } - now;
+        if rest <= 0.0 {
+            app.print.job = Some(start(app));
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(rest));
+        }
+    }
+    let s = &mut app.print;
+    let Some(job) = &s.job else { return };
+    let mut finished = false;
+    loop {
+        match job.answers.try_recv() {
+            Ok(Answer::Found(check, list)) => s.slow[check.slow().unwrap_or(0)] = Some(list),
+            Ok(Answer::Steep(area)) => s.steep = area,
+            Ok(Answer::Estimate(e)) => s.estimate = Some(e),
+            Err(std::sync::mpsc::TryRecvError::Empty) => break,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                finished = true;
+                break;
+            }
+        }
+    }
+    if finished {
+        s.job = None;
+        // A check that ended without an answer must not pass for a good one.
+        for check in CHECKS {
+            if let Some(slot) = check.slow().map(|i| &mut s.slow[i]) {
+                slot.get_or_insert_with(|| vec![Problem::new(check, Vec::new(), Cause::Failed(String::new()))]);
+            }
+        }
+    }
+}
+
+/// The checks that only look at what is already built.
+fn quick_checks(app: &App) -> Vec<Problem> {
+    let mut out = Vec::new();
+    let mut boxes: Vec<(Id, DVec3, DVec3)> = Vec::new();
+    for part in app.doc.parts.iter().filter(|p| is_printed(p)) {
+        let Some(built) = app.scene.built(part.id) else { continue };
+        match &built.solid {
+            Err(e) => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Unbuilt(e.clone()))),
+            Ok(_) if !built.report.is_printable() => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Plain)),
+            Ok(_) => {}
+        }
+        if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[part.id])) {
+            boxes.push((part.id, lo, hi));
+        }
+    }
+    out.extend(fits(&boxes, app.settings.print.size));
+    out
+}
+
+/// Does it stand on the plate? A hundredth of a millimetre is not a problem.
+fn fits(boxes: &[(Id, DVec3, DVec3)], printer: [f64; 3]) -> Vec<Problem> {
+    const SLACK: f64 = 0.01;
+    let size = DVec3::from_array(printer) + DVec3::splat(SLACK);
+    let larger = |s: DVec3| {
+        // A part may be turned a quarter on the plate.
+        let straight = s.x <= size.x && s.y <= size.y;
+        let turned = s.y <= size.x && s.x <= size.y;
+        s.z > size.z || !(straight || turned)
+    };
+    let mut out: Vec<Problem> = boxes.iter().filter(|b| larger(b.2 - b.1)).map(|b| Problem::new(Check::Fits, vec![b.0], Cause::TooBig)).collect();
+    if !out.is_empty() || boxes.is_empty() {
+        return out;
+    }
+    let (lo, hi) = boxes.iter().fold((DVec3::MAX, DVec3::MIN), |(lo, hi), b| (lo.min(b.1), hi.max(b.2)));
+    let whole = hi - lo;
+    if whole.cmpgt(size).any() {
+        let mut p = Problem::new(Check::Fits, boxes.iter().map(|b| b.0).collect(), Cause::TooMuch);
+        p.worse = (whole - size).max_element();
+        out.push(p);
+        return out;
+    }
+    let half = size / 2.0;
+    let over = |b: &&(Id, DVec3, DVec3)| b.1.x < -half.x || b.1.y < -half.y || b.2.x > half.x || b.2.y > half.y;
+    let outside: Vec<Id> = boxes.iter().filter(over).map(|b| b.0).collect();
+    if !outside.is_empty() {
+        out.push(Problem::new(Check::Fits, outside, Cause::OverEdge));
+    }
+    out
+}
+
+/// Start the slow checks on a copy of the design.
+fn start(app: &App) -> Job {
+    let (tell, answers) = channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    // A part without a shape has been reported; the others can still be checked.
+    let ids: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && app.scene.built(p.id).is_some_and(|b| b.solid.is_ok())).map(|p| p.id).collect();
+    let (doc, printer, wake, halt) = (app.doc.clone(), app.settings.print.clone(), app.wake.clone(), stop.clone());
+    std::thread::spawn(move || {
+        let wake_up = || wake.request_repaint();
+        slow_checks(doc, &printer, &ids, &halt, &|answer, tell: &Sender<Answer>| {
+            let _ = tell.send(answer);
+            wake_up();
+        }, &tell);
+        drop(tell);
+        wake_up();
+    });
+    Job { answers, stop }
+}
+
+fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool, say: &dyn Fn(Answer, &Sender<Answer>), to: &Sender<Answer>) {
+    let bodies: Vec<(Id, Id, bool)> = ids.iter().map(|id| (*id, body_of(&doc, *id).0, body_of(&doc, *id).1)).collect();
+    let fonts = SystemFonts::scan();
+    let names = fonts.names().map(str::to_owned).collect();
+    let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+    session.doc = doc;
+    let stopped = || halt.load(Ordering::Relaxed);
+    if ids.is_empty() {
+        for check in [Check::Air, Check::Walls, Check::Room] {
+            say(Answer::Found(check, Vec::new()), to);
+        }
+        return;
+    }
+    let failed = |check, e: gp_kernel::KernelError| Answer::Found(check, vec![Problem::new(check, Vec::new(), Cause::Failed(e.to_string()))]);
+
+    if let Ok(v) = session.call("parts_list", &json!({ "wall": printer.thinnest() })) {
+        say(Answer::Estimate(Estimate { grams: v["total_weight_g"].as_f64().unwrap_or(0.0), hours: v["print_time_hours"].as_f64().unwrap_or(0.0) }), to);
+    }
+    if stopped() {
+        return;
+    }
+    match session.call("check_overhangs", &json!({ "ids": ids })) {
+        Ok(v) => {
+            let rows = v["parts"].as_array().cloned().unwrap_or_default();
+            say(Answer::Steep(rows.iter().filter_map(|r| r["overhang_area_mm2"].as_f64()).sum()), to);
+            say(Answer::Found(Check::Air, rows.iter().filter_map(in_air).collect()), to);
+        }
+        Err(e) => say(failed(Check::Air, e), to),
+    }
+    if stopped() {
+        return;
+    }
+    match session.call("check_clearance", &json!({ "ids": ids, "nozzle": printer.nozzle })) {
+        Ok(v) => say(Answer::Found(Check::Room, v["too_close"].as_array().into_iter().flatten().filter_map(|r| too_close(r, &bodies)).collect()), to),
+        Err(e) => say(failed(Check::Room, e), to),
+    }
+    // One part at a time, so that a change does not wait for all of them.
+    let mut thin = Vec::new();
+    for id in ids {
+        if stopped() {
+            return;
+        }
+        match session.call("check_thin_walls", &json!({ "ids": [id], "min_wall": printer.thinnest() })) {
+            Ok(v) => thin.extend(v["parts"].as_array().into_iter().flatten().map(|r| too_thin(*id, r, &v["spots"]))),
+            Err(e) => {
+                say(failed(Check::Walls, e), to);
+                return;
+            }
+        }
+    }
+    say(Answer::Found(Check::Walls, thin), to);
+}
+
+/// The part whose joint moves this one, or the topmost it is fixed to, and
+/// whether it moves at all.
+fn body_of(doc: &Document, id: Id) -> (Id, bool) {
+    let mut at = id;
+    // No more steps than there are parts: a file may hold a circle.
+    for _ in 0..=doc.parts.len() {
+        if doc.joint_of(at).is_some() {
+            return (at, true);
+        }
+        match doc.part(at).and_then(|p| p.parent) {
+            Some(parent) => at = parent,
+            None => break,
+        }
+    }
+    (at, false)
+}
+
+fn point(v: &Value) -> Option<DVec3> {
+    serde_json::from_value::<[f64; 3]>(v.clone()).ok().map(DVec3::from_array)
+}
+
+/// A row of the overhang check, when something in it has nothing under it.
+fn in_air(row: &Value) -> Option<Problem> {
+    let count = row["with_nothing_under"].as_u64().filter(|n| *n > 0)?;
+    let mut p = Problem::new(Check::Air, vec![row["id"].as_u64()?], Cause::Plain);
+    p.amount = count as f64;
+    p.worse = p.amount;
+    p.marks = row["starts"].as_array().into_iter().flatten().filter(|s| s.get("rests_on").is_none()).filter_map(|s| point(&s["at"])).collect();
+    Some(p)
+}
+
+/// A row of the gap check that matters: parts that should move against each
+/// other, or that nearly touch. Parts that touch and do not move are one
+/// piece in several colours.
+fn too_close(row: &Value, bodies: &[(Id, Id, bool)]) -> Option<Problem> {
+    let (a, b, gap) = (row["a"].as_u64()?, row["b"].as_u64()?, row["gap_mm"].as_f64()?);
+    let body = |id: Id| bodies.iter().find(|x| x.0 == id).map_or((id, false), |x| (x.1, x.2));
+    let ((body_a, moves_a), (body_b, moves_b)) = (body(a), body(b));
+    let moving = body_a != body_b && (moves_a || moves_b);
+    if !moving && gap <= 1e-6 || body_a == body_b {
+        return None;
+    }
+    let mut p = Problem::new(Check::Room, vec![a, b], Cause::Plain);
+    p.amount = gap;
+    p.worse = -gap;
+    Some(p)
+}
+
+fn too_thin(id: Id, row: &Value, spots: &Value) -> Problem {
+    let mut p = Problem::new(Check::Walls, vec![id], Cause::Plain);
+    p.amount = row["thinnest_mm"].as_f64().unwrap_or(0.0);
+    p.worse = -p.amount;
+    p.marks = spots.as_array().into_iter().flatten().filter_map(point).collect();
+    p
+}
+
+// ---- what can be done about a problem ------------------------------------
+
+#[derive(Clone, Debug, PartialEq)]
+enum Do {
+    Show(Problem),
+    Accept(Problem),
+    CountAgain(Problem),
+    Drop(Vec<Id>),
+    Thicken(Id),
+    LeaveOut(Vec<Id>),
+    Centre,
+    LayOut,
+    Cut(Id),
+}
+
+fn act(app: &mut App, what: Do) {
+    match what {
+        Do::Show(p) => show(app, &p),
+        Do::Accept(p) => {
+            app.print.accepted.retain(|a| !(a.check == p.check && a.parts == p.parts));
+            app.print.accepted.push(Accepted { check: p.check, parts: p.parts, worse: p.worse });
+        }
+        Do::CountAgain(p) => app.print.accepted.retain(|a| !p.covered_by(a)),
+        Do::Drop(ids) => put_down(app, &ids),
+        Do::Thicken(id) => {
+            let thinnest = app.settings.print.thinnest();
+            if let Some(Fill::Shell { wall, .. }) = app.doc.part_mut(id).map(|p| &mut p.fill) {
+                *wall = wall.max(thinnest);
+            }
+        }
+        Do::LeaveOut(ids) => app.set_flag(crate::app::Flag::Hidden, Some(&ids), true),
+        Do::Centre => centre(app),
+        Do::LayOut => {
+            // A finger's width free at the edges.
+            let width = (app.settings.print.size[0] - 10.0).max(10.0);
+            if app.run_command("arrange_plate", json!({ "plate_width": width })).is_some() {
+                centre(app);
+            }
+        }
+        Do::Cut(id) => {
+            let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[id])) else { return };
+            // Across the direction that sticks out most, through the middle.
+            let over = (hi - lo) - DVec3::from_array(app.settings.print.size);
+            let axis = if over.z >= over.x && over.z >= over.y { DVec3::Z } else if over.x >= over.y { DVec3::X } else { DVec3::Y };
+            let middle = ((lo + hi) / 2.0).dot(axis);
+            crate::command::open_form(app, "cut_plane", &json!({ "part": id, "normal": axis.to_array(), "offset": (middle * 100.0).round() / 100.0 }));
+        }
+    }
+}
+
+/// Go to the parts, select them and ring the places.
+fn show(app: &mut App, p: &Problem) {
+    if app.mode == Mode::Edit {
+        app.toggle_mode();
+    }
+    app.selection = p.parts.clone();
+    app.marks = p.marks.clone();
+    app.print.marked = true;
+    if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&p.parts)) {
+        for v in &mut app.views {
+            v.fit(lo, hi);
+        }
+    }
+}
+
+/// Stand the parts at the height where the lowest of all stands. One that
+/// would stand in another part goes beside them all instead.
+fn put_down(app: &mut App, ids: &[Id]) {
+    let printed: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p)).map(|p| p.id).collect();
+    let Some((lowest, _)) = app.scene.bounds(&app.doc, Some(&printed)) else { return };
+    for id in ids {
+        let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[*id])) else { continue };
+        let others: Vec<(DVec3, DVec3)> = printed.iter().filter(|o| *o != id).filter_map(|o| app.scene.bounds(&app.doc, Some(&[*o]))).collect();
+        let taken = others.iter().any(|(l, h)| l.x < hi.x && h.x > lo.x && l.y < hi.y && h.y > lo.y);
+        let edge = others.iter().map(|o| o.1.x).fold(f64::MIN, f64::max);
+        let aside = if taken { edge + 5.0 - lo.x } else { 0.0 };
+        shift(&mut app.doc, |p| p == *id, DVec3::new(aside, 0.0, lowest.z - lo.z));
+    }
+}
+
+/// Move the whole design so that what is printed stands in the middle.
+fn centre(app: &mut App) {
+    let printed: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p)).map(|p| p.id).collect();
+    if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&printed)) {
+        let middle = (lo + hi) / 2.0;
+        shift(&mut app.doc, |_| true, DVec3::new(-middle.x, -middle.y, 0.0));
+    }
+}
+
+fn shift(doc: &mut Document, which: impl Fn(Id) -> bool, by: DVec3) {
+    let moved = |v: [f64; 3]| (DVec3::from_array(v) + by).to_array();
+    for p in doc.parts.iter_mut().filter(|p| which(p.id)) {
+        p.transform.pos = moved(p.transform.pos);
+    }
+    for j in doc.joints.iter_mut().filter(|j| which(j.part)) {
+        j.origin = moved(j.origin);
+    }
+}
+
+// ---- the button ------------------------------------------------------------
+
+pub fn is_open(app: &App) -> bool {
+    let slot = app.settings.dock.slot(Module::Print);
+    slot.place != Place::Hidden && !slot.collapsed && (app.settings.show_right_panel || !slot.place.docked())
+}
+
+pub fn open(app: &mut App) {
+    let slot = app.settings.dock.slot(Module::Print);
+    if slot.place == Place::Hidden {
+        app.settings.dock.send_home(Module::Print);
+    }
+    if slot.collapsed {
+        app.settings.dock.toggle_fold(Module::Print);
+    }
+    app.settings.show_right_panel = true;
+}
+
+pub fn toggle(app: &mut App) {
+    if is_open(app) { app.settings.dock.put(Module::Print, Place::Hidden) } else { open(app) }
+}
+
+/// The colour, sign and words of a state. No sign while it is checking.
+fn looks(app: &App, verdict: Verdict) -> (egui::Color32, &'static str, String) {
+    let skin = &app.skin;
+    match verdict {
+        Verdict::Empty => (skin.muted, icon::PRINTER, tr("print-empty")),
+        Verdict::Checking => (skin.muted, "", tr("print-checking")),
+        Verdict::ToFix { count, fatal: true } => (skin.danger, icon::X_CIRCLE, trf("print-to-fix", &[&count])),
+        Verdict::ToFix { count, fatal: false } => (skin.warning, icon::WARNING, trf("print-to-fix", &[&count])),
+        Verdict::Ready => (skin.success, icon::CHECK_CIRCLE, tr("print-ready")),
+    }
+}
+
+/// The Print button at the end of the menu bar.
+pub fn button(app: &mut App, ui: &mut Ui) {
+    let verdict = app.print.verdict();
+    let (color, glyph, words) = looks(app, verdict);
+    let shown = is_open(app);
+    let checking = verdict == Verdict::Checking;
+    // Room is kept for the turning sign.
+    let sign = if checking { "      " } else { glyph };
+    let text = RichText::new(format!("{sign}  {words}")).color(color);
+    let mut look = egui::Button::new(text).min_size(Vec2::new(app.skin.sized(132.0), 0.0));
+    if shown {
+        look = look.fill(app.skin.tint());
+    }
+    let keys = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::P));
+    let response = ui.add(look).on_hover_text(format!("{}  ({keys})", tr("print-button-hint")));
+    if checking {
+        let size = app.skin.sized(12.0);
+        // Before the words, wherever the button puts them.
+        let width = ui.painter().layout_no_wrap(format!("{sign}  {words}"), app.skin.font(app.skin.text_size), color).size().x;
+        let at = egui::pos2(response.rect.center().x - width / 2.0 + size / 2.0, response.rect.center().y);
+        egui::Spinner::new().color(color).paint_at(ui, egui::Rect::from_center_size(at, Vec2::splat(size)));
+    }
+    if response.clicked() {
+        toggle(app);
+    }
+}
+
+// ---- the panel -------------------------------------------------------------
+
+fn size_text(s: [f64; 3]) -> String {
+    format!("{} × {} × {}", s[0], s[1], s[2])
+}
+
+fn printer_fields(app: &mut App, ui: &mut Ui) {
+    let muted = app.skin.muted;
+    let p = &mut app.settings.print;
+    egui::Grid::new("print-printer").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        ui.label(RichText::new(tr("print-printer")).color(muted)).on_hover_text(tr("print-printer-hint"));
+        egui::ComboBox::from_id_salt("print-size").width(ui.available_width().min(210.0)).selected_text(size_text(p.size)).show_ui(ui, |ui| {
+            for (size, whose) in PRINTERS {
+                let name = if whose.is_empty() { size_text(size) } else { format!("{}   {whose}", size_text(size)) };
+                ui.selectable_value(&mut p.size, size, name);
+            }
+        });
+        ui.end_row();
+        ui.label(RichText::new(tr("print-other-size")).color(muted));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for v in &mut p.size {
+                ui.add(egui::DragValue::new(v).speed(1.0).range(20.0..=2000.0).max_decimals(1));
+            }
+        });
+        ui.end_row();
+        ui.label(RichText::new(tr("print-nozzle")).color(muted)).on_hover_text(tr("print-nozzle-hint"));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for n in NOZZLES {
+                ui.selectable_value(&mut p.nozzle, n, n.to_string());
+            }
+        });
+        ui.end_row();
+    });
+}
+
+fn names(app: &App, ids: &[Id]) -> String {
+    let all: Vec<&str> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.name.as_str()).collect();
+    match all.len() {
+        0..=3 => all.join(", "),
+        n => trf("print-names-more", &[&all[..2].join(", "), &(n - 2)]),
+    }
+}
+
+/// A measured size as it is shown: two decimals at most.
+fn hundredths(mm: f64) -> f64 {
+    (mm * 100.0).round() / 100.0
+}
+
+/// One problem in a line: what it is about, and how bad.
+fn describe(app: &App, p: &Problem) -> String {
+    let who = names(app, &p.parts);
+    let what = match (&p.cause, p.check) {
+        (Cause::Unbuilt(e) | Cause::Failed(e), _) => e.clone(),
+        (Cause::TooBig, _) => tr("print-too-big"),
+        (Cause::OverEdge, _) => tr("print-over-edge"),
+        (Cause::TooMuch, _) => tr("print-too-much"),
+        (_, Check::Air) => trf("print-places", &[&p.amount]),
+        (_, Check::Walls) => trf("print-thinnest", &[&hundredths(p.amount)]),
+        (_, Check::Room) if p.amount <= 1e-6 => tr("print-touching"),
+        (_, Check::Room) => trf("print-gap", &[&hundredths(p.amount)]),
+        _ => String::new(),
+    };
+    match (who.is_empty(), what.is_empty()) {
+        (true, _) => what,
+        (_, true) => who,
+        _ => format!("{who}: {what}"),
+    }
+}
+
+/// The buttons under a problem: go there, put it right, accept it.
+fn ways_out(app: &App, p: &Problem) -> Vec<(String, Do, bool)> {
+    let mut out: Vec<(String, Do, bool)> = Vec::new();
+    // The last says whether it changes parts, which a lock forbids.
+    if !p.parts.is_empty() {
+        out.push((tr("print-show"), Do::Show(p.clone()), false));
+    }
+    match (&p.cause, p.check) {
+        (Cause::Unbuilt(_), _) | (Cause::Plain, Check::Solid) => out.push((tr("print-leave-out"), Do::LeaveOut(p.parts.clone()), false)),
+        (Cause::TooBig, _) => out.push((tr("print-cut"), Do::Cut(p.parts[0]), true)),
+        (Cause::OverEdge, _) => out.push((tr("print-centre"), Do::Centre, true)),
+        (Cause::TooMuch, _) => out.push((tr("print-lay-out"), Do::LayOut, true)),
+        (Cause::Plain, Check::Air) => out.push((tr("print-put-down"), Do::Drop(p.parts.clone()), true)),
+        (Cause::Plain, Check::Walls) => {
+            let thinnest = app.settings.print.thinnest();
+            if app.doc.part(p.parts[0]).is_some_and(|part| matches!(part.fill, Fill::Shell { wall, .. } if wall < thinnest)) {
+                out.push((trf("print-thicken", &[&thinnest]), Do::Thicken(p.parts[0]), true));
+            }
+        }
+        _ => {}
+    }
+    if p.can_accept() {
+        out.push((tr(p.check.accept()), Do::Accept(p.clone()), false));
+    }
+    out
+}
+
+/// Most problems of one kind that are listed before a "more" button.
+const LISTED: usize = 5;
+
+fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
+    let skin = &app.skin;
+    let sign = |ui: &mut Ui, glyph: &str, color: egui::Color32, words: String, ink: egui::Color32| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(glyph).color(color).size(skin.sized(16.0)));
+            ui.add(egui::Label::new(RichText::new(words).color(ink)).wrap());
+        });
+    };
+    let passed = || if check == Check::Walls { trf(check.passed(), &[&app.settings.print.thinnest()]) } else { tr(check.passed()) };
+    if app.print.stale || !app.print.done(check) {
+        ui.horizontal(|ui| {
+            ui.add(egui::Spinner::new().size(skin.sized(14.0)).color(skin.muted));
+            ui.label(RichText::new(passed()).color(skin.muted));
+        });
+        return;
+    }
+    let (accepted, open): (Vec<&Problem>, Vec<&Problem>) = app.print.problems().filter(|p| p.check == check).partition(|p| app.print.is_accepted(p));
+    if open.is_empty() && accepted.is_empty() {
+        sign(ui, icon::CHECK_CIRCLE, skin.success, passed(), skin.text);
+        return;
+    }
+    if open.is_empty() {
+        sign(ui, icon::CHECK, skin.muted, trf("print-accepted", &[&trf(check.found(), &[&accepted.len()])]), skin.muted);
+    } else if open.iter().any(|p| matches!(p.cause, Cause::Failed(_))) {
+        sign(ui, icon::WARNING, skin.warning, trf("print-not-checked", &[&passed()]), skin.text);
+    } else {
+        let (glyph, color) = if check.fatal() { (icon::X_CIRCLE, skin.danger) } else { (icon::WARNING, skin.warning) };
+        // Of one design that is too large there is one problem and many parts.
+        let count = if check == Check::Fits { open.iter().map(|p| p.parts.len()).sum() } else { open.len() };
+        sign(ui, glyph, color, trf(check.found(), &[&count]), skin.text);
+    }
+    let all = egui::Id::unique(("print-all", check as u8));
+    let show_all = ui.data(|d| d.get_temp::<bool>(all)).unwrap_or(false);
+    let total = open.len() + accepted.len();
+    ui.indent(("print-list", check as u8), |ui| {
+        if open.len() > 1 && open.iter().all(|p| p.can_accept()) {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("print-show-all")).clicked() {
+                    let mut every = Problem::new(check, open.iter().flat_map(|p| p.parts.clone()).collect(), Cause::Plain);
+                    every.parts.sort_unstable();
+                    every.parts.dedup();
+                    every.marks = open.iter().flat_map(|p| p.marks.clone()).take(400).collect();
+                    todo.push(Do::Show(every));
+                }
+                if ui.button(trf("print-accept-all", &[&tr(check.accept())])).clicked() {
+                    todo.extend(open.iter().map(|p| Do::Accept((*p).clone())));
+                }
+            });
+        }
+        let marked = open.iter().map(|p| (*p, false)).chain(accepted.iter().map(|p| (*p, true)));
+        for (p, done) in marked.take(if show_all { usize::MAX } else { LISTED }) {
+            let ink = if done { skin.muted } else { skin.text };
+            ui.add(egui::Label::new(RichText::new(describe(app, p)).color(ink)).wrap());
+            ui.horizontal_wrapped(|ui| {
+                if done {
+                    if ui.button(tr("print-show")).clicked() {
+                        todo.push(Do::Show(p.clone()));
+                    }
+                    if ui.button(tr("print-count-again")).clicked() {
+                        todo.push(Do::CountAgain(p.clone()));
+                    }
+                    return;
+                }
+                for (name, what, moves) in ways_out(app, p) {
+                    let everything = matches!(what, Do::Centre | Do::LayOut);
+                    let locked = moves && app.doc.parts.iter().any(|q| q.locked && (everything || p.parts.contains(&q.id)));
+                    if ui.add_enabled(!locked, egui::Button::new(name)).on_disabled_hover_text(tr("why-locked")).clicked() {
+                        todo.push(what);
+                    }
+                }
+            });
+            ui.add_space(2.0);
+        }
+        if total > LISTED {
+            let name = if show_all { tr("print-fewer") } else { trf("print-more", &[&(total - LISTED)]) };
+            if ui.add(egui::Button::new(RichText::new(name).color(skin.accent_2)).frame(false)).clicked() {
+                ui.data_mut(|d| d.insert_temp(all, !show_all));
+            }
+        }
+    });
+}
+
+/// "3 h 20 min", to ten minutes: the estimate is no better than that.
+fn duration(hours: f64) -> String {
+    let minutes = ((hours * 6.0).round() as u64).max(1) * 10;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => trf("print-minutes", &[&m]),
+        (h, 0) => trf("print-hours", &[&h]),
+        (h, m) => trf("print-hours-minutes", &[&h, &m]),
+    }
+}
+
+/// The slicer the main button opens: the last one used, or the first found.
+fn slicer(app: &App) -> Option<usize> {
+    let last = app.slicers.iter().position(|s| s.name == app.settings.print.slicer);
+    last.or((!app.slicers.is_empty()).then_some(0))
+}
+
+pub fn panel(app: &mut App, ui: &mut Ui) {
+    printer_fields(app, ui);
+    ui.add_space(4.0);
+    let skin = app.skin.clone();
+    let verdict = app.print.verdict();
+    if app.doc.parts.iter().all(|p| !is_printed(p)) {
+        ui.label(RichText::new(tr(if app.doc.parts.is_empty() { "why-no-parts" } else { "print-all-hidden" })).color(skin.muted));
+        return;
+    }
+    let (color, glyph, words) = looks(app, verdict);
+    ui.horizontal(|ui| {
+        if verdict == Verdict::Checking {
+            ui.add(egui::Spinner::new().size(skin.sized(16.0)).color(color));
+        } else {
+            ui.label(RichText::new(glyph).color(color).size(skin.sized(18.0)));
+        }
+        ui.label(crate::fonts::strong(words, skin.sized(15.0)).color(color));
+    });
+    ui.add_space(4.0);
+    // The way on stands above the checks, where a long list cannot push it out of sight.
+    let fresh = !app.print.stale;
+    let about = match app.print.estimate.filter(|_| fresh) {
+        Some(e) => trf("print-estimate", &[&if e.grams < 10.0 { e.grams } else { e.grams.round() }, &duration(e.hours)]),
+        None => tr("print-estimating"),
+    };
+    ui.label(RichText::new(about).color(skin.muted)).on_hover_text(tr("print-estimate-hint"));
+    ui.add_space(4.0);
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        match slicer(app) {
+            Some(index) => {
+                if crate::ui::primary_button(ui, &skin, &trf("print-open-in", &[&app.slicers[index].name])).on_hover_text(tr("file-slicer-hint")).clicked() {
+                    chosen = Some(index);
+                }
+                if app.slicers.len() > 1 {
+                    ui.menu_button(icon::CARET_DOWN, |ui| {
+                        for (i, s) in app.slicers.iter().enumerate() {
+                            if ui.selectable_label(i == index, s.name).clicked() {
+                                chosen = Some(i);
+                                ui.close();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr("print-other-slicer"));
+                }
+            }
+            None => {
+                ui.add_enabled(false, egui::Button::new(tr("file-open-in-slicer"))).on_disabled_hover_text(tr("file-slicer-none"));
+            }
+        }
+        if ui.button(tr("file-export")).clicked() {
+            crate::exporting::open(app);
+        }
+    });
+    ui.add_space(8.0);
+    let mut todo = Vec::new();
+    for check in CHECKS {
+        check_row(app, ui, check, &mut todo);
+    }
+    if fresh && app.print.steep >= 1.0 {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icon::INFO).color(skin.muted).size(skin.sized(16.0)));
+            ui.add(egui::Label::new(RichText::new(trf("print-steep", &[&app.print.steep.round()])).color(skin.muted)).wrap());
+        });
+    }
+    if let Some(index) = chosen {
+        app.open_in_slicer(index);
+    }
+    for what in todo {
+        act(app, what);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(name: &str) -> (App, egui::Context) {
+        let dir = std::env::temp_dir().join(format!("mechwright-print-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ctx = egui::Context::default();
+        let settings = crate::app::Settings { language: "en".into(), autosave: false, ..Default::default() };
+        (App::build(&ctx, false, dir, settings), ctx)
+    }
+
+    fn cube(app: &mut App, size: [f64; 3], at: [f64; 3]) -> Id {
+        let before = app.doc.parts.len();
+        app.run_command("add_box", json!({"width": size[0], "depth": size[1], "height": size[2], "position": at})).unwrap();
+        app.doc.parts[before].id
+    }
+
+    /// One frame at a time given in seconds.
+    fn frame(app: &mut App, ctx: &egui::Context, time: f64) {
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))), time: Some(time), ..Default::default() };
+        ctx.run_ui(input, |ui| {
+            app.build_parts();
+            tick(app, ui.ctx());
+            button(app, ui);
+            panel(app, ui);
+        })
+        .textures_delta
+        .clear();
+    }
+
+    /// Frames until the checks have answered.
+    fn settle(app: &mut App, ctx: &egui::Context, time: &mut f64) -> Verdict {
+        for _ in 0..600 {
+            *time += 1.0;
+            frame(app, ctx, *time);
+            if !app.print.stale && app.print.slow.iter().all(Option::is_some) && app.print.job.is_none() {
+                return app.print.verdict();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("the checks did not finish");
+    }
+
+    fn only(app: &App) -> Problem {
+        let all: Vec<&Problem> = app.print.problems().filter(|p| !app.print.is_accepted(p)).collect();
+        assert_eq!(all.len(), 1, "{all:?}");
+        all[0].clone()
+    }
+
+    #[test]
+    fn it_is_ready_only_after_every_check_of_this_very_design() {
+        let (mut app, ctx) = app("ready");
+        frame(&mut app, &ctx, 1.0);
+        assert_eq!(app.print.verdict(), Verdict::Empty);
+        cube(&mut app, [20.0; 3], [0.0; 3]);
+        // The change is not seen until the next frame, and then it is checked first.
+        frame(&mut app, &ctx, 2.0);
+        assert_eq!(app.print.verdict(), Verdict::Checking);
+        assert!(app.print.job.is_none(), "the slow checks wait until the design rests");
+        let mut t = 2.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        assert!(app.print.estimate.is_some_and(|e| e.grams > 0.5));
+        // Any change takes the promise back at once.
+        app.doc.parts[0].transform.pos[0] += 1.0;
+        frame(&mut app, &ctx, t + 0.1);
+        assert_eq!(app.print.verdict(), Verdict::Checking);
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        // So does another nozzle: the walls it can make are different.
+        app.settings.print.nozzle = 0.8;
+        frame(&mut app, &ctx, t + 0.1);
+        assert_eq!(app.print.verdict(), Verdict::Checking);
+        // While a mechanism plays nothing is promised.
+        settle(&mut app, &ctx, &mut t);
+        app.playing = true;
+        app.doc.parts[0].transform.pos[0] += 1.0;
+        frame(&mut app, &ctx, t + 9.0);
+        assert_eq!(app.print.verdict(), Verdict::Checking);
+        assert!(app.print.job.is_none());
+    }
+
+    #[test]
+    fn a_part_in_mid_air_is_found_and_put_down() {
+        let (mut app, ctx) = app("air");
+        cube(&mut app, [20.0; 3], [0.0; 3]);
+        let lid = cube(&mut app, [20.0, 20.0, 5.0], [40.0, 0.0, 24.0]);
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        let p = only(&app);
+        assert_eq!((p.check, p.parts.clone()), (Check::Air, vec![lid]));
+        act(&mut app, Do::Show(p.clone()));
+        assert_eq!(app.selection, [lid]);
+        assert!(!app.marks.is_empty());
+        // Accepting it is remembered, and can be taken back.
+        act(&mut app, Do::Accept(p.clone()));
+        assert_eq!(app.print.verdict(), Verdict::Ready);
+        act(&mut app, Do::CountAgain(p.clone()));
+        assert_eq!(app.print.verdict(), Verdict::ToFix { count: 1, fatal: false });
+        act(&mut app, Do::Drop(p.parts));
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        assert!(app.marks.is_empty(), "the rings go with the problem");
+        let (lo, _) = app.scene.bounds(&app.doc, Some(&[lid])).unwrap();
+        assert!(lo.z.abs() < 1e-6);
+        // Over the other one there is no room below, so it goes beside it.
+        app.doc.part_mut(lid).unwrap().transform.pos = [0.0, 0.0, 40.0];
+        settle(&mut app, &ctx, &mut t);
+        act(&mut app, Do::Drop(vec![lid]));
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        let (lo, _) = app.scene.bounds(&app.doc, Some(&[lid])).unwrap();
+        let (_, hi) = app.scene.bounds(&app.doc, Some(&[app.doc.parts[0].id])).unwrap();
+        assert!(lo.z.abs() < 1e-6 && lo.x > hi.x, "{lo} {hi}");
+    }
+
+    #[test]
+    fn a_thin_wall_is_made_thicker_and_an_accepted_one_must_not_get_worse() {
+        let (mut app, ctx) = app("walls");
+        let id = cube(&mut app, [30.0; 3], [0.0; 3]);
+        app.doc.part_mut(id).unwrap().fill = Fill::Shell { wall: 0.6, open_top: true, infill: 0.0 };
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        let p = only(&app);
+        assert_eq!(p.check, Check::Walls);
+        assert!((p.amount - 0.6).abs() < 0.05, "{}", p.amount);
+        act(&mut app, Do::Accept(p));
+        assert_eq!(app.print.verdict(), Verdict::Ready);
+        app.doc.part_mut(id).unwrap().fill = Fill::Shell { wall: 0.3, open_top: true, infill: 0.0 };
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        assert!(ways_out(&app, &only(&app)).iter().any(|w| w.1 == Do::Thicken(id)));
+        act(&mut app, Do::Thicken(id));
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+    }
+
+    #[test]
+    fn what_does_not_fit_is_centred_laid_out_or_cut() {
+        let (mut app, ctx) = app("fits");
+        app.settings.print.size = [100.0; 3];
+        cube(&mut app, [20.0; 3], [0.0; 3]);
+        cube(&mut app, [20.0; 3], [60.0, 0.0, 0.0]);
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: true });
+        assert_eq!(only(&app).cause, Cause::OverEdge);
+        act(&mut app, Do::Centre);
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        app.doc.parts[1].transform.pos[0] += 200.0;
+        settle(&mut app, &ctx, &mut t);
+        assert_eq!(only(&app).cause, Cause::TooMuch);
+        act(&mut app, Do::LayOut);
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        let tall = cube(&mut app, [10.0, 10.0, 160.0], [0.0, 30.0, 0.0]);
+        settle(&mut app, &ctx, &mut t);
+        let p = only(&app);
+        assert_eq!((p.cause.clone(), p.parts.clone(), p.can_accept()), (Cause::TooBig, vec![tall], false));
+        act(&mut app, Do::Cut(tall));
+        assert!(app.command.form.is_some());
+    }
+
+    #[test]
+    fn a_long_part_may_lie_across_the_plate() {
+        let one = |x: f64, y: f64, z: f64| fits(&[(1, DVec3::new(-x, -y, 0.0) / 2.0, DVec3::new(x / 2.0, y / 2.0, z))], [250.0, 210.0, 220.0]);
+        assert!(one(250.0, 210.0, 220.0).is_empty());
+        assert_eq!(one(250.0, 210.0, 221.0)[0].cause, Cause::TooBig);
+        // It fits when turned, so it is not too large, only badly placed.
+        assert_eq!(one(200.0, 240.0, 10.0)[0].cause, Cause::TooMuch);
+        assert_eq!(one(260.0, 10.0, 10.0)[0].cause, Cause::TooBig);
+    }
+
+    #[test]
+    fn only_parts_that_should_move_need_room() {
+        let row = |gap: f64| json!({"a": 1, "b": 2, "gap_mm": gap});
+        let (still, moving) = ([(1, 1, false), (2, 2, false)], [(1, 1, false), (2, 2, true)]);
+        assert!(too_close(&row(0.0), &still).is_none(), "one piece in two colours");
+        assert!(too_close(&row(0.1), &still).is_some(), "they nearly touch");
+        assert!(too_close(&row(0.0), &moving).is_some());
+        assert!(too_close(&row(0.1), &[(1, 3, true), (2, 3, true)]).is_none(), "they move together");
+    }
+
+    #[test]
+    fn hidden_parts_and_boards_are_not_printed() {
+        let (mut app, ctx) = app("hidden");
+        cube(&mut app, [20.0; 3], [0.0; 3]);
+        cube(&mut app, [20.0; 3], [300.0, 0.0, 50.0]);
+        app.doc.parts[1].visible = false;
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        app.doc.parts[0].visible = false;
+        frame(&mut app, &ctx, t + 1.0);
+        assert_eq!(app.print.verdict(), Verdict::Empty);
+    }
+
+    #[test]
+    fn the_time_is_said_in_words() {
+        assert_eq!(duration(0.0), "10 min");
+        assert_eq!(duration(3.3), "3 h 20 min");
+        assert_eq!(duration(2.0), "2 h");
+    }
+}

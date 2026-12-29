@@ -13,8 +13,8 @@ A small open box, from nothing to a file for the slicer.
 3. Move the pointer up for the height. Hold Alt and move sideways for the wall. Click to finish.
 4. In **Properties** on the right, type the exact Width, Depth and Height. Under Inside, choose Hollow and tick "Open top".
 5. Look at the bottom right: "All parts watertight" means the slicer can read it.
-6. Choose **Tools → Check overhangs** and **Check wall thickness**.
-7. Press Ctrl+S to save the project, then Ctrl+E to export a 3MF for the slicer.
+6. Look at the **Print** button at the top right. When it says "Ready to print", every check has passed.
+7. Press Ctrl+S to save the project, then click the Print button and **Open in** your slicer.
 
 > **Made a mistake?** Ctrl+Z takes back the last step, and the one before it.
 
@@ -33,6 +33,7 @@ A small open box, from nothing to a file for the slicer.
 | 7 | Parts | Every part in the project: hide, lock or see through it |
 | 8 | Properties | The exact numbers of what is selected. Motion and fit is below it. |
 | 9 | Status bar | What to do now, the grid step, and whether the parts are watertight |
+| 10 | Print button | Whether the design will print. Click it for the [Print panel](#ready-to-print). |
 
 ### The toolbar
 
@@ -66,7 +67,7 @@ The left end says what to do next in one short sentence. Hold the pointer over i
 
 **Grid** is what drawing and moving snap to. Click it to choose 0.1, 0.5, 1, 5 or 10 mm, type another step, or switch snapping off. Hold Ctrl to ignore the grid for a moment.
 
-"All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those have [checks of their own](#checks-before-printing).
+"All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
 
 ### The Parts panel
 
@@ -125,7 +126,7 @@ Everything in the menus can also be found by name with [Ctrl+K](#finding-any-com
 
 ![The File menu](images/manual/menu-file.png)
 
-New, Open, Import mesh and Save; every way to export; Open in slicer; the turntable recordings and the drawing sheet; sending to other programs; and running a build script. See [Saving and exporting](#saving-and-exporting).
+New, Open, Import mesh and Save; Check and print (Ctrl+P); Export, and Export again (Ctrl+E); Open in slicer; the turntable recordings and the drawing sheet; sending to other programs; and running a build script. See [Saving and exporting](#saving-and-exporting).
 
 ### Edit menu
 
@@ -149,7 +150,7 @@ Every drawing tool and shape, gears, and ready-made [mechanisms](#ready-made-mec
 
 ![The Tools menu](images/manual/menu-tools.png)
 
-Combining parts, hinges and sliders, laying parts on the plate, measuring, and the [checks before printing](#checks-before-printing).
+Combining parts, hinges and sliders, laying parts on the plate, and measuring. The checks before printing are in the [Print panel](#ready-to-print).
 
 ### Window menu
 
@@ -381,11 +382,13 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 2. Lock what is finished. Clicks now reach only what is left.
 3. Alt+H shows just the selection when even that is too much. Shift+H brings everything back.
 
-### Ready to print
+### From a finished design to the slicer
 
-1. Tools → Check overhangs, Check gaps between parts, Check wall thickness.
-2. Tools → Split and lay out for printing, if it prints in pieces.
-3. File → Open in slicer, or Ctrl+E for a 3MF.
+1. Look at the Print button at the top right. Green "Ready to print" means every check has passed.
+2. If it says "2 to fix", click it. Each problem has buttons to see it, to put it right, or to accept it.
+3. Click **Open in Bambu Studio**, or whichever slicer you use.
+
+The whole story is in [Ready to print](#ready-to-print).
 
 ## Gears
 
@@ -460,17 +463,6 @@ Add → Mechanisms places a mechanism with usual sizes, already assembled, each 
 
 Each entry opens a form with the usual sizes filled in; change them and press Apply. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. `spring_info` works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
 
-### Checks before printing
-
-![The overhang check has found the lid starting in mid-air](images/manual/check.png)
-
-The Tools menu has four checks. Each shows its result as a message and selects the parts concerned. Overhang and wall checks also ring the places in red in every view; Esc with nothing selected, or Tools → Clear check marks, removes the rings.
-
-- **Check overhangs** finds what a slicer calls a floating cantilever: places that would start printing in mid-air with the model standing as it is, and steep overhangs. Turn on supports in the slicer, turn the model, or put a chamfer under the place.
-- **Check gaps between parts** is for models printed already assembled. It lists every pair of parts closer together than a 0.4 mm nozzle can keep apart, which would print as one piece. Parts meant to be joined can be ignored.
-- **Check wall thickness** measures the wall behind every face and reports walls under 0.8 mm (two lines of a 0.4 mm nozzle), with the thinnest place of each part. Edges that taper to nothing by design are not counted. For another limit use the command search: "check thin walls".
-- **Weigh the parts** estimates the filament weight and print time from the parts' volume, with 15 % infill. The slicer's own figures replace it once the model is sliced.
-
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
 ### Electronics and enclosures
@@ -501,6 +493,57 @@ Directions are the part's own X, Y and Z, before any rotation.
 
 This is an estimate from classical beam formulas on the part's real cross-sections. It is good for comparing options and for spotting parts that are clearly too weak. It is not a simulation: it does not see stress around holes and sharp corners, fatigue, or slow sagging under a constant load, and printed strength varies a lot between printers. Do not rely on it for anything where a failure could hurt someone.
 
+## Ready to print
+
+The Print button at the right end of the menu bar always says how the design stands:
+
+| It says | Colour | It means |
+|---|---|---|
+| Nothing to print | Grey | There are no parts, or all are hidden |
+| Checking… | Grey, turning | The checks are still running |
+| 2 to fix | Amber or red | That many problems were found. Red: the print would fail. |
+| Ready to print | Green | **All** checks passed on the design exactly as it is now |
+
+Any change takes the green away until the checks have run again. They start by themselves a few seconds after your last change, and at once when the Print panel is open. You can go on working meanwhile.
+
+### The Print panel
+
+Click the button, or press Ctrl+P. Click it again to close the panel. Like every panel it can be [moved, floated or folded](#arranging-the-window).
+
+![The Print panel with three things to fix](images/manual/print.png)
+
+**Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. The app remembers both.
+
+The panel then shows the estimated weight and time, the button that opens your slicer, and the five checks:
+
+| Check | What it looks for | What you can do |
+|---|---|---|
+| Every part is watertight | Parts that are not closed solids | Leave the part out, or let the slicer mend it |
+| Nothing starts in mid-air | Places that would begin printing with nothing under them | Put the part on the plate, or print with supports |
+| Walls are at least 0.8 mm | Walls thinner than two lines of the nozzle | Make the wall thicker (for hollow parts), or print it anyway |
+| Moving parts have room | Parts on a joint that touch, and any two parts so close that they would fuse | Move them apart, or let them join |
+| Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or cut in two |
+
+Every problem has a **Show** button. It selects the part, moves the view to it, and rings the places in red.
+
+![Show has gone to the lid and ringed the place where it starts in mid-air](images/manual/print-show.png)
+
+Accepted problems stay in the list, in grey, and no longer count. **Count it again** takes that back. If an accepted problem gets worse, for example a wall becomes thinner still, it counts again by itself. What you accept is kept until the project is closed.
+
+Things to know:
+
+- Hidden parts and stand-in boards are not printed, so they are not checked.
+- Two parts that touch and do not move are taken for one piece in two colours. That is not a problem.
+- A locked part is not moved or changed. Its buttons are grey until you unlock it.
+- Steep overhangs are mentioned, but not counted: many print well enough.
+- Weight and time come from the parts' volume, with 15 % infill. The slicer's own figures are better.
+
+### Opening the slicer
+
+**Open in …** writes everything that is shown to a file for the slicer and starts it. The arrow beside it lists the other slicers found on this computer; the one you use is offered first the next time. The same list is under File → Open in slicer.
+
+Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca are found. Bambu Studio gets a [full project](#a-project-for-bambu-studio). The others get a 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. The file is a copy in the `handoff` folder next to the settings and is replaced the next time. To keep one, use Export. `mechwright --slicers` lists what was found.
+
 ## Saving and exporting
 
 Projects are saved as `.gpb` files (Ctrl+S).
@@ -510,7 +553,19 @@ Projects are saved as `.gpb` files (Ctrl+S).
 Closing a project with unsaved changes asks first. When you quit with several such projects, they are all listed; tick the ones to save.
 
 ### Exporting
- If parts are selected, only those are exported; otherwise every visible part is. To export a single part, select it first.
+
+File → Export… opens one window for every way of writing files.
+
+![The Export window](images/manual/export.png)
+
+1. **Format**: see the table below.
+2. **Parts**: everything shown, or only what is selected. Hidden parts and stand-in boards are left out of "everything".
+3. **Files**: one file, one for each part, or one for each colour. Several files go into a folder or into one ZIP archive.
+4. Click **Export…** and choose the place.
+
+**Ctrl+E** writes the same files again to the same place, without asking. Use it after each change while the slicer has the file open. The first time in a project, it opens the window.
+
+One file for each colour is for printers with one nozzle. The files are all in the same position, so they line up in the slicer, and `colours.txt` says which is which and between which heights each colour is used.
 
 | Format | Good for | Notes |
 |---|---|---|
@@ -520,11 +575,9 @@ Closing a project with unsaved changes asks first. When you quit with several su
 | GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
 | PLY | Scanning and mesh tools | One merged mesh. |
 
-The File menu offers three ways to write them:
+### A project for Bambu Studio
 
-- **Export 3MF / Export STL / Export as**: all the parts in one file.
-
-**Export for Bambu Studio** (File menu) writes a Bambu Studio project instead of a plain 3MF. It opens in Bambu Studio without the notice "The 3mf is not from Bambu Lab", with:
+The format "3MF for Bambu Studio" writes a Bambu Studio project instead of a plain 3MF. It opens in Bambu Studio without the notice "The 3mf is not from Bambu Lab", with:
 
 - the printer and print settings you last chose in Bambu Studio;
 - one filament for each colour and material in the design, in the part's colour;
@@ -532,16 +585,14 @@ The File menu offers three ways to write them:
 
 Give each part its material in the Materials panel first. Bambu Studio must be installed and have been started once, because Mechwright asks Bambu Studio itself to write the project (this takes a few seconds, with no window). Resin and powder materials cannot go into a Bambu Studio project. From the command line: `mechwright --bambu OUT.3mf --project FILE.gpb`.
 
-**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use Export for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
+**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use the format for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
 
 Every file for printing is tidied as it is written: points closer than a millionth of a millimetre are merged and triangles with no area removed, so that programs which check meshes strictly do not report holes.
-- **Export each part to its own file**: pick a folder; each part is written there as `project_01_name.ext`.
-- **Export a pack (ZIP)**: the same files, together in one ZIP archive that is easy to send or upload.
-- **One STL per colour**: for a printer with one nozzle. Pick a folder; each colour is written as one STL, all in the same position so they line up in the slicer, with `colours.txt` saying which is which and between which heights each colour is used.
+
+### Pictures, drawings and imports
+
 - **Record turntable GIF** and **Record turntable video (MP4)**: the model turning all the way round, for a listing or a message. The video needs ffmpeg installed.
 - **Drawing sheet (SVG)**: an A4 drawing of the selection, or of everything: front, top and right views, a pictorial view, the overall sizes and a title block, at a standard scale. Hidden edges are dashed on simple models and left out on busy ones. The file opens in a browser or Inkscape and prints to scale.
-
-**Open in slicer** (File menu) lists the slicers found on this computer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca. Choosing one writes the model and opens it there. For Bambu Studio that is the full project described above. The others get the 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. `mechwright --slicers` lists what was found.
 
 **Import mesh** (File menu) brings in an STL, OBJ or 3MF made elsewhere, including Bambu Studio and Orca projects, as parts in the place the file gives them. A mesh that is not a closed solid is mended first: doubled points are merged, faces turned the same way and holes closed with flat patches. Imported parts are plain meshes: they can be moved, cut, joined and edited point by point, but have no sizes to type.
 
@@ -583,4 +634,4 @@ The Plugins menu lists the commands of every plugin installed. A plugin is a fol
 
 ## Themes and languages
 
-Window → Theme switches between the Geekatplay themes. Window → Language switches between English and Russian. Both are remembered.
+Window → Theme switches between the Geekatplay themes. Window → Language switches between English and Russian. Both take effect at once, also in windows that are already open, and are remembered. The colours of the axes, marks and handles change with the theme so that they can be read on a light and on a dark background. Text that comes from scripts and other programs, and some error messages, are in English.

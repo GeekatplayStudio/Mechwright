@@ -52,9 +52,11 @@ pub enum Module {
     Parts,
     Properties,
     Motion,
+    Print,
 }
 
-pub const MODULES: [Module; 5] = [Module::Tools, Module::Options, Module::Parts, Module::Properties, Module::Motion];
+/// In the order they stand in a side panel: what was asked for comes first.
+pub const MODULES: [Module; 6] = [Module::Tools, Module::Options, Module::Print, Module::Parts, Module::Properties, Module::Motion];
 
 impl Module {
     pub fn title(self) -> String {
@@ -68,6 +70,7 @@ impl Module {
             Module::Parts => "panel-parts",
             Module::Properties => "panel-properties",
             Module::Motion => "panel-motion",
+            Module::Print => "panel-print",
         }
     }
 
@@ -94,12 +97,23 @@ impl Slot {
 /// Where every piece is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
-    pub slots: [Slot; 5],
+    #[serde(deserialize_with = "read_slots")]
+    pub slots: [Slot; 6],
+}
+
+/// Settings from before a piece existed have fewer places: the new ones
+/// start where they usually are.
+fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 6], D::Error> {
+    let mut slots = Layout::default().slots;
+    for (slot, saved) in slots.iter_mut().zip(Vec::<Slot>::deserialize(from)?) {
+        *slot = saved;
+    }
+    Ok(slots)
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right)] }
+        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }] }
     }
 }
 
@@ -161,6 +175,7 @@ fn body(app: &mut App, ui: &mut Ui, module: Module, flow: Flow) {
         (Module::Parts, _) => crate::panels::parts(app, ui),
         (Module::Properties, _) => crate::panels::properties(app, ui),
         (Module::Motion, _) => crate::panels::motion(app, ui),
+        (Module::Print, _) => crate::print::panel(app, ui),
     }
 }
 
@@ -412,6 +427,17 @@ mod tests {
         layout.put(Module::Tools, Place::Hidden);
         layout.send_home(Module::Tools);
         assert_eq!(layout.slot(Module::Tools).place, Place::Left);
+    }
+
+    #[test]
+    fn settings_from_before_the_print_panel_are_kept() {
+        let mut old = Layout::default();
+        old.put(Module::Parts, Place::Left);
+        let mut saved = serde_json::to_value(old).unwrap();
+        saved["slots"].as_array_mut().unwrap().truncate(5);
+        let read: Layout = serde_json::from_value(saved).unwrap();
+        assert_eq!(read, old);
+        assert_eq!(read.slot(Module::Print).place, Place::Hidden);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The round menu that opens on right-click: a ring of buttons around the
 //! pointer, whose contents depend on what is being done at that moment.
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Pos2, Sense, Stroke, Ui, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::scene::JointKind;
@@ -209,9 +209,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             } else {
                 (skin.panel, crate::skin::faded(skin.muted, 0.5))
             };
-            painter.circle_filled(pos + Vec2::new(0.0, 2.0), size + 1.0, Color32::from_black_alpha(70));
+            painter.circle_filled(pos + Vec2::new(0.0, 2.0), size + 1.0, skin.cast(crate::skin::Depth::Float).color);
             painter.circle(pos, size, fill, Stroke::new(if it.active { 2.0 } else { 1.0 }, if hot || it.active { skin.accent_2 } else { skin.border }));
-            painter.text(pos, Align2::CENTER_CENTER, it.icon, FontId::proportional(18.0), ink);
+            painter.text(pos, Align2::CENTER_CENTER, it.icon, skin.font(18.0), ink);
             if response.hovered() {
                 hovered_label = Some((pos + Vec2::new(0.0, BUTTON / 2.0 + 6.0), it.label.clone()));
             }
@@ -232,9 +232,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             hovered_label = Some((center + Vec2::new(0.0, BUTTON / 2.0 + 6.0), pie.scope.clone()));
         }
         if let Some((at, text)) = hovered_label {
-            let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), skin.text);
+            let galley = painter.layout_no_wrap(text, skin.font(12.0), skin.text);
             let bg = egui::Rect::from_min_size(at - Vec2::new(galley.size().x / 2.0, 0.0), galley.size()).expand2(Vec2::new(6.0, 3.0));
-            painter.rect_filled(bg, 4.0, Color32::from_black_alpha(215));
+            painter.rect_filled(bg, 4.0, skin.scrim());
             painter.galley(bg.min + Vec2::new(6.0, 3.0), galley, skin.text);
         }
     });

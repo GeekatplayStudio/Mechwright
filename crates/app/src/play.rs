@@ -81,6 +81,9 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // The question about unsaved work: quit, then answer save
         "quit" => app.guarded(crate::app::Pending::Quit, ctx),
         "answer" => app.answer_unsaved(words.get(1) == Some(&"save"), ctx, |_, _| None),
+        "print" => crate::print::open(app),
+        "language" => app.set_language(words.get(1).copied().unwrap_or("en")),
+        "theme" => app.set_theme(ctx, words.get(1).copied().unwrap_or("")),
         "sendblender" => app.send_to_blender(),
         // Run a plugin command: plugin 0 1
         "plugin" => {
@@ -156,7 +159,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
             let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
-            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app));
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | print {:?} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.print.verdict());
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
                 let _ = f.write_all(line.as_bytes());

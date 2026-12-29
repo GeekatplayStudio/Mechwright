@@ -1,14 +1,14 @@
 //! The 3D views: navigation, the drawing tools, selection and the overlays
 //! (dimensions, handles, labels) drawn on top of the rendered scene.
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use gp_kernel::glam::{DMat4, DQuat, DVec3};
 use gp_kernel::profile::Profile;
 
 use crate::app::{App, Draft, HandleDrag, Mode, MoveDrag, SelectDrag, Tool};
 use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
-use crate::skin::{faded, mix};
+use crate::skin::faded;
 
 mod labels;
 
@@ -51,7 +51,6 @@ fn fmt_mm(v: f64) -> String {
 }
 
 pub(crate) const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
-pub(crate) const AXIS_COLORS: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
 
 /// Where the move and turn handles sit in a view, and how long they are
 /// in mm: on the middle of what is selected, a fixed size on screen.
@@ -214,7 +213,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
     if !app.gpu_ok {
-        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("no-gpu"), FontId::proportional(15.0), app.skin.danger);
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("no-gpu"), app.skin.font(15.0), app.skin.danger);
         return;
     }
     // Views with a window of their own are drawn there and leave their
@@ -245,7 +244,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         _ => vec![cell(0.0, 0.0, w, h), cell(w + gap, 0.0, w, h), cell(0.0, h + gap, w, h), cell(w + gap, h + gap, w, h)],
     };
     if shown.is_empty() {
-        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("view-all-out"), FontId::proportional(14.0), app.skin.muted);
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("view-all-out"), app.skin.font(14.0), app.skin.muted);
     }
     for (index, rect) in shown.into_iter().zip(cells) {
         view(app, ui, rect, index);
@@ -887,7 +886,7 @@ fn size_labels(app: &App, painter: &egui::Painter, rect: Rect, index: usize, lo:
     // A size seen end-on cannot be read off the picture: in the view from
     // the top a height would pass for a second depth.
     let axes: Vec<usize> = (0..3).filter(|a| hi[*a] - lo[*a] > 1e-6 && AXES[*a].dot(cam.to_eye()).abs() < 0.97).collect();
-    let texts: Vec<_> = axes.iter().map(|a| painter.layout_no_wrap(fmt_mm(hi[*a] - lo[*a]), FontId::monospace(12.0), skin.text)).collect();
+    let texts: Vec<_> = axes.iter().map(|a| painter.layout_no_wrap(fmt_mm(hi[*a] - lo[*a]), skin.digits(), skin.text)).collect();
     let wanted: Vec<labels::Label> = axes.iter().zip(&texts).map(|(a, t)| labels::Label { size: t.size() + Vec2::new(10.0, 4.0), edges: edges[*a], was: places[*a] }).collect();
     let placed = labels::place(area, &outline, &handles, &taken, &wanted);
 
@@ -962,7 +961,7 @@ fn padlocks(app: &mut App, ui: &Ui, rect: Rect, index: usize) -> Vec<Rect> {
         painter.rect_stroke(*pad, 5.0, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
         let glyph = if *locked { egui_phosphor::regular::LOCK_KEY } else { egui_phosphor::regular::LOCK_KEY_OPEN };
         let ink = if *locked { skin.accent_2 } else { skin.muted };
-        painter.text(pad.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), ink);
+        painter.text(pad.center(), Align2::CENTER_CENTER, glyph, skin.font(15.0), ink);
         let tip = tr(if *locked { "part-unlock" } else { "part-lock" });
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *locked, &tip));
         if response.on_hover_text(tip).clicked() {
@@ -1000,7 +999,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         for p in [a, b] {
             painter.line_segment([egui::pos2(p.x, p.y - 5.0), p], stroke);
         }
-        painter.text(egui::pos2(a.x, a.y - 7.0), Align2::LEFT_BOTTOM, fmt_mm(len), FontId::proportional(12.0), skin.accent_2);
+        painter.text(egui::pos2(a.x, a.y - 7.0), Align2::LEFT_BOTTOM, fmt_mm(len), skin.font(12.0), skin.accent_2);
     }
     if let Some(drag) = app.select_drag.as_ref().filter(|d| d.view == index) {
         let outline = drag_outline(drag);
@@ -1024,7 +1023,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     };
     let label = |at: DVec3, text: String| {
         if let Some(p) = cam.project(rect, at) {
-            let font = FontId::monospace(12.0);
+            let font = skin.digits();
             let galley = painter.layout_no_wrap(text, font, skin.text);
             let r = Rect::from_center_size(p + Vec2::new(0.0, -14.0), galley.size() + Vec2::new(10.0, 4.0));
             label_box(painter, skin, r, galley);
@@ -1069,7 +1068,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
             let look = |turn: bool| {
                 let lit = active == Some((axis, turn));
                 let shown = app.handle_drag.is_none() || lit;
-                (shown, Stroke::new(if lit { 3.5 } else { 2.0 }, if lit { mix(AXIS_COLORS[axis], Color32::WHITE, 0.35) } else { AXIS_COLORS[axis] }))
+                (shown, Stroke::new(if lit { 3.5 } else { 2.0 }, if lit { skin.lit(skin.axes()[axis], 0.35) } else { skin.axes()[axis] }))
             };
             let (shown, stroke) = look(false);
             if let (true, Some(a), Some(b)) = (shown, cam.project(rect, pivot + AXES[axis] * len * 0.2), cam.project(rect, pivot + AXES[axis] * len)) {
@@ -1097,7 +1096,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         let o = DVec3::from_array(joint.origin);
         let axis = DVec3::from_array(joint.axis).normalize_or(DVec3::Z);
         let reach = cam.mm_per_pixel(rect) * 60.0;
-        let stroke = Stroke::new(1.5, mix(skin.accent, Color32::WHITE, 0.2));
+        let stroke = Stroke::new(1.5, skin.lit(skin.accent, 0.2));
         seg(o - axis * reach, o + axis * reach, stroke);
         dot(o, skin.accent);
     }
@@ -1191,12 +1190,12 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     // Axis triad, bottom-left.
     let (right, up) = cam.axes();
     let centre = rect.left_bottom() + Vec2::new(34.0, -34.0);
-    let axes = [(DVec3::X, Color32::from_rgb(0xe5, 0x53, 0x4b), "X"), (DVec3::Y, skin.success, "Y"), (DVec3::Z, Color32::from_rgb(0x6e, 0xa8, 0xfe), "Z")];
+    let axes = [(DVec3::X, skin.axes()[0], "X"), (DVec3::Y, skin.axes()[1], "Y"), (DVec3::Z, skin.axes()[2], "Z")];
     for (axis, color, name) in axes {
         let v = Vec2::new(axis.dot(right) as f32, -(axis.dot(up) as f32)) * 22.0;
         if v.length() > 2.0 {
             painter.line_segment([centre, centre + v], Stroke::new(2.0, color));
-            painter.text(centre + v * 1.3, Align2::CENTER_CENTER, name, FontId::proportional(11.0), color);
+            painter.text(centre + v * 1.3, Align2::CENTER_CENTER, name, skin.font(11.0), color);
         }
     }
 }

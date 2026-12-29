@@ -8,10 +8,12 @@ mod camera;
 mod command;
 mod dock;
 mod edit;
+mod exporting;
 mod fonts;
 mod i18n;
 mod play;
 mod plugins;
+mod print;
 mod library;
 mod link;
 mod manual;
@@ -21,6 +23,8 @@ mod panels;
 mod pie;
 mod render;
 mod skin;
+#[cfg(test)]
+mod house_rules;
 mod slicers;
 mod ui;
 mod viewport;
@@ -69,10 +73,12 @@ impl eframe::App for App {
             show_grid: self.settings.show_grid,
             show_edges: self.settings.show_edges,
             grid_step: self.settings.grid_step,
+            plate: [self.settings.print.size[0], self.settings.print.size[1]],
             check_clashes: self.check_clashes,
             colors: grid,
         };
         self.scene.refresh(&self.doc, &self.fonts, &options);
+        print::tick(self, &ctx);
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
         egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| ui::menu_bar(self, ui));
@@ -104,9 +110,10 @@ impl eframe::App for App {
         if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
             let rect = ui.ctx().content_rect();
             let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop-hint")));
-            painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(170));
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::tr("drop-hint"), egui::FontId::proportional(20.0), egui::Color32::WHITE);
+            painter.rect_filled(rect, 0.0, skin.veil());
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::tr("drop-hint"), skin.font(20.0), skin.text);
         }
+        exporting::show(self, ui);
         library::dialogs(self, ui);
         ui::toasts(self, ui);
         self.end_frame(&ctx);
@@ -126,8 +133,8 @@ fn mix_grid(skin: &skin::Skin) -> ViewColors {
         selected: skin.accent_2,
         hover: skin.text,
         clash: skin.danger,
-        axis_x: skin::mix(skin.background, egui::Color32::from_rgb(0xe5, 0x53, 0x4b), 0.7),
-        axis_y: skin::mix(skin.background, skin.success, 0.7),
+        axis_x: skin::mix(skin.background, skin.axes()[0], 0.7),
+        axis_y: skin::mix(skin.background, skin.axes()[1], 0.7),
     }
 }
 

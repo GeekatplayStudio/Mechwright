@@ -475,7 +475,7 @@ impl Session {
         let (mut reports, mut floating, mut resting) = (Vec::new(), 0usize, 0usize);
         for (id, solid) in &solids {
             let found = crate::printcheck::overhangs(&solid.mesh(), plate, limit, 1e-4);
-            let mut starts = Vec::new();
+            let (mut starts, mut alone) = (Vec::new(), 0usize);
             for point in &found.starts_in_air {
                 let p = DVec3::from_array(*point);
                 // Anything of another part just underneath holds it up.
@@ -485,21 +485,24 @@ impl Session {
                 });
                 match under {
                     Some(_) => resting += 1,
-                    None => floating += 1,
+                    None => alone += 1,
                 }
-                if starts.len() < 8 {
-                    let mut entry = json!({"at": r3(*point), "height_above_plate": round(point[2] - plate)});
-                    if let Some(o) = under {
-                        entry["rests_on"] = json!(o.0);
-                    }
-                    starts.push(entry);
+                let mut entry = json!({"at": r3(*point), "height_above_plate": round(point[2] - plate)});
+                if let Some(o) = under {
+                    entry["rests_on"] = json!(o.0);
                 }
+                starts.push(entry);
             }
+            floating += alone;
+            // The worst first: those with nothing at all under them.
+            starts.sort_by_key(|s| s.get("rests_on").is_some());
+            starts.truncate(8);
             if !found.starts_in_air.is_empty() || found.overhang_area > 0.5 {
                 let part = self.part(*id)?;
                 reports.push(json!({
                     "id": id, "name": part.name,
                     "starts_in_air": found.starts_in_air.len(),
+                    "with_nothing_under": alone,
                     "starts": starts,
                     "overhang_area_mm2": round(found.overhang_area),
                     "on_plate_area_mm2": round(found.on_plate_area),
@@ -664,37 +667,19 @@ impl Session {
     fn export_by_colour(&mut self, args: &Value) -> Result<Value> {
         let folder: PathBuf = need::<String>(args, "folder")?.into();
         let (meshes, finishes) = self.print_parts()?;
+        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let groups = export::colour_groups(&refs, &finishes);
+        let written = export::colour_files(export::Format::Stl, &refs, &finishes, &groups)?;
         std::fs::create_dir_all(&folder).map_err(|e| KernelError::Io(format!("{}: {e}", folder.display())))?;
-        let mut groups: Vec<(export::Finish, Vec<usize>)> = Vec::new();
-        for (i, finish) in finishes.iter().enumerate() {
-            match groups.iter_mut().find(|g| g.0 == *finish) {
-                Some(g) => g.1.push(i),
-                None => groups.push((finish.clone(), vec![i])),
-            }
+        for (name, bytes) in &written {
+            export::write_atomic(&folder.join(name), bytes)?;
         }
-        let mut notes = String::from("One STL per colour. Load them all into the slicer together, as one object with parts, so they keep their places.\n\n");
-        let mut files = Vec::new();
-        for (n, (finish, members)) in groups.iter().enumerate() {
-            let refs: Vec<&TriMesh> = members.iter().map(|i| &meshes[*i].1).collect();
-            let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-            for m in &refs {
-                for p in &m.positions {
-                    low = low.min(p[2]);
-                    high = high.max(p[2]);
-                }
-            }
-            let colour = hex(finish.color);
-            let material = finish.material.clone().unwrap_or_else(|| "no material set".into());
-            let file = folder.join(format!("{:02}_{}_{}.stl", n + 1, export::safe_name(&material), &colour[1..]));
-            export::write_atomic(&file, &export::stl_bytes(&refs)?)?;
-            let names: Vec<&str> = members.iter().map(|i| meshes[*i].0.as_str()).collect();
-            notes.push_str(&format!("{}\n  colour {colour}, {material}\n  used from Z {:.2} to {:.2} mm\n  parts: {}\n\n", file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(), low, high, names.join(", ")));
-            files.push(json!({"file": file, "colour": colour, "material": finish.material, "parts": members.len(), "from_z": round(low), "to_z": round(high)}));
-        }
-        notes.push_str("With one nozzle and no filament changer, colours can only be swapped by height: pause at the height where the next colour starts. Colours whose heights overlap need a changer or separate prints.\n");
-        let listing = folder.join("colours.txt");
-        export::write_atomic(&listing, notes.as_bytes())?;
-        Ok(json!({"folder": folder, "files": files, "notes": listing, "units": "mm"}))
+        let files: Vec<Value> = groups
+            .iter()
+            .zip(&written)
+            .map(|(g, (name, _))| json!({"file": folder.join(name), "colour": hex(g.finish.color), "material": g.finish.material, "parts": g.members.len(), "from_z": round(g.from_z), "to_z": round(g.to_z)}))
+            .collect();
+        Ok(json!({"folder": folder, "files": files, "notes": folder.join("colours.txt"), "units": "mm"}))
     }
 
     fn animate(&mut self, args: &Value) -> Result<Value> {

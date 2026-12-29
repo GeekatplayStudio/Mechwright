@@ -37,12 +37,12 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
 - Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
 - Ready-made mechanisms: planetary gear sets, cams, ratchets, Geneva drives, print-in-place pin hinges, dovetail slides and screw bosses, each placed assembled with its joints.
-- Checks before printing: places that start in mid-air and steep overhangs, gaps too small to stay open on a print-in-place model, and an estimate of filament weight and print time.
-- Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One STL per colour for single-nozzle printers.
+- A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.
+- Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
 - Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
-- Wall-thickness check, cutting a part in two for printing, drawing sheets as SVG, MP4 recordings.
+- Cutting a part in two for printing, drawing sheets as SVG, MP4 recordings.
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
 - Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.

@@ -12,7 +12,7 @@ use gp_kernel::shape::Shape;
 
 use crate::app::{App, Tool};
 use crate::camera::{Camera, ray_plane};
-use crate::viewport::{AXES, AXIS_COLORS, handle_value, ring_points, ring_shown, segment_distance};
+use crate::viewport::{AXES, handle_value, ring_points, ring_shown, segment_distance};
 use crate::i18n::{tr, trf};
 use crate::pie::{Action, Item};
 use crate::ui::mm;
@@ -899,8 +899,8 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         let active = s.gizmo.as_ref().map(|d| (d.grip, d.axis)).or(s.gizmo_hover);
         let look = |grip: Grip, axis: usize| {
             let lit = active == Some((grip, axis));
-            let base = if axis < 3 { AXIS_COLORS[axis] } else { skin.text };
-            let color = if lit { crate::skin::mix(base, Color32::WHITE, 0.35) } else { base };
+            let base = if axis < 3 { skin.axes()[axis] } else { skin.text };
+            let color = if lit { skin.lit(base, 0.35) } else { base };
             (s.gizmo.is_none() || lit, Stroke::new(if lit { 3.5 } else { 2.0 }, color))
         };
         let square = |p: Pos2, half: f32, stroke: Stroke| {
@@ -937,7 +937,7 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
                 Grip::Scale => format!("× {:.2}", drag.value),
             };
             let at = p + egui::Vec2::new(14.0, -18.0);
-            let galley = painter.layout_no_wrap(text, egui::FontId::monospace(12.0), skin.text);
+            let galley = painter.layout_no_wrap(text, skin.digits(), skin.text);
             painter.rect_filled(Rect::from_min_size(at, galley.size()).expand(4.0), 4.0, faded(skin.canvas, 0.9));
             painter.galley(at, galley, skin.text);
         }

@@ -209,6 +209,10 @@ pub struct Settings {
     pub views_out: [bool; 4],
     /// Where the toolbars and panels are.
     pub dock: crate::dock::Layout,
+    /// The printer, its nozzle and the slicer.
+    pub print: crate::print::Settings,
+    /// What was exported last, and how.
+    pub export: crate::exporting::Choice,
     pub float_parts: bool,
     pub float_properties: bool,
     pub float_motion: bool,
@@ -250,6 +254,8 @@ impl Default for Settings {
             view_layout: ViewLayout::Four,
             views_out: [false; 4],
             dock: crate::dock::Layout::default(),
+            print: Default::default(),
+            export: Default::default(),
             float_parts: false,
             float_properties: false,
             float_motion: false,
@@ -360,6 +366,8 @@ pub struct Tab {
     selection: Vec<Id>,
     views: [Camera; 4],
     play_joint: Option<Id>,
+    accepted: Vec<crate::print::Accepted>,
+    exported_to: Option<PathBuf>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -434,6 +442,12 @@ pub struct App {
     pub orbiting: bool,
     /// Places the last check pointed at, ringed in the views.
     pub marks: Vec<DVec3>,
+    /// What the checks before printing found.
+    pub print: crate::print::State,
+    /// The Export window, while it is open.
+    pub export_form: Option<crate::exporting::Choice>,
+    /// Where this project was exported to, for doing it again.
+    pub exported_to: Option<PathBuf>,
     pub command: crate::command::State,
     /// The link being set up in the Motion panel: driver, driven, ratio.
     pub new_link: (Option<Id>, Option<Id>, f64),
@@ -569,7 +583,19 @@ fn default_workspaces() -> Vec<Workspace> {
         dock: None,
         view_layout: None,
     };
-    vec![w("workspace-design", false, false), w("workspace-drafting", true, false), w("workspace-assembly", false, false)]
+    vec![w(WORKSPACES[0], false, false), w(WORKSPACES[1], true, false), w(WORKSPACES[2], false, false)]
+}
+
+/// The layouts that come with the app. One the user has renamed is theirs.
+const WORKSPACES: [&str; 3] = ["workspace-design", "workspace-drafting", "workspace-assembly"];
+
+/// Name them in the language in use, whichever they were named in.
+fn name_workspaces(list: &mut [Workspace]) {
+    for w in list {
+        if let Some(key) = WORKSPACES.iter().find(|k| i18n::LANGUAGES.iter().any(|l| i18n::tr_in(l.0, k) == w.name)) {
+            w.name = tr(key);
+        }
+    }
 }
 
 fn recovery_path(dir: &Path) -> PathBuf {
@@ -657,6 +683,9 @@ impl App {
             handle_hover: None,
             orbiting: false,
             marks: Vec::new(),
+            print: Default::default(),
+            export_form: None,
+            exported_to: None,
             command: Default::default(),
             new_link: (None, None, 1.0),
             show_tour: false,
@@ -695,6 +724,7 @@ impl App {
         if app.settings.workspaces.is_empty() {
             app.settings.workspaces = default_workspaces();
         }
+        name_workspaces(&mut app.settings.workspaces);
         // Settings from before the panels could be moved about.
         let s = &mut app.settings;
         if s.float_parts || s.float_properties || s.float_motion {
@@ -727,7 +757,8 @@ impl App {
                     app.selection = app.doc.parts.iter().take(1).map(|p| p.id).collect();
                 }
                 "search" => crate::command::toggle(&mut app),
-                "walls" => app.check_walls(),
+                "print" => crate::print::open(&mut app),
+                "export" => crate::exporting::open(&mut app),
                 "four" => app.settings.four_views = true,
                 "notour" => app.show_tour = false,
                 other => {
@@ -739,6 +770,7 @@ impl App {
                             "options" => Module::Options,
                             "parts" => Module::Parts,
                             "properties" => Module::Properties,
+                            "print" => Module::Print,
                             _ => Module::Motion,
                         };
                         let place = match place {
@@ -805,6 +837,7 @@ impl App {
     pub fn set_language(&mut self, code: &str) {
         i18n::set_language(code);
         self.settings.language = code.to_owned();
+        name_workspaces(&mut self.settings.workspaces);
     }
 
     pub fn set_tool(&mut self, tool: Tool) {
@@ -1066,15 +1099,15 @@ impl App {
         }
     }
 
-    /// The selection, or everything visible when nothing is selected, as
-    /// meshes in world space, and the names of parts that are not printable.
-    fn export_meshes(&self) -> (Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>) {
-        let ids: Vec<Id> = if self.selection.is_empty() {
-            // Stand-in boards are for designing around, not for printing.
-            self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect()
-        } else {
-            self.selection.clone()
-        };
+    /// The name files of this project start with.
+    pub fn stem(&self) -> String {
+        self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned())
+    }
+
+    /// The parts named, or everything that is printed, as meshes in world
+    /// space, and the names of parts that are not printable.
+    fn export_meshes(&self, only: Option<Vec<Id>>) -> (Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>) {
+        let ids: Vec<Id> = only.unwrap_or_else(|| self.doc.parts.iter().filter(|p| crate::print::is_printed(p)).map(|p| p.id).collect());
         let mut meshes: Vec<(String, TriMesh)> = Vec::new();
         let mut colors = Vec::new();
         let mut broken = Vec::new();
@@ -1094,89 +1127,20 @@ impl App {
         (meshes, colors, broken)
     }
 
-    /// What an export has to offer: the meshes with their colours, the
-    /// project's name for the file, and the parts that are not printable.
-    fn export_ready(&mut self) -> Option<(Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>, String)> {
-        let (meshes, colors, broken) = self.export_meshes();
-        if meshes.is_empty() {
+    /// The parts chosen, or nothing chosen, which means all.
+    fn chosen(&self) -> Option<Vec<Id>> {
+        (!self.selection.is_empty()).then(|| self.selection.clone())
+    }
+
+    /// What an export has to offer: the meshes with their colours, and the
+    /// parts that are not printable. None, and a word about it, without any.
+    pub fn export_ready(&mut self, only: Option<Vec<Id>>) -> Option<(Vec<(String, TriMesh)>, Vec<export::Finish>, Vec<String>)> {
+        let ready = self.export_meshes(only);
+        if ready.0.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
             return None;
         }
-        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
-        Some((meshes, colors, broken, stem))
-    }
-
-    fn export_done(&mut self, result: gp_kernel::Result<()>, meshes: &[(String, TriMesh)], broken: &[String]) {
-        match result {
-            Ok(()) if broken.is_empty() => {
-                let tris: usize = meshes.iter().map(|m| m.1.tris.len()).sum();
-                self.toast(trf("toast-exported", &[&meshes.len(), &tris]), ToastKind::Good);
-            }
-            Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
-            Err(e) => self.fail(trf("toast-save-failed", &[&e])),
-        }
-    }
-
-    /// Everything (or the selection) in one file.
-    pub fn export(&mut self, format: export::Format) {
-        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
-        let ext = format.extension();
-        let Some(path) = rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(format!("{stem}.{ext}")).save_file() else {
-            return;
-        };
-        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        let result = export::export_colored(&path, &refs, &colors);
-        self.export_done(result, &meshes, &broken);
-    }
-
-    /// A project for Bambu Studio: its printer and settings, and each part
-    /// on a filament of its own material and colour.
-    pub fn export_bambu(&mut self) {
-        let Some((meshes, finishes, broken, stem)) = self.export_ready() else { return };
-        if crate::bambu::find_exe().is_none() {
-            self.toast(tr("toast-bambu-missing"), ToastKind::Info);
-            return;
-        }
-        let Some(path) = rfd::FileDialog::new().add_filter("3MF", &["3mf"]).set_file_name(format!("{stem} - Bambu Studio.3mf")).save_file() else {
-            return;
-        };
-        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        match crate::bambu::export(&refs, &finishes, &path) {
-            Ok(written) if broken.is_empty() => {
-                let mut names = written.filaments.clone();
-                names.dedup();
-                self.toast(trf("toast-bambu-done", &[&written.printer, &written.filaments.len(), &names.join(", ")]), ToastKind::Good);
-            }
-            Ok(_) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
-            Err(e) => self.fail(trf("toast-bambu-failed", &[&e])),
-        }
-    }
-
-    /// One file per part, into a folder the user picks.
-    pub fn export_each(&mut self, format: export::Format) {
-        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
-        let Some(dir) = rfd::FileDialog::new().pick_folder() else { return };
-        let ext = format.extension();
-        let mut result = Ok(());
-        for (i, (name, mesh)) in meshes.iter().enumerate() {
-            let file = dir.join(format!("{stem}_{:02}_{}.{ext}", i + 1, export::safe_name(name)));
-            result = export::export_colored(&file, &[(name.clone(), mesh)], &colors[i..=i]);
-            if result.is_err() {
-                break;
-            }
-        }
-        self.export_done(result, &meshes, &broken);
-    }
-
-    /// One file per part, together in one ZIP archive.
-    pub fn export_pack(&mut self, format: export::Format) {
-        let Some((meshes, colors, broken, stem)) = self.export_ready() else { return };
-        let Some(path) = rfd::FileDialog::new().add_filter("ZIP", &["zip"]).set_file_name(format!("{stem}_{}.zip", format.extension())).save_file() else {
-            return;
-        };
-        let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        let result = export::pack(format, &refs, &colors).and_then(|bytes| export::write_atomic(&path, &bytes));
-        self.export_done(result, &meshes, &broken);
+        Some(ready)
     }
 
     /// Run one command of the API on the project. What it changes is one
@@ -1247,68 +1211,14 @@ impl App {
         }
     }
 
-    /// One STL per colour, for printers that change filament by hand.
-    pub fn export_by_colour(&mut self) {
-        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
-        if let Some(done) = self.api("export_by_colour", serde_json::json!({ "folder": folder })) {
-            self.toast(trf("toast-colours-done", &[&done["files"].as_array().map_or(0, Vec::len)]), ToastKind::Good);
-        }
-    }
-
     /// A GIF of the model turning all the way round.
     pub fn record_turntable(&mut self, kind: &str) {
-        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let stem = self.stem();
         let Some(path) = rfd::FileDialog::new().add_filter(kind.to_uppercase(), &[kind]).set_file_name(format!("{stem}.{kind}")).save_file() else {
             return;
         };
         if let Some(done) = self.api("animate", serde_json::json!({ "path": path })) {
             self.toast(trf("toast-recorded", &[&done["frames"]]), ToastKind::Good);
-        }
-    }
-
-    /// What a slicer would warn about: starts in mid-air and steep overhangs.
-    pub fn check_print(&mut self) {
-        let Some(found) = self.api("check_overhangs", serde_json::json!({})) else { return };
-        let (floating, resting) = (found["floating"].as_u64().unwrap_or(0), found["resting_on_other_parts"].as_u64().unwrap_or(0));
-        self.marks = Self::points(&found, "at");
-        if floating > 0 {
-            self.selection = found["parts"].as_array().into_iter().flatten().filter(|p| p["starts_in_air"].as_u64().unwrap_or(0) > 0).filter_map(|p| p["id"].as_u64()).collect();
-            self.toast(trf("toast-overhang-floating", &[&floating]), ToastKind::Bad);
-        } else if resting > 0 {
-            self.toast(trf("toast-overhang-resting", &[&resting]), ToastKind::Info);
-        } else if found["parts"].as_array().is_some_and(|p| !p.is_empty()) {
-            self.toast(tr("toast-overhang-steep"), ToastKind::Info);
-        } else {
-            self.toast(tr("toast-overhang-ok"), ToastKind::Good);
-        }
-    }
-
-    /// Pairs of parts too close together to print as separate pieces.
-    pub fn check_clearance(&mut self) {
-        let Some(found) = self.api("check_clearance", serde_json::json!({})) else { return };
-        let close = found["too_close"].as_array().cloned().unwrap_or_default();
-        if close.is_empty() {
-            self.toast(trf("toast-clearance-ok", &[&found["min_gap"]]), ToastKind::Good);
-        } else {
-            let mut ids: Vec<Id> = close.iter().flat_map(|c| [c["a"].as_u64(), c["b"].as_u64()]).flatten().collect();
-            ids.sort_unstable();
-            ids.dedup();
-            self.selection = ids;
-            self.toast(trf("toast-clearance-close", &[&close.len(), &found["min_gap"]]), ToastKind::Bad);
-        }
-    }
-
-    /// Walls too thin to print well, ringed in the views.
-    pub fn check_walls(&mut self) {
-        let Some(found) = self.api("check_thin_walls", serde_json::json!({})) else { return };
-        self.marks = Self::points(&found, "spots");
-        let thin: Vec<Id> = found["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
-        if thin.is_empty() {
-            self.toast(trf("toast-walls-ok", &[&found["min_wall"]]), ToastKind::Good);
-        } else {
-            let thinnest = found["parts"].as_array().into_iter().flatten().filter_map(|p| p["thinnest_mm"].as_f64()).fold(f64::MAX, f64::min);
-            self.toast(trf("toast-walls-thin", &[&thin.len(), &found["min_wall"], &thinnest]), ToastKind::Bad);
-            self.selection = thin;
         }
     }
 
@@ -1359,7 +1269,7 @@ impl App {
 
     /// A drawing sheet of what is selected, or of everything.
     pub fn drawing_sheet(&mut self) {
-        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let stem = self.stem();
         let Some(path) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name(format!("{stem}.svg")).save_file() else {
             return;
         };
@@ -1373,21 +1283,15 @@ impl App {
         }
     }
 
-    /// Filament weight and print time, roughly.
-    pub fn parts_list(&mut self) {
-        if let Some(list) = self.api("parts_list", serde_json::json!({})) {
-            let parts = list["parts"].as_array().map_or(0, Vec::len);
-            self.toast(trf("toast-parts-list", &[&parts, &list["total_weight_g"], &list["print_time_hours"]]), ToastKind::Info);
-        }
-    }
-
-    /// Write the model for a slicer and open it there.
+    /// Write everything that is printed for a slicer and open it there. The
+    /// file is a copy for the slicer only, so nobody is asked where to keep it.
     pub fn open_in_slicer(&mut self, index: usize) {
         let Some(slicer) = self.slicers.get(index).cloned() else { return };
-        let Some((meshes, finishes, broken, stem)) = self.export_ready() else { return };
-        let Some(path) = rfd::FileDialog::new().add_filter("3MF", &["3mf"]).set_file_name(format!("{stem} - {}.3mf", slicer.name)).save_file() else {
-            return;
-        };
+        let Some((meshes, finishes, broken)) = self.export_ready(None) else { return };
+        self.settings.print.slicer = slicer.name.to_owned();
+        let dir = self.data_dir.join("handoff");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("{} - {}.3mf", self.stem(), slicer.name));
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
         let written = if slicer.project {
             crate::bambu::export(&refs, &finishes, &path).map(|_| ())
@@ -1399,6 +1303,15 @@ impl App {
             Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
             Err(e) => self.fail(e),
         }
+    }
+
+    /// Build what changed, as each frame does before anything is drawn.
+    #[cfg(test)]
+    pub fn build_parts(&mut self) {
+        let c = self.skin.text;
+        let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
+        let options = crate::model::DrawOptions { selection: Vec::new(), hover: None, focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
+        self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
     pub fn copy_selection(&mut self) {
@@ -1561,6 +1474,8 @@ impl App {
             selection: std::mem::take(&mut self.selection),
             views: self.views,
             play_joint: self.play_joint.take(),
+            accepted: std::mem::take(&mut self.print.accepted),
+            exported_to: self.exported_to.take(),
         }
     }
 
@@ -1575,6 +1490,9 @@ impl App {
         self.selection = tab.selection;
         self.views = tab.views;
         self.play_joint = tab.play_joint;
+        self.print.accepted = tab.accepted;
+        self.print.forget();
+        self.exported_to = tab.exported_to;
         self.draft = Draft::None;
         self.drag = None;
         self.playing = false;
@@ -1759,6 +1677,8 @@ impl App {
                 selection: Vec::new(),
                 views: self.views,
                 play_joint: None,
+                accepted: Vec::new(),
+                exported_to: None,
             }));
         }
         self.active_tab = session.active.min(self.tabs.len() - 1);
@@ -1900,7 +1820,7 @@ impl App {
     /// Write the selection, or everything shown, to a mesh file. Returns
     /// the names of the parts written.
     pub(crate) fn write_model(&self, path: &Path) -> Result<Vec<String>, String> {
-        let (meshes, finishes, _) = self.export_meshes();
+        let (meshes, finishes, _) = self.export_meshes(self.chosen());
         if meshes.is_empty() {
             return Err(tr("toast-nothing-to-export"));
         }
@@ -1912,7 +1832,7 @@ impl App {
     /// Hand the design to Blender, in its colours and at its real size.
     pub fn send_to_blender(&mut self) {
         use crate::link::{BlenderError, Sent};
-        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let stem = self.stem();
         let dir = crate::link::exchange_dir("blender");
         let _ = std::fs::create_dir_all(&dir);
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
@@ -1942,12 +1862,12 @@ impl App {
     /// Write the design as 3MF and hand it to Meshwright for checking.
     pub fn send_to_meshwright(&mut self) {
         use crate::link::{MeshwrightError, Sent};
-        let (meshes, finishes, _) = self.export_meshes();
+        let (meshes, finishes, _) = self.export_meshes(self.chosen());
         if meshes.is_empty() {
             self.toast(tr("toast-nothing-to-export"), ToastKind::Info);
             return;
         }
-        let stem = self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| tr("untitled"), |s| s.to_string_lossy().into_owned());
+        let stem = self.stem();
         let dir = self.data_dir.join("handoff");
         let _ = std::fs::create_dir_all(&dir);
         let file = dir.join(format!("{stem}.3mf"));
@@ -2423,7 +2343,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, check_clashes: false, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

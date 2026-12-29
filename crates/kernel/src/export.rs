@@ -442,15 +442,71 @@ pub fn safe_name(name: &str) -> String {
     if clean.is_empty() { "part".to_string() } else { clean }
 }
 
-/// One file a part, in the given format, as a ZIP pack.
-pub fn pack(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
+/// A file that is not written yet: its name and what is in it.
+pub type NamedFile = (String, Vec<u8>);
+
+/// One file a part, in the given format.
+pub fn part_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<NamedFile>> {
     let mut files = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         let finish = finishes.get(i).map(std::slice::from_ref).unwrap_or_default();
         let data = bytes(format, std::slice::from_ref(part), finish)?;
         files.push((format!("{:02}_{}.{}", i + 1, safe_name(&part.0), format.extension()), data));
     }
-    pack_bytes(&files)
+    Ok(files)
+}
+
+/// One file a part, in the given format, as a ZIP pack.
+pub fn pack(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
+    pack_bytes(&part_files(format, parts, finishes)?)
+}
+
+/// The parts of one colour and material.
+pub struct ColourGroup {
+    pub finish: Finish,
+    /// Which of the parts, by their place in the list.
+    pub members: Vec<usize>,
+    /// The heights between which the colour is used.
+    pub from_z: f64,
+    pub to_z: f64,
+}
+
+pub fn colour_groups(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<ColourGroup> {
+    let mut groups: Vec<ColourGroup> = Vec::new();
+    for (i, ((_, mesh), finish)) in parts.iter().zip(finishes).enumerate() {
+        let (low, high) = mesh.positions.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
+        match groups.iter_mut().find(|g| g.finish == *finish) {
+            Some(g) => {
+                g.members.push(i);
+                g.from_z = g.from_z.min(low);
+                g.to_z = g.to_z.max(high);
+            }
+            None => groups.push(ColourGroup { finish: finish.clone(), members: vec![i], from_z: low, to_z: high }),
+        }
+    }
+    groups
+}
+
+/// One file a colour, all in the same position so that they line up in the
+/// slicer, and last a text that says which is which. The files are in the
+/// order of `groups`.
+pub fn colour_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], groups: &[ColourGroup]) -> Result<Vec<NamedFile>> {
+    let mut notes = format!("One {} per colour. Load them all into the slicer together, as one object with parts, so they keep their places.\n\n", format.extension().to_uppercase());
+    let mut files = Vec::new();
+    for (n, g) in groups.iter().enumerate() {
+        let own: Vec<(String, &TriMesh)> = g.members.iter().map(|i| parts[*i].clone()).collect();
+        let finishes: Vec<Finish> = g.members.iter().map(|i| finishes[*i].clone()).collect();
+        let c = g.finish.color;
+        let colour = format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+        let material = g.finish.material.clone().unwrap_or_else(|| "no material set".into());
+        let file = format!("{:02}_{}_{colour}.{}", n + 1, safe_name(&material), format.extension());
+        let names: Vec<&str> = own.iter().map(|p| p.0.as_str()).collect();
+        notes.push_str(&format!("{file}\n  colour #{colour}, {material}\n  used from Z {:.2} to {:.2} mm\n  parts: {}\n\n", g.from_z, g.to_z, names.join(", ")));
+        files.push((file, bytes(format, &own, &finishes)?));
+    }
+    notes.push_str("With one nozzle and no filament changer, colours can only be swapped by height: pause at the height where the next colour starts. Colours whose heights overlap need a changer or separate prints.\n");
+    files.push(("colours.txt".into(), notes.into_bytes()));
+    Ok(files)
 }
 
 pub fn export(path: &Path, parts: &[(String, &TriMesh)]) -> Result<()> {

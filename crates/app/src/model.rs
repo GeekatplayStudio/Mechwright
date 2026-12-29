@@ -59,6 +59,8 @@ pub struct DrawOptions {
     pub show_grid: bool,
     pub show_edges: bool,
     pub grid_step: f64,
+    /// Width and depth of the printer's plate, mm.
+    pub plate: [f64; 2],
     pub check_clashes: bool,
     pub colors: ViewColors,
 }
@@ -107,7 +109,7 @@ impl Scene {
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
         opts.focus.hash(&mut h);
-        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits()).hash(&mut h);
+        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits)).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
         let key = h.finish();
@@ -150,7 +152,7 @@ impl Scene {
             } else if selected {
                 crate::skin::mix(base, opts.colors.selected, 0.28)
             } else if opts.hover == Some(part.id) {
-                crate::skin::mix(base, Color32::WHITE, 0.12)
+                crate::skin::mix(base, opts.colors.hover, 0.12)
             } else {
                 base
             };
@@ -243,25 +245,30 @@ impl Scene {
 }
 
 fn grid(lines: &mut Vec<LineVertex>, opts: &DrawOptions) {
-    // A 256 mm plate, like a common printer bed, with 10 mm major lines.
-    let half = 128.0_f64;
+    // The plate of the chosen printer, with 10 mm major lines.
+    let half = opts.plate.map(|v| v / 2.0);
     let step = if opts.grid_step >= 2.0 { opts.grid_step } else { 10.0 };
-    let n = (half / step).floor() as i32;
     let mut push = |a: [f64; 2], b: [f64; 2], c: Color32| {
         // Just below the plate so parts resting on it do not flicker.
         lines.push(LineVertex { pos: [a[0] as f32, a[1] as f32, -0.01], color: rgba(c) });
         lines.push(LineVertex { pos: [b[0] as f32, b[1] as f32, -0.01], color: rgba(c) });
     };
-    for i in -n..=n {
-        let v = f64::from(i) * step;
-        let major = i % 5 == 0;
-        let c = if major { opts.colors.grid_major } else { opts.colors.grid };
-        if i == 0 {
-            push([-half, 0.0], [half, 0.0], opts.colors.axis_x);
-            push([0.0, -half], [0.0, half], opts.colors.axis_y);
-        } else {
-            push([-half, v], [half, v], c);
-            push([v, -half], [v, half], c);
+    let [x, y] = half;
+    for (axis, reach) in half.into_iter().enumerate() {
+        let n = (reach / step).floor() as i32;
+        for i in -n..=n {
+            let v = f64::from(i) * step;
+            let c = if i % 5 == 0 { opts.colors.grid_major } else { opts.colors.grid };
+            match (i, axis) {
+                (0, 0) => push([0.0, -y], [0.0, y], opts.colors.axis_y),
+                (0, _) => push([-x, 0.0], [x, 0.0], opts.colors.axis_x),
+                (_, 0) => push([v, -y], [v, y], c),
+                _ => push([-x, v], [x, v], c),
+            }
         }
+    }
+    // The edge, which need not fall on a line of the grid.
+    for (a, b) in [([-x, -y], [x, -y]), ([x, -y], [x, y]), ([x, y], [-x, y]), ([-x, y], [-x, -y])] {
+        push(a, b, opts.colors.grid_major);
     }
 }
