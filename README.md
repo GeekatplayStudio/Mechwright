@@ -65,6 +65,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - A tolerance stack for sizes that must leave a gap, and a parts list with weights, time and prices that saves as CSV.
 - Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
 - Spur, helical, herringbone, ring, rack, worm and bevel gears, with holes for round, D, hex, square and keyed shafts. Gear pairs are placed already meshed and linked.
+- Fits by name: choose press, snug, sliding or loose, and the gap follows your printer, nozzle and material. After a change of printer or material the Print panel lists what no longer fits and adjusts it, and a small test plate measures your own printer.
 - Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. The load on the teeth of a train is worked out from the motor.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
@@ -119,6 +120,12 @@ The program is `target/release/mechwright` (`mechwright.exe` on Windows).
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Writing plugins that add commands to the Plugins menu |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | The Blender add-on and the ComfyUI nodes |
 | [docs/API.md](docs/API.md) | Every tool and its arguments (generated from the program) |
+
+## Good to know
+
+- Gaps, spring forces and strengths are calculated estimates that have not yet been compared with printed parts. Print the fit test plate first, and do not rely on the strength check where a failure could hurt someone.
+- STEP files describe curved surfaces as many small flat faces.
+- A belt does not follow its wheels when they are moved, and a seat does not follow its component.
 
 ## Develop
 
