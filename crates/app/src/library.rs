@@ -49,7 +49,7 @@ pub struct Thing {
     pub make: Make,
 }
 
-pub const GROUPS: [(&str, &str); 7] = [
+pub const GROUPS: [(&str, &str); 8] = [
     (icon::GEAR, "library-gears"),
     (icon::NUT, "library-fasteners"),
     (icon::CPU, "library-boards"),
@@ -57,13 +57,14 @@ pub const GROUPS: [(&str, &str); 7] = [
     (icon::DOOR_OPEN, "library-slides"),
     (icon::ENGINE, "library-mechanisms"),
     (icon::WAVE_SINE, "library-springs"),
+    (icon::ARCHIVE, "library-containers"),
 ];
 
 const fn thing(group: &'static str, key: &'static str, icon: &'static str, make: Make) -> Thing {
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 26] = [
+pub const THINGS: [Thing; 27] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
     thing("library-gears", "add-worm", icon::SCREWDRIVER, Make::Gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 })),
@@ -90,6 +91,7 @@ pub const THINGS: [Thing; 26] = [
     thing("library-mechanisms", "add-crank-slider", icon::ENGINE, Make::Form("add_crank_slider")),
     thing("library-springs", "add-spring", icon::WAVE_SINE, Make::Form("spring_info")),
     thing("library-springs", "add-path-bar", icon::PATH, Make::Form("add_path_bar")),
+    thing("library-containers", "add-box-lid", icon::ARCHIVE, Make::Form("add_box_with_lid")),
 ];
 
 pub fn group_of(key: &str) -> Option<&'static str> {
@@ -353,12 +355,13 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
 fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
     ui.add(egui::TextEdit::singleline(&mut d.query).hint_text(tr("device-search")).desired_width(ui.available_width() - 8.0));
     let label = d.family.and_then(|f| FAMILIES.iter().find(|x| x.0 == f)).map_or_else(|| tr("device-all"), |f| if f.1.contains('-') { tr(f.1) } else { f.1.to_string() });
-    egui::ComboBox::from_id_salt("device_family").width(ui.available_width() - 8.0).selected_text(label).show_ui(ui, |ui| {
+    let family = egui::ComboBox::from_id_salt("device_family").width(ui.available_width() - 8.0).selected_text(label).show_ui(ui, |ui| {
         ui.selectable_value(&mut d.family, None, tr("device-all"));
         for (family, name) in FAMILIES {
             ui.selectable_value(&mut d.family, Some(family), if name.contains('-') { tr(name) } else { name.to_string() });
         }
     });
+    family.response.accessible_name(tr("device-family"));
     let found: Vec<&devices::Device> = if d.query.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&d.query) };
     egui::ScrollArea::vertical().id_salt("device-list").max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
         let mut none = true;
@@ -496,7 +499,10 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let mut open = true;
     let mut choose = None;
     let room = ctx.content_rect();
-    let height = (room.height() - 200.0).clamp(260.0, 340.0);
+    // At a large interface size the window is small: fewer tiles in a row.
+    let height = (room.height() - 200.0).clamp(200.0, 340.0);
+    let wide = (room.width() - 270.0).clamp(210.0, 424.0);
+    let columns = ((wide + 6.0) / 104.0).floor().max(2.0) as usize;
     egui::Window::new(format!("{}  {}", icon::BOOKS, tr("library-title")))
         .id(egui::Id::unique("library"))
         .default_pos(room.center() - egui::Vec2::new(300.0, height / 2.0 + 60.0))
@@ -504,9 +510,9 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
-        .show(&ctx, |ui| {
+        .show(&ctx, |ui| crate::access::kept(ui, "library", |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut app.library.query).hint_text(tr("library-search")).desired_width(340.0));
+                ui.add(egui::TextEdit::singleline(&mut app.library.query).hint_text(tr("library-search")).desired_width(340.0f32.min(wide + 80.0))).accessible_name(tr("library-search"));
                 crate::ui::help_button(ui, "the-library");
             });
             ui.add_space(6.0);
@@ -526,18 +532,18 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                 });
                 ui.separator();
                 ui.vertical(|ui| {
-                    ui.set_width(424.0);
+                    ui.set_width(wide);
                     let query = app.library.query.clone();
                     let shown: Vec<&'static Thing> = THINGS.iter().filter(|t| if searching { matches(t, &query) } else { t.group == app.library.group }).collect();
                     // A board is searched for by its own name as well.
                     let boards = if searching { devices::search(&query) } else { Vec::new() };
                     egui::ScrollArea::vertical().id_salt("library-things").max_height(height).show(ui, |ui| {
-                        egui::Grid::new("library-tiles").num_columns(4).spacing([6.0, 6.0]).show(ui, |ui| {
+                        egui::Grid::new("library-tiles").num_columns(columns).spacing([6.0, 6.0]).show(ui, |ui| {
                             for (i, thing) in shown.iter().enumerate() {
                                 if tile(ui, &skin, thing, app.library.picked == thing.key) {
                                     choose = Some((thing.key, None));
                                 }
-                                if i % 4 == 3 {
+                                if i % columns == columns - 1 {
                                     ui.end_row();
                                 }
                             }
@@ -550,10 +556,11 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                         if shown.is_empty() && boards.is_empty() {
                             ui.label(RichText::new(tr("cmd-none")).weak());
                         }
+                        crate::access::follow(ui);
                     });
                 });
             });
-        });
+        }));
     if let Some((key, board)) = choose {
         app.library.picked = key;
         // The menus grey these; here the reason is said when they are picked.
@@ -625,24 +632,11 @@ pub fn cut_fastener_holes(app: &mut App, thread: bool) {
     }
 }
 
-/// Properties of the selected part that come from the libraries: the hole
-/// buttons of a bolt, the material and the strength estimate.
+/// Properties of the selected part that come from the libraries: the
+/// material and the strength estimate. The hole buttons of a bolt are with
+/// its sizes, in `panels`.
 pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
     let skin = app.skin.clone();
-    if is_bolt(app, id) {
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("{}  {}", icon::NUT, tr("bolt-cut-thread"))).on_hover_text(tr("bolt-cut-thread-hint")).clicked() {
-                cut_fastener_holes(app, true);
-            }
-            if ui.button(tr("bolt-cut-clearance")).on_hover_text(tr("bolt-cut-clearance-hint")).clicked() {
-                cut_fastener_holes(app, false);
-            }
-        });
-    }
-
-    ui.add_space(8.0);
-    ui.label(RichText::new(tr("props-material")).color(skin.accent).small().strong());
     let current = app.doc.part(id).and_then(|p| p.material.clone());
     let name = current.as_deref().and_then(materials::find).map_or_else(|| tr("material-none"), |m| m.name.clone());
     let mut pick: Option<Option<String>> = None;
@@ -689,7 +683,7 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
             ui.end_row();
             ui.label(tr("strength-force"));
             ui.horizontal(|ui| {
-                changed |= ui.add(egui::DragValue::new(&mut s.force_n).speed(1.0).range(0.0..=1.0e6).suffix(" N")).changed();
+                changed |= ui.add(crate::number::plain(&mut s.force_n).speed(1.0).range(0.0..=1.0e6).suffix(" N")).changed();
                 ui.label(RichText::new(format!("≈ {:.1} kg", s.force_n / 9.81)).weak().small());
             });
             ui.end_row();
@@ -716,7 +710,7 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
             changed |= mm(ui, &mut s.settings.walls_mm).changed();
             ui.end_row();
             ui.label(tr("label-infill"));
-            changed |= ui.add(egui::Slider::new(&mut s.settings.infill_percent, 0.0..=100.0).suffix(" %").max_decimals(0)).changed();
+            changed |= ui.add(egui::Slider::new(&mut s.settings.infill_percent, 0.0..=100.0).custom_parser(crate::number::number).suffix(" %").max_decimals(0)).changed();
             ui.end_row();
             ui.label(tr("strength-layers")).on_hover_text(tr("strength-layers-hint"));
             let mut layers = s.settings.layer_direction.index();

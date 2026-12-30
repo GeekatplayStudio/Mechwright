@@ -63,10 +63,13 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("edit-paste"),
         Do("edit-duplicate"),
         Do("edit-delete"),
+        Do("edit-rename"),
         Line,
         Do("tool-select"),
         Do("tool-lasso"),
         Do("edit-select-all"),
+        Do("edit-select-next"),
+        Do("edit-select-previous"),
         Do("tool-measure"),
         Line,
         Do("edit-hide"),
@@ -90,6 +93,10 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Sub(icon::LAYOUT, "workspace", &[Row::List(List::Arrangements), Line, Do("workspace-add"), Do("workspace-remove"), Do("dock-reset")]),
         Sub(icon::COLUMNS, "view-panels", &[Do("window-side-panel"), Line, Row::List(List::Panels)]),
+        Line,
+        Do("view-area-next"),
+        Do("view-area-previous"),
+        Do("view-ring"),
     ]),
     ("menu-add", &[
         Sub(icon::PENCIL_LINE, "tools-draw", &[Do("tool-wall"), Do("tool-rect"), Do("tool-circle"), Do("tool-polygon")]),
@@ -118,9 +125,13 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("bool-intersect"),
         Do("bool-separate"),
         Line,
+        Do("modify-group"),
+        Do("modify-ungroup"),
+        Line,
         Sub(icon::FLIP_HORIZONTAL, "modify-mirror", &[Do("mirror-x"), Do("mirror-y"), Do("mirror-z")]),
         Sub(icon::ARROW_ARC_RIGHT, "pie-turn", &[Do("turn-x"), Do("turn-y"), Do("turn-z")]),
         Do("tool-drop"),
+        Sub(icon::ARROWS_OUT_CARDINAL, "modify-nudge", &[Do("edit-nudge-left"), Do("edit-nudge-right"), Do("edit-nudge-up"), Do("edit-nudge-down")]),
         Line,
         Do("props-copies-make"),
         Do("modify-circle"),
@@ -149,11 +160,11 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("file-record-video"),
     ]),
     ("menu-plugins", &[Row::List(List::Plugins), Line, Do("plugins-install"), Do("plugins-open-folder"), Do("plugins-reload")]),
-    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-shortcuts"), Do("help-manual"), Do("help-about")]),
+    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-start"), Do("help-shortcuts"), Do("help-manual"), Do("help-about")]),
 ];
 
 /// Commands that change how the app behaves: they are in Settings.
-pub const IN_SETTINGS: [&str; 5] = ["file-autosave", "window-accept-files", "window-theme", "window-language", "settings-names"];
+pub const IN_SETTINGS: [&str; 6] = ["file-autosave", "window-accept-files", "window-theme", "window-language", "settings-names", "settings-start"];
 
 /// The titles on the way to a command or a submenu, from the menu down.
 fn path(rows: &[Row], key: &str, trail: &mut Vec<&'static str>) -> bool {
@@ -221,11 +232,37 @@ pub fn item(app: &mut App, ui: &mut Ui, key: &'static str) {
         button = button.shortcut_text(command::key_text(&ctx, mods, k));
     }
     let response = ui.add_enabled(why.is_none(), button);
-    let response = if let Some(why) = why { response.on_disabled_hover_text(why) } else { response };
+    let response = if let Some(why) = why {
+        // The reason is also read out after the name.
+        ctx.accesskit_node_builder(response.id, |node| node.set_description(why.as_str()));
+        response.on_disabled_hover_text(why)
+    } else {
+        response
+    };
     if response.clicked() {
         ui.close();
         (cmd.run)(app, &ctx);
     }
+}
+
+/// A menu that is longer than the window scrolls, and follows the keys.
+/// One that fits is left as it is.
+fn long(ui: &mut Ui, list: &[Row], add: impl FnOnce(&mut Ui)) {
+    let most = ui.ctx().content_rect().height() - 24.0;
+    let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+    // A list made on the spot is taken for a few rows.
+    let rows: f32 = list.iter().map(|r| match r {
+        Line => 0.4,
+        Row::List(_) => 5.0,
+        _ => 1.0,
+    }).sum();
+    if rows * row + 16.0 <= most {
+        return add(ui);
+    }
+    egui::ScrollArea::vertical().max_height(most).min_scrolled_height(most).show(ui, |ui| {
+        add(ui);
+        crate::access::follow(ui);
+    });
 }
 
 fn rows(app: &mut App, ui: &mut Ui, list: &'static [Row]) {
@@ -237,8 +274,10 @@ fn rows(app: &mut App, ui: &mut Ui, list: &'static [Row]) {
             }
             Sub(glyph, name, inner) => {
                 ui.menu_button(format!("{glyph}   {}", tr(name)), |ui| {
-                    ui.set_min_width(200.0);
-                    rows(app, ui, inner);
+                    long(ui, inner, |ui| {
+                        ui.set_min_width(200.0);
+                        rows(app, ui, inner);
+                    });
                 });
             }
             Row::List(list) => listed(app, ui, *list),
@@ -387,8 +426,10 @@ pub fn bar(app: &mut App, ui: &mut Ui) {
     egui::MenuBar::new().ui(ui, |ui| {
         for (name, list) in &MENUS {
             ui.menu_button(tr(name), |ui| {
-                ui.set_min_width(230.0);
-                rows(app, ui, list);
+                long(ui, list, |ui| {
+                    ui.set_min_width(230.0);
+                    rows(app, ui, list);
+                });
             });
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::print::button(app, ui));

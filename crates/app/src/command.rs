@@ -144,7 +144,17 @@ const ACTIONS: &[Action] = &[
     act(icon::SQUARE, "parts-all-solid", None, |a, _| a.set_flag(Flag::SeeThrough, None, false)),
     act(icon::COPY_SIMPLE, "edit-duplicate", Some((CMD, Key::D)), |a, _| a.duplicate_selection()),
     act(icon::TRASH, "edit-delete", Some((NONE, Key::Delete)), |a, _| a.delete_selection()),
+    act(icon::TEXTBOX, "edit-rename", Some((NONE, Key::F2)), |a, _| crate::panels::start_rename(a)),
+    act(icon::FOLDER_SIMPLE_PLUS, "modify-group", Some((CMD, Key::G)), |a, _| crate::panels::group_selection(a)),
+    act(icon::FOLDER_SIMPLE_MINUS, "modify-ungroup", Some((CMD_SHIFT, Key::G)), |a, _| crate::panels::ungroup_selection(a)),
     act(icon::SELECTION_ALL, "edit-select-all", Some((CMD, Key::A)), |a, _| a.select_all()),
+    // Without a mouse: the next part, and a step of the grid at a time.
+    act(icon::CARET_CIRCLE_DOWN, "edit-select-next", Some((NONE, Key::PageDown)), |a, _| crate::access::select_next(a, false)),
+    act(icon::CARET_CIRCLE_UP, "edit-select-previous", Some((NONE, Key::PageUp)), |a, _| crate::access::select_next(a, true)),
+    act(icon::ARROW_LEFT, "edit-nudge-left", Some((NONE, Key::ArrowLeft)), |a, c| crate::access::nudge(a, c, -1.0, 0.0)),
+    act(icon::ARROW_RIGHT, "edit-nudge-right", Some((NONE, Key::ArrowRight)), |a, c| crate::access::nudge(a, c, 1.0, 0.0)),
+    act(icon::ARROW_UP, "edit-nudge-up", Some((NONE, Key::ArrowUp)), |a, c| crate::access::nudge(a, c, 0.0, 1.0)),
+    act(icon::ARROW_DOWN, "edit-nudge-down", Some((NONE, Key::ArrowDown)), |a, c| crate::access::nudge(a, c, 0.0, -1.0)),
     act(icon::CORNERS_OUT, "view-fit", Some((NONE, Key::F)), |a, _| a.zoom_fit()),
     act(icon::SQUARES_FOUR, "view-four", Some((NONE, Key::Space)), |a, _| a.settings.four_views ^= true),
     act(icon::BOUNDING_BOX, "look-corner", Some((NONE, Key::Num0)), |a, _| a.look_from(0)),
@@ -158,6 +168,9 @@ const ACTIONS: &[Action] = &[
     toggle_of("view-edges", |a| a.settings.show_edges, |a, _| a.settings.show_edges ^= true),
     toggle_of("view-snap", |a| a.settings.snap, |a, _| a.settings.snap ^= true),
     toggle_of("view-handles", |a| a.settings.show_handles, |a, _| a.settings.show_handles ^= true),
+    act(icon::ARROW_FAT_LINES_RIGHT, "view-area-next", Some((NONE, Key::F6)), |a, c| crate::access::go(a, c, false)),
+    act(icon::ARROW_FAT_LINES_LEFT, "view-area-previous", Some((Modifiers::SHIFT, Key::F6)), |a, c| crate::access::go(a, c, true)),
+    act(icon::CIRCLE_DASHED, "view-ring", Some((Modifiers::SHIFT, Key::F10)), |a, c| crate::pie::open_by_key(a, c)),
     act(icon::PLUS, "workspace-add", None, |a, _| a.add_workspace()),
     act(icon::MINUS, "workspace-remove", None, |a, _| a.remove_workspace(a.settings.workspace)),
     act(icon::ARROW_U_UP_LEFT, "dock-reset", None, |a, _| crate::dock::usual_arrangement(a)),
@@ -188,7 +201,9 @@ const ACTIONS: &[Action] = &[
     act(icon::RECYCLE, "plugins-reload", None, |a, _| a.reload_plugins()),
     act(icon::MAGNIFYING_GLASS, "help-commands", Some((CMD, Key::K)), |a, _| toggle(a)),
     act(icon::BOOK_OPEN, "help-manual", None, |a, _| crate::manual::open(a, "")),
-    act(icon::SIGNPOST, "help-tour", None, |a, _| a.show_tour = true),
+    act(icon::SIGNPOST, "help-tour", None, |a, _| crate::start::begin_guide(a)),
+    act(icon::HOUSE, "help-start", None, |a, _| crate::start::call(a)),
+    toggle_of("settings-start", |a| a.settings.start_screen, |a, _| a.settings.start_screen ^= true),
     act(icon::KEYBOARD, "help-shortcuts", Some((NONE, Key::F1)), |a, _| a.show_shortcuts = true),
     act(icon::INFO, "help-about", None, |a, _| a.show_about = true),
 ];
@@ -386,7 +401,11 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "edit-undo" => (!app.can_undo(), "why-nothing-to-undo"),
         "edit-redo" => (!app.can_redo(), "why-nothing-to-redo"),
         "edit-paste" => (app.clipboard.is_empty(), "why-nothing-copied"),
-        "edit-copy" | "edit-cut" | "edit-hide" | "edit-isolate" | "edit-duplicate" | "edit-delete" | "edit-lock" | "edit-see-through" | "tool-drop" | "props-copies-make" | "mirror-x" | "mirror-y" | "mirror-z" | "turn-x" | "turn-y" | "turn-z" | "modify-circle" | "joint-attach" => (chosen == 0, "why-select-any"),
+        "edit-copy" | "edit-cut" | "edit-hide" | "edit-isolate" | "edit-duplicate" | "edit-delete" | "edit-lock" | "edit-see-through" | "tool-drop" | "props-copies-make" | "mirror-x" | "mirror-y" | "mirror-z" | "turn-x" | "turn-y" | "turn-z" | "modify-circle" | "joint-attach" | "edit-rename" => (chosen == 0, "why-select-any"),
+        "edit-nudge-left" | "edit-nudge-right" | "edit-nudge-up" | "edit-nudge-down" => (chosen == 0 && app.mode != crate::app::Mode::Edit, "why-select-any"),
+        "edit-select-next" | "edit-select-previous" => (!app.doc.parts.iter().any(|p| p.visible && !p.locked), "why-no-parts"),
+        "modify-group" => (chosen < 2, "why-select-two"),
+        "modify-ungroup" => (!app.doc.parts.iter().any(|p| app.selection.contains(&p.id) && p.group.is_some()), "why-not-grouped"),
         // Only what was combined can be taken apart.
         "bool-separate" => (!app.doc.parts.iter().any(|p| app.selection.contains(&p.id) && matches!(p.shape, Shape::Group { .. })), "why-not-combined"),
         "bool-union" | "bool-subtract" | "bool-intersect" | "modify-snap" | "modify-cut-clearance" | "joint-ball" | "print-gap-between" => (chosen < 2, "why-select-two"),
@@ -837,9 +856,12 @@ fn search(app: &mut App, ctx: &egui::Context, frame: egui::Frame) {
     let list = entries(app, crate::i18n::language());
     let mut run = None;
     let mut close = false;
-    egui::Window::new("command-search").title_bar(false).frame(frame).resizable(false).collapsible(false).anchor(egui::Align2::CENTER_TOP, [0.0, 90.0]).show(ctx, |ui| {
-        ui.set_width(560.0);
-        let field = ui.add(egui::TextEdit::singleline(&mut app.command.query).hint_text(tr("cmd-hint")).desired_width(f32::INFINITY));
+    // In a small window, as at a large interface size, it is all in sight.
+    let room = ctx.content_rect();
+    let top = if room.height() < 560.0 { 40.0 } else { 90.0 };
+    egui::Window::new("command-search").title_bar(false).frame(frame).resizable(false).collapsible(false).anchor(egui::Align2::CENTER_TOP, [0.0, top]).show(ctx, |ui| {
+        ui.set_width(560.0f32.min(room.width() - 60.0));
+        let field = ui.add(egui::TextEdit::singleline(&mut app.command.query).hint_text(tr("cmd-hint")).desired_width(f32::INFINITY)).accessible_name(tr("find-command"));
         // The keyboard stays in the search while it is open.
         field.request_focus();
         app.command.focus = false;
@@ -858,10 +880,19 @@ fn search(app: &mut App, ctx: &egui::Context, frame: egui::Frame) {
                 app.command.cursor = app.command.cursor.saturating_sub(1);
             }
             app.command.cursor = app.command.cursor.min(last);
+            // The keys stay in the search, so the row they point at is said.
+            if up || down {
+                let entry = &list[rows[app.command.cursor]];
+                let words = match &entry.why {
+                    Some(why) => format!("{}. {why}", entry.name),
+                    None => format!("{}. {}", entry.name, entry.place),
+                };
+                crate::access::say(app, words);
+            }
         }
         close = esc;
         ui.add_space(4.0);
-        egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height((room.height() - top - 110.0).clamp(120.0, 360.0)).auto_shrink([false, true]).show(ui, |ui| {
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                 if rows.is_empty() {
                     ui.label(RichText::new(tr("cmd-none")).weak());
@@ -902,8 +933,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let mut open = !ctx.input(|i| i.key_pressed(Key::Escape));
     let mut done = false;
     egui::Window::new(format!("{}  {}: {}", icon::TERMINAL_WINDOW, tr("cmd-advanced"), title(form.tool))).id(egui::Id::unique("command-form")).frame(frame).collapsible(false).resizable(false).open(&mut open).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).show(&ctx, |ui| {
-        ui.set_max_width(460.0);
-        done = form_body(app, ui, &mut form);
+        crate::access::kept(ui, "command-form", |ui| {
+            ui.set_max_width(460.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            done = form_body(app, ui, &mut form);
+        });
     });
     if open && !done {
         app.command.form = Some(form);
@@ -917,7 +950,8 @@ pub fn form_body(app: &mut App, ui: &mut Ui, form: &mut Form) -> bool {
     let mut done = false;
     ui.label(RichText::new(form.about).weak());
     ui.add_space(6.0);
-    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+    let room = ui.ctx().content_rect().height();
+    egui::ScrollArea::vertical().max_height((room - 330.0).clamp(120.0, 380.0)).show(ui, |ui| {
         egui::Grid::new("command-inputs").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
             for input in &mut form.inputs {
                 let name = label(&input.name);
@@ -966,7 +1000,7 @@ pub fn form_body(app: &mut App, ui: &mut Ui, form: &mut Form) -> bool {
     if !form.result.is_empty() {
         ui.add_space(6.0);
         ui.label(RichText::new(tr("cmd-result")).weak().small());
-        egui::ScrollArea::vertical().id_salt("command-result").max_height(180.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("command-result").max_height((room - 380.0).clamp(60.0, 180.0)).show(ui, |ui| {
             ui.add(egui::TextEdit::multiline(&mut form.result.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
         });
     }
@@ -989,7 +1023,11 @@ pub fn form_body(app: &mut App, ui: &mut Ui, form: &mut Form) -> bool {
         match arguments(form) {
             Err(name) => app.toast(trf("cmd-bad-input", &[&label(&name)]), ToastKind::Bad),
             Ok(args) => {
+                let before = app.doc.clone();
                 if let Some(answer) = app.run_command(form.tool, args) {
+                    if form.tool.starts_with("add_") {
+                        crate::panels::group_new(app, &before, &title(form.tool));
+                    }
                     form.result = serde_json::to_string_pretty(&answer).unwrap_or_default();
                     if !form.reads {
                         // Done: a second Apply would do it twice.

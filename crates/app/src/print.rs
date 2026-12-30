@@ -233,6 +233,8 @@ pub struct State {
     pub accepted: Vec<Accepted>,
     /// The rings in the views were put there by Show.
     marked: bool,
+    /// The verdict that was last said to a screen reader.
+    said: Option<Verdict>,
 }
 
 impl State {
@@ -296,6 +298,7 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
             printed: app.doc.parts.iter().filter(|p| is_printed(p)).count(),
             quick,
             accepted: std::mem::take(&mut s.accepted),
+            said: s.said,
             ..State::default()
         };
     }
@@ -656,6 +659,26 @@ pub fn open(app: &mut App) {
     app.settings.show_right_panel = true;
 }
 
+/// What is wrong with one part and not accepted, in words, and whether
+/// it stops the print: for the mark in the parts list.
+pub fn problem_of(app: &App, id: Id) -> Option<(String, bool)> {
+    let p = problem_for(app, id)?;
+    Some((describe(app, p), p.check.fatal()))
+}
+
+/// Open the Print panel and go to the part's problem.
+pub fn show_problem(app: &mut App, id: Id) {
+    let Some(p) = problem_for(app, id).cloned() else { return };
+    open(app);
+    show(app, &p);
+}
+
+/// The worst thing the checks found about one part.
+fn problem_for(app: &App, id: Id) -> Option<&Problem> {
+    let open = |p: &&Problem| p.parts.contains(&id) && !app.print.is_accepted(p);
+    app.print.problems().filter(open).find(|p| p.check.fatal()).or_else(|| app.print.problems().find(open))
+}
+
 pub fn toggle(app: &mut App) {
     if is_open(app) { app.settings.dock.put(Module::Print, Place::Hidden) } else { open(app) }
 }
@@ -678,6 +701,13 @@ pub fn button(app: &mut App, ui: &mut Ui) {
     let (color, glyph, words) = looks(app, verdict);
     let shown = is_open(app);
     let checking = verdict == Verdict::Checking;
+    // When the checks come to another verdict, it is also said.
+    if !checking && app.print.said != Some(verdict) {
+        if app.print.said.is_some() {
+            crate::access::say(app, words.clone());
+        }
+        app.print.said = Some(verdict);
+    }
     // Room is kept for the turning sign.
     let sign = if checking { "      " } else { glyph };
     let text = RichText::new(format!("{sign}  {words}")).color(color);
@@ -714,7 +744,7 @@ pub fn limit_fields(app: &mut App, ui: &mut Ui) {
             ui.label(tr(name)).on_hover_text(tr("print-limit-hint"));
             ui.horizontal(|ui| {
                 let mut shown = now;
-                if ui.add(egui::DragValue::new(&mut shown).speed(0.01).range(0.05..=10.0).max_decimals(2).suffix(" mm")).changed() {
+                if ui.add(crate::number::mm(&mut shown).speed(0.01).range(0.05..=10.0).max_decimals(2).suffix(" mm")).changed() {
                     *value = shown;
                 }
                 if *value > 0.0 {
@@ -746,7 +776,7 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for v in &mut p.size {
-                ui.add(egui::DragValue::new(v).speed(1.0).range(20.0..=2000.0).max_decimals(1));
+                ui.add(crate::number::mm(v).speed(1.0).range(20.0..=2000.0).max_decimals(1));
             }
         });
         ui.end_row();
@@ -967,7 +997,8 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                         }
                     })
                     .response
-                    .on_hover_text(tr("print-other-slicer"));
+                    .on_hover_text(tr("print-other-slicer"))
+                    .accessible_name(tr("print-other-slicer"));
                 }
             }
             None => {

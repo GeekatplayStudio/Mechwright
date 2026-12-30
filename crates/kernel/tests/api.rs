@@ -630,3 +630,53 @@ fn linkages_and_followers_move_as_the_real_ones_do() {
     assert_eq!(gp_kernel::scene::Document::from_json(&text).unwrap().links, s.doc.links);
     assert!(s.call("add_cam_follower", &json!({"cam": follower["id"]})).is_err(), "a part without a hinge is no cam");
 }
+
+#[test]
+fn a_box_gets_a_lid_that_fits() {
+    // Lying side by side as they print: both closed solids, nothing touching.
+    let mut s = session();
+    let made = ok(&mut s, "add_box_with_lid", json!({"width": 60, "depth": 40, "height": 25}));
+    let (base, lid) = (made["parts"][0]["id"].as_u64().unwrap(), made["parts"][1]["id"].as_u64().unwrap());
+    assert_eq!(made["inside_mm"], json!([56.0, 36.0, 23.0]));
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+    for id in [base, lid] {
+        assert_eq!(ok(&mut s, "get_part", json!({"id": id}))["print_ready"], true, "part {id}");
+    }
+    assert!(ok(&mut s, "measure_gap", json!({"a": base, "b": lid}))["gap_mm"].as_f64().unwrap() > 5.0);
+    // The box stays a box: its size can be read and changed.
+    assert_eq!(ok(&mut s, "get_part", json!({"id": base}))["size"], json!([60.0, 40.0, 25.0]));
+
+    // Put on, the lid rests on the walls and its rim goes inside them
+    // without meeting them.
+    let mut s = session();
+    let made = ok(&mut s, "add_box_with_lid", json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "clearance": 0.2, "rim": 4, "assembled": true}));
+    let (base, lid) = (made["parts"][0]["id"].as_u64().unwrap(), made["parts"][1]["id"].as_u64().unwrap());
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]), "the rim must not cut into the walls");
+    assert_eq!(ok(&mut s, "measure_gap", json!({"a": base, "b": lid}))["gap_mm"], 0.0, "the lid rests on the box");
+    assert_eq!(made["outside_mm"], json!([60.0, 40.0, 27.0]));
+
+    // Numbers that cannot work are refused in words, and nothing is added.
+    for wrong in [json!({"width": 5, "depth": 40, "height": 25}), json!({"width": 60, "depth": 40, "height": 2}), json!({"width": 60, "depth": 40, "height": 25, "rim": 40})] {
+        let before = s.doc.parts.len();
+        assert!(s.call("add_box_with_lid", &wrong).is_err(), "{wrong}");
+        assert_eq!(s.doc.parts.len(), before);
+    }
+}
+
+#[test]
+fn pieces_and_mirrored_parts_stay_in_their_group() {
+    let mut s = session();
+    let a = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10}))["id"].as_u64().unwrap();
+    let b = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10, "position": [30, 0, 0]}))["id"].as_u64().unwrap();
+    let two = ok(&mut s, "combine", json!({"ids": [a, b], "operation": "join"}))["id"].as_u64().unwrap();
+    let group = s.doc.group_parts(&[two], "Pair");
+    assert!(group.is_some());
+    ok(&mut s, "mirror_parts", json!({"ids": [two], "normal": [1, 0, 0], "keep_original": false}));
+    ok(&mut s, "split_parts", json!({}));
+    assert_eq!(s.doc.parts.len(), 2);
+    let id = s.doc.parts[0].id;
+    ok(&mut s, "cut_plane", json!({"part": id, "offset": 5}));
+    assert_eq!(s.doc.parts.len(), 3);
+    assert!(s.doc.parts.iter().all(|p| p.group == group));
+    assert_eq!(s.doc.groups.len(), 1);
+}

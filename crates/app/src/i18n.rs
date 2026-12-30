@@ -23,12 +23,22 @@ pub fn parse(src: &'static str) -> HashMap<&'static str, &'static str> {
         .collect()
 }
 
+fn new_state() -> RwLock<State> {
+    let english = parse(LANGUAGES[0].2);
+    RwLock::new(State { code: "en", current: english.clone(), english })
+}
+
+#[cfg(not(test))]
 fn state() -> &'static RwLock<State> {
     static S: OnceLock<RwLock<State>> = OnceLock::new();
-    S.get_or_init(|| {
-        let english = parse(LANGUAGES[0].2);
-        RwLock::new(State { code: "en", current: english.clone(), english })
-    })
+    S.get_or_init(new_state)
+}
+
+/// Tests run side by side, some in Russian: each has a language of its own.
+#[cfg(test)]
+fn state() -> &'static RwLock<State> {
+    thread_local!(static S: &'static RwLock<State> = Box::leak(Box::new(new_state())));
+    S.with(|s| *s)
 }
 
 pub fn set_language(code: &str) {

@@ -97,6 +97,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`cut_connector`](#cut_connector) | yes | Cut an opening for a connector through a wall of a part: usb-c, micro-usb, mini-usb, usb-a, hdmi, mini-hdmi, micro-hdmi, rj45, sd, micro-sd, audio-3.5 or barrel-5.5 |
 | [`cut_fan_mount`](#cut_fan_mount) | yes | Cut the air opening and four screw holes for a fan through a wall of a part |
 | [`import_board_outline`](#import_board_outline) | yes | Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.Cuts layer) as a flat plate, to build an enclosure around |
+| [`add_box_with_lid`](#add_box_with_lid) | yes | Add a printable box and a lid that fits it: an open box, and a lid with a rim that drops inside the walls |
 | [`add_escapement`](#add_escapement) | yes | Add an anchor escapement, as in a clock: an escape wheel and the anchor that lets it on by one tooth per swing |
 | [`add_four_bar`](#add_four_bar) | yes | Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots |
 | [`add_crank_slider`](#add_crank_slider) | yes | Add a crank and slider lying flat: a crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump |
@@ -1204,6 +1205,22 @@ Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.C
 | `path` | string | yes | Absolute path of the .kicad_pcb file. |
 | `position` | [number, …] |  | Where the middle of the board's underside goes. Default [0, 0, 0]. |
 | `thickness` | number |  | Board thickness, mm. Default 1.6. |
+
+## `add_box_with_lid`
+
+Add a printable box and a lid that fits it: an open box, and a lid with a rim that drops inside the walls. The lid lies beside the box as it prints, rim up. The box stays a plain box whose sizes can be changed.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true: put the lid on the box. false (default): lay it beside the box as it prints. |
+| `clearance` | number |  | Space between the lid's rim and the walls, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `depth` | number | yes | Outside depth, mm. |
+| `height` | number | yes | Outside height of the box without the lid, mm. |
+| `position` | [number, …] |  | Where the middle of the box's underside goes. Default [0, 0, 0]. |
+| `rim` | number |  | How far the rim of the lid reaches into the box, mm. Default 4. |
+| `wall` | number |  | Thickness of the walls, the floor and the lid, mm. Default 2. |
+| `width` | number | yes | Outside width of the box, mm. |
 
 ## `add_escapement`
 

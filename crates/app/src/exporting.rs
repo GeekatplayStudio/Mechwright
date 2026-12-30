@@ -161,21 +161,30 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let picked = app.selection.len();
     choice.selected &= picked > 0;
     let (mut open, mut go, mut cancel) = (true, false, false);
-    egui::Window::new(format!("{}  {}", icon::EXPORT, tr("export-title"))).id(egui::Id::unique("export-window")).default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| {
-        ui.set_width(360.0);
+    egui::Window::new(format!("{}  {}", icon::EXPORT, tr("export-title"))).id(egui::Id::unique("export-window")).default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "export", |ui| crate::access::tall(ui, |ui| {
+        ui.set_width(360.0f32.min(ui.ctx().content_rect().width() - 60.0));
         let head = |ui: &mut Ui, key: &str| ui.label(RichText::new(tr(key)).color(skin.muted));
-        ui.horizontal(|ui| {
-            head(ui, "export-format");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "exporting"));
-        });
-        egui::ComboBox::from_id_salt("export-format").width(ui.available_width() - 8.0).selected_text(format_name(&choice.format).0).show_ui(ui, |ui| {
-            let bambu = app.slicers.iter().any(|s| s.project);
-            let list = FORMATS.iter().map(|f| f.1).take(1).chain(bambu.then_some(BAMBU)).chain(FORMATS.iter().map(|f| f.1).skip(1));
-            for id in list {
-                let (name, about) = format_name(id);
-                ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);
-            }
-        });
+        let label = ui
+            .horizontal(|ui| {
+                let label = head(ui, "export-format").id;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "exporting"));
+                label
+            })
+            .inner;
+        crate::access::start(ui);
+        egui::ComboBox::from_id_salt("export-format")
+            .width(ui.available_width() - 8.0)
+            .selected_text(format_name(&choice.format).0)
+            .show_ui(ui, |ui| {
+                let bambu = app.slicers.iter().any(|s| s.project);
+                let list = FORMATS.iter().map(|f| f.1).take(1).chain(bambu.then_some(BAMBU)).chain(FORMATS.iter().map(|f| f.1).skip(1));
+                for id in list {
+                    let (name, about) = format_name(id);
+                    ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);
+                }
+            })
+            .response
+            .labelled_by(label);
         ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
         ui.add_space(6.0);
         head(ui, "export-what");
@@ -208,8 +217,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             });
             cancel = ui.button(tr("action-cancel")).clicked();
         });
-        ui.label(RichText::new(tr("export-again-note")).color(skin.muted).small());
-    });
+        ui.add(egui::Label::new(RichText::new(tr("export-again-note")).color(skin.muted).small()).wrap());
+    })));
     if escaped(ui) || cancel || !open {
         app.export_form = None;
         return;

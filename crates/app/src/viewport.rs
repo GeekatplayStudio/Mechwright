@@ -2,9 +2,10 @@
 //! (dimensions, handles, labels) drawn on top of the rendered scene.
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use gp_kernel::glam::{DMat4, DQuat, DVec3};
+use gp_kernel::glam::{DMat3, DMat4, DQuat, DVec3};
 use gp_kernel::profile::Profile;
 
+use crate::typing::Size;
 use crate::app::{App, Draft, HandleDrag, Mode, MoveDrag, SelectDrag, Tool};
 use crate::camera::{Camera, ViewKind, ray_plane};
 use crate::i18n::tr;
@@ -15,7 +16,7 @@ mod labels;
 
 /// Tools whose base is drawn from corner to corner; the others are drawn
 /// from the centre out.
-fn by_corners(tool: Tool) -> bool {
+pub fn by_corners(tool: Tool) -> bool {
     matches!(tool, Tool::Rect | Tool::Box | Tool::Ellipsoid)
 }
 
@@ -53,10 +54,33 @@ fn fmt_mm(v: f64) -> String {
 
 pub(crate) const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];
 
+/// How many views are on screen, those in a window of their own too.
+pub(crate) fn on_screen(settings: &crate::app::Settings) -> usize {
+    let out = settings.views_out;
+    let inside = if settings.four_views { settings.view_layout.views().iter().filter(|i| !out[**i]).count() } else { usize::from(out.contains(&false)) };
+    inside + out.iter().filter(|o| **o).count()
+}
+
+/// Whether a view shows what would otherwise be repeated in every view:
+/// sizes, handles, padlocks, the scale. With several views that is the
+/// one being worked in.
+pub(crate) fn marks_in(app: &App, index: usize) -> bool {
+    app.active_view == index || on_screen(&app.settings) < 2
+}
+
+/// Whether a view shows its buttons beside its name. With several views:
+/// the one under the pointer; the active one while the pointer is over no
+/// other view, which also serves touch, pen and keyboard; one that has
+/// the keyboard, or whose menu is open.
+pub(crate) fn buttons_in(many: bool, active: bool, over: bool, over_other: bool, kept: bool) -> bool {
+    !many || over || kept || (active && !over_other)
+}
+
 /// Where the move and turn handles sit in a view, and how long they are
 /// in mm: on the middle of what is selected, a fixed size on screen.
-fn handle_frame(app: &App, cam: &Camera, rect: Rect) -> Option<(DVec3, f64)> {
-    if !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() {
+fn handle_frame(app: &App, index: usize, rect: Rect) -> Option<(DVec3, f64)> {
+    let cam = &app.views[index];
+    if !marks_in(app, index) || !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() {
         return None;
     }
     let pivot = match &app.handle_drag {
@@ -91,8 +115,13 @@ pub(crate) fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 /// The handle under a point of the screen: (axis, true for a turn ring).
-fn handle_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(usize, bool)> {
-    let (pivot, len) = handle_frame(app, cam, rect)?;
+fn handle_at(app: &App, index: usize, rect: Rect, at: Pos2) -> Option<(usize, bool)> {
+    // Handles that came with the press itself were not what was aimed at.
+    if app.view_woke.is_some() {
+        return None;
+    }
+    let cam = &app.views[index];
+    let (pivot, len) = handle_frame(app, index, rect)?;
     let mut best: Option<(f32, usize, bool)> = None;
     let mut offer = |dist: f32, axis: usize, turn: bool| {
         if dist < 5.5 && best.is_none_or(|b| dist < b.0) {
@@ -134,9 +163,10 @@ pub(crate) fn handle_value(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, axi
     (denom > 1e-6).then(|| (b * d.dot(w) - a.dot(w)) / denom)
 }
 
-fn start_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, axis: usize, turn: bool) {
-    let Some((pivot, _)) = handle_frame(app, cam, rect) else { return };
-    let Some(start) = handle_value(cam, rect, at, pivot, axis, turn) else { return };
+fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, turn: bool) {
+    let cam = app.views[index];
+    let Some((pivot, _)) = handle_frame(app, index, rect) else { return };
+    let Some(start) = handle_value(&cam, rect, at, pivot, axis, turn) else { return };
     // What is attached to a part moves with it.
     let mut ids = app.selection.clone();
     for id in app.selection.clone() {
@@ -213,6 +243,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     app.handle_hover = None;
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
+    crate::dock::views_are(ui.ctx(), area);
     if !app.gpu_ok {
         ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("no-gpu"), app.skin.font(15.0), app.skin.danger);
         return;
@@ -247,8 +278,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if shown.is_empty() {
         ui.painter().text(area.center(), Align2::CENTER_CENTER, tr("view-all-out"), app.skin.font(14.0), app.skin.muted);
     }
+    let over = shown.iter().zip(&cells).find(|(_, rect)| ui.rect_contains_pointer(**rect)).map(|(index, _)| *index);
     for (index, rect) in shown.into_iter().zip(cells) {
-        view(app, ui, rect, index);
+        view(app, ui, rect, index, over.is_some_and(|o| o != index));
     }
     let ctx = ui.ctx().clone();
     for index in 0..4 {
@@ -262,7 +294,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let rect = ui.max_rect();
             ui.painter().rect_filled(rect, 0.0, fill);
             ui.allocate_rect(rect, Sense::hover());
-            view(app, ui, rect, index);
+            // Keys pressed in this window do not pass the main one.
+            if app.draft != Draft::None {
+                let ctx = ui.ctx().clone();
+                // Tab goes to the next size here and not to a button.
+                ctx.memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
+                if !crate::typing::busy(app, &ctx) {
+                    let mut events = ctx.input_mut(|i| std::mem::take(&mut i.events));
+                    crate::typing::keys(app, &mut events);
+                    ctx.input_mut(|i| i.events = events);
+                }
+            }
+            view(app, ui, rect, index, false);
             crate::pie::show(app, ui);
             ui.ctx().input(|i| i.viewport().close_requested())
         });
@@ -280,19 +323,42 @@ fn work_plane(cam: &Camera) -> (DVec3, DVec3) {
     }
 }
 
-fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
+/// How a drawing begun in this view is turned: its X to the right and its
+/// Y up in the view. On the plate it lies as the plate does.
+fn drawing_turn(cam: &Camera) -> DQuat {
+    match cam.kind {
+        ViewKind::Perspective | ViewKind::Top | ViewKind::Bottom => DQuat::IDENTITY,
+        _ => {
+            let (right, up) = cam.axes();
+            DQuat::from_mat3(&DMat3::from_cols(right, up, cam.to_eye()))
+        }
+    }
+}
+
+/// One view. `over_other` says that the pointer is over another view of
+/// the same window.
+fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool) {
     app.view_rects[index] = rect;
     if rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }
     let id = ui.scope_id().with(("view", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
+    crate::access::view(app, index, &response);
     if !ui.input(|i| i.pointer.primary_down()) {
         // A drag that ended outside the view ends here.
         app.orbiting = false;
         if let Some(drag) = app.handle_drag.take() {
             app.settle_copy(drag.value.abs() > 1e-9);
         }
+    }
+    // Only the view itself knows: one in a window of its own has its own pointer.
+    if app.view_woke == Some(index) && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+        app.view_woke = None;
+    }
+    // Reached with the keyboard, a view becomes the one that is worked in.
+    if response.gained_focus() {
+        app.active_view = index;
     }
     let cam = app.views[index];
     let aspect = f64::from(rect.width() / rect.height());
@@ -302,18 +368,20 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
 
     if response.hovered() || response.dragged() {
         if ui.input(|i| i.pointer.any_pressed()) {
+            app.view_woke = (app.active_view != index && !marks_in(app, index)).then_some(index);
             app.active_view = index;
         }
         navigate(app, ui, rect, index, &response);
         tools(app, ui, rect, index, &response);
     }
 
-    let pads = padlocks(app, ui, rect, index);
+    let pads = if marks_in(app, index) { padlocks(app, ui, rect, index) } else { Vec::new() };
     let painter = ui.painter_at(rect);
     overlays(app, &painter, rect, index, &pads);
-    chrome(app, ui, rect, index);
-    if app.settings.four_views && app.active_view == index {
-        painter.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, faded(app.skin.accent, 0.7)), egui::StrokeKind::Inside);
+    chrome(app, ui, rect, index, over_other, response.has_focus());
+    // The view that is worked in has a frame, and its name is lit.
+    if on_screen(&app.settings) > 1 && app.active_view == index {
+        painter.rect_stroke(rect, 0.0, Stroke::new(2.0, app.skin.accent), egui::StrokeKind::Inside);
     }
 }
 
@@ -465,7 +533,7 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
     app.hover = picked.and_then(|p| p.1);
 
     // Alt-drag that starts on empty space turns the view.
-    let turns = alt || (app.settings.navigation.left_turns() && !shift && app.tool == Tool::Select && handle_at(app, &cam, rect, at).is_none());
+    let turns = alt || (app.settings.navigation.left_turns() && !shift && app.tool == Tool::Select && handle_at(app, index, rect, at).is_none());
     if turns && response.drag_started_by(primary) && app.hover.is_none() {
         app.orbiting = true;
     }
@@ -479,7 +547,7 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
         }
         return;
     }
-    app.handle_hover = if response.dragged() { None } else { handle_at(app, &cam, rect, at) };
+    app.handle_hover = if response.dragged() { None } else { handle_at(app, index, rect, at) };
     if app.handle_hover.is_some() {
         app.hover = None;
     }
@@ -499,12 +567,12 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
 
     if response.drag_started_by(primary) {
         let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
-        if let Some((axis, turn)) = handle_at(app, &cam, rect, start) {
+        if let Some((axis, turn)) = handle_at(app, index, rect, start) {
             // With Alt the handle moves a copy and the part stays.
             if alt {
                 app.copy_for_drag();
             }
-            start_handle(app, &cam, rect, start, axis, turn);
+            start_handle(app, index, rect, start, axis, turn);
             return;
         }
         match picked {
@@ -634,6 +702,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
     let cam = app.views[index];
     let on_plane = locate(app, rect, index, at, false).map(|p| app.snap_point(p.0, free));
     app.cursor = on_plane;
+    app.typing.at = Some((index, at));
 
     // The open form waits for a place or a part.
     if app.form.as_ref().is_some_and(|f| f.pick.is_some()) {
@@ -656,6 +725,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         return;
     }
 
+    let drawn = on_drawing(app, &cam, rect, at, free);
     match app.tool {
         Tool::Select | Tool::Lasso => select(app, ui, rect, index, response, at),
         Tool::Measure => {
@@ -670,8 +740,8 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         }
         // Shapes are drawn the same way: drag out the base, move up for the
         // height. A plain click still places one of the usual size.
-        Tool::Rect | Tool::Circle | Tool::Box | Tool::Cylinder | Tool::Cone | Tool::Sphere | Tool::Ellipsoid | Tool::Pyramid | Tool::Prism => draw_footprint(app, response, at, on_plane, shift, alt, free, &cam, rect),
-        Tool::Polygon | Tool::Wall => draw_points(app, response, at, on_plane, shift, alt, free, &cam, rect),
+        Tool::Rect | Tool::Circle | Tool::Box | Tool::Cylinder | Tool::Cone | Tool::Sphere | Tool::Ellipsoid | Tool::Pyramid | Tool::Prism => draw_footprint(app, response, at, drawn, shift, alt, free, &cam, rect),
+        Tool::Polygon | Tool::Wall => draw_points(app, response, at, drawn, shift, alt, free, &cam, rect),
         tool => {
             if response.clicked_by(primary) {
                 if let Some(p) = on_plane {
@@ -680,6 +750,20 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
             }
         }
     }
+}
+
+/// The pointer on the plane that is drawn on, along the axes of the
+/// drawing. A new drawing takes the plane of the view it begins in.
+fn on_drawing(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) -> Option<DVec3> {
+    if app.draft == Draft::None {
+        app.draft_turn = drawing_turn(cam);
+    }
+    let (o, d) = cam.ray(rect, at);
+    let p = ray_plane(o, d, DVec3::ZERO, app.draft_turn * DVec3::Z)?;
+    let on = app.draft_turn.inverse() * app.snap_point(p, free);
+    // Turning leaves dust behind the point.
+    let clean = |v: f64| (v * 1e9).round() / 1e9;
+    Some(DVec3::new(clean(on.x), clean(on.y), 0.0))
 }
 
 /// While pulling: the pointer's height above the anchor sets the height, and
@@ -692,6 +776,13 @@ fn pull(app: &mut App, response: &egui::Response, at: Pos2, alt: bool, free: boo
     if let Draft::Pull { height, wall, anchor, height_locked, profile, .. } = &mut app.draft {
         let round = |v: f64, s: f64| if snap { (v / s).round() * s } else { v };
         if alt {
+            if app.typing.fixed(Size::Wall).is_some() {
+                if clicked {
+                    app.commit_draft();
+                }
+                return;
+            }
+            app.typing.light_wall();
             let w = round(f64::from((at.x - anchor.x).abs()) * k, 0.2).max(0.0);
             if let Profile::Path { width, .. } = profile {
                 *width = w.max(0.4);
@@ -737,11 +828,14 @@ fn draw_footprint(app: &mut App, response: &egui::Response, at: Pos2, on_plane: 
     }
     let Some(p) = on_plane else { return };
     if response.clicked_by(primary) && app.draft == Draft::None && app.shape_for(app.tool).is_some() {
-        app.place(app.tool, p);
+        app.place(app.tool, app.draft_turn * p);
         return;
     }
     if response.drag_started_by(primary) {
         app.draft = Draft::Footprint { start: p, cur: p };
+        app.typing.next_corner();
+        // From here on the keys belong to the shape.
+        response.ctx.memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
     }
     if let Draft::Footprint { start, cur } = &mut app.draft {
         let mut d = p - *start;
@@ -751,25 +845,33 @@ fn draw_footprint(app: &mut App, response: &egui::Response, at: Pos2, on_plane: 
             d = DVec3::new(s.copysign(d.x), s.copysign(d.y), 0.0);
         }
         *cur = *start + d;
-        if response.drag_stopped_by(primary) {
-            let (start, cur) = (*start, *cur);
-            let d = cur - start;
-            let made = if app.tool == Tool::Ellipsoid {
-                (d.x.abs() > 1e-6 && d.y.abs() > 1e-6).then(|| (Profile::Ellipse { rx: d.x.abs() / 2.0, ry: d.y.abs() / 2.0 }, (start + cur) / 2.0))
-            } else if by_corners(app.tool) {
-                (d.x.abs() > 1e-6 && d.y.abs() > 1e-6)
-                    .then(|| (Profile::rect(d.x.abs(), d.y.abs()), (start + cur) / 2.0))
-            } else {
-                (d.length() > 1e-6).then(|| (Profile::circle(d.length()), start))
-            };
-            match made {
-                Some((profile, origin)) => {
-                    start_pull(app, profile, origin, at);
-                    offset_anchor(app, cam, rect);
-                }
-                None => app.draft = Draft::None,
-            }
+        crate::typing::hold(app);
+        // Also when the button was let go outside the view.
+        if response.drag_stopped_by(primary) || !response.ctx.input(|i| i.pointer.primary_down()) {
+            finish_footprint(app, at, cam, rect);
         }
+    }
+}
+
+/// The base is drawn: go on with the height.
+pub fn finish_footprint(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
+    let Draft::Footprint { start, cur } = app.draft else { return };
+    let d = cur - start;
+    let made = if app.tool == Tool::Ellipsoid {
+        (d.x.abs() > 1e-6 && d.y.abs() > 1e-6).then(|| (Profile::Ellipse { rx: d.x.abs() / 2.0, ry: d.y.abs() / 2.0 }, (start + cur) / 2.0))
+    } else if by_corners(app.tool) {
+        (d.x.abs() > 1e-6 && d.y.abs() > 1e-6)
+            .then(|| (Profile::rect(d.x.abs(), d.y.abs()), (start + cur) / 2.0))
+    } else {
+        (d.length() > 1e-6).then(|| (Profile::circle(d.length()), start))
+    };
+    match made {
+        Some((profile, origin)) => {
+            app.typing.base_done(start, cur);
+            start_pull(app, profile, origin, at);
+            offset_anchor(app, cam, rect);
+        }
+        None => app.draft = Draft::None,
     }
 }
 
@@ -802,11 +904,15 @@ fn draw_points(app: &mut App, response: &egui::Response, at: Pos2, on_plane: Opt
                 p = *last + DVec3::new((angle.cos() * len / s).round() * s, (angle.sin() * len / s).round() * s, 0.0);
             }
         }
+        if let Some(last) = pts.last() {
+            p = app.typing.held(*last, p, if app.settings.snap && !free { app.settings.grid_step } else { 0.0 });
+        }
         *cur = p;
     }
+    let typed = app.typing.fixed(Size::Length).is_some() || app.typing.fixed(Size::Angle).is_some();
     let near_first = match &app.draft {
-        Draft::Points { pts, .. } if closing && pts.len() >= 3 => {
-            cam.project(rect, pts[0]).is_some_and(|s| s.distance(at) < SNAP_PX)
+        Draft::Points { pts, .. } if closing && !typed && pts.len() >= 3 => {
+            cam.project(rect, app.draft_turn * pts[0]).is_some_and(|s| s.distance(at) < SNAP_PX)
         }
         _ => false,
     };
@@ -817,9 +923,14 @@ fn draw_points(app: &mut App, response: &egui::Response, at: Pos2, on_plane: Opt
             Draft::Points { pts, .. } => {
                 if pts.last().is_none_or(|l| (*l - p).length() > 1e-6) {
                     pts.push(p);
+                    app.typing.next_corner();
                 }
             }
-            _ => app.draft = Draft::Points { pts: vec![p], cur: p },
+            _ => {
+                app.draft = Draft::Points { pts: vec![p], cur: p };
+                app.typing.next_corner();
+                response.ctx.memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
+            }
         }
     }
 }
@@ -907,7 +1018,7 @@ fn size_labels(app: &App, painter: &egui::Painter, rect: Rect, index: usize, lo:
     let cam = &app.views[index];
     let skin = &app.skin;
     let Some((edges, outline)) = box_on_screen(cam, rect, lo, hi) else { return };
-    let handles = match handle_frame(app, cam, rect) {
+    let handles = match handle_frame(app, index, rect) {
         Some((pivot, len)) => handle_rects(cam, rect, pivot, len, None),
         None if app.mode == Mode::Edit => crate::edit::handle_rects(app, cam, rect),
         None => Vec::new(),
@@ -978,7 +1089,7 @@ fn padlocks(app: &mut App, ui: &Ui, rect: Rect, index: usize) -> Vec<Rect> {
     if let Some((_, outline)) = app.scene.bounds(&app.doc, Some(&app.selection)).filter(|_| !app.selection.is_empty()).and_then(|(lo, hi)| box_on_screen(cam, rect, lo, hi)) {
         // Off the top right corner, clear of the handles.
         let mut around = Rect::from_points(&outline);
-        if let Some((pivot, len)) = handle_frame(app, cam, rect) {
+        if let Some((pivot, len)) = handle_frame(app, index, rect) {
             for r in handle_rects(cam, rect, pivot, len, None) {
                 around = around.union(r);
             }
@@ -1030,7 +1141,8 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     // Scale bar: a round number of millimetres as long as it is on screen
     // (in a perspective view, at the point being looked at).
     let mm_px = cam.mm_per_pixel(rect);
-    if mm_px.is_finite() && mm_px > 0.0 && rect.width() > 160.0 {
+    let marks = marks_in(app, index);
+    if marks && mm_px.is_finite() && mm_px > 0.0 && rect.width() > 160.0 {
         let want = mm_px * 120.0;
         let pow = 10f64.powf(want.log10().floor());
         let len = [5.0, 2.0, 1.0].iter().map(|m| m * pow).find(|l| *l <= want).unwrap_or(pow);
@@ -1104,7 +1216,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     }
 
     // Move and turn handles on what is selected.
-    if let Some((pivot, len)) = handle_frame(app, cam, rect) {
+    if let Some((pivot, len)) = handle_frame(app, index, rect) {
         let active = app.handle_drag.as_ref().map(|d| (d.axis, d.turn)).or(app.handle_hover);
         for axis in 0..3 {
             let look = |turn: bool| {
@@ -1143,6 +1255,12 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         dot(o, skin.accent);
     }
 
+    // A drawing has axes of its own.
+    let turn = app.draft_turn;
+    let seg_here = seg;
+    let seg = |a: DVec3, b: DVec3, stroke: Stroke| seg_here(turn * a, turn * b, stroke);
+    let dot_here = dot;
+    let dot = |at: DVec3, color: Color32| dot_here(turn * at, color);
     match &app.draft {
         Draft::None => {}
         Draft::Footprint { start, cur } => {
@@ -1152,7 +1270,6 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                 for i in 0..4 {
                     seg(c[i], c[(i + 1) % 4], line);
                 }
-                label((*start + *cur) / 2.0, format!("{} × {}", fmt_mm(d.x.abs()), fmt_mm(d.y.abs())));
             } else {
                 let r = d.length();
                 let n = 48;
@@ -1161,7 +1278,6 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                     seg(*start + DVec3::new(a(i).cos(), a(i).sin(), 0.0) * r, *start + DVec3::new(a(i + 1).cos(), a(i + 1).sin(), 0.0) * r, line);
                 }
                 seg(*start, *cur, Stroke::new(1.0, skin.muted));
-                label(*cur, format!("⌀ {}", fmt_mm(r * 2.0)));
             }
         }
         Draft::Points { pts, cur } => {
@@ -1170,10 +1286,6 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
             }
             if let Some(last) = pts.last() {
                 seg(*last, *cur, Stroke::new(1.5, faded(skin.accent_2, 0.7)));
-                let d = *cur - *last;
-                if d.length() > 1e-6 {
-                    label((*last + *cur) / 2.0, format!("{}  {:.1}°", fmt_mm(d.length()), d.y.atan2(d.x).to_degrees()));
-                }
             }
             for p in pts {
                 dot(*p, skin.accent_2);
@@ -1201,15 +1313,10 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                     }
                 }
             }
-            let text = match profile {
-                Profile::Path { width, .. } => format!("H {}   {} {}", fmt_mm(*height), tr("label-wall"), fmt_mm(*width)),
-                _ if *wall > 0.0 => format!("H {}   {} {}", fmt_mm(*height), tr("label-wall"), fmt_mm(*wall)),
-                _ => format!("H {}", fmt_mm(*height)),
-            };
-            label(*origin + up, text);
         }
     }
 
+    let (seg, dot) = (seg_here, dot_here);
     if app.tool == Tool::Measure {
         for p in &app.measure {
             dot(*p, skin.accent_2);
@@ -1217,13 +1324,16 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         if let [a, b] = app.measure[..] {
             seg(a, b, Stroke::new(2.0, skin.accent_2));
             let d = b - a;
-            label((a + b) / 2.0, format!("{}   ΔX {:.2}  ΔY {:.2}  ΔZ {:.2}", fmt_mm(d.length()), d.x.abs(), d.y.abs(), d.z.abs()));
+            // The numbers once; the line in every view.
+            if marks {
+                label((a + b) / 2.0, format!("{}   ΔX {:.2}  ΔY {:.2}  ΔZ {:.2}", fmt_mm(d.length()), d.x.abs(), d.y.abs(), d.z.abs()));
+            }
         }
     }
 
     // Size of what is selected, along the edges of its bounding box.
     let still = app.handle_drag.is_none() && !(app.mode == Mode::Edit && crate::edit::dragging(app));
-    if app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still {
+    if marks && app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still {
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
             size_labels(app, painter, rect, index, lo, hi, pads);
         }
@@ -1240,16 +1350,62 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
             painter.text(centre + v * 1.3, Align2::CENTER_CENTER, name, skin.font(11.0), color);
         }
     }
+    crate::typing::card(app, painter, rect, index);
 }
 
-/// The view's name (a menu to change it) and the one/four views switch.
-fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
-    let bar = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(rect.width() - 16.0, 26.0));
+/// What a view's buttons were like a frame ago.
+#[derive(Clone, Copy, Default)]
+struct Chrome {
+    shown: bool,
+    /// One of them had the keyboard.
+    focus: bool,
+}
+
+/// The view's name, which is a menu to change it, and beside it the
+/// buttons for the number of views and a window of its own. The name is
+/// always there; with several views the buttons come when the view is
+/// pointed at or worked in (see `buttons_in`).
+fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool, view_focus: bool) {
+    use egui_phosphor::regular as icon;
+    let skin = app.skin.clone();
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::unique(("view-chrome", index, ctx.viewport_id()));
+    let was: Chrome = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    let many = on_screen(&app.settings) > 1;
+    let active = app.active_view == index;
+    // An open menu keeps its buttons, and nothing changes under a drag.
+    let kept = view_focus || was.focus || (was.shown && (egui::Popup::is_any_open(&ctx) || ctx.input(|i| i.pointer.any_down())));
+    let waits = !was.shown && ctx.input(|i| i.pointer.any_down());
+    let buttons = buttons_in(many, active, ui.rect_contains_pointer(rect), over_other, kept) && !(many && waits);
+
+    let bar = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(rect.width() - 16.0, 28.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let ui = &mut child;
     ui.spacing_mut().button_padding = Vec2::new(8.0, 3.0);
+    let small = Vec2::splat(28.0);
+    let mut focus = false;
+    // An icon button with its name for the pointer and for a screen reader.
+    let named = |response: egui::Response, name: String, focus: &mut bool| {
+        *focus |= response.has_focus();
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        response.on_hover_text(name)
+    };
+
     let name = tr(app.views[index].kind.key());
-    ui.menu_button(format!("{name}  {}", egui_phosphor::regular::CARET_DOWN), |ui| {
+    let ink = if !many {
+        skin.text
+    } else if active {
+        skin.accent_2
+    } else {
+        skin.muted
+    };
+    let text = if buttons { format!("{name}  {}", icon::CARET_DOWN) } else { name.clone() };
+    let mut button = egui::Button::new(egui::RichText::new(text).color(ink)).min_size(Vec2::new(0.0, small.y));
+    if !buttons {
+        // Quiet: the name on a plate that lets the work show through.
+        button = button.fill(faded(skin.panel, 0.7)).stroke(Stroke::NONE);
+    }
+    let (response, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
         for kind in ViewKind::ALL {
             if ui.selectable_label(app.views[index].kind == kind, tr(kind.key())).clicked() {
                 app.views[index].kind = kind;
@@ -1257,35 +1413,150 @@ fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize) {
             }
         }
     });
-    let (icon, tip) = if app.settings.four_views {
-        (egui_phosphor::regular::CORNERS_OUT, tr("view-single"))
-    } else {
-        (egui_phosphor::regular::SQUARES_FOUR, tr("view-four"))
-    };
-    if ui.button(icon).on_hover_text(tip).clicked() {
-        app.settings.four_views = !app.settings.four_views;
-        app.active_view = index;
-    }
-    // How many views, and how they share the space.
-    ui.menu_button(egui_phosphor::regular::LAYOUT, |ui| {
-        if ui.selectable_label(!app.settings.four_views, tr("view-layout-one")).clicked() {
-            app.settings.four_views = false;
+    focus |= response.has_focus();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {name}", tr("view-kind"))));
+    // In a narrow view a button that would be cut off is left out; the View
+    // menu has the same commands.
+    let fits = |ui: &Ui| ui.available_width() >= small.x;
+    if buttons && fits(ui) {
+        let (glyph, tip) = if app.settings.four_views { (icon::CORNERS_OUT, tr("view-single")) } else { (icon::SQUARES_FOUR, tr("view-four")) };
+        if named(ui.add(egui::Button::new(glyph).min_size(small)), tip, &mut focus).clicked() {
+            app.settings.four_views = !app.settings.four_views;
             app.active_view = index;
-            ui.close();
         }
-        for layout in crate::app::ViewLayout::ALL {
-            if ui.selectable_label(app.settings.four_views && app.settings.view_layout == layout, tr(layout.key())).clicked() {
-                app.settings.view_layout = layout;
-                app.settings.four_views = true;
+    }
+    if buttons && fits(ui) {
+        // How many views, and how they share the space.
+        let (response, _) = egui::containers::menu::MenuButton::from_button(egui::Button::new(icon::LAYOUT).min_size(small)).ui(ui, |ui| {
+            if ui.selectable_label(!app.settings.four_views, tr("view-layout-one")).clicked() {
+                app.settings.four_views = false;
+                app.active_view = index;
                 ui.close();
             }
+            for layout in crate::app::ViewLayout::ALL {
+                if ui.selectable_label(app.settings.four_views && app.settings.view_layout == layout, tr(layout.key())).clicked() {
+                    app.settings.view_layout = layout;
+                    app.settings.four_views = true;
+                    ui.close();
+                }
+            }
+        });
+        named(response, tr("view-layout"), &mut focus);
+    }
+    if buttons && fits(ui) {
+        let out = app.settings.views_out[index];
+        let (glyph, tip) = if out { (icon::ARROW_SQUARE_IN, tr("view-window-back")) } else { (icon::ARROW_SQUARE_OUT, tr("view-window-out")) };
+        if named(ui.add(egui::Button::new(glyph).min_size(small)), tip, &mut focus).clicked() {
+            app.settings.views_out[index] = !out;
         }
-    })
-    .response
-    .on_hover_text(tr("view-layout"));
-    let out = app.settings.views_out[index];
-    let (icon, tip) = if out { (egui_phosphor::regular::ARROW_SQUARE_IN, tr("view-window-back")) } else { (egui_phosphor::regular::ARROW_SQUARE_OUT, tr("view-window-out")) };
-    if ui.button(icon).on_hover_text(tip).clicked() {
-        app.settings.views_out[index] = !out;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, Chrome { shown: buttons, focus }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::ViewLayout;
+
+    #[test]
+    fn with_several_views_only_the_active_one_shows_the_marks() {
+        let (mut app, _) = crate::command::tests::app("quiet-views");
+        // One view: everything is there, as always.
+        assert_eq!(on_screen(&app.settings), 1);
+        assert!(marks_in(&app, app.active_view));
+        // Four views: sizes, handles, padlocks and the scale once.
+        app.settings.four_views = true;
+        app.settings.view_layout = ViewLayout::Four;
+        app.active_view = 2;
+        assert_eq!(on_screen(&app.settings), 4);
+        assert_eq!((0..4).filter(|i| marks_in(&app, *i)).collect::<Vec<_>>(), [2]);
+        // A view in a window of its own counts as well.
+        app.settings.four_views = false;
+        app.settings.views_out = [false, false, false, true];
+        assert_eq!(on_screen(&app.settings), 2);
+        assert!(marks_in(&app, 2) && !marks_in(&app, 3));
+        app.settings.views_out = [true; 4];
+        assert_eq!(on_screen(&app.settings), 4);
+        app.settings.views_out = [false; 4];
+        app.settings.four_views = true;
+        app.settings.view_layout = ViewLayout::Three;
+        assert_eq!(on_screen(&app.settings), 3);
+    }
+
+    #[test]
+    fn handles_are_only_in_the_view_that_is_worked_in() {
+        let (mut app, _) = crate::command::tests::app("quiet-handles");
+        app.run_command("add_box", serde_json::json!({"width": 20, "depth": 20, "height": 20})).unwrap();
+        app.build_parts();
+        app.selection = vec![app.doc.parts[0].id];
+        app.set_tool(Tool::Select);
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
+        app.settings.four_views = true;
+        app.active_view = 1;
+        assert!(handle_frame(&app, 1, rect).is_some());
+        assert!(handle_frame(&app, 0, rect).is_none());
+        // The press that makes a view active does not grab a handle that
+        // only then appears under the pointer.
+        let (pivot, len) = handle_frame(&app, 1, rect).unwrap();
+        let on_arrow = app.views[1].project(rect, pivot + AXES[0] * len * 0.6).unwrap();
+        assert!(handle_at(&app, 1, rect, on_arrow).is_some());
+        app.view_woke = Some(1);
+        assert!(handle_at(&app, 1, rect, on_arrow).is_none());
+        // In one view they are there as before.
+        app.view_woke = None;
+        app.settings.four_views = false;
+        assert!(handle_frame(&app, 0, rect).is_some());
+    }
+
+    /// Draw the names and buttons of two views side by side and say which
+    /// of them shows its buttons with the pointer at this place.
+    fn shown(app: &mut App, ctx: &egui::Context, width: f32, at: Pos2) -> [bool; 2] {
+        let cells = [0.0, width].map(|x| Rect::from_min_size(Pos2::new(x, 0.0), Vec2::new(width, 300.0)));
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width * 2.0, 400.0))), events: vec![egui::Event::PointerMoved(at)], ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let over = cells.map(|c| ui.rect_contains_pointer(c));
+                    for (index, cell) in cells.into_iter().enumerate() {
+                        chrome(app, ui, cell, index, over[1 - index], false);
+                    }
+                });
+            })
+            .textures_delta
+            .clear();
+        }
+        [0, 1].map(|index| ctx.data(|d| d.get_temp::<Chrome>(egui::Id::unique(("view-chrome", index, ctx.viewport_id())))).is_some_and(|c| c.shown))
+    }
+
+    #[test]
+    fn a_view_is_quiet_until_it_is_pointed_at() {
+        let (mut app, ctx) = crate::command::tests::app("quiet-chrome");
+        app.settings.four_views = true;
+        app.active_view = 0;
+        assert_eq!(shown(&mut app, &ctx, 400.0, Pos2::new(100.0, 150.0)), [true, false]);
+        assert_eq!(shown(&mut app, &ctx, 400.0, Pos2::new(600.0, 150.0)), [false, true]);
+        // The pointer on a panel, or a finger lifted: the view worked in.
+        assert_eq!(shown(&mut app, &ctx, 400.0, Pos2::new(100.0, 350.0)), [true, false]);
+        app.active_view = 1;
+        assert_eq!(shown(&mut app, &ctx, 400.0, Pos2::new(100.0, 350.0)), [false, true]);
+        // A view too narrow for them is drawn all the same.
+        assert_eq!(shown(&mut app, &ctx, 40.0, Pos2::new(60.0, 150.0)), [false, true]);
+        // Alone, a view always has them.
+        app.settings.four_views = false;
+        assert_eq!(shown(&mut app, &ctx, 400.0, Pos2::new(100.0, 350.0)), [true, true]);
+    }
+
+    #[test]
+    fn the_buttons_of_a_view_come_when_it_is_pointed_at_or_worked_in() {
+        // One view: always.
+        assert!(buttons_in(false, true, false, false, false));
+        // Several: the one under the pointer, not the active one beside it.
+        assert!(buttons_in(true, false, true, false, false));
+        assert!(!buttons_in(true, true, false, true, false));
+        // The pointer over no view (panels, touch, keyboard): the active one.
+        assert!(buttons_in(true, true, false, false, false));
+        assert!(!buttons_in(true, false, false, false, false));
+        // One that has the keyboard, or whose menu is open, keeps them.
+        assert!(buttons_in(true, false, false, true, true));
     }
 }

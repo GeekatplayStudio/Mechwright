@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 use gp_kernel::gears::{GearKind, GearSpec};
-use gp_kernel::glam::{DMat4, DVec3};
+use gp_kernel::glam::{DMat4, DQuat, DVec3};
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Document, Id, JointKind};
@@ -244,8 +244,12 @@ pub struct Settings {
     pub keys: std::collections::BTreeMap<String, String>,
     /// The size of the interface; 1 is as designed.
     pub zoom: f32,
-    /// The short tour has been shown once.
-    pub tour_seen: bool,
+    /// The start screen is shown for an empty project.
+    pub start_screen: bool,
+    /// Tools that have been used once: their first hint is not shown again.
+    pub tools_learned: Vec<String>,
+    /// Which sections of Properties are open, and Motion shown always.
+    pub panels: crate::panels::Saved,
     pub params: Params,
 }
 
@@ -282,7 +286,9 @@ impl Default for Settings {
             navigation: Default::default(),
             keys: Default::default(),
             zoom: 1.0,
-            tour_seen: false,
+            start_screen: true,
+            tools_learned: Vec::new(),
+            panels: Default::default(),
             params: Params::default(),
         }
     }
@@ -432,6 +438,7 @@ pub struct App {
     committed: Document,
     undo: Vec<Document>,
     redo: Vec<Document>,
+    changes: u64,
     pub path: Option<PathBuf>,
     pub dirty: bool,
     /// Every open project in tab order; the one on screen is `None` here
@@ -462,6 +469,11 @@ pub struct App {
     /// The tool each toolbar family showed last.
     pub family_last: std::collections::HashMap<&'static str, Tool>,
     pub draft: Draft,
+    /// How the plane that is drawn on is turned: X and Y of the drawing lie
+    /// in it, and Z is the way it is pulled. Plain on the plate.
+    pub draft_turn: DQuat,
+    /// The sizes typed while drawing.
+    pub typing: crate::typing::Typing,
     pub drag: Option<MoveDrag>,
     pub handle_drag: Option<HandleDrag>,
     /// The parts an Alt-drag left behind while their copies are dragged.
@@ -474,6 +486,9 @@ pub struct App {
     pub handle_hover: Option<(usize, bool)>,
     /// Alt-drag on empty space is turning the view.
     pub orbiting: bool,
+    /// The press that is held made its view the active one: the handles
+    /// that appear with that are not what was pressed on.
+    pub view_woke: Option<usize>,
     /// Places the last check pointed at, ringed in the views.
     pub marks: Vec<DVec3>,
     /// What the checks before printing found.
@@ -485,7 +500,8 @@ pub struct App {
     pub command: crate::command::State,
     /// The link being set up in the Motion panel: driver, driven, ratio.
     pub new_link: (Option<Id>, Option<Id>, f64),
-    pub show_tour: bool,
+    /// The start screen, the guided first part and the first hints.
+    pub start: crate::start::State,
     pub measure: Vec<DVec3>,
     pub cursor: Option<DVec3>,
 
@@ -504,14 +520,20 @@ pub struct App {
     pub form: Option<crate::forms::Form>,
     pub library: crate::library::State,
     pub edit: crate::edit::State,
+    /// What the Parts and Properties panels keep between frames.
+    pub panels: crate::panels::State,
     pub show_about: bool,
     pub show_shortcuts: bool,
     pub settings_form: crate::settings::State,
     /// Parts copied with Ctrl+C, kept across project tabs.
     pub clipboard: Vec<gp_kernel::scene::Part>,
+    /// The groups the copied parts were listed under.
+    pub clipboard_groups: Vec<gp_kernel::scene::PartGroup>,
     /// Slicers found on this computer, looked up once.
     pub slicers: Vec<crate::slicers::Slicer>,
     pub confirm_discard: Option<Unanswered>,
+    /// Where the keys are, for working without a mouse.
+    pub access: crate::access::State,
     inbox: Option<crate::link::Inbox>,
     /// The plugins found in the plugins folder.
     pub plugins: Vec<crate::plugins::Plugin>,
@@ -642,6 +664,7 @@ fn recovery_path(dir: &Path) -> PathBuf {
 /// playing a motion does not flood the undo history.
 fn same_design(a: &Document, b: &Document) -> bool {
     a.parts == b.parts
+        && a.groups == b.groups
         && a.links == b.links
         && a.joints.len() == b.joints.len()
         && a.joints.iter().zip(&b.joints).all(|(x, y)| {
@@ -649,6 +672,12 @@ fn same_design(a: &Document, b: &Document) -> bool {
             y.value = x.value;
             *x == y
         })
+}
+
+/// Sizes along the axes of a drawing, as sizes along X, Y and Z.
+fn across(turn: DQuat, sizes: [f64; 3]) -> [f64; 3] {
+    let sum = (0..3).fold(DVec3::ZERO, |sum, i| sum + (turn * DVec3::AXES[i]).abs() * sizes[i]);
+    sum.to_array().map(|v| (v * 1e6).round() / 1e6)
 }
 
 impl App {
@@ -710,6 +739,8 @@ impl App {
             flyout: None,
             family_last: std::collections::HashMap::new(),
             draft: Draft::None,
+            draft_turn: DQuat::IDENTITY,
+            typing: crate::typing::Typing::default(),
             drag: None,
             handle_drag: None,
             drag_copy: None,
@@ -718,13 +749,15 @@ impl App {
             copy_count: 1,
             handle_hover: None,
             orbiting: false,
+            view_woke: None,
+            changes: 0,
             marks: Vec::new(),
             print: Default::default(),
             export_form: None,
             exported_to: None,
             command: Default::default(),
             new_link: (None, None, 1.0),
-            show_tour: false,
+            start: Default::default(),
             measure: Vec::new(),
             cursor: None,
             views: [
@@ -743,12 +776,15 @@ impl App {
             form: None,
             library: Default::default(),
             edit: Default::default(),
+            panels: Default::default(),
             show_about: false,
             show_shortcuts: false,
             settings_form: Default::default(),
             clipboard: Vec::new(),
+            clipboard_groups: Vec::new(),
             slicers: crate::slicers::installed(),
             confirm_discard: None,
+            access: Default::default(),
             inbox: None,
             plugins: crate::plugins::scan(&crate::plugins::dir()),
             plugin_running: None,
@@ -777,10 +813,6 @@ impl App {
 
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
         let mut app = Self::build(&cc.egui_ctx, crate::render::install(cc), data_dir(), load_settings());
-        if !app.settings.tour_seen {
-            app.settings.tour_seen = true;
-            app.show_tour = true;
-        }
         if let Some(path) = open {
             if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(FILE_EXT)) {
                 app.load(&path);
@@ -800,7 +832,11 @@ impl App {
                 "print" => crate::print::open(&mut app),
                 "export" => crate::exporting::open(&mut app),
                 "four" => app.settings.four_views = true,
-                "notour" => app.show_tour = false,
+                // Nothing of the first start shows by itself; "start" and
+                // "guide" call the start screen and the guided part.
+                "notour" => app.start.quiet = true,
+                "start" => crate::start::call(&mut app),
+                "guide" => crate::start::begin_guide(&mut app),
                 other => {
                     // dock:tools=top  dock:parts=window  layout:three  viewout:2
                     if let Some((name, place)) = other.strip_prefix("dock:").and_then(|d| d.split_once('=')) {
@@ -905,12 +941,15 @@ impl App {
     /// and save a recovery copy.
     pub fn end_frame(&mut self, ctx: &egui::Context) {
         let busy = ctx.input(|i| i.pointer.any_down()) || self.drag.is_some() || self.handle_drag.is_some();
+        // A group whose last part went goes with it, as part of the same step.
+        self.doc.tidy_groups();
         if !busy && !same_design(&self.doc, &self.committed) {
             self.undo.push(std::mem::replace(&mut self.committed, self.doc.clone()));
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
             }
             self.redo.clear();
+            self.changes += 1;
             self.dirty = true;
             self.autosave_due = true;
             self.last_change = ctx.input(|i| i.time);
@@ -994,6 +1033,7 @@ impl App {
 
     fn reset(&mut self, doc: Document, path: Option<PathBuf>) {
         self.marks.clear();
+        self.panels.stop_typing();
         self.doc = doc.clone();
         self.committed = doc;
         self.undo.clear();
@@ -1361,13 +1401,14 @@ impl App {
     pub fn build_parts(&mut self) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, selection: Vec::new(), hover: None, focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
+        let options = crate::model::DrawOptions { preview: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
     pub fn copy_selection(&mut self) {
         if !self.selection.is_empty() {
             self.clipboard = self.doc.parts.iter().filter(|p| self.selection.contains(&p.id)).cloned().collect();
+            self.clipboard_groups = self.doc.groups.clone();
         }
     }
 
@@ -1382,6 +1423,7 @@ impl App {
     pub fn paste(&mut self) {
         let step = self.settings.grid_step.max(1.0) * 10.0;
         let mut ids = Vec::new();
+        let mut listed: Vec<(Id, Id)> = Vec::new();
         for part in self.clipboard.clone() {
             let mut transform = part.transform;
             transform.pos[0] += step;
@@ -1392,7 +1434,18 @@ impl App {
                 new.color = part.color;
                 new.material = part.material;
             }
+            if let Some(group) = part.group {
+                listed.push((group, id));
+            }
             ids.push(id);
+        }
+        // Parts that were copied as a group arrive as a group. One part of
+        // a group arrives on its own.
+        for group in self.clipboard_groups.clone() {
+            let members: Vec<Id> = listed.iter().filter(|(g, _)| *g == group.id).map(|(_, id)| *id).collect();
+            if members.len() > 1 {
+                self.doc.group_parts(&members, &group.name);
+            }
         }
         if !ids.is_empty() {
             self.selection = ids;
@@ -1545,6 +1598,7 @@ impl App {
 
     fn put_tab(&mut self, tab: Tab) {
         self.tab_uid = tab.uid;
+        self.panels.stop_typing();
         self.doc = tab.doc;
         self.committed = tab.committed;
         self.undo = tab.undo;
@@ -1617,6 +1671,11 @@ impl App {
         self.autosave_due = true;
     }
 
+    /// Whether the project with this number is still open.
+    pub fn has_tab(&self, uid: u64) -> bool {
+        self.tab_index(uid).is_some()
+    }
+
     pub fn tab_path(&self, index: usize) -> Option<&Path> {
         match self.tabs.get(index)? {
             Some(tab) => tab.path.as_deref(),
@@ -1641,6 +1700,17 @@ impl App {
 
     fn tab_doc(&self, index: usize) -> &Document {
         self.tabs[index].as_ref().map_or(&self.doc, |t| &t.doc)
+    }
+
+    /// The project on screen, told apart from the other tabs.
+    pub fn tab_uid(&self) -> u64 {
+        self.tab_uid
+    }
+
+    /// How many changes were made since the start, in every project. The
+    /// list of steps to undo stops growing when it is full; this does not.
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     fn tab_uid_at(&self, index: usize) -> u64 {
@@ -1804,6 +1874,23 @@ impl App {
         if let Some(layout) = w.view_layout {
             s.view_layout = layout;
         }
+        // "Moving parts" is for joints: their panel is there, and open.
+        if self.moving_parts_layout() {
+            use crate::dock::{Module, Place};
+            let s = &mut self.settings;
+            if s.dock.slot(Module::Motion).place == Place::Hidden {
+                s.dock.send_home(Module::Motion);
+            }
+            if s.dock.slot(Module::Motion).collapsed {
+                s.dock.toggle_fold(Module::Motion);
+            }
+            s.show_right_panel |= s.dock.slot(Module::Motion).place.docked();
+        }
+    }
+
+    /// Whether the layout in use is the one for joints.
+    pub fn moving_parts_layout(&self) -> bool {
+        self.settings.workspaces.get(self.settings.workspace).is_some_and(|w| w.name == tr(WORKSPACES[2]))
     }
 
     pub fn add_workspace(&mut self) {
@@ -2049,7 +2136,29 @@ impl App {
         } else {
             Fill::Solid
         };
-        let id = self.doc.add(shape, fill, Transform::at(origin.to_array()));
+        let turn = self.draft_turn;
+        let (shape, place) = match shape {
+            // These stand upright whatever side they are drawn from, so
+            // that their width, depth and height mean what they say.
+            Shape::Box { size } => {
+                let size = across(turn, size);
+                let middle = turn * (origin + DVec3::Z * tall / 2.0);
+                (Shape::Box { size }, Transform::at((middle - DVec3::Z * size[2] / 2.0).to_array()))
+            }
+            Shape::Ellipsoid { radii, segments } => {
+                let middle = turn * (origin + DVec3::Z * radii[2]);
+                let radii = across(turn, radii);
+                (Shape::Ellipsoid { radii, segments }, Transform::at((middle - DVec3::Z * radii[2]).to_array()))
+            }
+            Shape::Sphere { radius, segments } => {
+                let middle = turn * (origin + DVec3::Z * radius);
+                (Shape::Sphere { radius, segments }, Transform::at((middle - DVec3::Z * radius).to_array()))
+            }
+            other => (other, gp_kernel::scene::to_transform(&DMat4::from_rotation_translation(turn, turn * origin))),
+        };
+        let clean = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+        let place = Transform { pos: place.pos.map(clean), ..place };
+        let id = self.doc.add(shape, fill, place);
         self.settings.params.height = height;
         self.selection = vec![id];
         // Like every other shape: once made, go back to selecting.
@@ -2342,6 +2451,36 @@ mod tests {
     }
 
     #[test]
+    fn choosing_moving_parts_shows_the_motion_panel() {
+        use crate::dock::{Module, Place};
+        let (mut app, _, _) = app("moving-parts");
+        let names: Vec<&str> = app.settings.workspaces.iter().map(|w| w.name.as_str()).collect();
+        assert_eq!(names, ["Modelling", "Four views", "Moving parts"]);
+        assert!(!crate::panels::motion_wanted(&app), "nothing moves yet");
+        app.set_workspace(2);
+        assert!(crate::panels::motion_wanted(&app));
+        app.set_workspace(0);
+        // Hidden and folded away, with the side panel closed, while modelling.
+        app.settings.dock.put(Module::Motion, Place::Hidden);
+        app.settings.dock.toggle_fold(Module::Motion);
+        app.settings.show_right_panel = false;
+        app.set_workspace(2);
+        let slot = app.settings.dock.slot(Module::Motion);
+        assert!(slot.place == Place::Right && !slot.collapsed && app.settings.show_right_panel);
+        // Modelling is as it was left.
+        app.set_workspace(0);
+        assert_eq!(app.settings.dock.slot(Module::Motion).place, Place::Hidden);
+        assert!(!app.settings.show_right_panel);
+        // Four views is four views; a layout of one's own is left alone.
+        app.set_workspace(1);
+        assert!(app.settings.four_views);
+        app.add_workspace();
+        app.settings.dock.put(Module::Motion, Place::Hidden);
+        app.set_workspace(3);
+        assert_eq!(app.settings.dock.slot(Module::Motion).place, Place::Hidden);
+    }
+
+    #[test]
     fn edit_mode_has_hints_of_its_own() {
         let (mut app, _, dir) = app("hints");
         fill(&mut app, 1);
@@ -2384,7 +2523,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, selection: vec![], hover: None, focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

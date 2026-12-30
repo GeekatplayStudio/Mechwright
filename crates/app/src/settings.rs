@@ -172,7 +172,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let skin = app.skin.clone();
     let room = ctx.content_rect();
-    let height = (room.height() - 160.0).clamp(280.0, 460.0);
+    // At a large interface size the window is small: the page gets what
+    // is left, and scrolls.
+    let height = (room.height() - 160.0).clamp(200.0, 460.0);
+    let wide = (room.width() - 270.0).clamp(280.0, 500.0);
     let mut open = true;
     egui::Window::new(format!("{}  {}", icon::SLIDERS_HORIZONTAL, tr("settings-title").trim_end_matches('…')))
         .id(egui::Id::unique("settings"))
@@ -181,7 +184,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
-        .show(&ctx, |ui| {
+        .show(&ctx, |ui| crate::access::kept(ui, "settings", |ui| {
             ui.horizontal_top(|ui| {
                 ui.set_height(height);
                 ui.vertical(|ui| {
@@ -198,7 +201,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 });
                 ui.separator();
                 ui.vertical(|ui| {
-                    ui.set_width(500.0);
+                    ui.set_width(wide);
                     let page = app.settings_form.page;
                     ui.label(crate::fonts::strong(tr(PAGES.iter().find(|p| p.0 == page).map_or("", |p| p.2)), skin.sized(15.0)));
                     ui.add_space(6.0);
@@ -206,21 +209,24 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         keys(app, ui);
                         return;
                     }
-                    egui::ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(ui, |ui| match page {
-                        Page::General => general(app, ui),
-                        Page::Drawing => drawing(app, ui),
-                        Page::Printer => {
-                            crate::print::printer_fields(app, ui);
-                            ui.add_space(6.0);
-                            crate::print::limit_fields(app, ui);
+                    egui::ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(ui, |ui| {
+                        match page {
+                            Page::General => general(app, ui),
+                            Page::Drawing => drawing(app, ui),
+                            Page::Printer => {
+                                crate::print::printer_fields(app, ui);
+                                ui.add_space(6.0);
+                                crate::print::limit_fields(app, ui);
+                            }
+                            Page::Files => files(app, ui),
+                            Page::Apps => apps(app, ui),
+                            Page::Keys => {}
                         }
-                        Page::Files => files(app, ui),
-                        Page::Apps => apps(app, ui),
-                        Page::Keys => {}
+                        crate::access::follow(ui);
                     });
                 });
             });
-        });
+        }));
     if !open {
         app.settings_form.open = false;
         app.settings_form.waiting = None;
@@ -236,66 +242,86 @@ fn tick(app: &mut App, ui: &mut Ui, key: &'static str) {
     crate::menus::item(app, ui, key);
 }
 
+/// The interface sizes on offer, in per cent of the designed one.
+pub const SIZES: [i32; 7] = [90, 100, 110, 125, 150, 175, 200];
+
 fn general(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     grid(ui, "settings-general", |ui| {
-        ui.label(tr("window-language"));
+        let label = ui.label(tr("window-language")).id;
         let current = LANGUAGES.iter().find(|l| l.0 == app.settings.language).map_or("English", |l| l.1);
-        egui::ComboBox::from_id_salt("settings-language").width(200.0).selected_text(current).show_ui(ui, |ui| {
-            for (code, name, _) in LANGUAGES {
-                if ui.selectable_label(app.settings.language == code, name).clicked() {
-                    app.set_language(code);
+        egui::ComboBox::from_id_salt("settings-language")
+            .width(200.0)
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                for (code, name, _) in LANGUAGES {
+                    if ui.selectable_label(app.settings.language == code, name).clicked() {
+                        app.set_language(code);
+                    }
                 }
-            }
-        });
+            })
+            .response
+            .labelled_by(label);
         ui.end_row();
-        ui.label(tr("window-theme"));
+        let label = ui.label(tr("window-theme")).id;
         let themes: Vec<(String, String)> = app.themes.iter().map(|t| (t.id.clone(), t.name.clone())).collect();
         let current = themes.iter().find(|t| t.0 == app.settings.theme).map(|t| t.1.clone()).unwrap_or_default();
-        egui::ComboBox::from_id_salt("settings-theme").width(200.0).selected_text(current).show_ui(ui, |ui| {
-            for (id, name) in &themes {
-                if ui.selectable_label(app.settings.theme == *id, name).clicked() {
-                    app.set_theme(&ctx, id);
+        egui::ComboBox::from_id_salt("settings-theme")
+            .width(200.0)
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                for (id, name) in &themes {
+                    if ui.selectable_label(app.settings.theme == *id, name).clicked() {
+                        app.set_theme(&ctx, id);
+                    }
                 }
-            }
-        });
+            })
+            .response
+            .labelled_by(label);
         ui.end_row();
-        ui.label(tr("settings-size")).on_hover_text(tr("settings-size-hint"));
+        let label = ui.label(tr("settings-size")).on_hover_text(tr("settings-size-hint")).id;
         let now = (ctx.zoom_factor() * 100.0).round() as i32;
-        egui::ComboBox::from_id_salt("settings-size").width(200.0).selected_text(format!("{now} %")).show_ui(ui, |ui| {
-            for percent in [90, 100, 110, 125, 150, 175, 200] {
-                if ui.selectable_label(now == percent, format!("{percent} %")).clicked() {
-                    ctx.set_zoom_factor(percent as f32 / 100.0);
+        egui::ComboBox::from_id_salt("settings-size")
+            .width(200.0)
+            .selected_text(format!("{now} %"))
+            .show_ui(ui, |ui| {
+                for percent in SIZES {
+                    if ui.selectable_label(now == percent, format!("{percent} %")).clicked() {
+                        ctx.set_zoom_factor(percent as f32 / 100.0);
+                    }
                 }
-            }
-        });
+            })
+            .response
+            .labelled_by(label);
         ui.end_row();
     });
     ui.add_space(8.0);
     tick(app, ui, "settings-names");
+    crate::start::settings(app, ui);
 }
 
 fn drawing(app: &mut App, ui: &mut Ui) {
     grid(ui, "settings-drawing", |ui| {
-        ui.label(tr("grid-menu")).on_hover_text(tr("grid-hint"));
-        ui.horizontal(|ui| {
+        let label = ui.label(tr("grid-menu")).on_hover_text(tr("grid-hint")).id;
+        ui.horizontal_wrapped(|ui| {
             for step in crate::ui::GRID_STEPS {
                 if ui.selectable_label(app.settings.grid_step == step, step.to_string()).clicked() {
                     app.set_grid(step);
                 }
             }
             let mut step = app.settings.grid_step;
-            if ui.add(egui::DragValue::new(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(" mm")).changed() {
+            let field = ui.add(crate::number::mm(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(" mm")).labelled_by(label);
+            if field.changed() {
                 app.set_grid(step);
             }
         });
         ui.end_row();
         let p = &mut app.settings.params;
-        ui.label(tr("settings-wall")).on_hover_text(tr("hint-wall"));
-        ui.add(egui::DragValue::new(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm"));
+        let label = ui.label(tr("settings-wall")).on_hover_text(tr("hint-wall")).id;
+        ui.add(crate::number::mm(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm")).labelled_by(label);
         ui.end_row();
-        ui.label(tr("settings-segments")).on_hover_text(tr("hint-segments"));
-        ui.add(egui::DragValue::new(&mut p.segments).range(6..=360));
+        let label = ui.label(tr("settings-segments")).on_hover_text(tr("hint-segments")).id;
+        ui.add(crate::number::plain(&mut p.segments).range(6..=360)).labelled_by(label);
         ui.end_row();
     });
 }
@@ -304,19 +330,24 @@ fn drawing(app: &mut App, ui: &mut Ui) {
 fn keys(app: &mut App, ui: &mut Ui) {
     let skin = app.skin.clone();
     grid(ui, "settings-mouse", |ui| {
-        ui.label(tr("settings-navigation"));
-        egui::ComboBox::from_id_salt("settings-navigation").width(200.0).selected_text(app.settings.navigation.name()).show_ui(ui, |ui| {
-            for style in Navigation::ALL {
-                ui.selectable_value(&mut app.settings.navigation, style, style.name());
-            }
-        });
+        let label = ui.label(tr("settings-navigation")).id;
+        egui::ComboBox::from_id_salt("settings-navigation")
+            .width(200.0)
+            .selected_text(app.settings.navigation.name())
+            .show_ui(ui, |ui| {
+                for style in Navigation::ALL {
+                    ui.selectable_value(&mut app.settings.navigation, style, style.name());
+                }
+            })
+            .response
+            .labelled_by(label);
         ui.end_row();
     });
-    ui.label(RichText::new(tr(app.settings.navigation.about())).color(skin.muted));
+    ui.add(egui::Label::new(RichText::new(tr(app.settings.navigation.about())).color(skin.muted)).wrap());
     ui.add_space(6.0);
     ui.separator();
-    ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut app.settings_form.filter).hint_text(tr("settings-find-command")).desired_width(240.0));
+    ui.horizontal_wrapped(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut app.settings_form.filter).hint_text(tr("settings-find-command")).desired_width(240.0f32.min(ui.available_width() - 160.0))).accessible_name(tr("settings-find-command"));
         let changed = !app.settings.keys.is_empty();
         if ui.add_enabled(changed, egui::Button::new(tr("settings-keys-reset"))).on_disabled_hover_text(tr("settings-keys-usual")).clicked() {
             app.settings.keys.clear();
@@ -336,15 +367,17 @@ fn keys(app: &mut App, ui: &mut Ui) {
                     continue;
                 }
                 ui.vertical(|ui| {
-                    ui.set_width(270.0);
-                    ui.add(egui::Label::new(title).truncate());
+                    ui.set_width((ui.available_width() - 200.0).clamp(120.0, 270.0));
+                    ui.add(egui::Label::new(title.as_str()).truncate());
                     ui.add(egui::Label::new(RichText::new(home).small().color(skin.muted)).truncate());
                 });
                 let waiting = app.settings_form.waiting == Some(name);
                 let shown = if waiting { tr("settings-press-key") } else if text.is_empty() { "—".to_owned() } else { text };
                 let both = clashes(app, name);
+                // Said with the command it belongs to: "Save, Ctrl+S".
+                let spoken = format!("{title}, {}", if now.is_none() && !waiting { tr("settings-key-without") } else { shown.clone() });
                 let label = RichText::new(shown).color(if both.is_empty() { skin.text } else { skin.danger });
-                let button = ui.add(egui::Button::selectable(waiting, label).min_size(egui::Vec2::new(110.0, 24.0)).frame(true)).on_hover_text(tr("settings-key-hint"));
+                let button = ui.add(egui::Button::selectable(waiting, label).min_size(egui::Vec2::new(110.0, 24.0)).frame(true)).on_hover_text(tr("settings-key-hint")).accessible_name(spoken);
                 let button = match both.first() {
                     Some(other) => button.on_hover_text(trf("settings-key-twice", &[&tr(other)])),
                     None => button,
@@ -356,16 +389,17 @@ fn keys(app: &mut App, ui: &mut Ui) {
                     if !both.is_empty() {
                         ui.label(RichText::new(icon::WARNING).color(skin.danger)).on_hover_text(trf("settings-key-twice", &[&both.iter().map(|k| tr(k)).collect::<Vec<_>>().join(", ")]));
                     }
-                    if now.is_some() && ui.add(egui::Button::new(icon::BACKSPACE).frame(false)).on_hover_text(tr("settings-key-none")).clicked() {
+                    if now.is_some() && crate::access::tip(ui.add(egui::Button::new(icon::BACKSPACE).frame(false)), format!("{}: {title}", tr("settings-key-none"))).clicked() {
                         change = Some((name, Some(String::new())));
                     }
-                    if app.settings.keys.contains_key(name) && ui.add(egui::Button::new(icon::ARROW_COUNTER_CLOCKWISE).frame(false)).on_hover_text(tr("settings-key-usual")).clicked() {
+                    if app.settings.keys.contains_key(name) && crate::access::tip(ui.add(egui::Button::new(icon::ARROW_COUNTER_CLOCKWISE).frame(false)), format!("{}: {title}", tr("settings-key-usual"))).clicked() {
                         change = Some((name, None));
                     }
                 });
                 ui.end_row();
             }
         });
+        crate::access::follow(ui);
     });
     if let Some((name, key)) = change {
         set_key(app, name, key);
@@ -387,7 +421,7 @@ fn folder(ui: &mut Ui, name: &str, hint: Option<&str>, path: &std::path::Path) {
         if let Some(hint) = hint {
             title.on_hover_text(tr(hint));
         }
-        if ui.add(egui::Button::new(icon::COPY).frame(false)).on_hover_text(tr("settings-copy-path")).clicked() {
+        if crate::access::tip(ui.add(egui::Button::new(icon::COPY).frame(false)), format!("{}: {}", tr("settings-copy-path"), tr(name))).clicked() {
             ui.ctx().copy_text(text.clone());
         }
     });
@@ -417,7 +451,7 @@ fn apps(app: &mut App, ui: &mut Ui) {
 fn program(ui: &mut Ui, name: &str, path: &mut String) {
     ui.label(name);
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(path).hint_text(tr("settings-found-alone")).desired_width(270.0));
+        ui.add(egui::TextEdit::singleline(path).hint_text(tr("settings-found-alone")).desired_width(270.0f32.min(ui.available_width() - 110.0))).accessible_name(name);
         if ui.button(tr("cmd-browse")).clicked() {
             if let Some(found) = rfd::FileDialog::new().pick_file() {
                 *path = PathBuf::from(found).display().to_string();
@@ -464,7 +498,11 @@ mod tests {
         assert_eq!(command::key_of(&app, "tool-cone"), Some((Modifiers::NONE, Key::O)));
         assert!(app.tool != crate::app::Tool::Cone, "the key that is set does not run anything");
         press(&mut app, Modifiers::NONE, Key::O);
+        assert!(app.tool != crate::app::Tool::Cone, "nor does it behind the open window");
+        app.settings_form.open = false;
+        press(&mut app, Modifiers::NONE, Key::O);
         assert!(app.tool == crate::app::Tool::Cone);
+        open(&mut app);
         // The same key twice is said, and both are named.
         app.settings_form.waiting = Some("tool-prism");
         press(&mut app, Modifiers::NONE, Key::O);

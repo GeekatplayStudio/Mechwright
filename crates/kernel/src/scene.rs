@@ -35,6 +35,18 @@ pub struct Part {
     /// part and of the parts above it, the way a foot follows a thigh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<Id>,
+    /// The group it is listed under (see `PartGroup`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Id>,
+}
+
+/// Parts that belong together in the parts list: a gear set, a case and
+/// its board. It only names and gathers them; each part stays a part of
+/// its own, with its own shape, place and joints.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartGroup {
+    pub id: Id,
+    pub name: String,
 }
 
 impl Part {
@@ -180,12 +192,15 @@ pub struct Document {
     pub parts: Vec<Part>,
     pub joints: Vec<Joint>,
     pub links: Vec<Link>,
+    /// The groups parts are listed under. Files from before groups have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<PartGroup>,
     pub next_id: Id,
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), groups: Vec::new(), next_id: 1 }
     }
 }
 
@@ -245,8 +260,50 @@ impl Document {
             see_through: false,
             material: None,
             parent: None,
+            group: None,
         });
         id
+    }
+
+    /// The parts listed under a group, in the order of the parts.
+    pub fn members(&self, group: Id) -> Vec<Id> {
+        self.parts.iter().filter(|p| p.group == Some(group)).map(|p| p.id).collect()
+    }
+
+    /// List the given parts under one new group. Parts that were in another
+    /// group leave it. Returns the group, or `None` when no part exists.
+    pub fn group_parts(&mut self, ids: &[Id], name: &str) -> Option<Id> {
+        if !self.parts.iter().any(|p| ids.contains(&p.id)) {
+            return None;
+        }
+        let group = self.fresh_id();
+        for p in self.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+            p.group = Some(group);
+        }
+        self.groups.push(PartGroup { id: group, name: name.to_owned() });
+        self.tidy_groups();
+        Some(group)
+    }
+
+    /// Take the given parts out of their groups. The parts stay.
+    pub fn ungroup_parts(&mut self, ids: &[Id]) {
+        for p in self.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+            p.group = None;
+        }
+        self.tidy_groups();
+    }
+
+    /// Forget groups that no part is in, and memberships of groups that
+    /// are gone.
+    pub fn tidy_groups(&mut self) {
+        let parts = &self.parts;
+        self.groups.retain(|g| parts.iter().any(|p| p.group == Some(g.id)));
+        let groups = &self.groups;
+        for p in &mut self.parts {
+            if p.group.is_some_and(|g| !groups.iter().any(|x| x.id == g)) {
+                p.group = None;
+            }
+        }
     }
 
     pub fn remove(&mut self, ids: &[Id]) {
@@ -259,6 +316,7 @@ impl Document {
         let gone: Vec<Id> = self.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| j.id).collect();
         self.joints.retain(|j| !gone.contains(&j.id));
         self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
+        self.tidy_groups();
     }
 
     pub fn duplicate(&mut self, ids: &[Id], offset: [f64; 3]) -> Vec<Id> {
@@ -274,7 +332,21 @@ impl Document {
                 self.parts.push(p);
             }
         }
+        self.regroup_copies(ids, &out);
         out
+    }
+
+    /// A copy of one part of a group stays in that group. Copies of a whole
+    /// group become a group of their own, named after it.
+    fn regroup_copies(&mut self, from: &[Id], copies: &[Id]) {
+        for group in self.groups.clone() {
+            let members: Vec<Id> = self.parts.iter().filter(|p| p.group == Some(group.id) && !copies.contains(&p.id)).map(|p| p.id).collect();
+            if members.len() < 2 || !members.iter().all(|m| from.contains(m)) {
+                continue;
+            }
+            let twins: Vec<Id> = self.parts.iter().filter(|p| p.group == Some(group.id) && copies.contains(&p.id)).map(|p| p.id).collect();
+            self.group_parts(&twins, &format!("{} copy", group.name));
+        }
     }
 
     /// Combine parts into one. The first id is the body for `Subtract`.
@@ -298,9 +370,11 @@ impl Document {
         // What was attached to a member stays attached to the result, and
         // the result stays attached to what the body was attached to.
         let parent = members[0].parent.filter(|p| !ids.contains(p));
+        let group = members[0].group;
         let attached: Vec<Id> = self.parts.iter().filter(|p| !ids.contains(&p.id) && p.parent.is_some_and(|x| ids.contains(&x))).map(|p| p.id).collect();
         let joint = self.joints.iter().find(|j| j.part == members[0].id).cloned();
         let links = self.links.clone();
+        let groups = self.groups.clone();
         self.remove(ids);
         let id = self.add(Shape::Group { op, children }, Fill::Solid, anchor);
         if let Some(p) = self.part_mut(id) {
@@ -308,6 +382,12 @@ impl Document {
             p.color = color;
             p.material = material;
             p.parent = parent;
+            p.group = group;
+        }
+        // The result is listed where its body was, even when that group
+        // had no other part left.
+        if let Some(g) = groups.into_iter().find(|g| Some(g.id) == group && !self.groups.iter().any(|x| x.id == g.id)) {
+            self.groups.push(g);
         }
         for p in &mut self.parts {
             if attached.contains(&p.id) {
@@ -611,12 +691,23 @@ impl Document {
     pub fn separate(&mut self, id: Id) -> Vec<Id> {
         let Some(part) = self.part(id).cloned() else { return Vec::new() };
         let Shape::Group { children, .. } = part.shape else { return Vec::new() };
+        let group = self.groups.iter().find(|g| Some(g.id) == part.group).cloned();
         self.remove(&[id]);
         let base = part.transform.matrix();
-        children
+        let out: Vec<Id> = children
             .into_iter()
             .map(|c| self.add(c.shape, c.fill, to_transform(&(base * c.transform.matrix()))))
-            .collect()
+            .collect();
+        // What was listed under a group stays there when taken apart.
+        if let Some(g) = group {
+            if !self.groups.iter().any(|x| x.id == g.id) {
+                self.groups.push(g.clone());
+            }
+            for p in self.parts.iter_mut().filter(|p| out.contains(&p.id)) {
+                p.group = Some(g.id);
+            }
+        }
+        out
     }
 
     pub fn joint_of(&self, part: Id) -> Option<&Joint> {

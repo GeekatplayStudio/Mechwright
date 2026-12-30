@@ -3,6 +3,7 @@
 //! step a frame. Nothing here runs unless that variable is set.
 //!
 //!   tool rect | move X Y | down | up | alt on | alt off | shift on | wait N
+//!   goto NAME [ACROSS DOWN]   (to a thing by its name, wherever it is now)
 //!   log TEXT   (appends TEXT and the state of the drawing to FILE.log)
 
 use std::sync::Mutex;
@@ -15,6 +16,8 @@ struct Play {
     steps: Vec<String>,
     next: usize,
     wait: u32,
+    /// Frames a `goto` has waited for its thing to be drawn.
+    patience: u32,
     at: Pos2,
     mods: Modifiers,
     log: std::path::PathBuf,
@@ -28,7 +31,7 @@ pub fn start() {
     let steps = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_owned).collect();
     let log = path.with_extension("log");
     let _ = std::fs::remove_file(&log);
-    *PLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Play { steps, next: 0, wait: 0, at: Pos2::ZERO, mods: Modifiers::NONE, log });
+    *PLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Play { steps, next: 0, wait: 0, patience: 0, at: Pos2::ZERO, mods: Modifiers::NONE, log });
 }
 
 /// Put the next step of the script into this frame's input.
@@ -37,6 +40,8 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
     let Some(play) = guard.as_mut() else { return };
     ctx.request_repaint();
     raw.focused = true;
+    // The hand on the real mouse and keyboard is busy with something else.
+    raw.events.clear();
     if play.wait > 0 {
         play.wait -= 1;
         return;
@@ -66,6 +71,25 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             if n.len() == 2 {
                 play.at = Pos2::new(n[0], n[1]);
                 raw.events.push(Event::PointerMoved(play.at));
+            }
+        }
+        // Go to a thing by its name, wherever it is now: goto view 0.4 0.6
+        // (the view in use, across and down), goto solid, goto start-box
+        "goto" => {
+            let name = words.get(1).copied().unwrap_or("");
+            let n: Vec<f32> = words.iter().skip(2).filter_map(|w| w.parse().ok()).collect();
+            let rect = if name == "view" { Some(app.view_rects[app.active_view]) } else { crate::start::spot(ctx, name) };
+            if let Some(rect) = rect {
+                play.at = rect.min + rect.size() * egui::Vec2::new(n.first().copied().unwrap_or(0.5), n.get(1).copied().unwrap_or(0.5));
+                raw.events.push(Event::PointerMoved(play.at));
+                play.patience = 0;
+            } else if play.patience < 120 {
+                // Not drawn yet: the same step again in the next frame.
+                play.patience += 1;
+                play.next -= 1;
+            } else {
+                play.patience = 0;
+                let _ = std::fs::OpenOptions::new().create(true).append(true).open(&play.log).and_then(|mut f| std::io::Write::write_all(&mut f, format!("goto {name}: not there\n").as_bytes()));
             }
         }
         "down" | "up" => raw.events.push(Event::PointerButton { pos: play.at, button: PointerButton::Primary, pressed: words[0] == "down", modifiers: play.mods }),
@@ -141,9 +165,11 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 raw.events.push(Event::PointerMoved(play.at));
             }
         }
-        "alt" | "shift" => {
+        "alt" | "shift" | "ctrl" => {
             if words[0] == "alt" {
                 play.mods.alt = on;
+            } else if words[0] == "ctrl" {
+                (play.mods.ctrl, play.mods.command) = (on, on);
             } else {
                 play.mods.shift = on;
             }
@@ -165,6 +191,8 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             }
         }
         "select" => app.selection = words[1..].iter().filter_map(|w| w.parse::<usize>().ok()).filter_map(|n| app.doc.parts.get(n)).map(|p| p.id).collect(),
+        // Type into the shape being drawn: type 40/2
+        "type" => raw.events.extend(words[1..].join(" ").chars().map(|c| Event::Text(c.to_string()))),
         "wait" => play.wait = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1),
         "log" => {
             let draft = match &app.draft {
@@ -175,7 +203,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
             let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
-            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | print {:?} | bounds {size} | last {last}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.print.verdict());
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | print {:?} | bounds {size} | last {last} | {}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.print.verdict(), crate::start::describe(app));
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
                 let _ = f.write_all(line.as_bytes());

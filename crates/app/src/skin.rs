@@ -199,6 +199,22 @@ impl Skin {
         mix(self.accent, Color32::WHITE, 0.16)
     }
 
+    /// The ring around the control that has the keys. It lies outside the
+    /// control, on the panel, the card or the view.
+    #[must_use]
+    pub fn focus_ring(&self) -> Stroke {
+        Stroke::new(2.0, self.accent_2)
+    }
+
+    /// How much of a control that cannot be used is let through.
+    pub const DISABLED: f32 = 0.55;
+
+    /// Text of a control that cannot be used, as it comes out on `under`.
+    #[must_use]
+    pub fn disabled_text(&self, under: Color32) -> Color32 {
+        mix(under, self.text, Self::DISABLED)
+    }
+
     /// Line around the current frame and other chosen pictures.
     #[must_use]
     pub const fn ring(&self) -> Color32 {
@@ -258,7 +274,13 @@ impl Skin {
             self.spacing(style);
             self.fonts(style);
             style.visuals = self.visuals();
-            style.animation_time = if animate { 0.16 } else { 0.0 };
+            // Nothing moves for longer than this, and nothing at all for
+            // someone who has asked the system for less movement.
+            let animate = animate && !crate::access::calm();
+            style.animation_time = if animate { 0.15 } else { 0.0 };
+            if !animate {
+                style.scroll_animation = egui::style::ScrollAnimation::none();
+            }
         });
     }
 
@@ -315,6 +337,7 @@ impl Skin {
             active: state(self.hover, on, self.text),
             open: state(self.hover, on, self.text),
         };
+        v.disabled_alpha = Self::DISABLED;
         v.selection.bg_fill = mix(self.elevated, self.accent, if self.dark { 0.26 } else { 0.3 });
         v.selection.stroke = Stroke::new(1.5, self.text);
         v.override_text_color = None;

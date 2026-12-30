@@ -380,3 +380,49 @@ fn files_for_printing_have_no_triangles_without_area() {
     assert_eq!(out.slivers(gp_kernel::Solid::PRINT_TOLERANCE), 0);
     let _: &TriMesh = &out;
 }
+
+#[test]
+fn groups_gather_parts_and_follow_them() {
+    let mut doc = Document::default();
+    let ids: Vec<_> = (0..4).map(|i| doc.add(Shape::Box { size: [10.0; 3] }, Fill::Solid, Transform::at([f64::from(i) * 20.0, 0.0, 0.0]))).collect();
+    let set = doc.group_parts(&ids[..3], "Gear set").unwrap();
+    assert_eq!(doc.members(set), ids[..3]);
+    assert!(doc.group_parts(&[999], "nothing").is_none() && doc.groups.len() == 1);
+    // Saved and read back; a file without groups says nothing about them.
+    let text = doc.to_json().unwrap();
+    assert_eq!(Document::from_json(&text).unwrap(), doc);
+    let mut plain = doc.clone();
+    plain.ungroup_parts(&ids);
+    assert!(plain.groups.is_empty() && !plain.to_json().unwrap().contains("group"));
+    // A copy of one part stays in the group; a copy of all of it is a new group.
+    let one = doc.duplicate(&ids[..1], [0.0; 3]);
+    assert_eq!(doc.part(one[0]).unwrap().group, Some(set));
+    doc.remove(&one);
+    let twins = doc.duplicate(&ids[..3], [0.0; 3]);
+    let other = doc.part(twins[0]).unwrap().group.unwrap();
+    assert!(other != set && doc.members(other) == twins && doc.members(set) == ids[..3]);
+    assert_eq!(doc.groups.iter().find(|g| g.id == other).unwrap().name, "Gear set copy");
+    // Joining two of them leaves the result in the group; taking it apart too.
+    let joined = doc.combine(&ids[..2], BoolOp::Add).unwrap();
+    assert_eq!(doc.part(joined).unwrap().group, Some(set));
+    let apart = doc.separate(joined);
+    assert!(apart.iter().all(|id| doc.part(*id).unwrap().group == Some(set)));
+    // A group goes with its last part, and the name is free again.
+    let all = doc.members(set);
+    doc.remove(&all);
+    assert!(doc.groups.iter().all(|g| g.id != set) && doc.groups.len() == 1);
+    // A part that names a group that is gone is simply not in one.
+    doc.groups.clear();
+    doc.tidy_groups();
+    assert!(doc.parts.iter().all(|p| p.group.is_none()));
+}
+
+/// A project saved before groups existed still opens.
+#[test]
+fn files_from_before_groups_still_open() {
+    let old = r#"{"version":1,"parts":[{"id":1,"name":"Box 1","shape":{"Box":{"size":[10.0,10.0,10.0]}},"fill":"Solid","transform":{"pos":[0.0,0.0,0.0],"rot_deg":[0.0,0.0,0.0]},"color":[185,190,198],"visible":true}],"joints":[],"links":[],"next_id":2}"#;
+    let doc = Document::from_json(old).unwrap();
+    assert!(doc.groups.is_empty() && doc.parts[0].group.is_none());
+    let demo = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/demo.gpb")).unwrap();
+    assert!(Document::from_json(&demo).unwrap().groups.is_empty());
+}

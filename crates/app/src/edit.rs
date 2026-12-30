@@ -83,6 +83,21 @@ struct AreaDrag {
     add: bool,
 }
 
+/// The word that a part has just become free-form.
+struct FreeForm {
+    part: Id,
+    /// What to say, by its key.
+    text: &'static str,
+    /// Where it stands, once the pointer has been let go.
+    at: Option<Pos2>,
+    /// How many changes there had been when it happened.
+    changes: u64,
+    until: f64,
+}
+
+/// How long the word about a free-form part stays when it is left alone.
+const NOTE_SECONDS: f64 = 12.0;
+
 pub struct State {
     pub kind: ElementKind,
     pub selected: Vec<Element>,
@@ -103,11 +118,12 @@ pub struct State {
     pub typed_move: [f64; 3],
     pub typed_turn: [f64; 3],
     pub typed_scale: [f64; 3],
+    note: Option<FreeForm>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { kind: ElementKind::Edge, selected: Vec::new(), hover: None, mesh: None, drag: None, gizmo: None, gizmo_hover: None, area: None, size: 1.0, segments: 6, distance: 2.0, inset: 0.0, typed_move: [0.0; 3], typed_turn: [0.0; 3], typed_scale: [1.0; 3] }
+        State { kind: ElementKind::Edge, selected: Vec::new(), hover: None, mesh: None, drag: None, gizmo: None, gizmo_hover: None, area: None, size: 1.0, segments: 6, distance: 2.0, inset: 0.0, typed_move: [0.0; 3], typed_turn: [0.0; 3], typed_scale: [1.0; 3], note: None }
     }
 }
 
@@ -167,8 +183,13 @@ fn element_points(mesh: &EditMesh, e: Element) -> Vec<DVec3> {
 /// Store an edited mesh in the document and keep it as the working copy.
 fn store(app: &mut App, mesh: EditMesh) {
     let Some((id, key, _)) = app.edit.mesh.take() else { return };
+    let lost = app.doc.part(id).and_then(|p| loss(&p.shape));
     if app.doc.set_mesh(id, mesh.clone()).is_ok() {
         app.edit.mesh = Some((id, key, mesh));
+        // The first change is the one that costs the part its sizes.
+        if let Some(text) = lost {
+            app.edit.note = Some(FreeForm { part: id, text, at: None, changes: app.changes(), until: 0.0 });
+        }
     }
 }
 
@@ -350,13 +371,15 @@ fn sharp(mesh: &EditMesh, edge: u32) -> bool {
     mesh.edges().get(edge as usize).is_some_and(|e| (e.dihedral_deg - 180.0).abs() >= SOFT_DEG)
 }
 
-/// The settings of edit mode, shown in the options bar.
+/// What edit mode shows in the options bar: the three kinds of thing to
+/// pick. Everything that is done to them is in Properties.
 pub fn options(app: &mut App, ui: &mut Ui) {
     let skin = app.skin.clone();
     for (kind, key, glyph, n) in [(ElementKind::Vertex, "edit-points", icon::DOT_OUTLINE, 1), (ElementKind::Edge, "edit-edges", icon::LINE_SEGMENT, 2), (ElementKind::Face, "edit-faces", icon::SQUARE, 3)] {
         let active = app.edit.kind == kind;
         let text = RichText::new(format!("{glyph}  {}", tr(key))).color(if active { skin.accent_2 } else { skin.muted });
         let response = ui.add(egui::Button::new(text).frame(false)).on_hover_text(format!("({n})"));
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, tr(key)));
         if active {
             ui.painter().hline(response.rect.x_range(), response.rect.bottom() + 2.0, Stroke::new(2.0, skin.accent));
         }
@@ -364,74 +387,103 @@ pub fn options(app: &mut App, ui: &mut Ui) {
             apply(app, Op::Kind(kind));
         }
     }
-    ui.separator();
+}
+
+/// What is picked, in a few words: how to pick when nothing is, the
+/// length of an edge, the area of a face.
+fn picked(app: &App) -> String {
     let count = app.edit.selected.len();
-    match app.edit.kind {
-        ElementKind::Edge => {
-            ui.label(tr("edit-size"));
-            mm(ui, &mut app.edit.size);
-            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::POLYGON, tr("edit-chamfer")))).on_hover_text(tr("edit-chamfer-hint")).on_disabled_hover_text(tr("why-edit-edges")).clicked() {
-                apply(app, Op::Chamfer);
-            }
-            if ui.add_enabled(count > 0, egui::Button::new(format!("{}  {}", icon::CIRCLE_NOTCH, tr("edit-fillet")))).on_hover_text(tr("edit-fillet-hint")).on_disabled_hover_text(tr("why-edit-edges")).clicked() {
-                apply(app, Op::Fillet);
-            }
-            ui.add(egui::DragValue::new(&mut app.edit.segments).range(1..=32).prefix("× ")).on_hover_text(tr("edit-segments-hint"));
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::SPLIT_HORIZONTAL, tr("edit-split")))).on_hover_text(tr("edit-split-hint")).on_disabled_hover_text(tr("why-edit-one-edge")).clicked() {
-                apply(app, Op::SplitEdge);
-            }
-        }
-        ElementKind::Face => {
-            ui.label(tr("edit-distance"));
-            mm(ui, &mut app.edit.distance);
-            ui.label(tr("edit-inset")).on_hover_text(tr("edit-inset-hint"));
-            mm(ui, &mut app.edit.inset);
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_UP, tr("edit-pull")))).on_disabled_hover_text(tr("why-edit-one-face")).clicked() {
-                apply(app, Op::PushPull(true));
-            }
-            if ui.add_enabled(count == 1, egui::Button::new(format!("{}  {}", icon::ARROW_FAT_LINES_DOWN, tr("edit-push")))).on_disabled_hover_text(tr("why-edit-one-face")).clicked() {
-                apply(app, Op::PushPull(false));
-            }
-        }
-        ElementKind::Vertex => {}
-    }
-    ui.separator();
-    let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return };
-    let note = match (count, app.edit.selected.first().and_then(|e| mesh.element_info(*e))) {
+    let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return String::new() };
+    match (count, app.edit.selected.first().and_then(|e| mesh.element_info(*e))) {
         (0, _) => tr("edit-hint"),
         (1, Some(ElementInfo::Edge { length, dihedral_deg, .. })) => trf("edit-info-edge", &[&format!("{length:.2}"), &format!("{dihedral_deg:.0}")]),
         (1, Some(ElementInfo::Face { area, .. })) => trf("edit-info-face", &[&format!("{area:.2}")]),
         (1, Some(ElementInfo::Vertex { position })) => format!("{:.2}, {:.2}, {:.2}", position.x, position.y, position.z),
         _ => trf("edit-info-count", &[&count]),
-    };
-    ui.label(RichText::new(note).color(skin.muted));
+    }
 }
 
-/// Edit mode in the Properties panel: the same commands as the bar, and
-/// the gizmo's moves as typed numbers.
+/// A button of the panel that is grey, with the reason, until `ready`.
+fn op_button(app: &mut App, ui: &mut Ui, ready: bool, glyph: &str, key: &str, hint: &str, why: &str, op: Op) {
+    let mut button = ui.add_enabled(ready, egui::Button::new(format!("{glyph}  {}", tr(key)))).on_disabled_hover_text(tr(why));
+    if !hint.is_empty() {
+        button = button.on_hover_text(tr(hint));
+    }
+    if button.clicked() {
+        apply(app, op);
+    }
+}
+
+/// Edit mode in the Properties panel, in place of the part's own numbers:
+/// the way back to the whole part, what is picked, and all that can be
+/// done to it.
 pub fn panel(app: &mut App, ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| options(app, ui));
-    ui.add_space(6.0);
+    let skin = app.skin.clone();
+    if ui.button(format!("{}  {}", icon::ARROW_LEFT, tr("edit-back"))).on_hover_text(tr("edit-back-hint")).clicked() {
+        app.toggle_mode();
+        return;
+    }
+    if let Some(name) = app.focus.and_then(|id| app.doc.part(id)).map(|p| p.name.clone()) {
+        ui.label(RichText::new(name).strong());
+    }
+    ui.label(RichText::new(picked(app)).color(skin.muted));
+    ui.add_space(4.0);
+    let count = app.edit.selected.len();
+    match app.edit.kind {
+        ElementKind::Edge => {
+            egui::Grid::new("edit_edges").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.label(RichText::new(tr("edit-size")).weak());
+                mm(ui, &mut app.edit.size);
+                ui.end_row();
+                ui.label(RichText::new(tr("label-segments")).weak());
+                ui.add(crate::number::plain(&mut app.edit.segments).range(1..=32)).on_hover_text(tr("edit-segments-hint"));
+                ui.end_row();
+            });
+            ui.horizontal_wrapped(|ui| {
+                op_button(app, ui, count > 0, icon::POLYGON, "edit-chamfer", "edit-chamfer-hint", "why-edit-edges", Op::Chamfer);
+                op_button(app, ui, count > 0, icon::CIRCLE_NOTCH, "edit-fillet", "edit-fillet-hint", "why-edit-edges", Op::Fillet);
+            });
+            ui.horizontal_wrapped(|ui| {
+                op_button(app, ui, count == 1, icon::SPLIT_HORIZONTAL, "edit-split", "edit-split-hint", "why-edit-one-edge", Op::SplitEdge);
+                op_button(app, ui, count > 0, icon::LINE_SEGMENTS, "edit-run", "", "why-edit-edges", Op::SelectRun);
+            });
+        }
+        ElementKind::Face => {
+            egui::Grid::new("edit_faces").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.label(RichText::new(tr("edit-distance")).weak());
+                mm(ui, &mut app.edit.distance);
+                ui.end_row();
+                ui.label(RichText::new(tr("edit-inset")).weak()).on_hover_text(tr("edit-inset-hint"));
+                mm(ui, &mut app.edit.inset).on_hover_text(tr("edit-inset-hint"));
+                ui.end_row();
+            });
+            ui.horizontal_wrapped(|ui| {
+                op_button(app, ui, count == 1, icon::ARROW_FAT_LINES_UP, "edit-pull", "", "why-edit-one-face", Op::PushPull(true));
+                op_button(app, ui, count == 1, icon::ARROW_FAT_LINES_DOWN, "edit-push", "", "why-edit-one-face", Op::PushPull(false));
+            });
+        }
+        ElementKind::Vertex => {}
+    }
+    ui.add_space(8.0);
+    // The gizmo's moves as typed numbers: three in a row when they fit.
+    let gap = ui.spacing().item_spacing.x;
+    let each = ((ui.available_width() - gap * 3.0) / 3.0).min(110.0);
     let field = |ui: &mut Ui, v: &mut [f64; 3], suffix: &str, speed: f64, low: f64| {
-        for (i, name) in ["X", "Y", "Z"].iter().enumerate() {
-            ui.add(egui::DragValue::new(&mut v[i]).speed(speed).range(low..=100_000.0).max_decimals(3).prefix(format!("{name} ")).suffix(suffix));
-        }
+        let mut three = |ui: &mut Ui, width: f32| {
+            for (i, name) in ["X", "Y", "Z"].iter().enumerate() {
+                ui.add_sized([width, crate::skin::CONTROL], crate::number::in_unit(&mut v[i], suffix).speed(speed).range(low..=100_000.0).max_decimals(3).prefix(format!("{name} ")).suffix(suffix));
+            }
+        };
+        if each >= 58.0 { drop(ui.horizontal(|ui| three(ui, each))) } else { three(ui, ui.available_width().min(160.0)) }
     };
-    egui::Grid::new("edit_typed").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-        ui.label(RichText::new(tr("edit-typed-move")).weak());
-        ui.horizontal(|ui| field(ui, &mut app.edit.typed_move, "", 0.1, -100_000.0));
-        ui.end_row();
-        ui.label(RichText::new(tr("edit-typed-turn")).weak());
-        ui.horizontal(|ui| field(ui, &mut app.edit.typed_turn, "°", 1.0, -360.0));
-        ui.end_row();
-        ui.label(RichText::new(tr("edit-typed-scale")).weak());
-        ui.horizontal(|ui| field(ui, &mut app.edit.typed_scale, "×", 0.01, 0.01));
-        ui.end_row();
-    });
-    ui.horizontal(|ui| {
-        if ui.add_enabled(!app.edit.selected.is_empty(), egui::Button::new(format!("{}  {}", icon::ARROWS_OUT_CARDINAL, tr("edit-apply-typed")))).on_hover_text(tr("edit-apply-typed-hint")).on_disabled_hover_text(tr("why-edit-any")).clicked() {
-            apply(app, Op::Typed);
-        }
+    ui.label(RichText::new(tr("edit-typed-move")).weak().small());
+    field(ui, &mut app.edit.typed_move, "", 0.1, -100_000.0);
+    ui.label(RichText::new(tr("edit-typed-turn")).weak().small());
+    field(ui, &mut app.edit.typed_turn, "°", 1.0, -360.0);
+    ui.label(RichText::new(tr("edit-typed-scale")).weak().small());
+    field(ui, &mut app.edit.typed_scale, "×", 0.01, 0.01);
+    ui.horizontal_wrapped(|ui| {
+        op_button(app, ui, count > 0, icon::ARROWS_OUT_CARDINAL, "edit-apply-typed", "edit-apply-typed-hint", "why-edit-any", Op::Typed);
         if ui.button(tr("edit-typed-reset")).clicked() {
             app.edit.typed_move = [0.0; 3];
             app.edit.typed_turn = [0.0; 3];
@@ -441,8 +493,65 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     ui.label(RichText::new(tr("edit-copy-hint")).weak().small());
 }
 
-/// The number keys switch between points, edges and faces.
+/// What the part loses when it becomes free-form, as the text to say it
+/// with. None when it had no sizes of its own to lose.
+fn loss(shape: &Shape) -> Option<&'static str> {
+    match shape {
+        Shape::Mesh(_) | Shape::Fixed(_) => None,
+        Shape::Group { .. } => Some("edit-free-combined"),
+        s if crate::panels::has_box_sizes(s) => Some("edit-free"),
+        _ => Some("edit-free-sizes"),
+    }
+}
+
+/// Say, once and where the pointer is, that an edit has turned a sized
+/// part into a free-form one, with the way back in the message. It goes
+/// when it is undone, at the next change, or after a while.
+fn free_form_note(app: &mut App, ctx: &egui::Context) {
+    let Some(mut note) = app.edit.note.take() else { return };
+    let free = app.doc.part(note.part).is_some_and(|p| matches!(p.shape, Shape::Mesh(_)));
+    if app.focus != Some(note.part) || !free || app.changes() > note.changes + 1 {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    let Some(at) = note.at else {
+        // Not in the way of the hand: it comes when the button is let go.
+        if !ctx.input(|i| i.pointer.any_down()) {
+            note.at = Some(ctx.pointer_latest_pos().unwrap_or(app.view_rects[app.active_view.min(3)].center()));
+            note.until = now + NOTE_SECONDS;
+            ctx.request_repaint();
+        }
+        app.edit.note = Some(note);
+        return;
+    };
+    let skin = app.skin.clone();
+    let (mut undo, mut close) = (false, false);
+    let area = egui::Area::new(egui::Id::unique("edit-free-form")).order(egui::Order::Foreground).fixed_pos(at + egui::vec2(14.0, 14.0)).constrain(true).show(ctx, |ui| {
+        egui::Frame::new().fill(skin.elevated).stroke(Stroke::new(1.0, skin.accent_2)).corner_radius(skin.panel_radius).inner_margin(egui::Margin::symmetric(12, 10)).shadow(skin.cast(crate::skin::Depth::Float)).show(ui, |ui| {
+            ui.set_max_width(300.0);
+            ui.label(tr(note.text));
+            ui.horizontal(|ui| {
+                undo = ui.button(format!("{}  {}", icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo"))).clicked();
+                close = ui.button(tr("edit-free-keep")).clicked();
+            });
+        });
+    });
+    // It stays while it is being read.
+    if area.response.contains_pointer() {
+        note.until = note.until.max(now + 3.0);
+    }
+    if undo {
+        app.undo();
+    } else if !close && now < note.until {
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        app.edit.note = Some(note);
+    }
+}
+
+/// Once a frame in edit mode: the number keys switch between points, edges
+/// and faces, and the word about a part that became free-form is shown.
 pub fn keys(app: &mut App, ui: &Ui) {
+    free_form_note(app, ui.ctx());
     if ui.ctx().egui_wants_keyboard_input() {
         return;
     }
@@ -678,7 +787,12 @@ fn gizmo(app: &mut App, ui: &Ui, rect: Rect, cam: &Camera, response: &egui::Resp
 pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response, at: Pos2) {
     let Some(world) = pose(app) else { return };
     let cam = app.views[index];
-    if gizmo(app, ui, rect, &cam, response, at, world) {
+    // Its handles are only in the view being worked in, and the press that
+    // comes to another view takes none that was not seen yet.
+    let shown = crate::viewport::marks_in(app, index) && app.view_woke.is_none();
+    if !shown && !dragging(app) {
+        app.edit.gizmo_hover = None;
+    } else if gizmo(app, ui, rect, &cam, response, at, world) {
         return;
     }
     let (shift, ctrl) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
@@ -898,7 +1012,7 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         mark(h, skin.accent_2, false);
     }
     // The gizmo of what is selected: arrows move, rings turn, squares stretch.
-    if let Some((pivot, len, many)) = gizmo_frame(app, cam, rect) {
+    if let Some((pivot, len, many)) = gizmo_frame(app, cam, rect).filter(|_| crate::viewport::marks_in(app, index)) {
         let active = s.gizmo.as_ref().map(|d| (d.grip, d.axis)).or(s.gizmo_hover);
         let look = |grip: Grip, axis: usize| {
             let lit = active == Some((grip, axis));
@@ -967,4 +1081,92 @@ pub fn escape(app: &mut App) -> bool {
     }
     app.edit.selected.clear();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::tests::app;
+    use serde_json::json;
+
+    /// Build the parts and read the one in focus as a mesh, as a frame does.
+    fn settle(app: &mut App, ctx: &egui::Context) {
+        let options = crate::model::DrawOptions { preview: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: app.focus, show_grid: false, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors: crate::mix_grid(&app.skin) };
+        app.scene.refresh(&app.doc, &app.fonts, &options);
+        sync(app);
+        ctx.run_ui(egui::RawInput::default(), |ui| keys(app, ui)).textures_delta.clear();
+        app.end_frame(ctx);
+    }
+
+    fn lift_a_face(app: &mut App) {
+        app.edit.kind = ElementKind::Face;
+        app.edit.selected = vec![Element::Face(0)];
+        app.edit.typed_move = [0.0, 0.0, 1.0];
+        apply(app, Op::Typed);
+    }
+
+    #[test]
+    fn the_first_edit_says_once_that_the_part_is_free_form() {
+        let (mut app, ctx) = app("freeform");
+        app.run_command("add_box", json!({"width": 20, "depth": 20, "height": 10})).unwrap();
+        let id = app.doc.parts[0].id;
+        app.end_frame(&ctx);
+        app.enter_edit(id);
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.is_none(), "looking is not changing");
+        lift_a_face(&mut app);
+        assert!(matches!(app.doc.part(id).unwrap().shape, Shape::Mesh(_)));
+        assert_eq!(app.edit.note.as_ref().map(|n| n.text), Some("edit-free"), "a box loses width, depth and height");
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.as_ref().is_some_and(|n| n.at.is_some()), "it is shown once the hand is off the mouse");
+        // The next change is not a conversion: nothing new is said, and the old word goes.
+        lift_a_face(&mut app);
+        settle(&mut app, &ctx);
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.is_none());
+        // Undo, from the message or by key, gives the sizes back.
+        app.undo();
+        app.undo();
+        assert!(matches!(app.doc.part(id).unwrap().shape, Shape::Box { .. }));
+        settle(&mut app, &ctx);
+        lift_a_face(&mut app);
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.is_some(), "a new conversion is said again");
+        app.undo();
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.is_none(), "undone, there is nothing to say");
+        // Other shapes are told about what they lose.
+        assert_eq!(loss(&Shape::Sphere { radius: 5.0, segments: 16 }), Some("edit-free-sizes"));
+        assert_eq!(loss(&app.doc.part(id).unwrap().shape), Some("edit-free"));
+        // Leaving Edit mode takes the word away.
+        lift_a_face(&mut app);
+        app.toggle_mode();
+        settle(&mut app, &ctx);
+        assert!(app.edit.note.is_none());
+    }
+
+    #[test]
+    fn edit_mode_is_drawn_in_properties_and_only_kinds_in_the_bar() {
+        let (mut app, ctx) = app("editpanel");
+        app.run_command("add_box", json!({"width": 20, "depth": 20, "height": 10})).unwrap();
+        let id = app.doc.parts[0].id;
+        app.enter_edit(id);
+        settle(&mut app, &ctx);
+        for language in ["en", "ru"] {
+            app.set_language(language);
+            for kind in [ElementKind::Vertex, ElementKind::Edge, ElementKind::Face] {
+                apply(&mut app, Op::Kind(kind));
+                for width in [150.0, 340.0] {
+                    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 1200.0))), ..Default::default() };
+                    ctx.run_ui(input, |ui| {
+                        ui.horizontal(|ui| options(&mut app, ui));
+                        panel(&mut app, ui);
+                    })
+                    .textures_delta
+                    .clear();
+                }
+            }
+        }
+        assert_eq!(app.mode, crate::app::Mode::Edit);
+    }
 }

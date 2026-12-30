@@ -56,6 +56,13 @@ pub struct Pie {
     home: egui::ViewportId,
 }
 
+/// Open the ring by key, in the middle of the view that has the keys.
+pub fn open_by_key(app: &mut App, ctx: &egui::Context) {
+    let view = app.view_rects[app.active_view];
+    let at = if view.is_positive() { view.center() } else { ctx.content_rect().center() };
+    open(app, at, ctx.input(|i| i.time), ctx.viewport_id());
+}
+
 fn item(icon: &'static str, key: &str, action: Action) -> Item {
     Item { icon, label: tr(key), action, why: None, active: false }
 }
@@ -104,10 +111,11 @@ fn situation(app: &App) -> (Ring, Vec<Item>, String) {
     }
     let (up, right, left) = if n == 1 { ("mode-edit", "turn-z", "edit-hide") } else { ("bool-union", "bool-subtract", "bool-intersect") };
     let ring = [place(up), place("edit-duplicate"), place(right), place("tool-drop"), Some(more()), place("edit-delete"), place(left), place("view-fit")];
-    let mut rest = list(&["tool-select", "tool-lasso", "mode-edit", "edit-hide", "edit-isolate", "edit-lock", "edit-see-through", "bool-separate"]);
+    let mut rest = list(&["tool-select", "tool-lasso", "mode-edit", "edit-rename", "edit-hide", "edit-isolate", "edit-lock", "edit-see-through", "bool-separate"]);
     if n >= 2 {
-        rest.extend(list(&["modify-snap", "modify-cut-clearance"]));
+        rest.extend(list(&["modify-group", "modify-snap", "modify-cut-clearance"]));
     }
+    rest.extend(list(&["modify-ungroup"]));
     rest.extend(list(&["turn-x", "turn-y", "turn-z", "mirror-x", "mirror-y", "mirror-z", "props-copies-make", "modify-circle"]));
     if n == 1 {
         rest.extend(list(&["modify-cut-plane", "joint-add-hinge", "joint-add-slider"]));
@@ -120,6 +128,19 @@ fn situation(app: &App) -> (Ring, Vec<Item>, String) {
 pub fn open(app: &mut App, at: Pos2, time: f64, home: egui::ViewportId) {
     let (ring, more, scope) = situation(app);
     app.pie = Some(Pie { center: at, ring, more, listing: false, scope, opened_at: time, home });
+}
+
+/// The ring's commands as a list, for where there is no room to aim: a
+/// row of the parts list.
+pub fn open_list(app: &mut App, at: Pos2, time: f64, home: egui::ViewportId) {
+    let (ring, rest, scope) = situation(app);
+    let mut more: Vec<Item> = ring.into_iter().flatten().filter(|it| it.action != Action::More).collect();
+    for it in rest {
+        if !more.iter().any(|m| m.action == it.action) {
+            more.push(it);
+        }
+    }
+    app.pie = Some(Pie { center: at, ring: Default::default(), more, listing: true, scope, opened_at: time, home });
 }
 
 fn run(app: &mut App, action: Action, ctx: &egui::Context) {
@@ -188,8 +209,9 @@ fn ring(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
     let Some(pie) = &app.pie else { return };
     let skin = &app.skin;
     let now = ctx.input(|i| i.time);
-    // Grows from half size over a fifth of a second.
-    let t = (((now - pie.opened_at) / 0.2) as f32).clamp(0.0, 1.0);
+    // Grows from half size in a moment; not at all for someone who has
+    // asked the system for less movement.
+    let t = if crate::access::calm() { 1.0 } else { (((now - pie.opened_at) / 0.15) as f32).clamp(0.0, 1.0) };
     let grow = 0.5 + 0.5 * (1.0 - (1.0 - t).powi(3));
     if t < 1.0 {
         ctx.request_repaint();
@@ -200,9 +222,10 @@ fn ring(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
     let pointer = ctx.pointer_hover_pos().map(|p| p - center);
     let aimed = pointer.and_then(towards);
 
-    egui::Area::new(egui::Id::unique("pie-menu")).order(egui::Order::Foreground).fixed_pos(Pos2::ZERO).interactable(true).show(ctx, |ui| {
-        // The whole circle listens, so that a direction is enough.
-        let response = ui.interact(egui::Rect::from_center_size(center, Vec2::splat(REACH * 2.0)), egui::Id::unique("pie-area"), Sense::click());
+    egui::Area::new(egui::Id::unique("pie-menu")).order(egui::Order::Foreground).fixed_pos(Pos2::ZERO).interactable(true).show(ctx, |ui| crate::access::kept(ui, "ring", |ui| {
+        // The whole circle listens, so that a direction is enough. The keys
+        // stop on the commands themselves.
+        let response = ui.interact(egui::Rect::from_center_size(center, Vec2::splat(REACH * 2.0)), egui::Id::unique("pie-area"), Sense::CLICK);
         let painter = ui.painter().clone();
         painter.circle_stroke(center, RADIUS * grow, Stroke::new(1.0, crate::skin::faded(skin.border, 0.6)));
         for (i, it) in pie.ring.iter().enumerate() {
@@ -211,7 +234,20 @@ fn ring(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
             let out = Vec2::angled(angle);
             let pos = center + out * RADIUS * grow;
             let enabled = it.why.is_none();
-            let hot = aimed == Some(i);
+            // Each command is a stop for Tab and the arrows, with its name
+            // and, when it cannot be used, the reason.
+            let stop = ui.interact(egui::Rect::from_center_size(pos, Vec2::splat(BUTTON)), egui::Id::unique(("pie-item", i)), if enabled { Sense::click() } else { Sense::focusable_noninteractive() });
+            stop.widget_info(|| {
+                let name = match &it.why {
+                    Some(why) => format!("{}. {why}", it.label),
+                    None => it.label.clone(),
+                };
+                egui::WidgetInfo::selected(egui::Role::MenuItem, enabled, it.active, name)
+            });
+            if stop.clicked() && enabled {
+                *chosen = Some(it.action);
+            }
+            let hot = aimed == Some(i) || stop.has_focus();
             let size = if hot && enabled { BUTTON * 1.1 } else { BUTTON } * grow / 2.0;
             let (fill, ink) = if hot && enabled {
                 (skin.accent, skin.on_accent)
@@ -263,7 +299,7 @@ fn ring(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
                 None => *close = true,
             }
         }
-    });
+    }));
     // A press outside closes it.
     if t > 0.3 && ctx.input(|i| i.pointer.any_pressed()) && pointer.is_some_and(|p| p.length() > REACH) {
         *close = true;
@@ -278,7 +314,7 @@ fn list(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
     let tall = (pie.more.len() as f32 * 36.0 + 70.0).min(room.height() - 40.0);
     let at = Pos2::new(pie.center.x.min(room.right() - 260.0), pie.center.y.min(room.bottom() - tall - 10.0)).max(room.min + Vec2::splat(10.0));
     let area = egui::Area::new(egui::Id::unique("pie-more")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-        skin.window().show(ui, |ui| {
+        skin.window().show(ui, |ui| crate::access::kept(ui, "ring-more", |ui| {
             ui.set_width(220.0);
             ui.label(RichText::new(&pie.scope).small().color(skin.muted));
             egui::ScrollArea::vertical().min_scrolled_height(tall - 60.0).max_height(tall - 60.0).show(ui, |ui| {
@@ -295,8 +331,9 @@ fn list(app: &App, ctx: &egui::Context, chosen: &mut Option<Action>, close: &mut
                         }
                     }
                 });
+                crate::access::follow(ui);
             });
-        });
+        }));
     });
     let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
     if outside && chosen.is_none() {

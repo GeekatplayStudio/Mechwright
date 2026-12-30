@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod app;
 mod bambu;
 mod camera;
@@ -23,6 +24,7 @@ mod link;
 mod manual;
 mod mcp;
 mod model;
+mod number;
 mod panels;
 mod menus;
 mod pie;
@@ -32,7 +34,9 @@ mod skin;
 #[cfg(test)]
 mod house_rules;
 mod slicers;
+mod start;
 mod ui;
+mod typing;
 mod viewport;
 
 use std::path::PathBuf;
@@ -45,6 +49,11 @@ use model::{DrawOptions, ViewColors};
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         play::feed(self, ctx, raw);
+        start::keys(self, ctx, &raw.events);
+        if !typing::busy(self, ctx) {
+            typing::keys(self, &mut raw.events);
+        }
+        access::input(self, ctx, raw);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -60,8 +69,12 @@ impl eframe::App for App {
             }
         }
 
+        // Esc first puts back a piece that is being dragged, or closes the rest of the options.
+        dock::begin(&ctx);
+        ui::more_keys(&ctx);
         ui::shortcuts(self, ui);
         self.take_dropped(ui.ctx());
+        start::tick(self, &ctx);
         self.link(&ctx);
         self.poll_plugins(&ctx);
         let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
@@ -77,6 +90,7 @@ impl eframe::App for App {
             preview: forms::preview(self),
             selection: self.selection.clone(),
             hover: self.hover,
+            lit: panels::take_lit(self),
             focus: if self.mode == app::Mode::Edit { self.focus } else { None },
             show_grid: self.settings.show_grid,
             show_edges: self.settings.show_edges,
@@ -89,30 +103,39 @@ impl eframe::App for App {
         print::tick(self, &ctx);
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
+        access::area(self, ui, access::Area::Menu);
         egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| menus::bar(self, ui));
+        access::area(self, ui, access::Area::Bars(dock::Place::Top));
         dock::bars(self, ui, dock::Place::Top);
+        access::area(self, ui, access::Area::Tabs);
         egui::Panel::top("tabs")
             .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin { left: 8, right: 4, top: 3, bottom: 0 }))
             .exact_size(34.0)
             .show_separator_line(false)
             .show(ui, |ui| ui::tab_strip(self, ui));
+        access::area(self, ui, access::Area::Status);
         egui::Panel::bottom("status")
             .frame(bar(skin.panel, 0))
             .exact_size(28.0)
             .show(ui, |ui| ui::status_bar(self, ui));
         for side in [dock::Place::Bottom, dock::Place::Left, dock::Place::Right] {
+            access::area(self, ui, access::Area::Bars(side));
             dock::bars(self, ui, side);
         }
         for side in [dock::Place::Left, dock::Place::Right, dock::Place::Top, dock::Place::Bottom] {
+            access::area(self, ui, access::Area::Cards(side));
             dock::cards(self, ui, side);
         }
+        access::area(self, ui, access::Area::View);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(skin.background))
-            .show(ui, |ui| viewport::show(self, ui));
+            .show(ui, |ui| start::views(self, ui));
 
+        access::area(self, ui, access::Area::Windows);
         dock::detached(self, ui);
         pie::show(self, ui);
         ui::dialogs(self, ui);
+        start::overlay(self, &ctx);
         command::show(self, ui);
         // Say what a drop will do while files hang over the window.
         if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
@@ -126,6 +149,7 @@ impl eframe::App for App {
         settings::show(self, ui);
         self.settings.zoom = ctx.zoom_factor();
         ui::toasts(self, ui);
+        access::end(self, &ctx);
         self.end_frame(&ctx);
     }
 
@@ -285,6 +309,8 @@ fn main() -> eframe::Result<()> {
     play::start();
     let open = std::env::args_os().nth(1).map(PathBuf::from).map(|p| std::path::absolute(&p).unwrap_or(p));
     let mut viewport = egui::ViewportBuilder::default()
+        // Played from a script, the window leaves the keyboard where it is.
+        .with_active(std::env::var_os("MECHWRIGHT_PLAY").is_none())
         .with_title("Mechwright Studio")
         .with_app_id("mechwright")
         .with_drag_and_drop(true)

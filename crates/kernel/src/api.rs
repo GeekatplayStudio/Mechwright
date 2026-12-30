@@ -1700,6 +1700,7 @@ impl Session {
                         p.name = format!("{} mirrored", part.name);
                         p.color = part.color;
                         p.material = part.material.clone();
+                        p.group = part.group;
                     }
                     new.push(copy);
                 }
@@ -2063,6 +2064,7 @@ impl Session {
                             p.color = part.color;
                             p.material = part.material.clone();
                             p.parent = part.parent;
+                            p.group = part.group;
                         }
                         out.push(new);
                     }

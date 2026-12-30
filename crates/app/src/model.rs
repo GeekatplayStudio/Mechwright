@@ -113,6 +113,8 @@ pub struct DrawOptions {
     pub preview: Option<Preview>,
     pub selection: Vec<Id>,
     pub hover: Option<Id>,
+    /// Parts pointed at in the parts list, lit up so they can be found.
+    pub lit: Vec<Id>,
     /// In edit mode, the one part in focus; the others are drawn faint.
     pub focus: Option<Id>,
     pub show_grid: bool,
@@ -167,6 +169,7 @@ impl Scene {
         hash_of(doc).hash(&mut h);
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
+        opts.lit.hash(&mut h);
         opts.focus.hash(&mut h);
         opts.preview.as_ref().map(|p| p.number).hash(&mut h);
         (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits)).hash(&mut h);
@@ -209,6 +212,7 @@ impl Scene {
             let pose = doc.pose(part);
             let ghost = opts.focus.is_some_and(|f| f != part.id);
             let selected = !ghost && opts.selection.contains(&part.id);
+            let lit = !ghost && opts.lit.contains(&part.id);
             // The first part selected is the one operations act on.
             let main = opts.selection.first() == Some(&part.id) && opts.selection.len() > 1;
             let clashing = self.clashes.iter().any(|c| c.a == part.id || c.b == part.id);
@@ -217,6 +221,8 @@ impl Scene {
                 crate::skin::mix(base, opts.colors.selected, 0.5)
             } else if selected {
                 crate::skin::mix(base, opts.colors.selected, 0.28)
+            } else if lit {
+                crate::skin::mix(base, opts.colors.hover, 0.3)
             } else if opts.hover == Some(part.id) {
                 crate::skin::mix(base, opts.colors.hover, 0.12)
             } else {
@@ -239,11 +245,13 @@ impl Scene {
             if ghost {
                 continue;
             }
-            if opts.show_edges || selected || clashing {
+            if opts.show_edges || selected || clashing || lit {
                 let edge = rgba(if clashing {
                     opts.colors.clash
                 } else if selected {
                     opts.colors.selected
+                } else if lit {
+                    opts.colors.hover
                 } else {
                     opts.colors.edge
                 });

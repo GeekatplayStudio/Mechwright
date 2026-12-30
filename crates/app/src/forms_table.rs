@@ -289,6 +289,16 @@ pub const SPECS: &[Spec] = &[
         f("facets", "form-facets", Ctl::Count(8, 400)).more(),
         COLOR,
     ], fine),
+    spec("add-box-lid", "add_box_with_lid", Does::Adds, "do-add-box-lid", &[
+        f("width", "label-width", Ctl::Mm(8.0, 1000.0)),
+        f("depth", "label-depth", Ctl::Mm(8.0, 1000.0)),
+        f("height", "label-height", Ctl::Mm(4.0, 1000.0)),
+        f("wall", "label-wall", Ctl::Mm(0.8, 10.0)),
+        f("rim", "form-lid-rim", Ctl::Mm(0.5, 50.0)).more(),
+        f("clearance", "form-lid-gap", Ctl::Mm(0.0, 2.0)).more(),
+        f("assembled", "form-lid-on", Ctl::Flag).more(),
+        COLOR,
+    ], box_lid),
     spec("modify-circle", "circular_copy", Does::Changes, "do-copy", &[
         f("ids", "form-parts", Ctl::Parts),
         f("count", "form-copies", Ctl::Count(1, 100)),
@@ -406,6 +416,7 @@ pub fn usual(key: &str) -> Value {
         "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
+        "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "assembled": false}),
         "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360}),
         "modify-snap" => json!({"side": "top", "gap": 0, "center": true}),
         "modify-cut-plane" => json!({"normal": [0, 0, 1], "offset": 10}),
@@ -533,6 +544,14 @@ fn post(_: &Document, v: &Values) -> Wrong {
     let size = MetricSize::parse(v.get("size")?.as_str()?).ok()?;
     let insert = v.get("kind").and_then(Value::as_str) == Some("heat_set");
     (insert && info(size).heat_set_hole.is_none()).then(|| ("size", tr("err-insert-size")))
+}
+
+/// The walls must leave room inside, and the rim of the lid must fit into
+/// what they leave.
+fn box_lid(_: &Document, v: &Values) -> Wrong {
+    let (wall, gap, height) = (num(v, "wall"), num(v, "clearance"), num(v, "height"));
+    let narrow = if num(v, "width") <= num(v, "depth") { "width" } else { "depth" };
+    at_most(v, "wall", "err-wall-thick", (num(v, narrow) - 2.0) / 2.0 - gap).or_else(|| at_least(v, "height", "form-at-least", wall + 1.5)).or_else(|| at_most(v, "rim", "err-rim-deep", height - wall))
 }
 
 fn hinge(_: &Document, v: &Values) -> Wrong {

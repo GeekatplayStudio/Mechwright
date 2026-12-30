@@ -4,14 +4,56 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 
 This manual is built into the program. **Help → User manual** opens it in your browser, also without internet. The small question marks in the program open it at the right section: beside the tool's name, on every panel, and in the Library, Settings and Export windows.
 
+## Where to begin
+
+![The start screen with its four cards](images/manual/start.png)
+
+A new, empty project begins with a question: **What do you want to make?**
+
+| Card | What it does |
+|---|---|
+| Box with a lid | Opens the form of a [box and a lid that fits](#box-with-a-lid), already shown in the view. Type your sizes and press **Add box and lid**. |
+| Case for a board | Opens the form of a [case around a circuit board](#a-case-for-a-circuit-board), with a Raspberry Pi 4 chosen. Choose your own board in the list. |
+| Gears that turn | Opens the form of a [meshed pair](#gears). When you add the pair it turns at once; **Pause** in the Motion panel stops it. |
+| Empty plate | Leaves you with the empty project. |
+
+Under the cards are the projects you worked on last, **Open…**, and **Show me how to draw my first part**. A file can be dropped on the window as always.
+
+The screen leaves as soon as you make something, pick a tool or open a file, and it does not come back in that project. A form that you close without adding anything brings you back to the cards.
+
+- **Help → Start screen** shows it again. When the project in front is not empty, it comes in a new project.
+- To never see it, untick "Start screen for an empty project" in Settings → General.
+- A file opened by double click, from the command line or by dropping it opens as before, without the screen.
+
+### Show me how
+
+![The first step of Show me how: a card says what to do, a frame on the plate shows where](images/manual/guide.png)
+
+**Help → Show me how** takes you through your first part in about a minute. You do every step yourself, in the real views. A small card says what to do next, and a frame marks what to use.
+
+1. **Draw a box.** Click Shapes, then press on the plate, drag, and let go.
+2. **Pull it up.** Move the pointer up.
+3. **Type a height.** Type a number, for example 25.
+4. **Make it hollow.** Hold Alt and move sideways for a wall of about 2 mm, then click.
+
+The card follows what you do, so another way is fine too. A click instead of a drag places a box of the usual size; the card then asks for the height and for Hollow in [Properties](#the-properties-panel). Delete the box and it begins again.
+
+- Esc, or the cross on the card, leaves at any step. What you have drawn stays.
+- When a project is open, Show me how runs in a new project, so nothing of yours is touched.
+- The last card says what comes next: the [Print button](#ready-to-print) checks the part, and Ctrl+S saves it.
+
+### The first hint of a tool
+
+The first time you pick a tool, one line at the pointer says how it is used. Once you have used the tool, its line is not shown again. **Show the first hints again** in Settings → General brings them all back.
+
 ## Quick start: your first part
 
-A small open box, from nothing to a file for the slicer.
+A small open box, from nothing to a file for the slicer. [Show me how](#show-me-how) takes you through the first steps in the program itself.
 
 1. Click **Shapes** on the left. The Box tool is ready.
 2. In the view, press the left button and drag out the base. Let go.
 3. Move the pointer up for the height. Hold Alt and move sideways for the wall. Click to finish.
-4. In **Properties** on the right, type the exact Width, Depth and Height. Under Inside, choose Hollow and tick "Open top".
+4. In **Properties** on the right, type the exact Width, Depth and Height. (Next time, type them [while you draw](#exact-sizes-while-drawing).) Under Inside, choose Hollow and tick "Open top".
 5. Look at the bottom right: "All parts watertight" means the slicer can read it.
 6. Look at the **Print** button at the top right. When it says "Ready to print", every check has passed.
 7. Press Ctrl+S to save the project, then click the Print button and **Open in** your slicer.
@@ -25,13 +67,13 @@ A small open box, from nothing to a file for the slicer.
 | | Area | What it is for |
 |---|---|---|
 | 1 | Menus | Every command. See [The menus](#the-menus). |
-| 2 | Options bar | Save, undo and redo; Whole parts or Edit shape; then the settings of the tool in use |
+| 2 | Options bar | Undo and redo, the name of the tool in use, then the settings of that tool |
 | 3 | Project tabs | One tab per open project. A dot means unsaved changes. |
 | 4 | Find a command | Every command, theme and setting by name (Ctrl+K). See [Finding any command](#finding-any-command). |
 | 5 | Toolbar | Seven tools, each with its name |
 | 6 | View | Where you work. The buttons at its top left choose the direction and the number of views. |
-| 7 | Parts | Every part in the project: hide, lock or see through it |
-| 8 | Properties | The exact numbers of what is selected. Motion and fit is below it. |
+| 7 | Parts | Every part in the project: select, rename, group, hide, lock or see through it |
+| 8 | Properties | The exact numbers of what is selected. Motion and fit comes below it once something can move. |
 | 9 | Status bar | What to do now, the grid step, and whether the parts are watertight |
 | 10 | Print button | Whether the design will print. Click it for the [Print panel](#ready-to-print). |
 
@@ -53,9 +95,19 @@ A small triangle beside an icon means there are more tools behind it: click the 
 
 ### The options bar
 
-The options bar changes with the tool: for a shape it holds the usual sizes; while you draw, the live numbers, which you can type. What is done to parts you already have is in the [Modify menu](#modify-menu) and [the ring](#the-ring).
+The options bar starts with undo and redo and the name of the tool in use. After that it holds only what that tool can use: for a shape the usual sizes; while you draw, the live numbers; for Select, nothing. You can type the numbers there, or simply [at the pointer](#exact-sizes-while-drawing). What is done to parts you already have is in the [Modify menu](#modify-menu) and [the ring](#the-ring). Save is in the File menu (Ctrl+S).
+
+In [Edit mode](#edit-mode-points-edges-and-faces) the name reads "Edit shape" and the bar chooses points, edges or faces.
 
 A grey button cannot be used right now. Hold the pointer over it to read why, for example "Select two or more parts first."
+
+### When the options do not fit
+
+![The rest of the text options behind the button with three dots](images/manual/more.png)
+
+In a narrow window, with large text or in a language with long words, the options that do not fit go behind the **…** button at the end of the bar. Click it for the rest; they work there as they do in the bar. Esc, or a click anywhere else, closes the list.
+
+The same goes for a bar docked at the left or right: it runs down the side, and what is too much for its height is behind **…** at the bottom.
 
 ### The status bar
 
@@ -64,6 +116,8 @@ The left end says what to do next in one short sentence. Hold the pointer over i
 ![The grid menu open above the status bar](images/manual/grid.png)
 
 **Grid** is what drawing and moving snap to. Click it to choose 0.1, 0.5, 1, 5 or 10 mm, type another step, or switch snapping off. Hold Ctrl to ignore the grid for a moment.
+
+When the window is too narrow for everything, the place of the pointer is left out first, then the words beside the marks at the right. Hold the pointer over a mark to read what it says.
 
 "All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
 
@@ -81,24 +135,74 @@ Click a name to select the part. Ctrl-click adds it to the selection. The three 
 
 The **All parts** row at the top does the same for every part at once. See [Locking, hiding and seeing through](#locking-hiding-and-seeing-through).
 
+### Working in the parts list
+
+| Action | Result |
+|---|---|
+| Point at a row | The part lights up in the views, so you can see which one it is |
+| Double-click a name, or press F2 | Type a new name in place. Enter keeps it, Esc gives the old one back. |
+| Right-click a row | Selects the part and lists the commands of [the ring](#the-ring), with their keys |
+| Click a warning mark | Opens the [Print panel](#the-print-panel) and shows what is wrong with that part |
+
+A warning mark stands at the right of a part that will not print as it is. Hold the pointer over it to read why.
+
+With more than ten parts a **Find a part** box appears above the list. Type a few letters and only the parts and groups with them in their name stay.
+
+The list scrolls inside its own space, so Properties stays in sight below it, also in a small window.
+
+### Groups
+
+![A set of gears as one group in the Parts panel, with what its parts share in Properties](images/manual/groups.png)
+
+Things that are added together arrive as one group: a pair of gears, a planetary set, a board with its case, a ready-made mechanism. The group has one row with the number of its parts, and its parts stand under it.
+
+| Action | Result |
+|---|---|
+| Click the group's name | Selects all its parts |
+| The arrow before it | Folds the group to one row, or opens it again |
+| Its eye, padlock and cube | Hide, lock or see through all its parts at once |
+| Double-click its name, or F2 with all of it selected | Renames the group |
+
+To make a group of your own, select two or more parts and choose Modify → Group (Ctrl+G). Modify → Ungroup (Ctrl+Shift+G) takes the selected parts out of their group. A group whose last part is deleted goes with it.
+
+A group only gathers parts in the list. Each part keeps its own shape, place and joints, and is still one part in exports. To make one solid of several parts, use [Join](#combining-parts).
+
+Groups are saved with the project, and Undo takes them back. A copy of one part of a group stays in the group. Copying, pasting or duplicating a whole group makes a new group.
+
 ### The Properties panel
 
-Shows the measurements of what is selected. Every number can be dragged sideways or clicked and typed.
+![The Properties panel of a hollow tray](images/manual/properties.png)
 
-| Group | Holds |
+Shows the measurements of what is selected. Every number can be dragged sideways or clicked and typed; a typed number counts when you press Enter or leave the field. The sections always come in the same order:
+
+| Section | Holds |
 |---|---|
-| Name, Position, Rotation | What it is called, its colour, where it stands |
-| Shape | Its own sizes, such as Width, Depth and Height |
+| Name and colour | The first line, always there |
+| Size | The part's own sizes in one row: W, D and H for width, depth and height, ⌀ for a diameter. Under them what only this kind of part has: a corner radius, the words of a text, the teeth of a gear. |
 | Inside | Solid or Hollow, the wall, an open top |
-| Measured | The real size, volume and triangle count, and whether it is watertight |
+| Position | Where it stands, and under it how it is turned |
 | Copies | A row of copies: the step, the turn of each, and how many |
-| Material | What it will be printed in, and the strength estimate |
+| Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
+| Material and strength | What it will be printed in, and the strength estimate |
+| Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
+
+Click a section's name to close or open it. Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start.
+
+**More** inside a section holds the numbers that are seldom needed: the segments of a round part, the taper and twist of a drawn shape, the bevel, roundness and bending of a text, the infill of a hollow part.
+
+A part without sizes of its own, such as a combined or a free-form part, shows its measured size instead.
+
+### Several parts at once
+
+With several parts selected, Properties shows what they share: the sizes every one of them has, Inside when all of them can be hollow, Position, Material. A field shows the number when it is the same in all of them, and a dash when it differs. Type into it and all of them get that number, as one step for Undo. A dash can only be typed into; dragging it does nothing, so the parts are not thrown together by accident. The same goes for the name and the colour.
+
+Locked parts are never selected, so nothing typed here changes them.
 
 ### Arranging the window
 
 ![The toolbar floating, the options bar at the left and the panels along the bottom](images/manual/layout.png)
 
-The toolbar, the tool options bar and the three panels (Parts, Properties, Motion and fit) are separate pieces. Each has a small handle of six dots; click it for where the piece goes:
+The toolbar, the tool options bar and the three panels (Parts, Properties, Motion and fit) are separate pieces. Each has a small handle of six dots. It shows when the pointer is over the piece, so the window stays calm the rest of the time. Drag the handle to [move the piece](#moving-a-piece-by-dragging), or click it for where the piece goes:
 
 | Choice | Result |
 |---|---|
@@ -110,11 +214,44 @@ The toolbar, the tool options bar and the three panels (Parts, Properties, Motio
 
 View → Panels lists every piece with the same choices. View → Layout → Usual arrangement puts everything back.
 
+With the keyboard a handle is reached like any other button; Enter or the space bar opens its list.
+
+### Moving a piece by dragging
+
+![The Parts panel dragged to the left side, with the sides lit](images/manual/docking.png)
+
+Drag a piece by its handle. The sides it can go to light up with an arrow, and the place it would go to now is marked more strongly and named beside the pointer. Let go to put it there.
+
+| Let go | Result |
+|---|---|
+| Near an edge of the window | The piece docks on that side |
+| On a strip of panels | The piece goes where the line shows: above, between or below the panels already there. This is also how panels on one side are put in another order. |
+| Over the views | The piece floats at that place |
+| Outside the window | Nothing changes |
+
+Esc while dragging leaves everything as it was.
+
+A floating piece is docked again by dragging its title to the very edge of the window, or onto the panels at a side. A piece in a window of its own is put back with its handle's list, or by closing that window.
+
 ![Four views of one project](images/manual/views.png)
 
-**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several.
+**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
 
 **Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, Moving parts, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
+
+Choosing **Moving parts** also brings back the Motion and fit panel if it was hidden or folded.
+
+### The view you work in
+
+With several views on screen, one of them is the view you work in. It has a frame and its name is lit. Click in a view, or draw or drag in it, and it becomes that view.
+
+Only the view you work in shows the size labels, the move and turn handles, the padlocks of locked parts and the scale. The parts, the grid, the axes and a measured line are in every view.
+
+The buttons beside a view's name appear when the pointer is over that view; the name is always there. With the pointer elsewhere, on a touch screen or with a pen, they are on the view you work in: tap a view to get its buttons. With the keyboard, a view is reached like a button, and its buttons come after it. A view too narrow for all its buttons leaves the last ones out; the View menu has the same commands.
+
+The first click in another view only selects or starts to draw there. It never grabs a handle that was not yet shown.
+
+With one view on screen nothing is left out.
 
 ## The menus
 
@@ -139,7 +276,7 @@ New, Open, Save and Import mesh; Export, and Export again (Ctrl+E); a folder of 
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo, copy and paste, duplicate and delete; the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo, copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
@@ -153,6 +290,8 @@ Undo and redo, copy and paste, duplicate and delete; the Select, Lasso and Measu
 | Show grid, Show edges, Move and turn handles | What is drawn |
 | Grid step | What drawing and moving snap to |
 | Layout, Panels | See [Arranging the window](#arranging-the-window) |
+| Next area of the window, Area before | F6 and Shift+F6: the keys go to the next part of the window. See [Without a mouse](#without-a-mouse) |
+| Ring of commands | Shift+F10: [the ring](#the-ring) in the middle of the view |
 
 ### Add menu
 
@@ -170,6 +309,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 |---|---|
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
+| Group, Ungroup | Lists the selected parts under one name in the Parts panel, or takes them out again. See [Groups](#groups). |
 | Mirror | Turns the selection into its mirror image, where it stands. It becomes a plain shape without sizes to type. For a mirrored pair, duplicate the part first. |
 | Turn 90°, Drop to plate | A quarter turn about an axis; down until it rests on the plate |
 | Copy in a row | As many copies as Properties → Copies says |
@@ -200,7 +340,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 
 ### Plugins and Help
 
-Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, a short tour, the mouse and keyboard list (F1), and the version.
+Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), and the version.
 
 ### Finding any command
 
@@ -223,7 +363,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 
 | Page | What is on it |
 |---|---|
-| General | Language, theme, the size of the interface, names under the toolbar icons |
+| General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again |
 | Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
 | Printer | The plate, the nozzle, and the thinnest wall and smallest gap the Print checks accept |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
@@ -282,6 +422,8 @@ Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism, and draw in any view:
 
 A plain click instead of a drag places the shape in the sizes shown in the options bar. A box and an oval are drawn from corner to corner, the others from the centre out.
 
+In the top view and the free view you draw on the plate. In the front, back, left and right views you draw standing up, and the shape is pulled towards you: a cylinder drawn from the front lies along Y.
+
 ### Drawn shapes
 
 - **Rectangle** and **Circle**: drag out the base, let go, move up for the height, and click.
@@ -295,11 +437,55 @@ A plain click instead of a drag places the shape in the sizes shown in the optio
 | Shift | A square instead of a rectangle; 45° steps for outlines and walls |
 | Alt (while pulling up) | Move sideways to set the wall thickness |
 | Ctrl | Ignore the grid for a moment |
+| Digits, Tab | [Type exact sizes](#exact-sizes-while-drawing) |
 | Backspace | Remove the last corner |
-| Enter | Finish |
+| Enter | Go on, or finish. With a drawing tool and nothing begun: a shape of the usual size in the middle of the view, with its sizes ready to type |
 | Esc | Cancel |
 
-While you pull a shape up, exact numbers can be typed in the options bar. A typed height stays fixed until you finish.
+### Exact sizes while drawing
+
+![A box being drawn, with its sizes at the pointer and 40/2 typed into the width](images/manual/typing.png)
+
+While you draw, the sizes stand at the pointer and one of them is lit. Just type: the number goes into the lit size and the shape follows at once. There is nothing to click first.
+
+A box of 40 × 30 × 20 mm, for example:
+
+1. Choose Box, press the left button in a view and drag a little in the direction the box should go. Let go.
+2. The height is lit. Type `20` and press Tab twice: past the wall, to the width.
+3. Type `40`, press Tab, type `30` and press Enter.
+
+You can also type `40`, Tab, `30` while the button is still down, then Enter, `20`, Enter.
+
+| Key | Effect |
+|---|---|
+| Digits | Type into the lit size |
+| Tab, Shift+Tab | The next size, the one before |
+| Enter | Go on: from the base to the height, from the height to the finished part |
+| Backspace | Remove what was typed; the pointer sets the size again |
+| Esc | Clear what is being typed; again, stop drawing |
+
+- A typed size has a padlock and stays as it is. The pointer goes on setting the others.
+- The corner where you began stays in its place.
+- Outlines and walls have a length and an angle for each line. Type them and press Enter to set the corner. Enter with nothing typed finishes the outline. 0° points along X, 90° along Y.
+- A number that cannot be used turns red, and the line under it says what would work.
+- The same live numbers are in the options bar.
+- The digit keys turn the view only when nothing is being drawn.
+
+### Sums and inches
+
+Every number field in the program can be given a sum or another unit:
+
+| Typed | Gives |
+|---|---|
+| `40/2` | 20 mm |
+| `12+0.2` | 12.2 mm |
+| `(40-2*1.2)/2` | 18.8 mm |
+| `1in`, `1"` | 25.4 mm |
+| `1 1/2in` | 38.1 mm |
+| `2.5cm` | 25 mm |
+| `12,5` | 12.5 mm: a comma is a decimal point |
+
+mm, cm, m, in, ft and mil are understood. Without a unit a length is in millimetres. A field for something else, such as an angle or a count, takes sums but no lengths.
 
 ### Hollow parts
 
@@ -336,7 +522,9 @@ After you make a part, the Select tool takes over, so you can move it straight a
 | Alt + drag a part, an arrow or a ring | Pull a copy off it. The copy stays selected, so doing it again makes the next one. |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste, also into another project |
 | Ctrl+D, Delete | Duplicate, delete |
-| Right-click | The ring of commands |
+| Page Down, Page Up | Select the next part, or the one before, in the order of the parts list |
+| Arrow keys | Move the selection one step of the grid, as the view shows it. With Ctrl, a tenth of a step. In the Perspective view, Shift with up and down moves it straight up and down. |
+| Right-click, or Shift+F10 | The ring of commands |
 
 The size of what is selected is shown beside it. A size you are looking straight along is left out: seen from the top, only width and depth are shown. When the part fills the whole view there is no room for the labels; the sizes are in Properties.
 
@@ -407,13 +595,13 @@ Combined parts keep their ingredients, so Separate always works, even after savi
 
 ### Whole parts and Edit shape
 
-The switch in the options bar (or E, or the Tab key) changes between working with whole parts and reshaping one part. In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc goes back to whole parts.
+E, the Tab key, or Modify → Edit shape changes between working with whole parts and reshaping one part. The options bar says which it is: in Edit mode it reads "Edit shape". In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc goes back to whole parts.
 
 ## Edit mode: points, edges and faces
 
 ![A face selected in Edit mode, with its handles](images/manual/edit.png)
 
-Select a part and choose **Edit shape** (E or Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
+Select a part and choose Modify → **Edit shape** (E or Tab). The options bar now chooses what you work on: Points, Edges or Faces (keys 1, 2, 3).
 
 | Action | Result |
 |---|---|
@@ -433,13 +621,21 @@ Select a part and choose **Edit shape** (E or Tab). The options bar now chooses 
 | Select the whole run | Edges | Extends the selection along a rim or a chain of edges |
 | Pull out / Push in | One face | Adds or removes material by the set distance. With a margin above 0, only the middle of the face moves: a boss or a pocket. |
 
-**Typing an edit.** In Edit mode the Properties panel shows the same commands and three rows of numbers: Move by, Turn by and Stretch by, each along X, Y and Z. Type the amounts and press Apply typed change; the selection moves, turns and stretches about its own middle. Pressing it again repeats the same step.
+### Edit mode in Properties
+
+In Edit mode the Properties panel is about the shape instead of the whole part. **Back to the whole part** at its top leaves Edit mode. Under it stand the part's name and what is picked, such as the length of an edge or the area of a face. Then come the commands of the table above with their numbers: Size and Segments for edges, Distance and Margin for a face. The options bar holds only Points, Edges and Faces.
+
+**Typing an edit.** Below the commands are three rows of numbers: Move by, Turn by and Stretch by, each along X, Y and Z. Type the amounts and press Apply typed change; the selection moves, turns and stretches about its own middle. Pressing it again repeats the same step.
 
 On an inner corner, Chamfer and Round add material instead of removing it. Rounding inner corners is worth doing on any part that carries load: sharp inner corners are where printed parts crack.
 
 A move that would turn the part inside out or make it cut through itself is simply not carried out; the part stays at the last good position.
 
-The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. Undo brings the original back.
+### The first edit makes a part free-form
+
+![The message that a box has become free-form, with Undo](images/manual/free-form.png)
+
+The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. The app says so once, at the pointer, at the moment it happens: "This part is now free-form. Its width, depth and height can no longer be typed." **Undo** in the message brings the original back with its sizes; **Keep it** closes the message. It also goes away by itself after a few seconds or with your next change. Ctrl+Z does the same as its Undo button.
 
 ## Workflows
 
@@ -464,7 +660,7 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 
 1. Stand the parts as they will be assembled.
 2. Click **Library** → Fasteners → Bolt, choose the size and length, and add the bolt. Move it so its shank passes through both.
-3. Select the bolt and the part it slides through; in Properties press **Cut clearance hole**.
+3. Select the bolt and the part it slides through; in Properties, under Size, press **Cut clearance hole**.
 4. Select the bolt and the part it grips; press **Cut thread**.
 
 ### Working inside a crowded model
@@ -500,8 +696,23 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 | Hinges and slides | Pin hinge, dovetail slide |
 | Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
 | Springs and bars | Spring calculator, bar along a path |
+| Containers | [Box with a lid](#box-with-a-lid) |
 
 Openings are cut into a part you already have: select it before you open them.
+
+### Box with a lid
+
+Library → Containers → **Box with a lid**, or the first card of the [start screen](#where-to-begin). It adds two parts: an open box, and a lid with a rim that drops inside the walls. The lid lies beside the box with its rim up, so both print without supports.
+
+| Field | What it is |
+|---|---|
+| Width, Depth, Height | The outside of the box, without the lid |
+| Wall | The thickness of the walls, the floor and the lid |
+| Rim of the lid (under More) | How far the rim reaches into the box |
+| Gap around the rim (under More) | Between the rim and the walls. 0.2 mm fits snugly; give more for a lid that comes off easily |
+| Lid on the box (under More) | Shows the lid in its place on the box. Leave it off for printing |
+
+A wall too thick for the box, or a rim deeper than the box, is refused at its field with the largest number that works.
 
 ## Forms
 
@@ -578,7 +789,7 @@ The board itself is a stand-in. It is left out when you export everything; hide 
 
 Library → Fasteners adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
 
-Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties:
+Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties, under Size:
 
 | Button | Result |
 |---|---|
@@ -592,6 +803,8 @@ Threads below M3 are very fine. They print on a well-tuned printer with a small 
 ## Motion and fit
 
 Select a part and choose Modify → Joint → Hinge or Slider. In Properties you can set the axis, the pivot point, limits and the current position.
+
+The **Motion and fit** panel comes below Properties with the first joint or link, and goes again when the last one is removed. To keep it in sight also when nothing moves yet, tick View → Panels → Motion and fit → Show even with no joints. A Motion and fit panel that floats or has a window of its own always stays.
 
 "Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
 
@@ -641,7 +854,7 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 ## Materials and strength
 
-In Properties, pick the material a part will be printed in. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
+In Properties, open **Material and strength** and pick the material a part will be printed in. With several parts selected, the material is set for all of them. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
 
 "Strength estimate" answers a simple question: will this part carry this load? Choose how it is loaded (pulled, pressed, or bent as a beam), the force, the direction, and how it will be printed (wall thickness, infill, which way is up on the printer). Estimate shows the safety factor, the peak stress against the material's limit, how far the part bends, and its mass and material cost. If the part is too weak, it lists what would fix it: more infill, thicker walls, a thicker section, another orientation, or another material.
 
@@ -760,7 +973,7 @@ A part that is split becomes a plain mesh: it loses its shape settings and its j
 
 ### Several projects
 
-Several projects can be open at once, each in its own tab. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
+Several projects can be open at once, each in its own tab. When there are many, the tabs get narrower, and then the arrow after the last one lists every open project. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
 
 With "Save automatically" on (Settings → Files), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
 
@@ -787,6 +1000,46 @@ Modify → Joint → Ball joint adds a ball on a stem to the first selected part
 ## Plugins
 
 The Plugins menu lists the commands of every plugin installed. A plugin is a folder with a `plugin.json` file; its commands are build scripts or programs in any language. "Install a plugin folder…" copies one in, "Open the plugins folder" shows where they are, and "Read the plugins again" picks up changes. A plugin's program runs with your rights, like any program you start, so install only plugins you trust. Writing one is described in [PLUGINS.md](PLUGINS.md); `samples/plugins/hole-plate` is a small example.
+
+## Without a mouse
+
+![The Export window opened with the keys: the ring shows where they are](images/manual/no-mouse.png)
+
+Everything can be done with the keyboard. The keys are always in one of two places: in a view, where letters choose tools and arrows move parts, or on one control, which then has a ring around it.
+
+| Key | What it does |
+|---|---|
+| F6, Shift+F6 | To the next area of the window, or the one before: the view, the panels on its right, the status bar, the menus, the bar under them, the project tabs, the toolbar, and the view again. With several views open it stops in each. |
+| Tab, Shift+Tab | On a control: the next control, or the one before. In a view Tab changes between whole parts and Edit shape, and while you draw it goes to the next size. On the [start screen](#where-to-begin) it goes through the cards. |
+| Enter or Space | Presses the button, ticks the box or opens the list that has the ring |
+| Arrow keys | Up and down in a menu or a list, left and right along a menu bar. In a view they move what is selected. |
+| Esc | Closes what is on top: a list, a menu, a dialog. On a control it gives the keys back to the view. |
+
+A dialog, the ring and the list of a toolbar button keep the keys while they are open: Tab goes round inside them. When they close, the keys go back to where they were. Opened with a key, they start on their first field.
+
+While the ring is around a control, single letters and digits do nothing in the view, so typing a name never switches a tool. Commands with Ctrl, such as Ctrl+S and Ctrl+K, work everywhere.
+
+### A part made with the keys alone
+
+1. Press B for the Box tool, then Enter. A box of the usual size stands in the middle of the view, and its width is lit.
+2. Type `40`, Tab, `30`, Tab, `20` and press Enter. The box is made and selected.
+3. The arrow keys move it by one step of the grid. Page Down and Page Up go from part to part.
+4. F6 goes to the Properties panel for its name, size and colour. Esc comes back to the view.
+5. Ctrl+P opens the checks before printing. Ctrl+K, then `export` and Enter, opens the Export window.
+
+The same works for every drawing tool. For an outline or a wall, Enter puts down the first corner; each next corner is typed as a length and an angle. Anything in the menus can also be found by name with Ctrl+K.
+
+### With a screen reader
+
+The window tells a screen reader what it shows: on Windows, Narrator and NVDA read it. Every button says its name, also those that show only an icon, and whether it is pressed, ticked or open. A number field is read with its name and unit: "Width, 40 mm". A grey menu item says why it cannot be used.
+
+A view says its name, the tool in use and what is selected. Results are read out when they happen: the messages in the corner, the part that Page Down has selected, the new place of a part moved with the arrows, and the verdict of the Print checks.
+
+### Large text
+
+Settings → General → **Interface size** goes up to 200 %. Everything grows together: text, icons and buttons. When there is less room than a piece needs, it gives way instead of being cut off: the toolbar leaves out the names under its icons, the options bar puts what does not fit behind its last button, and panels, long menus and dialogs scroll. Ctrl with plus or minus changes the size from the keyboard.
+
+If Windows is set to show no animations, the ring and the windows of the app appear at once, without moving.
 
 ## Themes and languages
 

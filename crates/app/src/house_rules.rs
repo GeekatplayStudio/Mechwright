@@ -140,6 +140,13 @@ fn every_theme_can_be_read() {
             ("X", axes[0], s.background, 3.0),
             ("Y", axes[1], s.background, 3.0),
             ("Z", axes[2], s.background, 3.0),
+            // The ring around what has the keys, wherever that is.
+            ("ring on a panel", s.focus_ring().color, s.panel, 3.0),
+            ("ring on a card", s.focus_ring().color, s.elevated, 3.0),
+            ("ring in a view", s.focus_ring().color, s.background, 3.0),
+            // What cannot be used now is grey, and still says what it is.
+            ("grey text", s.disabled_text(s.panel), s.panel, 3.0),
+            ("grey text on cards", s.disabled_text(s.elevated), s.elevated, 3.0),
         ] {
             let c = contrast(top, under);
             if c < least {
@@ -148,4 +155,22 @@ fn every_theme_can_be_read() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Sums, inches and the decimal comma work in a number field only when it
+/// is made in number.rs, or a slider reads its text with it.
+#[test]
+fn every_number_field_reads_sums() {
+    let mut wrong = Vec::new();
+    for (file, lines) in sources() {
+        if file == "number.rs" {
+            continue;
+        }
+        for (n, line) in lines.iter().enumerate() {
+            if line.contains("DragValue::new(") || (line.contains("Slider::new(") && !line.contains("custom_parser(")) {
+                wrong.push(format!("{file}:{}", n + 1));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "use number::mm or number::plain:\n{}", wrong.join("\n"));
 }

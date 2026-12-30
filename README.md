@@ -25,7 +25,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 
 ## What it does
 
-- A window you arrange yourself: toolbars and panels dock to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
+- A start screen that asks what you want to make: a box with a lid, a case for a board, gears that turn, or an empty plate. "Show me how" leads through the first part in four short steps, done by hand.
+- A window you arrange yourself: toolbars and panels are dragged to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
 - Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size.
 - ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
 - Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
@@ -48,9 +49,11 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
 - Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.
+- Everything works without a mouse, controls have names for screen readers, and the window can be enlarged to 200 %.
+- Groups of parts that fold, hide, lock and move as one; things added together, such as a gear set, are a group from the start.
 - Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
 - An illustrated manual built into the program, with question marks that open it at the right section.
-- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact numbers at any point.
+- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Sums and inches work in every number field: `40/2`, `1in`.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
 - Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.

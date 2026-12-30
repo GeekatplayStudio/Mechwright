@@ -67,6 +67,8 @@ pub struct Form {
     hot: &'static str,
     /// The card has just opened: bring it into sight.
     pub fresh: bool,
+    /// Opened by key: the keys go to its first field.
+    focus: bool,
     /// The parts a ball joint has been placed between.
     seated: Option<(Id, Id)>,
     /// The views have been moved so that the result can be seen.
@@ -160,7 +162,7 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
         }
     };
     app.library.open = false;
-    app.form = Some(Form { key, body, at, placed, pick: None, more: false, running: None, done: None, hot: "", fresh: true, seated: None, framed: false });
+    app.form = Some(Form { key, body, at, placed, pick: None, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false });
     app.settings.show_right_panel = true;
     if app.settings.dock.slot(Module::Form).collapsed {
         app.settings.dock.toggle_fold(Module::Form);
@@ -460,6 +462,10 @@ pub fn apply(app: &mut App) {
         app.play_joint = Some(joint.id);
     }
     let name = tr(form.key);
+    // What comes together is listed together.
+    if form.key.starts_with("add-") {
+        crate::panels::group_from_form(app, &before, form.key);
+    }
     match (&form.body, does) {
         (Body::Fields(_, v), Does::Writes) => {
             app.toast(trf("form-written", &[&v.get("folder").and_then(Value::as_str).unwrap_or("")]), ToastKind::Good);
@@ -578,6 +584,10 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     // The values scroll when the window is low, so that the button is always seen.
     let room = (ui.clip_rect().height() - 190.0).max(150.0);
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+        // A form asked for by key is filled in by key: start at its first field.
+        if ui.is_visible() && std::mem::take(&mut form.focus) && crate::access::by_key(ui.ctx()) {
+            crate::access::first(ui);
+        }
         match &mut form.body {
             Body::Fields(spec, v) => {
                 crate::forms_pictures::show(ui, &skin, spec.key, v, hot);
@@ -628,6 +638,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         if let (None, Some(Done { result: Ok((_, answer, _)), .. }), Body::Fields(spec, v)) = (&problem, &form.done, &form.body) {
             crate::forms_answers::show(ui, &skin, spec, v, answer);
         }
+        crate::access::follow(ui);
     });
     form.pick = pick;
 
@@ -729,7 +740,7 @@ fn place_row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&
 fn point(ui: &mut Ui, skin: &crate::skin::Skin, at: &mut [f64; 3], name: &'static str, pick: &mut Option<&'static str>) {
     ui.spacing_mut().item_spacing.x = 4.0;
     for (value, axis) in at.iter_mut().zip(["X ", "Y ", "Z "]) {
-        ui.add(egui::DragValue::new(value).speed(0.2).max_decimals(2).prefix(axis));
+        ui.add(crate::number::mm(value).speed(0.2).max_decimals(2).prefix(axis));
     }
     pick_button(ui, skin, name, pick, "form-pick-place");
 }
@@ -781,29 +792,29 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
         match f.ctl {
             Ctl::Mm(from, to) => {
                 let mut n = number;
-                if ui.add(egui::DragValue::new(&mut n).speed(0.1).range(from..=to).max_decimals(2).suffix(" mm")).changed() {
+                if ui.add(crate::number::mm(&mut n).speed(0.1).range(from..=to).max_decimals(2).suffix(" mm")).changed() {
                     value = json!(n);
                 }
             }
             Ctl::Num(from, to, unit) => {
                 let unit = if f.name == "movement" { if v.get("kind").and_then(Value::as_str) == Some("spiral") { "°" } else { " mm" } } else { unit };
                 let mut n = number;
-                if ui.add(egui::DragValue::new(&mut n).speed(((to - from) / 500.0).clamp(0.01, 0.5)).range(from..=to).max_decimals(2).suffix(unit)).changed() {
+                if ui.add(crate::number::in_unit(&mut n, unit).speed(((to - from) / 500.0).clamp(0.01, 0.5)).range(from..=to).max_decimals(2).suffix(unit)).changed() {
                     value = json!(n);
                 }
             }
             Ctl::Count(from, to) => {
                 let mut n = number as i64;
-                if ui.add(egui::DragValue::new(&mut n).speed(0.1).range(from..=to)).changed() {
+                if ui.add(crate::number::plain(&mut n).speed(0.1).range(from..=to)).changed() {
                     value = json!(n);
                 }
-                if f.name == "seed" && ui.button(icon::DICE_FIVE).on_hover_text(tr("form-seed-next")).clicked() {
+                if f.name == "seed" && crate::access::tip(ui.button(icon::DICE_FIVE), tr("form-seed-next")).clicked() {
                     value = json!(n % to + 1);
                 }
             }
             Ctl::Odd(from, to) => {
                 let mut n = number as i64;
-                if ui.add(egui::DragValue::new(&mut n).speed(0.05).range(from..=to)).changed() {
+                if ui.add(crate::number::plain(&mut n).speed(0.05).range(from..=to)).changed() {
                     value = json!(if n % 2 == 0 { if n > number as i64 { n + 1 } else { n - 1 } } else { n }.clamp(from, to));
                 }
             }
@@ -925,10 +936,11 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 for (i, at) in list.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
-                        for value in at.iter_mut() {
-                            ui.add(egui::DragValue::new(value).speed(0.2).max_decimals(2));
+                        for (value, axis) in at.iter_mut().zip(["X", "Y", "Z"]) {
+                            // A row of the list has no name of its own to read.
+                            ui.add(crate::number::mm(value).speed(0.2).max_decimals(2)).accessible_name(format!("{} {}, {axis}", tr(f.label), i + 1));
                         }
-                        if before.len() > least && ui.add(egui::Button::new(icon::X).frame(false)).on_hover_text(tr("form-point-remove")).clicked() {
+                        if before.len() > least && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).clicked() {
                             gone = Some(i);
                         }
                     });
@@ -966,7 +978,11 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             Ctl::Parts => {
                 let ids: Vec<Id> = serde_json::from_value(value.clone()).unwrap_or_default();
                 let mut left: Vec<Id> = ids.iter().copied().filter(|id| app.doc.part(*id).is_some()).collect();
-                left.retain(|id| !ui.push_id(id, |ui| ui.button(format!("{}  {}", part_name(&app.doc, *id), icon::X))).inner.on_hover_text(tr("form-leave-out")).clicked());
+                left.retain(|id| {
+                    let name = part_name(&app.doc, *id);
+                    let chip = ui.push_id(id, |ui| ui.button(format!("{name}  {}", icon::X))).inner;
+                    !chip.on_hover_text(tr("form-leave-out")).accessible_name(format!("{}: {name}", tr("form-leave-out"))).clicked()
+                });
                 let others: Vec<Id> = app.selection.iter().copied().filter(|id| Some(*id) != v.get("body").and_then(Value::as_u64)).collect();
                 if others != left && !others.is_empty() && ui.button(tr("form-take-selected")).on_hover_text(tr("form-take-selected-hint")).clicked() {
                     left = others;

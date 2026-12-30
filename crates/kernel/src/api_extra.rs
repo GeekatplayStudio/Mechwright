@@ -50,6 +50,17 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("thickness", "number", "Board thickness, mm. Default 1.6.", false),
             ("position", "vec3", "Where the middle of the board's underside goes. Default [0, 0, 0].", false),
         ]), false),
+        t("add_box_with_lid", "Add a printable box and a lid that fits it: an open box, and a lid with a rim that drops inside the walls. The lid lies beside the box as it prints, rim up. The box stays a plain box whose sizes can be changed.", schema(&[
+            ("width", "number", "Outside width of the box, mm.", true),
+            ("depth", "number", "Outside depth, mm.", true),
+            ("height", "number", "Outside height of the box without the lid, mm.", true),
+            ("wall", "number", "Thickness of the walls, the floor and the lid, mm. Default 2.", false),
+            ("clearance", "number", "Space between the lid's rim and the walls, mm per side. Default 0.2.", false),
+            ("rim", "number", "How far the rim of the lid reaches into the box, mm. Default 4.", false),
+            ("assembled", "boolean", "true: put the lid on the box. false (default): lay it beside the box as it prints.", false),
+            ("position", "vec3", "Where the middle of the box's underside goes. Default [0, 0, 0].", false),
+            ("color", "string", "Display colour as #rrggbb.", false),
+        ]), false),
         t("add_escapement", "Add an anchor escapement, as in a clock: an escape wheel and the anchor that lets it on by one tooth per swing. Each on its own hinge; the anchor rocks as the wheel turns.", schema(&[
             ("teeth", "integer", "Teeth on the escape wheel, 8-60. Default 30.", false),
             ("diameter", "number", "Outside diameter of the wheel, mm.", true),
@@ -154,6 +165,7 @@ impl Session {
             "cut_connector" => self.cut_opening(args, false),
             "cut_fan_mount" => self.cut_opening(args, true),
             "import_board_outline" => self.import_board_outline(args),
+            "add_box_with_lid" => self.add_box_with_lid(args),
             "add_escapement" => self.add_escapement(args),
             "add_four_bar" => (|| {
                 let made = linkage::four_bar(need(args, "crank")?, need(args, "coupler")?, need(args, "rocker")?, need(args, "ground")?, arg(args, "width")?.unwrap_or(8.0), arg(args, "thickness")?.unwrap_or(4.0), arg(args, "pin_diameter")?.unwrap_or(3.0))?;
@@ -225,6 +237,68 @@ impl Session {
         Ok(json!({"parts": [{"id": id}], "id": id, "size_mm": [round(board.size[0]), round(board.size[1])], "holes": board.holes, "centre_in_file": [round(board.centre[0]), round(-board.centre[1])]}))
     }
 
+    fn add_box_with_lid(&mut self, args: &Value) -> Result<Value> {
+        let (w, d, h): (f64, f64, f64) = (need(args, "width")?, need(args, "depth")?, need(args, "height")?);
+        let wall = arg::<f64>(args, "wall")?.unwrap_or(2.0);
+        let gap = arg::<f64>(args, "clearance")?.unwrap_or(0.2);
+        let rim = arg::<f64>(args, "rim")?.unwrap_or(4.0);
+        if !(wall.is_finite() && wall >= 0.4) {
+            return Err(bad("`wall` is at least 0.4 mm"));
+        }
+        if !(0.0..=2.0).contains(&gap) {
+            return Err(bad("`clearance` is 0 to 2 mm"));
+        }
+        // What the rim has to fit into. A hair is given, so that sizes in
+        // tenths are not refused for the way they are stored.
+        let hair = 1e-6;
+        let (iw, id) = (w - 2.0 * wall - 2.0 * gap, d - 2.0 * wall - 2.0 * gap);
+        if !(iw >= 2.0 - hair && id >= 2.0 - hair) {
+            return Err(bad("the walls leave no room inside: make the box wider or `wall` thinner"));
+        }
+        if !(h.is_finite() && h >= wall + 1.0) {
+            return Err(bad("the box is lower than its floor: make `height` larger or `wall` thinner"));
+        }
+        if !(rim.is_finite() && rim >= 0.5 && rim <= h - wall + hair) {
+            return Err(bad("`rim` is at least 0.5 mm and no more than the box is deep inside"));
+        }
+        let shape = Shape::Box { size: [w, d, h] };
+        let fill = Fill::Shell { wall, open_top: true, infill: 0.0 };
+        crate::shape::build(&shape, &fill, self.fonts.as_ref())?;
+        // The lid as it prints: its outer face down, the rim standing on it.
+        let block = |x: f64, y: f64, z: f64| crate::shape::build(&Shape::Box { size: [x, y, z] }, &Fill::Solid, self.fonts.as_ref());
+        let mut ring = block(iw, id, rim + 0.05)?;
+        // A rim as thick as the wall, but never so thick that it closes up.
+        let thick = wall.min(2.0);
+        if iw - 2.0 * thick >= 2.0 && id - 2.0 * thick >= 2.0 {
+            ring = ring.boolean(&block(iw - 2.0 * thick, id - 2.0 * thick, rim + 1.0)?, BoolOp::Subtract)?;
+        }
+        let lid = block(w, d, wall)?.boolean(&ring.translated(DVec3::new(0.0, 0.0, wall - 0.05)), BoolOp::Add)?;
+        let at = DVec3::from_array(arg::<[f64; 3]>(args, "position")?.unwrap_or_default());
+        let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
+        let base = self.doc.add(shape, fill, Transform::at(at.to_array()));
+        if let Some(part) = self.doc.part_mut(base) {
+            part.name = "Box".into();
+            if let Some(c) = color {
+                part.color = c;
+            }
+        }
+        let top = self.add_fixed(&lid, [0.0; 3], Some("Lid".into()), color);
+        let assembled = arg::<bool>(args, "assembled")?.unwrap_or(false);
+        if let Some(part) = self.doc.part_mut(top) {
+            part.transform = if assembled {
+                // Turned over, the rim inside the walls.
+                Transform { pos: (at + DVec3::new(0.0, 0.0, h + wall)).to_array(), rot_deg: [180.0, 0.0, 0.0] }
+            } else {
+                Transform::at((at + DVec3::new(w + 10.0, 0.0, 0.0)).to_array())
+            };
+        }
+        Ok(json!({
+            "parts": [{"id": base, "name": "Box"}, {"id": top, "name": "Lid"}],
+            "inside_mm": [round(w - 2.0 * wall), round(d - 2.0 * wall), round(h - wall)],
+            "outside_mm": [round(w), round(d), round(h + wall)],
+        }))
+    }
+
     fn add_escapement(&mut self, args: &Value) -> Result<Value> {
         let teeth = arg::<u32>(args, "teeth")?.unwrap_or(30);
         let (pieces, sway) = extras::escapement(teeth, need(args, "diameter")?, arg(args, "thickness")?.unwrap_or(4.0), arg(args, "bore")?.unwrap_or(3.0))?;
@@ -284,6 +358,7 @@ impl Session {
             part.material = source.material.clone();
             // A part on a joint takes its cut-off piece along.
             part.parent = if jointed { Some(id) } else { source.parent };
+            part.group = source.group;
         }
         Ok(json!({"parts": [{"id": id, "volume": round(behind.volume())}, {"id": new, "volume": round(front.volume())}], "kept": id, "new": new}))
     }
