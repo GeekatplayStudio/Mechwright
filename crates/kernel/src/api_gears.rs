@@ -28,7 +28,7 @@ pub(super) const GEAR: [Field; 25] = [
     ("length", "number", "For a worm: length along the axis, mm. Default 30.", false),
     ("diameter_factor", "number", "For a worm or worm wheel: pitch diameter of the worm / module. Default 10.", false),
     ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`.", false),
-    ("shaft_angle", "number", "For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90.", false),
+    ("shaft_angle", "number", "For a bevel gear: degrees between its shaft and that of the gear it meshes with, 2 to 170. Default 90.", false),
     ("flank_points", "integer", "Points per tooth flank. Default 4; more is smoother and heavier.", false),
     ("shaft", "string", "Outline of the shaft hole. Default round.", false),
     ("shaft_flat", "number", "For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter.", false),
@@ -53,6 +53,15 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("keep_pairs", "boolean", "Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false.", false),
             ("change", "string", "What to do with gears whose teeth do not suit the way they stand: change the kind of teeth of both, the main gear's too, or turn the second gear. `bevel`: for axes that meet, at any angle. `crossed`: slanted teeth for axes that pass each other, at any angle; for light loads. `worm`: a worm and its wheel, at a right angle. `parallel`: turn the gear level with the one before. `best`: what suits best. Default: leave such gears alone.", false),
             ("keep_direction", "boolean", "A gear that leans by less than 15 degrees keeps its lean when other teeth would let it run so: it is then left alone with the changes it could take in `could_become`, or takes the one in `change`. Default false: such a gear is turned level.", false),
+            ("dry_run", "boolean", "Only report what would be done. Default false.", false),
+        ]), false),
+        t("optimize_gear_train", "Lay out the gears between two gears again. The gear that drives and the gear that is driven stay exactly as they are: place, direction, teeth, and how fast and which way the driven gear turns. Only the gears between get other teeth and other places: as few as do the work, on the straightest line that fits, without touching each other. Idlers set the direction; a rate other than that of the two end gears needs two gears on one shaft, which is possible when the two ends stand on different levels. For parallel shafts with spur, helical or herringbone gears. Fails, changing nothing, with the reason, when no layout keeps the two as they are.", schema(&[
+            ("input", "integer", "The gear that drives. It is not changed.", true),
+            ("output", "integer", "The gear that is driven. It is not changed.", true),
+            ("between", "ids", "The gears that may be given other teeth and places. Default: none, which only works when the two already touch.", false),
+            ("ratio", "number", "Turns of the driven gear for one turn of the driver. Default: as the links say now, or else as the teeth of the two say.", false),
+            ("same_direction", "boolean", "Whether the driven gear turns the same way as the driver. Default: as now, or else whichever needs fewer gears.", false),
+            ("keep_all", "boolean", "Use every gear given where the direction allows. Default false: gears that are not needed are left where they are, without links, and named in `spare`.", false),
             ("dry_run", "boolean", "Only report what would be done. Default false.", false),
         ]), false),
         t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.", schema(&[
@@ -158,6 +167,22 @@ pub struct Collision {
 
 /// Where matched gears now reach into other parts and did not before.
 /// `solid` builds a part in its own axes.
+/// A distance from its origin that a gear does not reach beyond, without
+/// building it. None for anything else: that is built and measured.
+fn reach(part: &crate::scene::Part) -> Option<f64> {
+    let crate::shape::Shape::Gear(g) = &part.shape else { return None };
+    if !part.form.is_plain() {
+        return None;
+    }
+    let along = g.thickness + g.hub.map_or(0.0, |h| h.height);
+    Some(match g.kind {
+        GearKind::Rack => return None,
+        GearKind::Worm { length, .. } => g.outer_radius() + length,
+        GearKind::Ring { rim, .. } => g.outer_radius() + rim + g.module * 3.0 + along,
+        _ => g.outer_radius() + along,
+    } + 1.0)
+}
+
 pub fn new_collisions(before: &Document, after: &Document, report: &MatchReport, solid: &dyn Fn(&crate::scene::Part) -> Option<Solid>) -> Vec<Collision> {
     let changed: Vec<Id> = report.gears.iter().filter(|g| g.changed()).map(|g| g.id).collect();
     if changed.is_empty() {
@@ -167,7 +192,25 @@ pub fn new_collisions(before: &Document, after: &Document, report: &MatchReport,
         let p = doc.part(id).filter(|p| p.visible)?;
         Some(solid(p)?.transformed(&doc.pose(p)))
     };
-    let solids: Vec<(Id, Solid)> = after.parts.iter().filter(|p| p.visible).filter_map(|p| Some((p.id, place(after, p.id)?))).collect();
+    // The changed gears first: a gear far from all of them is not built at
+    // all, which is what keeps a match quick in a project of hundreds.
+    let own: Vec<(Id, Solid)> = changed.iter().filter_map(|id| Some((*id, place(after, *id)?))).collect();
+    let boxes: Vec<(glam::DVec3, glam::DVec3)> = own.iter().map(|s| s.1.bounds()).collect();
+    let far = |p: &crate::scene::Part| {
+        let Some(reach) = reach(p) else { return false };
+        let at = after.pose(p).w_axis.truncate();
+        boxes.iter().all(|(lo, hi)| (at - at.clamp(*lo, *hi)).length() > reach)
+    };
+    let solids: Vec<(Id, Solid)> = after
+        .parts
+        .iter()
+        .filter(|p| p.visible)
+        .filter_map(|p| match own.iter().find(|s| s.0 == p.id) {
+            Some(s) => Some(s.clone()),
+            None if far(p) => None,
+            None => Some((p.id, place(after, p.id)?)),
+        })
+        .collect();
     let related = |a: Id, b: Id| after.descendants(a).contains(&b) || after.descendants(b).contains(&a);
     let mut out: Vec<Collision> = Vec::new();
     for (i, (id, own)) in solids.iter().enumerate().filter(|(_, s)| changed.contains(&s.0)) {
@@ -194,10 +237,48 @@ impl Session {
     pub(super) fn dispatch_gears(&mut self, tool: &str, args: &Value) -> Option<Result<Value>> {
         Some(match tool {
             "match_gears" => self.match_gears(args),
+            "optimize_gear_train" => self.optimize_gear_train(args),
             "mount_gears" => self.mount_gears(args),
             "gear_train_info" => self.gear_train_info(args),
             _ => return None,
         })
+    }
+
+    fn optimize_gear_train(&mut self, args: &Value) -> Result<Value> {
+        let (input, output): (Id, Id) = (need(args, "input")?, need(args, "output")?);
+        let between: Vec<Id> = arg(args, "between")?.unwrap_or_default();
+        let options = crate::gear_train::TrainOptions { ratio: arg(args, "ratio")?, same_direction: arg(args, "same_direction")?, keep_all: arg::<bool>(args, "keep_all")?.unwrap_or(false) };
+        let dry = arg::<bool>(args, "dry_run")?.unwrap_or(false);
+        let mut doc = self.doc.clone();
+        let plan = doc.plan_train(input, output, &between, &options)?;
+        // What cannot be built is not left behind.
+        for g in plan.report.gears.iter().filter(|g| g.changed()) {
+            self.solid(doc.part(g.id).ok_or(KernelError::Empty)?)?;
+        }
+        let gears: Vec<Value> = plan
+            .report
+            .gears
+            .iter()
+            .map(|g| {
+                let mut v = json!({"id": g.id, "name": g.name, "moved_mm": round(g.moved_mm), "turns_per_turn_of_input": round(g.ratio_to_main), "direction": g.turns});
+                if let Some(t) = &g.old {
+                    v["was"] = teeth(t);
+                }
+                if let Some(t) = &g.new {
+                    v["is"] = teeth(t);
+                }
+                v
+            })
+            .collect();
+        let out = json!({
+            "order": plan.order, "spare": plan.spare, "ratio": plan.ratio, "same_direction": plan.same_direction, "bend_deg": round(plan.bend_deg),
+            "layouts_considered": plan.considered, "layouts_tried": plan.tried, "dry_run": dry, "driving_joint": plan.report.gears[0].joint, "gears": gears,
+            "note": "Turn the train with set_joint on driving_joint.",
+        });
+        if !dry {
+            self.doc = doc;
+        }
+        Ok(out)
     }
 
     fn match_gears(&mut self, args: &Value) -> Result<Value> {

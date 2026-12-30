@@ -136,6 +136,13 @@ impl Mount {
     /// What is taken out of a back `width` wide and `height` high. The wall
     /// is at Y = 0, the back reaches towards -Y and stands on Z = 0.
     pub fn cutter(self, width: f64, height: f64) -> Result<Option<Manifold>> {
+        self.cutter_through(width, height, 0.0)
+    }
+
+    /// The same, for a back with more in front of it: `reach` is how far
+    /// from the wall the material goes. A screw driven in from the front
+    /// needs a way in through all of it; the other mounts do not.
+    pub fn cutter_through(self, width: f64, height: f64, reach: f64) -> Result<Option<Manifold>> {
         let (w, h) = self.least();
         if width < w - 1e-9 || height < h - 1e-9 {
             return bad(format!("this way to mount it needs a back at least {} mm wide and {} mm high", r(w), r(h)));
@@ -149,8 +156,10 @@ impl Mount {
                 let z = height - 8.0;
                 let t = self.thickness();
                 let sink = Manifold::cylinder(2.5, 2.25, 4.75, 32).translate(Vec3::new(0.0, 0.0, t - 2.49)).rotate(90.0, 0.0, 0.0).translate(Vec3::new(0.0, 0.0, z));
-                // On through whatever stands before it, wide enough for the head.
-                out(&disc(4.5).translate(Vec2::new(0.0, z)), -1.0, t + 0.1).union(&sink)
+                let hole = out(&disc(4.5).translate(Vec2::new(0.0, z)), -1.0, t + 0.1).union(&sink);
+                // On through whatever stands before it, wide enough for the
+                // head, and a little out of the far side.
+                if reach > t + 1e-9 { hole.union(&out(&disc(9.5).translate(Vec2::new(0.0, z)), t - 0.01, reach + 0.1)) } else { hole }
             }
             Mount::Keyhole => {
                 let z = height - 17.0;
@@ -303,6 +312,8 @@ impl Container {
             Lid::Screw if self.outline != Outline::Round => return bad("a lid that screws on needs a round container"),
             Lid::Screw if w < 24.0 || self.height < NECK + 12.0 => return bad(format!("a jar with a screw lid is at least 24 mm across and {} mm high", NECK + 12.0)),
             Lid::Screw if self.wall < 1.2 => return bad("a jar with a screw lid needs a wall of at least 1.2 mm"),
+            // The neck is two walls and a thread narrower than the jar.
+            Lid::Screw if self.neck() < 4.0 => return bad(format!("the neck of this jar would be {} mm wide inside: use a thinner wall or a jar at least {} mm across", r(2.0 * self.neck().max(0.0)), r(w + 2.0 * (4.0 - self.neck())))),
             Lid::Slide if !rect => return bad("a lid that slides needs a rectangular container"),
             Lid::Slide if self.wall < 1.6 => return bad("a sliding lid needs a wall of at least 1.6 mm"),
             Lid::Slide if self.front > 0.0 => return bad("a sliding lid needs a full front"),
@@ -313,13 +324,29 @@ impl Container {
         if self.stack && self.lid != Lid::None {
             return bad("a container that stacks has no lid");
         }
-        if self.height < self.floor() + 3.0 + if self.lid == Lid::Cap { RIM } else { 0.0 } {
-            return bad("the container is too low for its floor and lid: make `height` larger");
+        // What the lid, or the foot of the container above, takes at the top.
+        let taken = match self.lid {
+            Lid::Cap => RIM,
+            Lid::Slide => LID + self.gap,
+            _ if self.stack => FOOT + 0.5,
+            _ => 0.0,
+        };
+        if self.height < self.floor() + 3.0 + taken {
+            return bad(if self.stack { "the container is too low for its floor and the one that stands in it: make `height` larger" } else { "the container is too low for its floor and lid: make `height` larger" });
+        }
+        // A back that stands above the box is where the lid has to lie.
+        if self.lid == Lid::Cap && self.height < self.mount.least().1 - 1e-9 {
+            return bad(format!("with a lid and this way to mount it the container is at least {} mm high", r(self.mount.least().1)));
         }
         if self.front > 0.0 {
             check("front", self.front, self.floor() + 1.0, self.height)?;
         }
         Ok(())
+    }
+
+    /// Radius inside the neck of a jar with a screw lid.
+    fn neck(&self) -> f64 {
+        self.width / 2.0 - 2.0 * self.wall - self.gap - 0.3125 * PITCH
     }
 
     /// Height of the floor inside.
@@ -346,7 +373,8 @@ impl Container {
     fn slider(&self, g: f64, ahead: f64) -> Result<Manifold> {
         let t = self.lid_thick();
         // The wall beside the groove stays thick enough to print.
-        let e = (self.wall - LEAST - self.gap).clamp(0.4, self.wall / 2.0);
+        // The slope ends below the top of the lid, however thick the wall.
+        let e = (self.wall - LEAST - self.gap).min(self.wall / 2.0).min(LID - EDGE - 0.4 - self.gap).max(0.4);
         let side = self.wall - e - g;
         let z = self.height - t;
         // Straight edges below and above the slope: neither the lid nor the
@@ -436,7 +464,11 @@ impl Container {
             let tall = h.max(self.mount.least().1);
             let wall_at = d / 2.0 - t + thick;
             let mut back = block([-w / 2.0, d / 2.0 - t, 0.0], [w / 2.0, wall_at, tall]);
-            if let Some(cut) = self.mount.cutter(w, tall)? {
+            // A screw is driven in from inside the box: through a back as
+            // thick as the wall, and past a divider or label tab before it,
+            // but never as far as the front wall.
+            let reach = (thick + 13.0).min(thick + d - 2.0 * t - 0.5);
+            if let Some(cut) = self.mount.cutter_through(w, tall, reach)? {
                 back = back.difference(&cut.translate(Vec3::new(0.0, wall_at, 0.0)));
                 if self.mount == Mount::Screws {
                     body = body.difference(&cut.translate(Vec3::new(0.0, wall_at, 0.0)));

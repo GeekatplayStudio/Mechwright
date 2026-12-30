@@ -123,12 +123,19 @@ pub struct Outcome {
     /// Gaps up to this many mm were too narrow for the bricks, which join the
     /// two sides: the part is weaker there than this says.
     pub bridged: Option<f64>,
+    /// The part was worked out a second time with everything around such gaps
+    /// taken away, and the numbers are the worse of the two.
+    pub opened: Option<f64>,
     /// About how many times the load a wall thinner than two bricks takes. A
     /// brick that is not full hides part of the stress of such a wall.
     pub thin_safety: Option<f64>,
     /// Pieces that hang together with nothing that is held. They were left out.
     pub loose: usize,
 }
+
+/// How many times the safety asked for is enough to trust an answer that
+/// may be some way off.
+const AMPLE: f64 = 4.0;
 
 /// Why a part that looks strong enough cannot be called so.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,13 +151,18 @@ pub enum Doubt {
 impl Outcome {
     /// What keeps the answer from being trusted, if anything does.
     pub fn doubt(&self, target: f64) -> Option<Doubt> {
+        // With this much to spare, even a stress several times higher than
+        // the bricks show would be carried.
+        let ample = self.weakest.safety >= AMPLE * target;
+        // Not so with gaps: each one that was filled in can halve the
+        // strength, and a pack of leaves has many.
         if let Some(gap) = self.bridged {
             return Some(Doubt::Gaps(gap));
         }
         if self.thin_safety.is_some_and(|s| s < 1.5 * target) {
             return Some(Doubt::ThinWall);
         }
-        (self.grid_error > 0.35).then_some(Doubt::Coarse)
+        (self.grid_error > 0.35 && !ample).then_some(Doubt::Coarse)
     }
 }
 
@@ -596,13 +608,15 @@ struct Unseen {
     gap: Option<f64>,
     /// The places in walls thinner than two bricks.
     thin: Vec<bool>,
+    /// The places such gaps run through.
+    joined: Vec<bool>,
 }
 
 /// Look along all three axes for narrow gaps and thin walls. Where a round
 /// hole or an edge runs out it is narrow too; there the rays beside it see
 /// it wide, and it does not count.
 fn unseen(mesh: &TriMesh, low: DVec3, cell: DVec3, n: [usize; 3], filled: &[bool], along_z: Vec<(u32, f64, bool)>) -> Unseen {
-    let mut out = Unseen { gap: None, thin: vec![false; filled.len()] };
+    let mut out = Unseen { gap: None, thin: vec![false; filled.len()], joined: vec![false; filled.len()] };
     let mut along_z = Some(along_z);
     for axis in [2, 0, 1] {
         let hits = if axis == 2 { along_z.take().unwrap_or_default() } else { crossings(mesh, low, cell, n, axis) };
@@ -643,11 +657,17 @@ fn unseen(mesh: &TriMesh, low: DVec3, cell: DVec3, n: [usize; 3], filled: &[bool
         for (r, row) in &gaps {
             for (a, b, _) in row.iter().filter(|g| g.2 && alone(&gaps, *r, g.0, g.1)) {
                 count += 1;
-                widest = widest.max((b - a) * cell[axis]);
+                // A ray may also run along a slit: that is not how wide it is.
+                if b - a < 2.0 {
+                    widest = widest.max((b - a) * cell[axis]);
+                }
+                for k in (a.floor().max(0.0) as usize)..(b.ceil().max(0.0) as usize).min(n[axis]) {
+                    out.joined[base(*r as usize) + k * step[axis]] = true;
+                }
             }
         }
         // A few rays are a dent, not a gap.
-        if count >= 3 * RAYS * RAYS {
+        if count >= 3 * RAYS * RAYS && widest > 0.0 {
             out.gap = Some(out.gap.map_or(widest, |g| g.max(widest)));
         }
         for (r, row) in &walls {
@@ -1164,7 +1184,8 @@ fn joined(filled: &[bool], n: [usize; 3], mut queue: Vec<[u32; 3]>) -> Vec<bool>
     reached
 }
 
-fn build(s: &Setup, mesh: &TriMesh, wanted: usize, watch: &Watch) -> Result<Model> {
+/// `open` leaves out every brick that a narrow gap runs through.
+fn build(s: &Setup, mesh: &TriMesh, wanted: usize, open: bool, watch: &Watch) -> Result<Model> {
     let (volume, _, low, high) = sizes(mesh);
     let size = high - low;
     let n = grid_size(size, volume, wanted);
@@ -1173,7 +1194,13 @@ fn build(s: &Setup, mesh: &TriMesh, wanted: usize, watch: &Watch) -> Result<Mode
     let full = filling(&hits, n);
     watch.check()?;
     // A sliver of material would only make the equations hard to solve.
-    let filled: Vec<bool> = full.iter().map(|f| *f > 0.04).collect();
+    let mut filled: Vec<bool> = full.iter().map(|f| *f > 0.04).collect();
+    let mut unseen = unseen(mesh, low, cell, n, &filled, hits);
+    watch.check()?;
+    if open {
+        filled.iter_mut().zip(&unseen.joined).for_each(|(f, gone)| *f &= !gone);
+        unseen.gap = None;
+    }
     let mut grid = Grid::new(low, cell, n, &filled);
     if grid.places.is_empty() {
         return Err(bad("the part is too thin for this calculation"));
@@ -1191,9 +1218,8 @@ fn build(s: &Setup, mesh: &TriMesh, wanted: usize, watch: &Watch) -> Result<Mode
         return Err(bad("choose at least one face that is held"));
     }
 
-    let unseen = unseen(mesh, low, cell, n, &filled, hits);
-    watch.check()?;
-    let thin = grid.places.iter().map(|p| unseen.thin[p[0] as usize + n[0] * (p[1] as usize + n[1] * p[2] as usize)]).collect();
+    let at = |p: &[u32; 3]| p[0] as usize + n[0] * (p[1] as usize + n[1] * p[2] as usize);
+    let thin = grid.places.iter().map(|p| unseen.thin[at(p)]).collect();
     let share: Vec<f64> = grid.places.iter().map(|p| f64::from(full[p[0] as usize + n[0] * (p[1] as usize + n[1] * p[2] as usize)]).min(1.0)).collect();
     let infill = s.settings.infill_percent;
     let walls = if infill >= 100.0 { vec![1.0; share.len()] } else { wall_share(mesh, &grid, s.settings.walls_mm) };
@@ -1344,6 +1370,64 @@ fn check(s: &Setup) -> Result<()> {
 
 /// Work out how the part bends and where it is used most.
 pub fn study(s: &Setup, watch: &Watch) -> Result<Outcome> {
+    study_once(s, false, watch)
+}
+
+/// Work it out with the usual bricks, and when that leaves the answer in
+/// doubt again: with narrow gaps wide open, which is the worst they can do,
+/// and then with the smallest bricks. `target` is the safety asked for.
+pub fn study_surely(s: &Setup, target: f64, watch: &Watch) -> Result<Outcome> {
+    if s.cells != USUAL_CELLS {
+        return settled(study_once(s, false, watch)?, s, target, watch);
+    }
+    let first = study_once(s, false, &Watch { stop: watch.stop, progress: &|p| (watch.progress)(p * 0.15) })?;
+    // Smaller bricks show more stress, not less: what breaks already with
+    // large ones needs no second look.
+    if first.doubt(target).is_none() || first.weakest.safety < 1.0 {
+        return Ok(first);
+    }
+    // Larger bricks show less stress than there is, so near the limit only
+    // the smallest can tell.
+    let first = settled(first, s, 1.5 * target, &Watch { stop: watch.stop, progress: &|p| (watch.progress)(0.15 + p * 0.1) })?;
+    if first.doubt(target).is_none() {
+        return Ok(first);
+    }
+    let again = Setup { solid: s.solid, material: s.material, settings: s.settings, held: s.held.clone(), loads: s.loads.clone(), cells: MOST_CELLS };
+    match study_once(&again, false, &Watch { stop: watch.stop, progress: &|p| (watch.progress)(0.25 + p * 0.65) }) {
+        Ok(second) => settled(second, &again, target, &Watch { stop: watch.stop, progress: &|p| (watch.progress)(0.9 + p * 0.1) }),
+        // Stopped by the user: that is no answer. Anything else leaves the
+        // first one.
+        Err(e) if watch.stop.load(std::sync::atomic::Ordering::Relaxed) => Err(e),
+        Err(_) => Ok(first),
+    }
+}
+
+/// Bricks join the two sides of a gap narrower than they are. Taken away,
+/// they leave less than there really is: a part that holds even so holds,
+/// and the lower numbers are given. One that does not stays in doubt.
+fn settled(mut out: Outcome, s: &Setup, enough: f64, watch: &Watch) -> Result<Outcome> {
+    let Some(gap) = out.bridged.filter(|_| out.weakest.safety >= enough) else { return Ok(out) };
+    let less = match study_once(s, true, watch) {
+        Ok(less) => less,
+        Err(e) if watch.stop.load(std::sync::atomic::Ordering::Relaxed) => return Err(e),
+        // It falls apart, or what is pushed is gone: that says nothing.
+        Err(_) => return Ok(out),
+    };
+    if less.weakest.safety < enough {
+        return Ok(out);
+    }
+    if less.weakest.safety < out.weakest.safety {
+        out.weakest = less.weakest;
+    }
+    if less.most_moved > out.most_moved {
+        (out.most_moved, out.most_moved_at) = (less.most_moved, less.most_moved_at);
+    }
+    out.thin_safety = [out.thin_safety, less.thin_safety].into_iter().flatten().reduce(f64::min);
+    (out.bridged, out.opened) = (None, Some(gap));
+    Ok(out)
+}
+
+fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
     check(s)?;
     crate::guarded(|| {
         let (mesh, loose) = held_pieces(&s.solid.mesh(), &s.held, &s.loads)?;
@@ -1351,11 +1435,15 @@ pub fn study(s: &Setup, watch: &Watch) -> Result<Outcome> {
         let most = |x: &[f64]| x.chunks_exact(3).map(|u| DVec3::from_slice(u).length()).fold(0.0, f64::max);
         // First with bricks twice as large: the difference says how far the
         // numbers can be trusted.
-        let rough = build(s, &mesh, (wanted / 8).max(200), watch)?;
-        (watch.progress)(0.04);
-        let rough_most = most(&Solver::new(rough.level).solve(&rough.force, watch, 0.05, 0.15)?);
+        let rough_most = if open {
+            0.0
+        } else {
+            let rough = build(s, &mesh, (wanted / 8).max(200), false, watch)?;
+            (watch.progress)(0.04);
+            most(&Solver::new(rough.level).solve(&rough.force, watch, 0.05, 0.15)?)
+        };
 
-        let Model { level, force, plastic, filled, edge, thin, gap, total } = build(s, &mesh, wanted, watch)?;
+        let Model { level, force, plastic, filled, edge, thin, gap, total } = build(s, &mesh, wanted, open, watch)?;
         (watch.progress)(0.25);
         let solver = Solver::new(level);
         let x = solver.solve(&force, watch, 0.3, 0.97)?;
@@ -1429,6 +1517,7 @@ pub fn study(s: &Setup, watch: &Watch) -> Result<Outcome> {
             // Of a plate, twice the volume over the surface is the thickness.
             across_wall: 2.0 * volume / surface.max(1e-9) / cell.max_element(),
             bridged: gap,
+            opened: None,
             thin_safety: (thin_used > 0.0).then(|| 1.0 / thin_used),
             loose,
         })

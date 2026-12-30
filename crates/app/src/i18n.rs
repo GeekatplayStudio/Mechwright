@@ -53,8 +53,21 @@ pub fn language() -> &'static str {
     state().read().unwrap_or_else(|e| e.into_inner()).code
 }
 
+/// The language of the computer, if we have it; English otherwise.
+#[cfg(windows)]
+pub fn system_language() -> &'static str {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    // SAFETY: the call takes nothing and gives back a number.
+    let id = unsafe { GetUserDefaultUILanguage() };
+    // The low ten bits name the language, the rest the country.
+    if id & 0x3ff == 0x19 { "ru" } else { "en" }
+}
 
 /// The language of the computer, if we have it; English otherwise.
+#[cfg(not(windows))]
 pub fn system_language() -> &'static str {
     let tag = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -122,6 +135,16 @@ mod tests {
         }
         // Not a translation: a key that is missing is used as it is.
         assert_eq!(trf("{0} {0|part|parts}, {1} {1|edge|edges}", &[&1, &3]), "1 part, 3 edges");
+    }
+
+    /// Of two lines with one key only the last would be seen.
+    #[test]
+    fn no_key_is_there_twice() {
+        for (code, _, src) in LANGUAGES {
+            let mut seen = std::collections::HashSet::new();
+            let twice: Vec<&str> = src.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, _)| k.trim()).filter(|k| !seen.insert(*k)).collect();
+            assert!(twice.is_empty(), "{code}: {twice:?}");
+        }
     }
 
     #[test]

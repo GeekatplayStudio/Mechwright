@@ -21,10 +21,16 @@ pub fn read(path: &Path) -> Result<Vec<(String, TriMesh)>> {
     let bytes = std::fs::read(path).map_err(|e| KernelError::Io(format!("{}: {e}", path.display())))?;
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "mesh".into());
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let mut parts = match ext.as_str() {
-        "stl" => vec![(stem, stl(&bytes)?)],
-        "obj" => obj(&String::from_utf8_lossy(&bytes), &stem),
-        "3mf" => threemf(&bytes, &stem)?,
+    read_bytes(&ext, &bytes, stem)
+}
+
+/// The same for a file that is still in memory. `stem` names what has no
+/// name of its own.
+pub fn read_bytes(ext: &str, bytes: &[u8], stem: String) -> Result<Vec<(String, TriMesh)>> {
+    let mut parts = match ext {
+        "stl" => vec![(stem, stl(bytes)?)],
+        "obj" => obj(&String::from_utf8_lossy(bytes), &stem),
+        "3mf" => threemf(bytes, &stem)?,
         _ => return Err(KernelError::Io("a mesh file must end in .stl, .obj or .3mf".into())),
     };
     parts.retain(|p| !p.1.tris.is_empty());
@@ -169,7 +175,12 @@ fn threemf(bytes: &[u8], stem: &str) -> Result<Vec<(String, TriMesh)>> {
             continue;
         }
         let mut text = String::new();
-        file.read_to_string(&mut text).map_err(io)?;
+        // A small file can unpack to more than the memory holds.
+        const MOST: u64 = 1 << 30;
+        std::io::Read::take(&mut file, MOST + 1).read_to_string(&mut text).map_err(io)?;
+        if text.len() as u64 > MOST {
+            return Err(KernelError::Io("the 3MF file holds more than 1 GB of model data".into()));
+        }
         let mut current: Option<String> = None;
         for tag in tags(&text) {
             if tag.closing {
@@ -262,6 +273,11 @@ pub fn repair(mesh: &TriMesh) -> TriMesh {
         (hi - lo).max_element().max(1e-9)
     };
     let mut out = mesh.welded((size * 1e-7).max(1e-6));
+    // Bodies that touch along an edge are not damage.
+    let apart = out.without_films().separated().without_crumbs();
+    if apart.report().is_printable() {
+        return apart;
+    }
     // Doubled faces.
     let mut seen = std::collections::HashSet::new();
     out.tris.retain(|t| {
@@ -271,6 +287,7 @@ pub fn repair(mesh: &TriMesh) -> TriMesh {
     });
     orient(&mut out);
     fill_holes(&mut out);
+    let mut out = out.separated();
     if out.report().volume < 0.0 {
         for t in &mut out.tris {
             t.swap(1, 2);

@@ -89,6 +89,60 @@ pub fn chain(ui: &mut Ui, skin: &Skin, value: &mut Value, nozzle: f64, measuring
     }
 }
 
+/// Points of a motion that repeats every turn, with the curve they make
+/// drawn above them. The drawing is only to look at: the numbers below say
+/// the same.
+pub fn motion(ui: &mut Ui, skin: &Skin, value: &mut Value, between: &str) {
+    let mut rows: Vec<[f64; 2]> = serde_json::from_value(value.clone()).unwrap_or_default();
+    let before = rows.clone();
+    ui.vertical(|ui| {
+        if let Ok(curve) = gp_kernel::linkage::motion_curve(&rows, between) {
+            let wide = (ui.available_width() - 8.0).max(80.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(wide, 72.0), egui::Sense::hover());
+            let (low, high) = curve.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+            let inside = rect.shrink(6.0);
+            let at = |angle: f64, v: f64| {
+                let up = if high - low < 1e-9 { 0.5 } else { (v - low) / (high - low) };
+                egui::pos2(inside.left() + inside.width() * (angle / 360.0) as f32, inside.bottom() - inside.height() * up as f32)
+            };
+            let paint = ui.painter_at(rect);
+            paint.rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+            let line: Vec<egui::Pos2> = curve.iter().enumerate().map(|(i, v)| at(i as f64 * 360.0 / curve.len() as f64, *v)).chain([at(360.0, curve[0])]).collect();
+            paint.add(egui::Shape::line(line, egui::Stroke::new(2.0, skin.accent_2)));
+            for p in &rows {
+                paint.circle_filled(at(p[0], p[1]), 3.0, skin.accent);
+            }
+        }
+        let mut gone = None;
+        let count = rows.len();
+        for (i, r) in rows.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.add(crate::number::in_unit(&mut r[0], "°").speed(1.0).range(0.0..=360.0).max_decimals(1).suffix("°")).on_hover_text(tr("curve-angle")).accessible_name(format!("{} {}", tr("curve-angle"), i + 1));
+                ui.label(icon::ARROW_RIGHT);
+                ui.add(crate::number::plain(&mut r[1]).speed(0.1).max_decimals(3)).on_hover_text(tr("curve-value")).accessible_name(format!("{} {}", tr("curve-value"), i + 1));
+                if count > 2 && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).clicked() {
+                    gone = Some(i);
+                }
+            });
+        }
+        gone.map(|i| rows.remove(i));
+        if ui.button(format!("{}  {}", icon::PLUS, tr("form-point-add"))).clicked() {
+            // In the middle of the widest gap, where there is most to say.
+            let mut angles: Vec<f64> = rows.iter().map(|r| r[0]).collect();
+            angles.sort_by(f64::total_cmp);
+            let widest = (0..angles.len()).map(|i| (angles[i], angles.get(i + 1).copied().unwrap_or(angles[0] + 360.0))).max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)));
+            let angle = widest.map_or(0.0, |(a, b)| ((a + b) / 2.0).round().rem_euclid(360.0));
+            let now = gp_kernel::linkage::motion_curve(&rows, between).map_or(0.0, |c| c[(angle * c.len() as f64 / 360.0) as usize % c.len()]);
+            rows.push([angle, (now * 100.0).round() / 100.0]);
+            rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        }
+    });
+    if rows != before {
+        *value = json!(rows);
+    }
+}
+
 /// A click on a face while a size is measured. True once both are there: the
 /// distance, square to the first face, is a new row that fills the gap. Two
 /// faces that are not parallel, or are level, have no distance: what to say.

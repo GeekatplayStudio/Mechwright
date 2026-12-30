@@ -35,6 +35,7 @@ const COPYRIGHT: &str = "© 2026 Geekatplay Studio. MIT License.";
 /// Keyboard shortcuts. Ignored while a text field has the keyboard.
 pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    wall_of_its_own(app, &ctx);
     let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     // The question about unsaved work has the keyboard to itself.
     if app.confirm_discard.is_some() {
@@ -68,7 +69,12 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     const AREAS: [&str; 2] = ["view-area-next", "view-area-previous"];
     let function_key = |key: Key| key.name().strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok());
     // Behind an open window or menu, plain keys leave the parts alone.
-    let covered = app.show_shortcuts || app.show_about || app.settings_form.open || app.library.open || app.export_form.is_some() || egui::Popup::is_any_open(&ctx);
+    let covered = app.show_shortcuts || app.show_about || app.updates.open() || app.settings_form.open || app.library.open || app.export_form.is_some() || egui::Popup::is_any_open(&ctx);
+    // Before the commands: Ctrl+Z would take Ctrl+Shift+Z as its own, the
+    // Shift being one key more than it asks for.
+    if !edits_text && hit(CMD_SHIFT, Key::Z) {
+        app.redo();
+    }
     for (name, mods, key) in crate::command::keys(app) {
         if covered && !mods.command && !mods.alt && !function_key(key) {
             continue;
@@ -93,9 +99,6 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     // The search and the command form have the keyboard to themselves.
     if edits_text {
         return;
-    }
-    if hit(CMD_SHIFT, Key::Z) {
-        app.redo();
     }
     // With Ctrl the arrows move by a tenth of the step.
     for name in ["edit-nudge-left", "edit-nudge-right", "edit-nudge-up", "edit-nudge-down"] {
@@ -123,7 +126,8 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if paste && app.draft == Draft::None {
         app.paste();
     }
-    if delete || plain(Key::Backspace) {
+    // Under an open window the parts are not what the key is meant for.
+    if !covered && (delete || plain(Key::Backspace)) {
         match &mut app.draft {
             Draft::Points { pts, .. } if !pts.is_empty() => {
                 pts.pop();
@@ -165,6 +169,10 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
         } else if app.form.is_some() {
             crate::forms::close(app);
         } else {
+            // A copy that is being dragged goes back first.
+            app.drag = None;
+            app.handle_drag = None;
+            app.settle_copy(false);
             app.selection.clear();
             app.marks.clear();
         }
@@ -174,7 +182,7 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if app.draft == Draft::None && app.form.is_none() && !covered && ctx.input(|i| i.key_pressed(Key::Enter) && i.modifiers.is_none()) && crate::access::draw_here(app) {
         plain(Key::Enter);
     }
-    if plain(Key::Enter) {
+    if !covered && plain(Key::Enter) {
         match app.draft {
             Draft::Pull { .. } => app.commit_draft(),
             Draft::Points { .. } => {
@@ -185,6 +193,18 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
             Draft::None if app.form.is_some() => crate::forms::apply(app),
             _ => {}
         }
+    }
+}
+
+/// The Wall tool keeps its thickness where hollow shapes keep their wall.
+/// The two change places when the tool is taken up and when it is put
+/// down, so that a wall drawn does not make the next box hollow.
+fn wall_of_its_own(app: &mut App, ctx: &egui::Context) {
+    let id = egui::Id::unique("wall-tool-thickness");
+    let (other, inside) = ctx.data(|d| d.get_temp::<(f64, bool)>(id)).unwrap_or((0.0, false));
+    if (app.tool == Tool::Wall) != inside {
+        let wall = std::mem::replace(&mut app.settings.params.wall, other);
+        ctx.data_mut(|d| d.insert_temp(id, (wall, !inside)));
     }
 }
 
@@ -376,18 +396,20 @@ fn tools(app: &mut App, ui: &mut Ui) {
     }
     if app.flyout == Some("combine") {
         let mut act: Option<Option<BoolOp>> = None;
-        let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+        // The keys as they are set now, not as they were at first.
+        let ctx = ui.ctx().clone();
+        let key = |name: &str| crate::command::key_of(app, name).map_or_else(String::new, |(m, k)| crate::command::key_text(&ctx, m, k));
         let close = flyout(ui, &skin, "combine", response.rect, |ui| {
-            if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &format!("{cmd}U"), false, why_not(app, "bool-union")) {
+            if flyout_row(ui, &skin, icon::UNITE, &tr("bool-union"), &key("bool-union"), false, why_not(app, "bool-union")) {
                 act = Some(Some(BoolOp::Add));
             }
-            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &format!("{cmd}{}X", if cfg!(target_os = "macos") { "⇧" } else { "Shift+" }), false, why_not(app, "bool-subtract")) {
+            if flyout_row(ui, &skin, icon::SUBTRACT, &tr("bool-subtract"), &key("bool-subtract"), false, why_not(app, "bool-subtract")) {
                 act = Some(Some(BoolOp::Subtract));
             }
-            if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &format!("{cmd}I"), false, why_not(app, "bool-intersect")) {
+            if flyout_row(ui, &skin, icon::INTERSECT, &tr("bool-intersect"), &key("bool-intersect"), false, why_not(app, "bool-intersect")) {
                 act = Some(Some(BoolOp::Intersect));
             }
-            if flyout_row(ui, &skin, icon::EXCLUDE, &tr("bool-separate"), "", false, why_not(app, "bool-separate")) {
+            if flyout_row(ui, &skin, icon::EXCLUDE, &tr("bool-separate"), &key("bool-separate"), false, why_not(app, "bool-separate")) {
                 act = Some(None);
             }
             ui.add_space(4.0);
@@ -767,11 +789,11 @@ fn option(app: &mut App, ui: &mut Ui, opt: Opt) {
             ui.add(crate::number::plain(&mut p.segments).range(6..=360)).on_hover_text(tr("hint-segments"));
         }
         Opt::Thickness => {
-            // A wall has a thickness of its own to start from.
-            if p.wall <= 0.0 {
-                p.wall = 1.2;
+            // Nothing set yet: the thickness a wall is drawn with then.
+            let mut thick = if p.wall > 0.0 { p.wall } else { 1.2 };
+            if labelled_mm(ui, &tr("label-wall"), &mut thick).changed() {
+                p.wall = thick;
             }
-            labelled_mm(ui, &tr("label-wall"), &mut p.wall);
         }
         Opt::Height => drop(labelled_mm(ui, &tr("label-height"), &mut p.height)),
         Opt::Side(i) => drop(labelled_mm(ui, &tr(["label-width", "label-depth", "label-height"][i % 3]), &mut p.size[i % 3])),
@@ -1175,6 +1197,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             app.answer_unsaved(save, &ctx, App::pick_save_path);
         }
     }
+    crate::update::show(app, &ctx, frame);
     if app.show_about {
         egui::Window::new(tr("help-about")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_about).show(&ctx, |ui| {
             crate::access::kept(ui, "about", |ui| {
@@ -1241,6 +1264,18 @@ pub fn checkbox<'a>(ui: &mut Ui, on: &'a mut bool, name: impl egui::IntoAtoms<'a
 
 pub fn primary_button(ui: &mut Ui, skin: &crate::skin::Skin, label: &str) -> egui::Response {
     ui.add(egui::Button::new(RichText::new(label).color(skin.on_accent)).fill(skin.accent))
+}
+
+/// A step offered in a panel, as wide as the panel so that it is not taken
+/// for a line of text. The main one is gold and taller; the others carry a
+/// gold edge, which is enough to read as something to press on any theme.
+pub fn step_button(ui: &mut Ui, skin: &crate::skin::Skin, label: &str, main: bool) -> egui::Response {
+    let wide = ui.available_width();
+    if main {
+        ui.add(egui::Button::new(RichText::new(label).color(skin.on_accent).strong()).fill(skin.accent).min_size(egui::vec2(wide, skin.sized(32.0))))
+    } else {
+        ui.add(egui::Button::new(RichText::new(label).color(skin.text)).fill(skin.elevated).stroke(egui::Stroke::new(1.5, skin.accent)).min_size(egui::vec2(wide, skin.sized(28.0))))
+    }
 }
 
 /// Messages in the bottom-right corner; they leave on their own.

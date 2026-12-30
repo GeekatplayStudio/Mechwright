@@ -42,6 +42,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`set_joint`](#set_joint) | yes | Move a joint to a value (degrees for a hinge, mm for a slider) |
 | [`remove_joint`](#remove_joint) | yes | Remove a joint and any links to it |
 | [`link_joints`](#link_joints) | yes | Make one joint follow another, so that moving the driver moves the driven joint too: `driven = offset + ratio * driver + swing * sin(cycles * driver + phase)` |
+| [`set_cam_curve`](#set_cam_curve) | yes | Make one joint follow another along a curve of your own, as a cam does: name the driver's angle and the driven value at a few points of the turn, and the program draws the curve through them and repeats it every turn |
 | [`unlink_joint`](#unlink_joint) | yes | Remove the link that drives a joint, so that it moves on its own again |
 | [`list_joints`](#list_joints) | no | List joints with their part, kind, axis, limits, current value and links |
 | [`list_devices`](#list_devices) | no | Search the library of electronics boards and modules (Raspberry Pi, Arduino, ESP32, displays, sensors, switches…) |
@@ -155,8 +156,11 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`tolerance_stack`](#tolerance_stack) | no | Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square) |
 | [`export_parts_list`](#export_parts_list) | yes | Write the parts list with its costs as a table for spreadsheets (CSV) |
 | [`match_gears`](#match_gears) | yes | Make gears work together |
+| [`optimize_gear_train`](#optimize_gear_train) | yes | Lay out the gears between two gears again |
 | [`mount_gears`](#mount_gears) | yes | Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on |
 | [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
+| [`check_motion`](#check_motion) | no | Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins |
+| [`ready_to_print`](#ready_to_print) | no | The last look before printing: runs every check (closed parts, printer size, collisions through the whole motion, surfaces that start in mid-air, gaps that would print shut, thin walls) and lists only the real problems, worst first, each with its place and what to do about it |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -402,7 +406,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
-| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 2 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -437,7 +441,7 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 | `pressure_angle` | number |  | Degrees. Default 20. |
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
-| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 2 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -470,7 +474,7 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 | `pressure_angle` | number |  | Degrees. Default 20. |
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
-| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 2 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -599,11 +603,12 @@ Undo `combine`: the members come back as separate parts. Returns their ids.
 
 ## `add_joint`
 
-Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested. Replaces any joint the part already has. Returns the joint id.
+Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested. Replaces any joint the part already has, unless `keep` is true. Returns the joint id.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `axis` | [number, …] |  | Axis direction. Default [0, 0, 1]. |
+| `keep` | boolean |  | Keep the joints the part has and add this one after them, for a part that moves in two ways, such as a key that turns and slides. Every joint can follow a link of its own; the new one carries the earlier ones along. Give pivot and axis as they are with all joints at zero. Default false. |
 | `kind` | string | yes | hinge or slider. |
 | `max` | number |  | Upper limit (degrees or mm). |
 | `min` | number |  | Lower limit (degrees or mm). Give both limits or neither. |
@@ -641,6 +646,17 @@ Make one joint follow another, so that moving the driver moves the driven joint 
 | `phase` | number |  | Where in its rock the driven joint is when the driver is at 0, degrees. Default 0. |
 | `ratio` | number |  | Driven movement per unit of driver movement. Negative turns the other way. Default 1; use 0 for a pure rocking link. |
 | `swing` | number |  | Size of the rocking motion, degrees or mm to each side. Default 0. |
+
+## `set_cam_curve`
+
+Make one joint follow another along a curve of your own, as a cam does: name the driver's angle and the driven value at a few points of the turn, and the program draws the curve through them and repeats it every turn. For cams with dwells, several rises, or any motion that `ratio` and `swing` of `link_joints` cannot describe. Replaces any link that already drives the driven joint. Returns the curve's lowest and highest value and how steep it gets.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `between` | string |  | How it goes from point to point: `stop` (default) comes to rest at every point, as at the top and the foot of a cam; `through` passes smoothly without stopping; `straight` moves evenly. |
+| `driven` | integer | yes | Joint id that follows. |
+| `driver` | integer | yes | Joint id that leads: a hinge. |
+| `points` | [[x, y], …] | yes | [[angle, value], …]: angle of the driver in degrees, 0 to 360, and where the driven joint stands there (mm or degrees). Two points with the same value make a dwell. At least 2. |
 
 ## `unlink_joint`
 
@@ -1039,7 +1055,7 @@ Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca p
 
 ## `check_overhangs`
 
-What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such. Changes nothing.
+What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such; `hangs_mm` is how far it reaches up before it joins the rest of its part, and bumps that join within two layers are only counted (`shallow_bumps`). Changes nothing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -2214,7 +2230,7 @@ Where a part bends and where it breaks when some of its faces are held and other
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `detail` | string |  | How small the bricks are: coarse, usual (default) or fine. |
+| `detail` | string |  | How small the bricks are: coarse, usual (default; worked out again with fine ones when the answer would be in doubt) or fine. |
 | `direction` | [number, …] |  | The way the force acts. Default: straight into the pushed faces, the mean of them when there are several. |
 | `force` | number |  | Force in newtons, shared by all pushed faces by their area. 10 N is about 1 kg. Default 50. |
 | `held` | [[x, y], …] | yes | A point on each face that cannot move, [x, y, z] in mm, where the part stands. |
@@ -2264,6 +2280,20 @@ Make gears work together. The first one is the main gear and stays as it is; eac
 | `keep_pairs` | boolean |  | Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false. |
 | `ratio` | number |  | For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size. |
 
+## `optimize_gear_train`
+
+Lay out the gears between two gears again. The gear that drives and the gear that is driven stay exactly as they are: place, direction, teeth, and how fast and which way the driven gear turns. Only the gears between get other teeth and other places: as few as do the work, on the straightest line that fits, without touching each other. Idlers set the direction; a rate other than that of the two end gears needs two gears on one shaft, which is possible when the two ends stand on different levels. For parallel shafts with spur, helical or herringbone gears. Fails, changing nothing, with the reason, when no layout keeps the two as they are.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `between` | [integer, …] |  | The gears that may be given other teeth and places. Default: none, which only works when the two already touch. |
+| `dry_run` | boolean |  | Only report what would be done. Default false. |
+| `input` | integer | yes | The gear that drives. It is not changed. |
+| `keep_all` | boolean |  | Use every gear given where the direction allows. Default false: gears that are not needed are left where they are, without links, and named in `spare`. |
+| `output` | integer | yes | The gear that is driven. It is not changed. |
+| `ratio` | number |  | Turns of the driven gear for one turn of the driver. Default: as the links say now, or else as the teeth of the two say. |
+| `same_direction` | boolean |  | Whether the driven gear turns the same way as the driver. Default: as now, or else whichever needs fewer gears. |
+
 ## `mount_gears`
 
 Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.
@@ -2289,6 +2319,30 @@ What a motor does to a train of gears: for each gear its speed, torque, the forc
 | `material` | string |  | Material of the gears that have none of their own. Default: the material set in the program. |
 | `speed` | number | yes | Turns per minute of the motor. For a rack, mm per second. |
 | `torque` | number | yes | Torque of the motor, N·mm (a NEMA 17 stepper has about 400). For a rack, its push in N. |
+
+## `check_motion`
+
+Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins. `clears_when` is given when another joint takes the pair apart for the whole way, as a latch, a stop pin or a clutch does. Parts that are fixed to each other do not count. Parts are taken as stiff: a spring that bends in reality is reported here. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ignore` | [[x, y], …] |  | Pairs of part ids that may touch or overlap on purpose, as [[a, b], …]. |
+| `joints` | [integer, …] |  | Only these joints. Default: every joint that does not follow another. |
+| `steps` | integer |  | Positions tried for each joint, 2 to 720. Default 48. |
+
+## `ready_to_print`
+
+The last look before printing: runs every check (closed parts, printer size, collisions through the whole motion, surfaces that start in mid-air, gaps that would print shut, thin walls) and lists only the real problems, worst first, each with its place and what to do about it. `verdict` is ready, ready_with_notes or not_ready. Changes nothing. Start here, and use the single checks only to look closer.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to print. Default: every visible part that is not bought. |
+| `ignore` | [[x, y], …] |  | Pairs of part ids that may touch or overlap on purpose, as [[a, b], …]. |
+| `min_gap` | number |  | Smallest gap between parts that must stay apart, mm. Default: three quarters of the nozzle. |
+| `min_wall` | number |  | Thinnest wall, mm. Default: two lines of the nozzle. |
+| `nozzle` | number |  | Nozzle diameter, mm. Default: the printer set in this session (usually 0.4). |
+| `printer` | [number, …] |  | Width, depth and height the printer can build, mm. Without it the size is not checked. |
+| `steps` | integer |  | Positions tried for each moving joint. Default 48. |
 
 ## `show_in_window`
 

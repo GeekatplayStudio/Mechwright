@@ -488,7 +488,8 @@ impl SpringSpec {
             SpringKind::Coil | SpringKind::Pull | SpringKind::Torsion => vec![self.wire, self.diameter, if self.kind == SpringKind::Coil { self.length } else { 0.0 }],
             SpringKind::Clock => vec![self.wire, self.width, self.diameter],
             SpringKind::Disc => vec![self.diameter, self.hole, self.wire],
-            SpringKind::Wave => vec![self.diameter, self.wire, self.length],
+            // A wave spring has no length of its own: it is bought by its ring.
+            SpringKind::Wave => vec![self.diameter, self.ring_width(), self.wire],
             SpringKind::Leaf | SpringKind::Arch | SpringKind::Zigzag => vec![self.wire, self.width, self.length],
         };
         list.into_iter().filter(|v| *v > 0.0).map(|v| n(v).to_string()).collect::<Vec<_>>().join(" × ")
@@ -1379,6 +1380,10 @@ pub struct SpringAnswer {
 #[allow(clippy::too_many_arguments)]
 pub fn spring(kind: &str, modulus: f64, strength: f64, thickness: f64, width: f64, length: f64, coil_diameter: f64, turns: f64, movement: f64) -> Result<SpringAnswer> {
     let (e, t) = (positive("modulus", modulus)?, positive("thickness", thickness)?);
+    // Pushed the other way a negative stress would pass every limit.
+    if !(movement.is_finite() && movement >= 0.0) {
+        return Err(KernelError::InvalidDimension("the movement must be 0 or more".into()));
+    }
     let answer = |rate: f64, stress_per_load: f64| {
         let load = rate * movement;
         SpringAnswer { rate, load, stress: load * stress_per_load, movement_at_yield: strength / (rate * stress_per_load) }

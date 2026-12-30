@@ -30,7 +30,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("walls_mm", "number", "Thickness of the printed outer walls, mm. Default 1.2.", false),
             ("infill_percent", "number", "Percent of the inside filled, 0 to 100. Default 20.", false),
             ("layer_direction", "string", "The part's own axis that points up on the printer. Default z.", false),
-            ("detail", "string", "How small the bricks are: coarse, usual (default) or fine.", false),
+            ("detail", "string", "How small the bricks are: coarse, usual (default; worked out again with fine ones when the answer would be in doubt) or fine.", false),
         ]), true),
         t("tolerance_stack", "Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square). Sizes that open the gap are above 0, sizes that fill it below 0. Changes nothing.", schema(&[
             ("sizes", "array", "The chain: [{\"name\": \"Housing\", \"size\": 40, \"plus\": 0.2, \"minus\": 0.2}, {\"name\": \"Gear\", \"size\": -20}]. `plus` and `minus` are how much larger and smaller the size itself can come out. Left out, both are what printing usually manages with the nozzle: an estimate.", true),
@@ -154,7 +154,7 @@ impl Session {
             Some("fine") => fea::MOST_CELLS,
             Some(other) => return Err(bad(format!("`{other}` is not a detail; use coarse, usual or fine"))),
         };
-        let out = fea::study(&Setup { solid: &solid, material, settings, held, loads: vec![load], cells }, &Watch { stop: &AtomicBool::new(false), progress: &|_| {} })?;
+        let out = fea::study_surely(&Setup { solid: &solid, material, settings, held, loads: vec![load], cells }, DEFAULT_SAFETY_FACTOR, &Watch { stop: &AtomicBool::new(false), progress: &|_| {} })?;
         let w = &out.weakest;
         let mut warnings = Vec::new();
         if out.at_edges.is_some() {
@@ -189,7 +189,7 @@ impl Session {
         Ok(json!({
             "material": material.id, "safety_factor": round(w.safety), "target_safety_factor": DEFAULT_SAFETY_FACTOR,
             "verdict": if w.safety < 1.0 { "fails" } else if w.safety < DEFAULT_SAFETY_FACTOR { "marginal" } else if doubt.is_some() { "unsure" } else { "ok" },
-            "gaps_joined_mm": out.bridged.map(round), "loose_pieces": out.loose,
+            "gaps_joined_mm": out.bridged.map(round), "gaps_taken_open_mm": out.opened.map(round), "loose_pieces": out.loose,
             "weakest": {"at": r3(pose.transform_point3(w.at).to_array()), "stress_mpa": round(w.stress), "between_layers_mpa": round(w.between_layers), "breaks_between_layers": w.layers},
             "largest_movement_mm": round(out.most_moved), "moves_most_at": r3(pose.transform_point3(out.most_moved_at).to_array()),
             "idle_percent": round(out.idle_share * 100.0), "total_force_n": r3(pose.transform_vector3(out.total_force).to_array()), "mass_g": round(out.mass_g),

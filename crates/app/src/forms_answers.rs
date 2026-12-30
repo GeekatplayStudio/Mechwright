@@ -237,6 +237,21 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("stack-note");
         }
+        "optimize_gear_train" => {
+            let between = v["order"].as_array().map_or(0, Vec::len).saturating_sub(2);
+            let way = tr(if v["same_direction"] == true { "answer-train-same" } else { "answer-train-opposite" });
+            a.judge(Tone::Good, trf("answer-train", &[&between, &short(n(v, "ratio")), &way]));
+            let spare = v["spare"].as_array().map_or(0, Vec::len);
+            if spare > 0 {
+                a.say(trf("answer-train-spare", &[&spare]));
+            }
+            a.head = vec![tr("answer-gear"), tr("answer-train-teeth"), tr("answer-train-moved")];
+            for g in v["gears"].as_array().into_iter().flatten() {
+                let teeth = |t: &Value| t["teeth"].as_u64().map_or_else(String::new, |z| z.to_string());
+                let (was, is) = (teeth(&g["was"]), teeth(&g["is"]));
+                a.rows.push(vec![g["name"].as_str().unwrap_or("").to_owned(), if was == is { is } else { format!("{was} → {is}") }, format!("{} mm", short(n(g, "moved_mm")))]);
+            }
+        }
         "mount_gears" => {
             let touching = v["touching"].as_array().map_or(&[][..], Vec::as_slice);
             for t in touching.iter().take(4) {

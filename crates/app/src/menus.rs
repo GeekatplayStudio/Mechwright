@@ -141,8 +141,9 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("modify-cut-clearance"),
         Do("modify-cut-seat"),
         Line,
-        Sub(icon::LINK, "modify-joint", &[Do("joint-add-hinge"), Do("joint-add-slider"), Do("joint-ball"), Line, Do("joint-link"), Do("joint-unlink"), Do("joint-attach")]),
+        Sub(icon::LINK, "modify-joint", &[Do("joint-add-hinge"), Do("joint-add-slider"), Do("joint-ball"), Line, Do("joint-link"), Do("joint-curve"), Do("joint-unlink"), Do("joint-attach")]),
         Do("modify-match-gears"),
+        Do("modify-optimize-train"),
         Do("modify-mount-gears"),
         Do("modify-gear-load"),
         Do("clash-check"),
@@ -167,11 +168,11 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("file-record-video"),
     ]),
     ("menu-plugins", &[Row::List(List::Plugins), Line, Do("plugins-install"), Do("plugins-open-folder"), Do("plugins-reload")]),
-    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-start"), Do("help-shortcuts"), Do("help-manual"), Do("help-about")]),
+    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-start"), Do("help-shortcuts"), Do("help-manual"), Line, Do("help-check-updates"), Do("help-about")]),
 ];
 
 /// Commands that change how the app behaves: they are in Settings.
-pub const IN_SETTINGS: [&str; 6] = ["file-autosave", "window-accept-files", "window-theme", "window-language", "settings-names", "settings-start"];
+pub const IN_SETTINGS: [&str; 7] = ["file-autosave", "window-accept-files", "window-theme", "window-language", "settings-names", "settings-start", "settings-updates"];
 
 /// The titles on the way to a command or a submenu, from the menu down.
 fn path(rows: &[Row], key: &str, trail: &mut Vec<&'static str>) -> bool {

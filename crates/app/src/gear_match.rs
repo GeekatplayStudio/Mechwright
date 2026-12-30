@@ -23,6 +23,8 @@ pub const KEY: &str = "modify-match-gears";
 pub const LOAD: &str = "modify-gear-load";
 /// The command that puts gears on pins.
 pub const MOUNT: &str = "modify-mount-gears";
+/// Laying out the gears between two that stay.
+pub const TRAIN: &str = "modify-optimize-train";
 
 /// What is chosen in the form. The gears themselves are those selected, in
 /// the order they were clicked, so Ctrl and a click add one.
@@ -446,10 +448,10 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
     }
     if app.gears.broken {
         ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::WARNING, tr("gear-broken"))).color(skin.warning)).wrap());
-        if ui.button(format!("{}  {}", icon::HANDSHAKE, tr("gear-match-again"))).on_hover_text(tr("gear-match-again-hint")).clicked() {
+        if crate::ui::step_button(ui, &skin, &format!("{}  {}", icon::HANDSHAKE, tr("gear-match-again")), true).on_hover_text(tr("gear-match-again-hint")).clicked() {
             open_again(app, id);
         }
-    } else if ui.button(format!("{}  {}", icon::BARBELL, tr(LOAD))).on_hover_text(tr("modify-gear-load-about")).clicked() {
+    } else if crate::ui::step_button(ui, &skin, &format!("{}  {}", icon::BARBELL, tr(LOAD)), false).on_hover_text(tr("modify-gear-load-about")).clicked() {
         crate::forms::open(app, LOAD);
     }
     if !app.gears.broken {
@@ -458,7 +460,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
 }
 
 fn mount_button(app: &mut App, ui: &mut Ui) {
-    if !app.form.as_ref().is_some_and(|f| f.key == MOUNT) && ui.button(format!("{}  {}", icon::TREE_STRUCTURE, tr(MOUNT))).on_hover_text(tr("modify-mount-gears-about")).clicked() {
+    if !app.form.as_ref().is_some_and(|f| f.key == MOUNT) && crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::TREE_STRUCTURE, tr(MOUNT)), false).on_hover_text(tr("modify-mount-gears-about")).clicked() {
         crate::forms::open(app, MOUNT);
     }
 }
@@ -469,8 +471,11 @@ pub fn button(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         return;
     }
     ui.add_space(4.0);
-    if ui.button(format!("{}  {}", icon::HANDSHAKE, tr(KEY))).on_hover_text(tr("modify-match-gears-about")).clicked() {
+    if crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::HANDSHAKE, tr(KEY)), true).on_hover_text(tr("modify-match-gears-about")).clicked() {
         open(app);
+    }
+    if ids.len() > 2 && !app.form.as_ref().is_some_and(|f| f.key == TRAIN) && crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::SHUFFLE, tr(TRAIN)), false).on_hover_text(tr("modify-optimize-train-about")).clicked() {
+        crate::forms::open(app, TRAIN);
     }
     mount_button(app, ui);
 }

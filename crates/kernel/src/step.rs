@@ -42,7 +42,8 @@ pub struct Exact {
 /// What a part can be written as exactly. Boxes and other flat shapes are
 /// exact in any case.
 pub fn exact(part: &Part, pose: DMat4) -> Option<Exact> {
-    if part.fill != Fill::Solid {
+    // Scaled, bent or twisted it is no longer round.
+    if part.fill != Fill::Solid || !part.form.is_plain() {
         return None;
     }
     let round = match part.shape {

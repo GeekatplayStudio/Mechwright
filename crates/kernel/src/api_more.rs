@@ -33,7 +33,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("repair", "boolean", "Mend meshes that are not closed solids. Default true. With false such meshes are refused.", false),
             ("scale", "number", "Multiply every size by this, for files not in millimetres (25.4 for inches). Default 1.", false),
         ]), false),
-        t("check_overhangs", "What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air (\"floating cantilever\"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such. Changes nothing.", schema(&[
+        t("check_overhangs", "What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air (\"floating cantilever\"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such; `hangs_mm` is how far it reaches up before it joins the rest of its part, and bumps that join within two layers are only counted (`shallow_bumps`). Changes nothing.", schema(&[
             ("ids", "ids", "Parts to check. Default: every visible part except stand-in boards.", false),
             ("limit", "number", "Steepest overhang that prints without supports, degrees from the vertical. Default 45.", false),
             ("plate", "number", "Height of the build plate, mm. Default: the lowest point of the parts checked.", false),
@@ -436,7 +436,7 @@ impl Session {
                 }
             }
             let mut mended = false;
-            let mut tidy = mesh.welded(Solid::PRINT_TOLERANCE);
+            let mut tidy = mesh.welded(Solid::PRINT_TOLERANCE).without_films().separated();
             if Solid::from_mesh(&tidy).is_err() {
                 if mend {
                     tidy = crate::import::repair(&mesh);
@@ -473,11 +473,16 @@ impl Session {
         }
         let lowest = solids.iter().map(|s| s.1.bounds().0.z).fold(f64::INFINITY, f64::min);
         let plate = arg::<f64>(args, "plate")?.unwrap_or(lowest);
-        let (mut reports, mut floating, mut resting) = (Vec::new(), 0usize, 0usize);
-        for (id, solid) in &solids {
-            let found = crate::printcheck::overhangs(&solid.mesh(), plate, limit, 1e-4);
+        let (mut reports, mut floating, mut resting, mut bumps) = (Vec::new(), 0usize, 0usize, 0usize);
+        // What joins the rest within two layers is laid over the air like
+        // any underside: a slicer does not stop at it.
+        let shallow = 2.0 * self.printer.layer;
+        let looked = super::in_parallel(solids.len(), |i| crate::printcheck::overhangs(&solids[i].1.mesh(), plate, limit, 1e-4));
+        for ((id, _), found) in solids.iter().zip(looked) {
             let (mut starts, mut alone) = (Vec::new(), 0usize);
-            for point in &found.starts_in_air {
+            let kept: Vec<([f64; 3], f64)> = found.starts_in_air.iter().copied().zip(found.hangs.iter().copied()).filter(|s| s.1 > shallow + 1e-6).collect();
+            bumps += found.starts_in_air.len() - kept.len();
+            for (point, hangs) in &kept {
                 let p = DVec3::from_array(*point);
                 // Anything of another part just underneath holds it up.
                 let under = solids.iter().filter(|o| o.0 != *id).find(|o| {
@@ -488,21 +493,22 @@ impl Session {
                     Some(_) => resting += 1,
                     None => alone += 1,
                 }
-                let mut entry = json!({"at": r3(*point), "height_above_plate": round(point[2] - plate)});
+                let mut entry = json!({"at": r3(*point), "height_above_plate": round(point[2] - plate), "hangs_mm": round(*hangs)});
                 if let Some(o) = under {
                     entry["rests_on"] = json!(o.0);
                 }
                 starts.push(entry);
             }
             floating += alone;
-            // The worst first: those with nothing at all under them.
-            starts.sort_by_key(|s| s.get("rests_on").is_some());
+            // The worst first: those with nothing at all under them, and of
+            // those the ones that hang down furthest.
+            starts.sort_by(|a, b| a.get("rests_on").is_some().cmp(&b.get("rests_on").is_some()).then(b["hangs_mm"].as_f64().unwrap_or(0.0).total_cmp(&a["hangs_mm"].as_f64().unwrap_or(0.0))));
             starts.truncate(8);
-            if !found.starts_in_air.is_empty() || found.overhang_area > 0.5 {
+            if !kept.is_empty() || found.overhang_area > 0.5 {
                 let part = self.part(*id)?;
                 reports.push(json!({
                     "id": id, "name": part.name,
-                    "starts_in_air": found.starts_in_air.len(),
+                    "starts_in_air": kept.len(),
                     "with_nothing_under": alone,
                     "starts": starts,
                     "overhang_area_mm2": round(found.overhang_area),
@@ -519,7 +525,7 @@ impl Session {
         } else {
             "Nothing starts in mid-air; some overhangs are steeper than the limit and may sag without supports.".to_string()
         };
-        Ok(json!({"plate": round(plate), "limit_degrees": limit, "floating": floating, "resting_on_other_parts": resting, "parts": reports, "verdict": verdict}))
+        Ok(json!({"plate": round(plate), "limit_degrees": limit, "floating": floating, "resting_on_other_parts": resting, "shallow_bumps": bumps, "parts": reports, "verdict": verdict}))
     }
 
     fn check_clearance(&mut self, args: &Value) -> Result<Value> {
@@ -554,8 +560,8 @@ impl Session {
                 }
             }
         }
-        let verdict = if close.is_empty() { format!("Every gap is at least {limit} mm: the parts stay separate.") } else { format!("{} pair(s) are closer than {limit} mm and would print as one piece. Parts meant to be joined can be ignored.", close.len()) };
-        Ok(json!({"nozzle": nozzle, "min_gap": limit, "pairs_checked": pairs, "too_close": close, "verdict": verdict}))
+        let verdict = if close.is_empty() { format!("Every gap is at least {} mm: the parts stay separate.", round(limit)) } else { format!("{} pair(s) are closer than {} mm and would print as one piece. Parts meant to be joined can be ignored.", close.len(), round(limit)) };
+        Ok(json!({"nozzle": nozzle, "min_gap": round(limit), "pairs_checked": pairs, "too_close": close, "verdict": verdict}))
     }
 
     fn cut_with_clearance(&mut self, args: &Value) -> Result<Value> {

@@ -173,6 +173,7 @@ struct Numbers {
     cells: usize,
     cell: f64,
     doubt: Option<Doubt>,
+    opened: Option<f64>,
     loose: usize,
     advice: Vec<Advice>,
 }
@@ -357,14 +358,14 @@ pub fn start(app: &mut App) {
                 wake.request_repaint();
             };
             let setup = Setup { solid: &solid, material, settings: want.settings, held, loads: vec![load], cells: want.cells };
-            let out = fea::study(&setup, &Watch { stop: &halt, progress: &progress }).map_err(|e| e.to_string())?;
+            let out = fea::study_surely(&setup, TARGET, &Watch { stop: &halt, progress: &progress }).map_err(|e| e.to_string())?;
             let surface = out.surface(&mesh).into_iter().map(|t| t.map(|(p, used, _, moved)| (p, used, moved))).collect();
             let w = &out.weakest;
             let numbers = Numbers {
                 safety: w.safety, stress: w.stress, between: w.between_layers, layers: w.layers, at: w.at,
                 moved: out.most_moved, moved_at: out.most_moved_at,
                 edges: out.at_edges.is_some(), thin: out.across_wall < 2.0, rough: out.grid_error > 0.1, far: out.bends_far(&mesh),
-                cells: out.cells, cell: out.cell.max_element(), doubt: out.doubt(TARGET), loose: out.loose, advice: out.advice(&want.settings, TARGET),
+                cells: out.cells, cell: out.cell.max_element(), doubt: out.doubt(TARGET), opened: out.opened, loose: out.loose, advice: out.advice(&want.settings, TARGET),
             };
             Ok(Answer { out: numbers, surface })
         };
@@ -833,6 +834,9 @@ fn answer(app: &mut App, ui: &mut Ui) {
     if let Some(why) = why {
         wrapped(ui, quiet(why));
     }
+    if let Some(gap) = n.opened {
+        wrapped(ui, quiet(trf("stress-gaps-open", &[&small(gap)])));
+    }
     if n.loose > 0 {
         wrapped(ui, quiet(trf("stress-loose", &[&n.loose])));
     }
@@ -1024,7 +1028,8 @@ mod tests {
     }
 
     fn settle(app: &mut App) {
-        for _ in 0..3000 {
+        // A minute: the answer takes seconds, more on a busy computer.
+        for _ in 0..12000 {
             crate::forms::tick(app);
             if app.stress.job.is_none() {
                 return;

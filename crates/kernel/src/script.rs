@@ -119,6 +119,9 @@ struct Parser<'a> {
     toks: &'a [Tok],
     at: usize,
     vars: &'a HashMap<String, Value>,
+    /// How many brackets and signs deep: each is a call on the stack, and
+    /// a stack that runs out ends the program, unsaved work and all.
+    depth: usize,
 }
 
 type Parsed<T> = std::result::Result<T, String>;
@@ -181,9 +184,16 @@ impl Parser<'_> {
         }
     }
 
+    fn deeper(&mut self) -> Parsed<()> {
+        self.depth += 1;
+        if self.depth > 200 { Err("too many brackets inside each other".into()) } else { Ok(()) }
+    }
+
     fn unary(&mut self) -> Parsed<Value> {
         if self.sym('-') {
+            self.deeper()?;
             let v = self.unary()?;
+            self.depth -= 1;
             return number(-Self::num(&v, "`-`")?);
         }
         self.postfix()
@@ -212,6 +222,13 @@ impl Parser<'_> {
     }
 
     fn atom(&mut self) -> Parsed<Value> {
+        self.deeper()?;
+        let v = self.atom_inner();
+        self.depth -= 1;
+        v
+    }
+
+    fn atom_inner(&mut self) -> Parsed<Value> {
         let Some(tok) = self.peek().cloned() else { return Err("a value is missing".into()) };
         self.at += 1;
         match tok {
@@ -364,7 +381,7 @@ pub fn run(source: &str, is_tool: &dyn Fn(&str) -> bool, call: &mut dyn FnMut(&s
                 };
                 return fail(line, word);
             };
-            let mut p = Parser { toks: rest, at: 0, vars: &vars };
+            let mut p = Parser { toks: rest, at: 0, vars: &vars, depth: 0 };
             let value = p.expr().or_else(|e| fail(line, e))?;
             if p.at != rest.len() {
                 return fail(line, "there is something left over after the value");
@@ -375,7 +392,7 @@ pub fn run(source: &str, is_tool: &dyn Fn(&str) -> bool, call: &mut dyn FnMut(&s
         }
         let Tok::Name(tool) = &rest[0] else { unreachable!() };
         let mut args = Map::new();
-        let mut p = Parser { toks: rest, at: 1, vars: &vars };
+        let mut p = Parser { toks: rest, at: 1, vars: &vars, depth: 0 };
         while p.at < rest.len() {
             let Some(Tok::Name(key)) = p.peek().cloned() else { return fail(line, "expected `key=value`") };
             p.at += 1;

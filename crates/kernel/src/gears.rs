@@ -208,6 +208,12 @@ impl Tooth {
 /// More teeth only take time: nobody can print them.
 const MOST_TEETH: u32 = 1000;
 
+/// More threads on a worm than this are steeper than its outline can show.
+const MOST_STARTS: u32 = 8;
+
+/// A worm with more turns of thread than this takes minutes to make.
+const MOST_TURNS: f64 = 400.0;
+
 impl GearSpec {
     fn alpha(&self) -> f64 {
         self.pressure_angle_deg.to_radians()
@@ -342,6 +348,20 @@ impl GearSpec {
         if self.teeth > MOST_TEETH {
             return bad(format!("a gear has at most {MOST_TEETH} teeth here"));
         }
+        let starts = match self.kind {
+            GearKind::Worm { .. } => self.teeth,
+            GearKind::WormWheel { starts, .. } => starts,
+            _ => 1,
+        };
+        if starts > MOST_STARTS {
+            return bad(format!("a worm has at most {MOST_STARTS} threads here"));
+        }
+        if let GearKind::Worm { length, .. } = self.kind {
+            let most = MOST_TURNS * self.worm_lead();
+            if length > most {
+                return bad(format!("the worm is too long for so fine a thread: at most {} mm at this module", most.floor()));
+            }
+        }
         if self.bore < 0.0 || self.backlash < 0.0 {
             return bad("bore and backlash cannot be negative");
         }
@@ -460,13 +480,24 @@ impl GearSpec {
 
     /// The same teeth, with all of it `times` as long on the shaft; `None`
     /// for a bevel gear, whose teeth run to a point. A hub keeps its height.
+    /// A worm wheel stops at the width its worm still reaches.
     pub fn widened(&self, times: f64) -> Option<GearSpec> {
         let mut to = self.clone();
-        let hub = self.hub.map_or(0.0, |h| h.height);
+        // A ring and a rack are made without a hub, whatever is asked.
+        let hub = match self.kind {
+            GearKind::Ring { .. } | GearKind::Rack => 0.0,
+            _ => self.hub.map_or(0.0, |h| h.height),
+        };
         let longer = |now: f64| ((now + hub) * times - hub).max(0.5);
         match &mut to.kind {
             GearKind::Bevel { .. } => return None,
             GearKind::Worm { length, .. } => *length = longer(*length),
+            GearKind::WormWheel { .. } => {
+                // From the width that is made: a thickness beyond it would
+                // grow in the numbers and not in the part.
+                let most = 1.7 * (self.worm_factor() / 2.0 - 1.0) * self.module;
+                to.thickness = longer(self.face()).min(most.max(0.5));
+            }
             _ => to.thickness = longer(to.thickness),
         }
         Some(to)
@@ -511,7 +542,8 @@ impl GearSpec {
         }
         let b = if herring { height / 2.0 } else { height };
         let twist = (b * beta.tan() / self.pitch_radius()).to_degrees();
-        let div = ((twist.abs() / 4.0).ceil() as i32).max(2);
+        // A very long gear gets coarser slices instead of endless ones.
+        let div = ((twist.abs() / 4.0).ceil() as i32).clamp(2, 4000);
         // A positive helix turns clockwise going up: it is left-handed.
         let lower = Manifold::extrude(&polys, b, div, -twist, one);
         if !herring {
@@ -543,15 +575,22 @@ impl GearSpec {
                 let (top, bot, base) = (m, -1.25 * m, -1.25 * m - (2.0 * m).max(3.0));
                 let n = self.teeth as f64;
                 let x0 = -n * p / 2.0;
-                let mut pts = vec![Vec2::new(x0, base), Vec2::new(-x0, base), Vec2::new(-x0, bot)];
+                // At a large pressure angle two flanks meet above the foot
+                // line: the gap ends there, half a pitch from the tooth, and
+                // no flank reaches past the end of the rack.
+                let low = bot.max(-(p / 2.0 - half) / t);
+                let mut pts = vec![(x0, base), (-x0, base), (-x0, bot)];
                 for k in (0..self.teeth).rev() {
                     let c = x0 + (k as f64 + 0.5) * p;
-                    pts.push(Vec2::new(c + half - bot * t, bot));
-                    pts.push(Vec2::new(c + half - top * t, top));
-                    pts.push(Vec2::new(c - half + top * t, top));
-                    pts.push(Vec2::new(c - half + bot * t, bot));
+                    pts.push((c + half - low * t, low));
+                    pts.push((c + half - top * t, top));
+                    pts.push((c - half + top * t, top));
+                    pts.push((c - half + low * t, low));
                 }
-                pts.push(Vec2::new(x0, bot));
+                pts.push((x0, bot));
+                // Where two flanks meet there is one corner, not two.
+                pts.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
+                let pts: Vec<Vec2> = pts.into_iter().map(|(x, y)| Vec2::new(x, y)).collect();
                 let cs = CrossSection::new(vec![ccw(pts)]);
                 let solid = Solid::checked(Manifold::extrude(&cs.to_polygons(), self.thickness, 0, 0.0, one))?;
                 if self.helix().abs() < 1e-9 {
@@ -586,7 +625,8 @@ impl GearSpec {
                 let cs = self.with_bore(CrossSection::new(vec![pts]), root);
                 // Turning anticlockwise on the way up makes a right-hand thread.
                 let twist = 360.0 * length / self.worm_lead() * if self.left_hand { -1.0 } else { 1.0 };
-                let div = ((twist.abs() / 10.0).ceil() as i32).max(2);
+                // The length is held back before this; the slices are too.
+                let div = ((twist.abs() / 10.0).ceil() as i32).clamp(2, 16000);
                 self.dressed(Manifold::extrude(&cs.to_polygons(), length, div, twist, one), length, root, false)
             }
             GearKind::Bevel { .. } => {

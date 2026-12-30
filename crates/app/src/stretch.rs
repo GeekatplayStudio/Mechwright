@@ -85,7 +85,8 @@ pub fn possible(app: &App, cube: usize) -> bool {
 /// spokes.
 pub fn small_enough(spec: &GearSpec) -> bool {
     let plain = spec.hub.is_none() && spec.web == Web::Solid && spec.shaft.is_plain();
-    spec.check_hole().is_ok() && (plain || spec.build().is_ok())
+    // The play stays as the teeth shrink: it must not outgrow them.
+    spec.backlash <= spec.module && spec.check_hole().is_ok() && (plain || spec.build().is_ok())
 }
 
 /// What is said of the new size besides the amount.
@@ -126,8 +127,8 @@ pub fn start(app: &App, cube: usize, pivot: DVec3, from: Pos2) -> Option<Stretch
     let (way, anchor, size) = if cube == MIDDLE {
         let bottom = reach(app, DVec3::Z)?.0;
         match own {
-            Some((true, at)) => (None, at, 1.0),
-            Some((false, at)) => (None, DVec3::new(at.x, at.y, bottom), 1.0),
+            // Its own middle at its foot, wherever its shaft points.
+            Some((_, at)) => (None, at, 1.0),
             None => (None, DVec3::new(pivot.x, pivot.y, bottom), 1.0),
         }
     } else {

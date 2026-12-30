@@ -903,8 +903,18 @@ fn wants_cutout(c: &Component, opts: &EnclosureOptions) -> bool {
     c.exits != Exit::None && opts.cutouts.as_ref().is_none_or(|kinds| kinds.contains(&c.kind))
 }
 
-fn standoff_for(dev: &Device, opts: &EnclosureOptions) -> f64 {
-    opts.standoff_height.unwrap_or_else(|| (dev.bottom_height() + 1.0).max(3.0))
+fn standoff_for(dev: &Device, opts: &EnclosureOptions) -> Result<f64> {
+    let under = dev.bottom_height();
+    match opts.standoff_height {
+        // Lower than this and the parts under the board sit in the floor.
+        Some(h) if h < under - 1e-9 => Err(bad(format!(
+            "standoff height {} mm leaves no room for the parts under the board, which need {} mm; use at least that, or leave it out",
+            mm(h),
+            mm(under)
+        ))),
+        Some(h) => Ok(h),
+        None => Ok((under + 1.0).max(3.0)),
+    }
 }
 
 fn mm(v: f64) -> String {
@@ -922,7 +932,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
     let b = &dev.board;
     let (bw, bd, t) = (b.width, b.depth, b.thickness);
     let [iw, idp, ih] = inner;
-    let standoff = standoff_for(dev, opts);
+    let standoff = standoff_for(dev, opts)?;
     let top = dev.top_height();
     let room = side_room(dev, opts);
     let need = [bw + room[0] + room[1], bd + room[2] + room[3], standoff + t + top];
@@ -1310,7 +1320,7 @@ pub fn enclosure(device: &Device, options: &EnclosureOptions) -> Result<Enclosur
 fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
     check_options(o)?;
     let room = side_room(dev, o);
-    let standoff = standoff_for(dev, o);
+    let standoff = standoff_for(dev, o)?;
     let iw = dev.board.width + room[0] + room[1] + 2.0 * o.clearance;
     let idp = dev.board.depth + room[2] + room[3] + 2.0 * o.clearance;
     let ih = standoff + dev.board.thickness + dev.top_height() + o.top_clearance;

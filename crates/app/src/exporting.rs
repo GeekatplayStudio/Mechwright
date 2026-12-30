@@ -69,9 +69,10 @@ pub fn open_with(app: &mut App, format: &str, files: Files, zip: bool) {
 
 /// Write the last export of this project again, or ask when there is none.
 pub fn again(app: &mut App) {
-    let choice = app.settings.export.clone();
+    // The choice that was made for this project: another project may have
+    // been exported another way since, and its format does not suit this file.
     match app.exported_to.clone() {
-        Some(target) if !(choice.selected && app.selection.is_empty()) => write(app, &choice, &target),
+        Some((target, choice)) if !(choice.selected && app.selection.is_empty()) => write(app, &choice, &target),
         _ => open(app),
     }
 }
@@ -126,7 +127,7 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
 
 fn keep(app: &mut App, choice: &Choice, target: &Path) {
     app.settings.export = choice.clone();
-    app.exported_to = Some(target.to_owned());
+    app.exported_to = Some((target.to_owned(), choice.clone()));
 }
 
 /// Which of the exported parts are still plain round shapes, in the order of

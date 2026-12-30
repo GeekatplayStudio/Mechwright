@@ -334,7 +334,7 @@ fn refuse(doc: &Document, id: Id) -> std::result::Result<Gear, Note> {
     let mut at = Some(id);
     for _ in 0..64 {
         let Some(now) = at else { break };
-        if doc.joint_of(now).is_some_and(|j| Some(j.id) != own) {
+        if doc.joints_of(now).any(|j| Some(j.id) != own) {
             return Err(note("carried", &[]));
         }
         at = doc.part(now).and_then(|p| p.parent);
@@ -387,6 +387,9 @@ struct Maker<'a> {
     notes: Vec<(usize, Note)>,
     /// Pins and caps that are there already, with the first gear on them.
     taken: Vec<(usize, Solid)>,
+    /// Holes for the pins of leaning shafts, and the flats their heads lie
+    /// in: what is added to the frame later must leave them open.
+    open: Vec<Manifold>,
 }
 
 impl Maker<'_> {
@@ -578,7 +581,9 @@ impl Maker<'_> {
         let near = if first.2 > 0.0 { low } else { -high };
         let far = if first.2 > 0.0 { high } else { -low } + first.6;
         let axes = frame(s.at, out)?;
-        self.base = self.base.difference(&placed(&round(hole, hole, near - if both { ends[1].6 + 1.0 } else { 0.0 }, far + 1.0), &axes));
+        let bore = placed(&round(hole, hole, near - if both { ends[1].6 + 1.0 } else { 0.0 }, far + 1.0), &axes);
+        self.base = self.base.difference(&bore);
+        self.open.push(bore);
         let mut start = if both { near - ends[1].6 } else { near - PLAY };
         if self.metal() {
             let cap = if both { None } else { self.cap(s, &axes, |grip| (start - grip - ROOF - 1.0, start)) };
@@ -605,7 +610,9 @@ impl Maker<'_> {
                 pin = pin.union(&round(head, head, 0.0, 2.0));
                 self.take(s, &axes, head, start - 2.0, start);
                 // The post is wider at its foot: the head lies in a flat.
-                self.base = self.base.difference(&placed(&round(head + 0.3, head + 0.3, start - 4.0, start), &axes));
+                let flat = placed(&round(head + 0.3, head + 0.3, start - 4.0, start), &axes);
+                self.base = self.base.difference(&flat);
+                self.open.push(flat);
             } else if self.o.caps {
                 self.notes.push((s.gears[0], note("no-cap", &[])));
             }
@@ -656,6 +663,10 @@ impl Maker<'_> {
             }
         }
         self.base = self.base.union(&net);
+        // A bar under a shaft that leans only a little would fill its hole.
+        for hole in &self.open {
+            self.base = self.base.difference(hole);
+        }
         Ok(())
     }
 }
@@ -915,7 +926,7 @@ impl Document {
             Some(b) => b.0.clone(),
             None => Manifold::default(),
         };
-        let mut make = Maker { o, c, all: &all, fonts, base: start, loose: Vec::new(), notes: Vec::new(), taken: Vec::new() };
+        let mut make = Maker { o, c, all: &all, fonts, base: start, loose: Vec::new(), notes: Vec::new(), taken: Vec::new(), open: Vec::new() };
         if board.is_some() {
             for (s, f) in shafts.iter().zip(&faces) {
                 let axes = frame(s.at, f.out)?;

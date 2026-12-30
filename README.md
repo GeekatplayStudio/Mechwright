@@ -2,9 +2,25 @@
 
 Engineering design for 3D printing: containers, brackets, gears, hinged assemblies. Every part is a closed solid measured in millimetres, so what you design is what prints.
 
-Written in Rust. Windows is the main platform; the code is also meant to build on macOS and Linux.
+Written in Rust. For Windows, Mac and Linux; Windows is where it is used and tested most.
 
 ![Mechwright Studio with the four engineering views](docs/images/manual/views.png)
+
+## Install
+
+| Your computer | What to do |
+|---|---|
+| **Windows** 10, 11 | **[Download Mechwright-Setup.exe](https://github.com/GeekatplayStudio/Mechwright/releases/latest/download/Mechwright-Setup.exe)**, open it, click Next, then Finish. |
+| **Mac** | Open Terminal, paste the line below, press Enter. |
+| **Linux** | Open a terminal, paste the line below, press Enter. |
+
+```
+curl -fsSL https://raw.githubusercontent.com/GeekatplayStudio/Mechwright/main/install.sh | bash
+```
+
+That is all: the program is then on your desktop or in your list of applications. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+**[Every step with a picture, and what to do when something goes wrong →](docs/INSTALL.md)**
 
 | | |
 | --- | --- |
@@ -40,7 +56,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
 - Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
 - Ready-made mechanisms: planetary gear sets, cams, ratchets, Geneva drives, print-in-place pin hinges, dovetail slides and screw bosses, each placed assembled with its joints.
-- A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.
+- A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, nothing colliding on its way, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.
 - Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
@@ -68,7 +84,9 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Fits by name: choose press, snug, sliding or loose, and the gap follows your printer, nozzle and material. After a change of printer or material the Print panel lists what no longer fits and adjusts it, and a small test plate measures your own printer.
 - Anything new is dragged to its place and scaled at the pointer before it is added. Gears scale by their module, screws by the sizes that are sold, and shaft holes, walls and gaps stay.
 - Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle, so they keep the direction you gave them. The load on the teeth of a train is worked out from the motor.
+- Lay a train out again: the driving and the driven gear stay as they are, with their rate and direction, and the gears between get better teeth and places.
 - Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them.
+- Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
 - Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. A printability check runs on every part.
@@ -80,42 +98,11 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Several projects in tabs, saved window layouts, automatic saving, and the last session restored on start.
 - Themes, English and Russian, floating panels, automatic recovery after a crash.
 
-## Install
-
-Download or clone this repository, then run the installer for your system from the project folder. It installs the tools needed to build the program, builds it, and installs it for your user account.
-
-| System | Do this |
-|---|---|
-| Windows 10 or 11 | Double-click `install.bat` |
-| macOS, Linux | Run `./install.sh` in a terminal |
-
-What the installer sets up:
-
-| | Windows | macOS and Linux |
-|---|---|---|
-| Rust (the compiler) | through winget | through rustup |
-| C++ build tools | Microsoft Build Tools, through winget (large download) | Xcode command line tools on macOS; compiler and window-system packages on Linux (asks for your password) |
-| The program | `%LOCALAPPDATA%\Programs\Mechwright\mechwright.exe`, with Start menu and desktop shortcuts | `~/.local/bin/mechwright`, with a menu entry on Linux |
-
-Anything already installed is left as it is. The first build takes several minutes.
-
-To remove the program: `install.bat -Uninstall` on Windows, `./install.sh --uninstall` elsewhere. Your projects and settings are kept.
-
-### Build by hand
-
-With Rust installed:
-
-```
-cargo run --release -p mechwright
-cargo run --release -p mechwright -- samples/demo.gpb
-```
-
-The program is `target/release/mechwright` (`mechwright.exe` on Windows).
-
 ## Documentation
 
 | Document | For |
 |---|---|
+| [docs/INSTALL.md](docs/INSTALL.md) | Installing, updating and removing, step by step |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | The user manual, with pictures. Also in the program: Help → User manual |
 | [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
 | [docs/SCRIPTING.md](docs/SCRIPTING.md) | Build scripts: the language, running and recording |

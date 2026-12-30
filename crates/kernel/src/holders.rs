@@ -57,7 +57,9 @@ impl Holder {
         let (least_w, least_h) = mount.least();
         let mounted = mount != Mount::Loose;
         // The cut goes in last, so that nothing fills it again.
-        let hang = |body: Manifold, w: f64, h: f64| -> Result<Manifold> { Ok(match mount.cutter(w, h)? {
+        // `reach` is how far from the wall the body stands in front of the
+        // screws, so that they can still be driven in; 0 when nothing does.
+        let hang = |body: Manifold, w: f64, h: f64, reach: f64| -> Result<Manifold> { Ok(match mount.cutter_through(w, h, reach)? {
             Some(cut) => body.difference(&cut),
             None => body,
         }) };
@@ -84,7 +86,7 @@ impl Holder {
                 let foot = foot.difference(&disc(size).translate(Vec2::new(cu, cz)));
                 let section = plate.union(&arm).union(&disc(thick).translate(Vec2::new(tip[0], tip[1]))).union(&foot);
                 // On its side, so that no layer line crosses the arm.
-                hang(along(&section, width), width, height)?.rotate(0.0, 90.0, 0.0)
+                hang(along(&section, width), width, height, 0.0)?.rotate(0.0, 90.0, 0.0)
             }
             Holder::Pegs { count, gap: apart, reach, width, thick, lip } => {
                 count_in("count", count, 12)?;
@@ -111,7 +113,7 @@ impl Holder {
                 side.extend([(-t - g, thick), (-t, thick + g), (-t + 0.5, thick + g)]);
                 let arm = along(&poly(&side), width);
                 let arms = (0..count).map(|i| arm.translate(Vec3::new(step * (f64::from(i) - f64::from(count - 1) / 2.0), 0.0, 0.0)));
-                hang(arms.fold(back(mount, w, h), |a, b| a.union(&b)), w, h)?
+                hang(arms.fold(back(mount, w, h), |a, b| a.union(&b)), w, h, 0.0)?
             }
             Holder::Rack { hole, count, rows, thick, slot, spacing } => {
                 count_in("count", count, 30)?;
@@ -148,7 +150,7 @@ impl Holder {
                         shelf = shelf.difference(&one.translate(Vec3::new(x, y, 0.0)));
                     }
                 }
-                hang(shelf, w, h)?
+                hang(shelf, w, h, 0.0)?
             }
             Holder::Pockets { size, hex, depth, count, rows, spacing } => {
                 count_in("count", count, 30)?;
@@ -177,7 +179,7 @@ impl Holder {
                         cuts.push(hole.translate(Vec3::new(sx * (f64::from(i) - f64::from(count - 1) / 2.0), middle + sy * (f64::from(row) - f64::from(rows - 1) / 2.0), 0.0)));
                     }
                 }
-                hang(around.difference(&Manifold::compose(&cuts)), w, h)?
+                hang(around.difference(&Manifold::compose(&cuts)), w, h, t + deep)?
             }
             Holder::Ring { size, height, wall, ledge, mouth } => {
                 check("size", size, 5.0, 300.0)?;
@@ -202,7 +204,7 @@ impl Holder {
                     let gate = poly(&[(-mouth / 2.0, 0.0), (-mouth / 2.0, -d / 2.0), (-mouth / 2.0 - wall, -out / 2.0 - 1.0), (mouth / 2.0 + wall, -out / 2.0 - 1.0), (mouth / 2.0, -d / 2.0), (mouth / 2.0, 0.0)]);
                     ring = ring.difference(&pull(&gate, -1.0, h + 1.0).translate(Vec3::new(0.0, y, 0.0)));
                 }
-                hang(ring, w, h)?
+                hang(ring, w, h, t + out - wall * 0.5)?
             }
             Holder::Cradle { size: [w, d, h], wall, border, cable } => {
                 check("width", w, 8.0, 500.0)?;
@@ -224,7 +226,7 @@ impl Holder {
                 if cable > 0.0 {
                     body = body.difference(&block([-cable / 2.0, front - 1.0, -1.0], [cable / 2.0, -t - 0.8, wall + 0.5]));
                 }
-                hang(body, ow, bh)?
+                hang(body, ow, bh, 0.0)?
             }
             Holder::Housing { round, opening, frame, depth, wall } => {
                 if mounted {

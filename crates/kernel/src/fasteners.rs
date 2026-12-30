@@ -532,14 +532,27 @@ impl FastenerSpec {
     pub fn scaled(&self, times: f64) -> FastenerSpec {
         let nearest = |list: &mut dyn Iterator<Item = f64>, want: f64| list.min_by(|a, b| (a - want).abs().total_cmp(&(b - want).abs())).unwrap_or(want);
         let mut to = self.clone();
-        let d = nearest(&mut MetricSize::ALL.iter().map(|s| s.diameter()), self.size.diameter() * times);
+        // Not every head is made in every size: only sizes that have it.
+        let made = |s: &MetricSize| match self.kind {
+            FastenerKind::Bolt { head, .. } => head_shape(*s, head).is_ok(),
+            _ => true,
+        };
+        let d = nearest(&mut MetricSize::ALL.iter().filter(|s| made(s)).map(|s| s.diameter()), self.size.diameter() * times);
         to.size = MetricSize::ALL.into_iter().find(|s| s.diameter() == d).unwrap_or(self.size);
         if times != 1.0 {
             match &mut to.kind {
-                FastenerKind::Bolt { length, .. } => *length = nearest(&mut SOLD.into_iter(), *length * times),
+                FastenerKind::Bolt { head, length } => {
+                    let want = *length * times;
+                    // Beyond the list a longer bolt must not come out shorter.
+                    let (first, last) = (SOLD[0], SOLD[SOLD.len() - 1]);
+                    let sold = if want > last { (want / 10.0).round() * 10.0 } else if want < first { want.round().max(1.0) } else { nearest(&mut SOLD.into_iter(), want) };
+                    let least = head_shape(to.size, *head).map_or(0.0, |h| h.below) + to.size.pitch();
+                    *length = sold.max(least.ceil()).min(MAX_LENGTH);
+                }
                 FastenerKind::Standoff { height, outer } => {
-                    *height *= times;
-                    *outer *= to.size.diameter() / self.size.diameter();
+                    *height = (*height * times).clamp(1.0, MAX_LENGTH);
+                    // A wall is left around the thread.
+                    *outer = (*outer * to.size.diameter() / self.size.diameter()).max(to.size.diameter() + self.clearance + 1.6);
                 }
                 _ => {}
             }
@@ -650,10 +663,11 @@ impl FastenerSpec {
         let row = size.row();
         let shape = head_shape(size, head)?;
         if length < shape.below + row.pitch {
-            return Err(invalid(format!(
-                "length must be more than {:.1} mm so some thread is left below the countersunk head",
-                shape.below + row.pitch
-            )));
+            return Err(invalid(if shape.below > 0.0 {
+                format!("length must be more than {:.1} mm so some thread is left below the countersunk head", shape.below + row.pitch)
+            } else {
+                format!("length must be at least one turn of the thread, {} mm", row.pitch)
+            }));
         }
         // The shank runs a little way into the head so the two fuse.
         let top = match head {

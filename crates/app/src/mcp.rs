@@ -71,6 +71,12 @@ pub fn call(session: &mut Session, name: &str, args: &Value) -> Result<Value, St
             }
             let exported = session.call("export", &export).map_err(|e| e.to_string())?;
             let exe = args.get("meshwright_exe").and_then(Value::as_str).unwrap_or("");
+            // Whoever calls this tool must not be able to start any program
+            // they like: only a file named as Meshwright is taken.
+            let named = std::path::Path::new(exe).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("Meshwright") || n.eq_ignore_ascii_case("Meshwright.exe"));
+            if !exe.is_empty() && !named {
+                return Err(format!("`meshwright_exe` must be the Meshwright program itself: a file named Meshwright or Meshwright.exe. The file is at {}.", file.display()));
+            }
             match link::send_to_meshwright(&file, exe) {
                 Ok(sent) => Ok(json!({"path": file, "parts": exported["parts"], "triangles": exported["triangles"], "sent_to": how(sent)})),
                 Err(MeshwrightError::NotInstalled) => Err(format!("Meshwright was not found. The file is at {}. Pass `meshwright_exe`, or open the file in Meshwright by hand.", file.display())),

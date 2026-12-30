@@ -8,6 +8,7 @@ use glam::DVec3;
 use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_color, r3, round, schema};
+use crate::clash::in_parallel;
 use crate::mesh::{BoolOp, Solid};
 use crate::scene::{Id, JointKind, Link};
 use crate::shape::{Fill, Shape, Transform};
@@ -116,7 +117,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 }
 
 impl Session {
-    fn printable(&self, args: &Value) -> Result<Vec<Id>> {
+    pub(super) fn printable(&self, args: &Value) -> Result<Vec<Id>> {
         Ok(match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
             None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
@@ -315,11 +316,11 @@ impl Session {
     fn add_cam_follower(&mut self, args: &Value) -> Result<Value> {
         let cam: Id = need(args, "cam")?;
         let part = self.part(cam)?.clone();
-        let Some(joint) = self.doc.joint_of(cam).filter(|j| j.kind == JointKind::Hinge).cloned() else {
+        let Some(joint) = self.doc.joints_of(cam).find(|j| j.kind == JointKind::Hinge).cloned() else {
             return Err(bad("the cam needs a hinge joint to turn on: add one with `add_joint`"));
         };
-        // The cam as it stands with its own joint at zero.
-        let rest = joint.motion().inverse() * self.doc.pose(&part);
+        // The cam as it stands with its own joints at zero.
+        let rest = self.doc.motion_of(cam).inverse() * self.doc.pose(&part);
         let mesh = self.solid(&part)?.transformed(&rest).mesh();
         let direction = DVec3::from_array(arg(args, "direction")?.unwrap_or([1.0, 0.0, 0.0]));
         let made = linkage::cam_follower(&mesh, DVec3::from_array(joint.origin), DVec3::from_array(joint.axis), direction, arg(args, "width")?.unwrap_or(6.0), arg(args, "length")?.unwrap_or(30.0))?;
@@ -367,15 +368,19 @@ impl Session {
             return Err(bad("`min_wall` is 0.05 to 20 mm"));
         }
         let (mut parts, mut spots, mut thin) = (Vec::new(), Vec::new(), 0);
-        for id in self.printable(args)? {
-            let found = extras::walls(&self.placed(id)?, limit);
+        let ids = self.printable(args)?;
+        let found = in_parallel(ids.len(), |i| self.placed(ids[i]).map(|s| extras::walls(&s, limit)));
+        let mut skins = 0.0;
+        for (id, found) in ids.into_iter().zip(found) {
+            let found = found?;
+            skins += found.skins;
             if found.thin_area > 0.0 {
                 thin += 1;
                 parts.push(json!({"id": id, "name": self.part(id)?.name, "thinnest_mm": round(found.thinnest), "at": r3(found.at), "thin_area_mm2": round(found.thin_area)}));
                 spots.extend(found.spots.iter().take(40).map(|s| r3(*s)));
             }
         }
-        Ok(json!({"min_wall": limit, "thin_parts": thin, "parts": parts, "spots": spots}))
+        Ok(json!({"min_wall": limit, "thin_parts": thin, "parts": parts, "spots": spots, "leftover_skins_mm2": round(skins)}))
     }
 
     fn drawing_sheet(&mut self, args: &Value) -> Result<Value> {

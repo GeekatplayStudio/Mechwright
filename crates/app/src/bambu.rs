@@ -259,11 +259,47 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], out: &Path)
             return Err(format!("Bambu Studio did not write the project: {why}"));
         }
         let bytes = std::fs::read(&made).map_err(|e| e.to_string())?;
+        let bytes = gp_kernel::export::change_in_zip(&bytes, "Metadata/project_settings.config", &|text| with_nozzles(text, &settings)).map_err(|e| e.to_string())?;
         gp_kernel::export::write_atomic(out, &bytes).map_err(|e| e.to_string())?;
         Ok(Written { printer: printer.clone(), process: process.clone(), filaments: names })
     })();
     let _ = std::fs::remove_dir_all(&work);
     result
+}
+
+/// A project for a printer with a nozzle changer, or two nozzles, must say which nozzles are
+/// in it. Bambu Studio's window writes that down, its command line does not,
+/// and then no plate of the project can be sliced.
+fn with_nozzles(project: &str, settings: &Value) -> Option<String> {
+    let mut all: Value = serde_json::from_str(project).ok()?;
+    let words = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect() };
+    if !words(&all["extruder_nozzle_stats_new"]).is_empty() {
+        return None;
+    }
+    let most: Vec<usize> = words(&all["extruder_max_nozzle_count"]).iter().map(|n| n.parse().unwrap_or(1)).collect();
+    if most.len() < 2 && !most.iter().any(|n| *n > 1) {
+        return None;
+    }
+    let kinds = words(&all["nozzle_volume_type"]);
+    let size = words(&all["nozzle_diameter"]).first().cloned().unwrap_or_default();
+    // What the user told Bambu Studio is in the changer: "0.4 Standard|…".
+    let slots = settings["nozzle_slots"][all["printer_model"].as_str().unwrap_or("")].as_str().unwrap_or("");
+    let own: Vec<&str> = slots.split('|').filter_map(|s| s.trim().strip_prefix(size.as_str())).map(str::trim).filter(|s| !s.is_empty()).collect();
+    let stats: Vec<String> = most
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if most.len() == 1 && !own.is_empty() && !size.is_empty() {
+                let mut kinds: Vec<&str> = own.clone();
+                kinds.sort_unstable();
+                return kinds.chunk_by(|a, b| a == b).map(|k| format!("{}#{}", k[0], k.len())).collect::<Vec<_>>().join("|");
+            }
+            format!("{}#{}", kinds.get(i).map_or("Standard", String::as_str), n.max(&1))
+        })
+        .collect();
+    all["extruder_nozzle_stats_new"] = serde_json::json!(stats);
+    all["extruder_nozzle_stats"] = serde_json::json!(stats);
+    serde_json::to_string_pretty(&all).ok()
 }
 
 /// Write the parts as a Bambu Studio project at `out`.
@@ -280,6 +316,26 @@ pub fn export(parts: &[(String, &gp_kernel::TriMesh)], finishes: &[Finish], out:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_printer_with_a_nozzle_changer_gets_its_nozzles_listed() {
+        let made = |project: Value, settings: Value| with_nozzles(&project.to_string(), &settings).map(|t| serde_json::from_str::<Value>(&t).unwrap()["extruder_nozzle_stats_new"].clone());
+        let one = serde_json::json!({"printer_model": "Changer", "nozzle_diameter": ["0.4"], "extruder_max_nozzle_count": ["7"], "nozzle_volume_type": ["Standard"], "extruder_nozzle_stats": []});
+        let none = serde_json::json!({});
+        assert_eq!(made(one.clone(), none.clone()), Some(serde_json::json!(["Standard#7"])));
+        // What is really in it, where Bambu Studio knows.
+        let known = serde_json::json!({"nozzle_slots": {"Changer": "0.4 Standard|0.4 High Flow|0.4 Standard|0.6 Standard"}});
+        assert_eq!(made(one.clone(), known), Some(serde_json::json!(["High Flow#1|Standard#2"])));
+        let two = serde_json::json!({"printer_model": "Two", "nozzle_diameter": ["0.4", "0.4"], "extruder_max_nozzle_count": ["1", "6"], "nozzle_volume_type": ["Standard", "High Flow"]});
+        assert_eq!(made(two, none.clone()), Some(serde_json::json!(["Standard#1", "High Flow#6"])));
+        let pair = serde_json::json!({"nozzle_diameter": ["0.4", "0.4"], "extruder_max_nozzle_count": ["1", "1"], "nozzle_volume_type": ["Standard", "Standard"]});
+        assert_eq!(made(pair, none.clone()), Some(serde_json::json!(["Standard#1", "Standard#1"])));
+        // An ordinary printer, and a project that has it, are left alone.
+        assert_eq!(made(serde_json::json!({"extruder_max_nozzle_count": ["1"]}), none.clone()), None);
+        let mut done = one;
+        done["extruder_nozzle_stats_new"] = serde_json::json!(["Standard#3"]);
+        assert_eq!(made(done, none), None);
+    }
 
     #[test]
     fn materials_map_to_bambu_filament_types() {

@@ -46,6 +46,7 @@ mod start;
 mod strength;
 mod stretch;
 mod ui;
+mod update;
 mod typing;
 mod viewport;
 
@@ -326,6 +327,7 @@ fn main() -> eframe::Result<()> {
         .with_active(std::env::var_os("MECHWRIGHT_PLAY").is_none())
         .with_title("Mechwright Studio")
         .with_app_id("mechwright")
+        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/mechwright.png")).unwrap_or_default())
         .with_drag_and_drop(true)
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([960.0, 600.0]);

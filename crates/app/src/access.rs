@@ -705,15 +705,18 @@ pub fn nudge(app: &mut App, ctx: &egui::Context, right: f64, up: f64) {
         (app.edit.typed_move, app.edit.typed_turn, app.edit.typed_scale) = typed;
         return;
     }
-    let mut at = None;
-    for id in app.selection.clone() {
-        let Some(part) = app.doc.part_mut(id).filter(|p| !p.locked) else { continue };
-        for axis in 0..3 {
+    // As a drag does it: attached parts and the joints go along.
+    let ids = crate::viewport::with_attached(app);
+    let parts: Vec<_> = ids.iter().filter_map(|id| app.doc.part(*id).filter(|p| !p.locked).map(|p| (*id, p.transform.pos, crate::viewport::above(app, &ids, *id)))).collect();
+    let joints: Vec<_> = app.doc.joints.iter().filter(|j| parts.iter().any(|p| p.0 == j.part)).map(|j| (j.id, j.origin, crate::viewport::above(app, &ids, j.part))).collect();
+    crate::viewport::shift_parts(app, &parts, &joints, way);
+    for (id, ..) in &parts {
+        if let Some(part) = app.doc.part_mut(*id) {
             // No dust from adding tenths.
-            part.transform.pos[axis] = ((part.transform.pos[axis] + way[axis]) * 1e6).round() / 1e6;
+            part.transform.pos = part.transform.pos.map(|v| (v * 1e6).round() / 1e6);
         }
-        at.get_or_insert(part.transform.pos);
     }
+    let at = app.selection.iter().find_map(|id| app.doc.part(*id).filter(|p| !p.locked)).map(|p| p.transform.pos);
     if let Some([x, y, z]) = at {
         say(app, format!("X {x:.2}  Y {y:.2}  Z {z:.2}"));
     }

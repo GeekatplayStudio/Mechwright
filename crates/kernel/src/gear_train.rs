@@ -20,6 +20,10 @@ use crate::scene::{Document, Id, Joint, JointKind, Link, to_transform};
 use crate::shape::Shape;
 use crate::{KernelError, Result};
 
+#[path = "gear_plan.rs"]
+mod plan;
+pub use plan::{TrainOptions, TrainPlan};
+
 /// Axes this far from parallel or square are taken to be meant so.
 const TILT_DEG: f64 = 15.0;
 /// A gear that is asked to keep its direction may be turned this much, for
@@ -409,7 +413,10 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
     use Situation::*;
     let angle = d.axis().dot(g.axis()).abs().min(1.0).acos().to_degrees();
     // Teeth can be made for a lean of a few degrees too.
-    let conical = d.is_bevel() && !g.is_rack() && !g.is_ring() && d.spec.axes_deg.min(180.0 - d.spec.axes_deg) < TILT_DEG;
+    // Not a gear on the bevel's own shaft: that one is stacked there, not
+    // its mate.
+    let stacked = angle < KEPT_DEG && apart(d, g).length() < 0.25 * d.radius().min(g.radius());
+    let conical = d.is_bevel() && !g.is_rack() && !g.is_ring() && d.spec.axes_deg.min(180.0 - d.spec.axes_deg) < TILT_DEG && !stacked;
     let slanted = angle > KEPT_DEG / 2.0 && axes_apart(d, g) > 0.5 * d.radius().min(g.radius()) && slants(d, g).is_some_and(|(_, off)| off.abs() < 0.2);
     let (parallel, square) = (angle < TILT_DEG && !conical && !slanted, angle > 90.0 - TILT_DEG);
     let far = |e: f64| (e - d.radius() - g.radius()).abs();
@@ -501,6 +508,11 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
     }
     let loose = (d.middle() - g.middle()).length() - d.radius() - g.radius();
     let loose = loose.max(0.0);
+    // A bevel cut for a few degrees was not taken as parallel above; a
+    // neighbour whose shaft is parallel all the same is told so.
+    if conical && angle < KEPT_DEG {
+        return (loose, Err(if g.is_worm() { note("worm-parallel", &[]) } else { note("bevel-angle", &[&d.name, &short(d.spec.axes_deg), &angle.round()]) }));
+    }
     let skew = axes_apart(d, g);
     let passing = skew > 0.5 * d.radius().min(g.radius());
     if passing && slants(d, g).is_some_and(|(_, off)| off.abs() < 5.0) {
@@ -586,17 +598,26 @@ pub(crate) fn mover(doc: &Document, g: &Gear) -> Option<(Id, Id)> {
     let mut at = g.id;
     for _ in 0..64 {
         let part = doc.part(at)?;
-        if let Some(j) = doc.joint_of(at) {
-            let above = doc.pose(part) * (j.motion() * part.transform.matrix()).inverse();
-            let axis = above.transform_vector3(DVec3::from_array(j.axis)).normalize_or(DVec3::Z);
-            let right = if g.is_rack() {
-                j.kind == JointKind::Slider && axis.dot(g.along()).abs() > 1.0 - 1e-6
-            } else {
-                let o = above.transform_point3(DVec3::from_array(j.origin));
-                let off = g.base() - o;
-                j.kind == JointKind::Hinge && axis.dot(g.axis()).abs() > 1.0 - 1e-6 && (off - axis * off.dot(axis)).length() < 0.01
-            };
-            return right.then_some((at, j.id));
+        if doc.joint_of(at).is_some() {
+            // Each joint is carried by those after it; the last is looked at
+            // first.
+            let mut above = above(doc, at);
+            let joints: Vec<_> = doc.joints_of(at).collect();
+            for j in joints.into_iter().rev() {
+                let axis = above.transform_vector3(DVec3::from_array(j.axis)).normalize_or(DVec3::Z);
+                let right = if g.is_rack() {
+                    j.kind == JointKind::Slider && axis.dot(g.along()).abs() > 1.0 - 1e-6
+                } else {
+                    let o = above.transform_point3(DVec3::from_array(j.origin));
+                    let off = g.base() - o;
+                    j.kind == JointKind::Hinge && axis.dot(g.axis()).abs() > 1.0 - 1e-6 && (off - axis * off.dot(axis)).length() < 0.01
+                };
+                if right {
+                    return Some((at, j.id));
+                }
+                above *= j.motion();
+            }
+            return None;
         }
         at = part.parent?;
     }
@@ -610,9 +631,7 @@ pub(crate) fn above(doc: &Document, id: Id) -> DMat4 {
     let mut at = doc.part(id).and_then(|p| p.parent);
     for _ in 0..64 {
         let Some(id) = at else { break };
-        if let Some(j) = doc.joint_of(id) {
-            m = j.motion() * m;
-        }
+        m = doc.motion_of(id) * m;
         at = doc.part(id).and_then(|p| p.parent);
     }
     m
@@ -625,7 +644,8 @@ pub(crate) fn put(doc: &mut Document, id: Id, to: DMat4, kind: JointKind, axis: 
     let old = doc.part(id)?.transform.matrix();
     let back = above(doc, id).inverse();
     let (axis, origin) = (back.transform_vector3(axis).normalize(), back.transform_point3(origin));
-    let joint = match doc.joint_of(id).filter(|j| j.kind == kind).map(|j| j.id) {
+    let own = doc.joints_of(id).find(|j| j.kind == kind).map(|j| j.id);
+    let joint = match own {
         Some(joint) => joint,
         None => {
             // A joint of another kind goes, and its links with it.
@@ -636,7 +656,7 @@ pub(crate) fn put(doc: &mut Document, id: Id, to: DMat4, kind: JointKind, axis: 
     };
     let j = doc.joints.iter_mut().find(|j| j.id == joint)?;
     (j.origin, j.axis) = (origin.to_array(), axis.to_array());
-    let rest = j.motion().inverse() * back * to;
+    let rest = doc.motion_of(id).inverse() * back * to;
     doc.part_mut(id)?.transform = to_transform(&rest);
     // What is attached is described in the same rest position: it is carried
     // over whole, axes included.

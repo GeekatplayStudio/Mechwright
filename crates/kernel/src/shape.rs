@@ -302,7 +302,9 @@ impl Shape {
             }
             // Build the inner body past the top, then trim, so taper and
             // twist follow the outside exactly.
-            let tall = h + OVERSHOOT;
+            // A shape that comes to a point ends there: past its point the
+            // inside would be wider than the outside and cut through the wall.
+            let tall = if s < 1.0 { (h + OVERSHOOT).min(h / (1.0 - s)) } else { h + OVERSHOOT };
             let k = tall / h;
             let body = prism(&inner, tall, (1.0 + (s - 1.0) * k).max(0.0), twist * k);
             let mut c = body.trim_by_plane(up(1.0), wall);

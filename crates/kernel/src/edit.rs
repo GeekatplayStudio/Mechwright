@@ -96,6 +96,7 @@ pub enum ElementInfo {
 
 /// An editable view of a closed triangle mesh.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "StoredMesh")]
 pub struct EditMesh {
     verts: Vec<DVec3>,
     tris: Vec<[u32; 3]>,
@@ -103,6 +104,58 @@ pub struct EditMesh {
     faces: Vec<Face>,
     edges: Vec<Edge>,
     renumbered: bool,
+}
+
+/// A mesh as a project file holds it, before it is checked.
+#[derive(Deserialize)]
+struct StoredMesh {
+    verts: Vec<DVec3>,
+    tris: Vec<[u32; 3]>,
+    tri_face: Vec<u32>,
+    faces: Vec<Face>,
+    edges: Vec<Edge>,
+    renumbered: bool,
+}
+
+impl TryFrom<StoredMesh> for EditMesh {
+    type Error = String;
+
+    /// Everything else here trusts these numbers, so a file that points at
+    /// points, triangles or faces that are not there is refused on reading.
+    fn try_from(m: StoredMesh) -> std::result::Result<Self, String> {
+        let damaged = |what: &str| -> std::result::Result<EditMesh, String> {
+            Err(format!("the mesh in this file is damaged ({what}); import the part again"))
+        };
+        let (nv, nt, nf) = (m.verts.len(), m.tris.len(), m.faces.len());
+        if !m.verts.iter().all(|p| p.is_finite()) {
+            return damaged("a point is not a number");
+        }
+        if !m.tris.iter().flatten().all(|&v| (v as usize) < nv) {
+            return damaged("a triangle uses a point that does not exist");
+        }
+        if m.tri_face.len() != nt || !m.tri_face.iter().all(|&f| (f as usize) < nf) {
+            return damaged("its triangles and faces do not belong together");
+        }
+        for f in &m.faces {
+            if !(f.normal.is_finite() && f.centroid.is_finite() && f.area.is_finite()) {
+                return damaged("a face has a measure that is not a number");
+            }
+            if !f.tris.iter().all(|&t| (t as usize) < nt) {
+                return damaged("a face uses a triangle that does not exist");
+            }
+            let own: std::collections::HashSet<u32> = f.tris.iter().flat_map(|&t| m.tris[t as usize]).collect();
+            if f.loops.iter().any(|l| l.len() < 3) || !f.loops.iter().flatten().all(|v| own.contains(v)) {
+                return damaged("the outline of a face is not its own");
+            }
+        }
+        for e in &m.edges {
+            let known = e.verts.iter().all(|&v| (v as usize) < nv) && e.faces.iter().all(|&f| (f as usize) < nf);
+            if !(known && e.length.is_finite() && e.dihedral_deg.is_finite()) {
+                return damaged("an edge uses a point or a face that does not exist");
+            }
+        }
+        Ok(EditMesh { verts: m.verts, tris: m.tris, tri_face: m.tri_face, faces: m.faces, edges: m.edges, renumbered: m.renumbered })
+    }
 }
 
 /// Merge points that sit on top of each other and drop the triangles that
@@ -536,6 +589,12 @@ impl EditMesh {
 
     pub fn from_solid(solid: &Solid) -> Result<Self> {
         Self::new(&solid.mesh())
+    }
+
+    /// The same for a part that is opened for editing: what cutting and
+    /// joining left behind, slivers without area, is tidied away first.
+    pub fn open(solid: &Solid) -> Result<Self> {
+        Self::from_solid(solid).or_else(|e| Self::new(&solid.print_mesh()).map_err(|_| e))
     }
 
     /// Vertex positions; the index is the vertex id.

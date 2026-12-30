@@ -3,11 +3,12 @@
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use eframe::egui::Color32;
 use gp_kernel::glam::{DMat4, DVec3};
-use gp_kernel::scene::{Clash, Document, Id, Part, find_clashes};
+use gp_kernel::clash::{Body, Finder, Skin};
+use gp_kernel::scene::{Clash, Document, Id, Part};
 use gp_kernel::text::FontProvider;
 use gp_kernel::{MeshReport, Solid, TriMesh};
 
@@ -15,7 +16,9 @@ use crate::render::{Geometry, LineVertex, Vertex};
 
 pub struct Built {
     key: u64,
-    pub solid: Result<Solid, String>,
+    pub solid: Result<Arc<Solid>, String>,
+    /// Its surface, prepared for collision checks when first needed.
+    skin: OnceLock<Arc<Skin>>,
     pub mesh: TriMesh,
     edges: Vec<[[f64; 3]; 2]>,
     pub report: MeshReport,
@@ -150,6 +153,7 @@ pub struct Scene {
     built: HashMap<Id, Built>,
     pub geometry: Arc<Geometry>,
     pub clashes: Vec<Clash>,
+    finder: Finder,
     last_key: u64,
     version: u64,
 }
@@ -175,13 +179,13 @@ impl Scene {
             if self.built.get(&part.id).is_some_and(|b| b.key == key) {
                 continue;
             }
-            let solid = part.solid(fonts).map_err(|e| e.to_string());
-            let mesh = solid.as_ref().map(Solid::mesh).unwrap_or_default();
+            let solid = part.solid(fonts).map(Arc::new).map_err(|e| e.to_string());
+            let mesh = solid.as_ref().map(|s| s.mesh()).unwrap_or_default();
             let edges = mesh.feature_edges(28.0);
             let report = mesh.report();
             let (lo, hi) = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
             let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
-            self.built.insert(part.id, Built { key, solid, mesh, edges, report, centre });
+            self.built.insert(part.id, Built { key, solid, skin: OnceLock::new(), mesh, edges, report, centre });
         }
 
         let mut h = DefaultHasher::new();
@@ -202,16 +206,19 @@ impl Scene {
         self.last_key = key;
 
         self.clashes = if opts.check_clashes {
-            let posed: Vec<(Id, Solid)> = doc
+            let bodies: Vec<Body> = doc
                 .parts
                 .iter()
                 .filter(|p| p.visible)
                 .filter_map(|p| {
-                    let solid = self.built.get(&p.id)?.solid.as_ref().ok()?;
-                    Some((p.id, solid.transformed(&doc.pose(p))))
+                    let b = self.built.get(&p.id)?;
+                    let solid = b.solid.as_ref().ok()?.clone();
+                    let skin = b.skin.get_or_init(|| Arc::new(Skin::new(&b.mesh))).clone();
+                    Some(Body { id: p.id, solid, skin, pose: doc.pose(p) })
                 })
                 .collect();
-            find_clashes(&posed, 0.01)
+            self.finder.keep(|id| doc.part(id).is_some());
+            self.finder.find(&bodies, 0.01, &|_, _| false)
         } else {
             Vec::new()
         };
@@ -369,7 +376,8 @@ fn grid(lines: &mut Vec<LineVertex>, opts: &DrawOptions) {
     };
     let [x, y] = half;
     for (axis, reach) in half.into_iter().enumerate() {
-        let n = (reach / step).floor() as i32;
+        // A plate of any size from a damaged settings file still draws.
+        let n = ((reach / step).floor() as i32).clamp(0, 4000);
         for i in -n..=n {
             let v = f64::from(i) * step;
             let c = if i % 5 == 0 { opts.colors.grid_major } else { opts.colors.grid };

@@ -281,6 +281,15 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             Some(("material", json!(app.settings.print.conditions().material)))
         }
         "modify-gear-load" => Some(("material", json!(app.settings.print.conditions().material))),
+        "modify-optimize-train" => {
+            // In the order they were clicked: the first drives, the last is
+            // driven, the others stand between.
+            let gears: Vec<Id> = app.selection.iter().copied().filter(|id| parts_for(&app.doc, Ctl::Gear).contains(id)).collect();
+            let [first, between @ .., last] = &gears[..] else { return };
+            v.insert("input".into(), json!(first));
+            v.insert("between".into(), json!(between));
+            Some(("output", json!(last)))
+        }
         "modify-mount-gears" => {
             // Gears are mounted, and something else that is selected with
             // them is the board. One gear, or none, stands for its train.
@@ -828,6 +837,9 @@ fn help(key: &str) -> &'static str {
     if key == crate::gear_match::MOUNT {
         return "gears-on-pins";
     }
+    if key == crate::gear_match::TRAIN {
+        return "laying-a-train-out-again";
+    }
     if [crate::gear_match::KEY, crate::gear_match::LOAD].contains(&key) {
         return "gears";
     }
@@ -1283,8 +1295,9 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 gone.map(|i| list.remove(i));
                 if ui.button(format!("{}  {}", icon::PLUS, tr("form-point-add"))).clicked() {
                     // On from the last two, so that it is seen at once.
+                    // A script may have left the list empty.
                     let n = list.len();
-                    let last = DVec3::from_array(list[n - 1]);
+                    let last = list.last().map_or(DVec3::ZERO, |p| DVec3::from_array(*p));
                     let step = if n > 1 { last - DVec3::from_array(list[n - 2]) } else { DVec3::X * 10.0 };
                     list.push((last + step).to_array());
                 }
@@ -1354,6 +1367,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 let nozzle = crate::forms_table::num(v, "nozzle");
                 crate::forms_chain::chain(ui, skin, &mut value, nozzle, v.contains_key(crate::forms_chain::FROM), f.name, pick);
             }
+            Ctl::Motion => crate::forms_chain::motion(ui, skin, &mut value, v.get("between").and_then(Value::as_str).unwrap_or("stop")),
             Ctl::Prices => crate::forms_chain::prices(app, ui, &mut value, v),
             Ctl::SpringMaterial => {
                 let now = value.as_str().unwrap_or("").to_owned();
@@ -1399,7 +1413,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
         }
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
-    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
     if let Some(wrong) = wrong {
         ui.add(egui::Label::new(RichText::new(format!("{}  {wrong}", icon::WARNING)).color(skin.warning).small()).wrap());
     }
@@ -1427,6 +1441,10 @@ fn follow_printer(app: &App, form: &mut Form) {
         crate::fit_fields::follow_teeth(app, d);
     }
     let Body::Fields(spec, v) = &mut form.body else { return };
+    // The nozzle was taken when the form opened; the printer may change.
+    if crate::forms_table::wants_nozzle(spec.tool) && v.contains_key("nozzle") {
+        v.insert("nozzle".into(), json!(app.settings.print.nozzle));
+    }
     let Some((f, range)) = spec.fields.iter().find_map(|f| Some((f, f.ctl.gap()?))) else { return };
     if spec.key == "modify-cut-seat" && !v.contains_key("fit") {
         crate::components::usual_fit(&app.doc, v);
@@ -1589,6 +1607,9 @@ mod tests {
             app.end_frame(&ctx);
             let before = app.doc.clone();
             open(&mut app, key);
+            if key == "joint-curve" {
+                set(&mut app, "between", "through");
+            }
             if key == "joint-link" {
                 // They are linked one to one already.
                 set(&mut app, "ratio", "2");

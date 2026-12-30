@@ -93,6 +93,9 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 let _ = std::fs::OpenOptions::new().create(true).append(true).open(&play.log).and_then(|mut f| std::io::Write::write_all(&mut f, format!("goto {name}: not there\n").as_bytes()));
             }
         }
+        // Show the question about a new version without asking the net:
+        // update 1.4.0, or update 1.4.0 page for a release without a program
+        "update" => crate::update::pretend(app, words.get(1).copied().unwrap_or("9.9.9"), words.get(2).is_none()),
         // Turn the wheel by so many notches: wheel 2
         "wheel" => {
             let notches = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1.0);

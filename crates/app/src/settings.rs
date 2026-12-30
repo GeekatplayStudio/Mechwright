@@ -299,6 +299,7 @@ fn general(app: &mut App, ui: &mut Ui) {
     });
     ui.add_space(8.0);
     tick(app, ui, "settings-names");
+    tick(app, ui, "settings-updates");
     crate::start::settings(app, ui);
 }
 

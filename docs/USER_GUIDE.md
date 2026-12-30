@@ -338,6 +338,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
 | Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
+| Lay out train again | Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again). |
 | Mount gears | Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
 | Load on gears | What a motor does to the teeth of a train. See [Will the teeth hold?](#will-the-teeth-hold) |
 | Check for collisions | Tints material that two parts share |
@@ -364,7 +365,19 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 
 ### Plugins and Help
 
-Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), and the version.
+Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), and the version.
+
+### New versions
+
+![The question about a new version](images/manual/update.png)
+
+Once a day, when it starts, the program asks GitHub whether a newer version has been released. Help → **Check for updates** asks at once. When there is one, a window says so and asks what to do:
+
+- **Update** takes the new program from the project's releases and puts it in place of this one. It starts the next time you open the program; until then the old one is kept beside it. Projects and settings are not touched.
+- **Later** asks again another day.
+- **Skip this version** stays quiet until the version after it.
+
+Nothing is taken or changed without your click, and nothing about you or your projects is sent. When a release has no ready program for your system, the button opens its page instead. To turn the daily question off, untick **Look for a new version when the program starts** in Settings → General. Without a connection the program simply starts as usual.
 
 ### Finding any command
 
@@ -387,7 +400,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 
 | Page | What is on it |
 |---|---|
-| General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again |
+| General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again, looking for [new versions](#new-versions) |
 | Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
 | Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, and [your own correction of the fits](#the-fit-test-piece) |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
@@ -988,6 +1001,32 @@ Some gears are left out, and the form says why: a ring or a rack has no shaft in
 
 To print it, save the project, then use [Split and lay out for printing](#laying-parts-out-for-printing): the frame, the gears and the caps come to lie side by side. Steel rods are not printed and stay where they were; hide them if they are in the way. Try one gear on one pin before you print a large train.
 
+### Laying a train out again
+
+Matching fits each gear to the one before it, where it stands. **Lay out train again** works from the two ends instead: the gear that drives and the gear that is driven stay exactly as they are, and only the gears between are changed.
+
+![The form Lay out train again, with the new places of the gears between shown see-through](images/manual/gear-train-again.png)
+
+1. Click the driving gear, then the gears between with Ctrl, and the driven gear last.
+2. Press **Lay out train again** in Properties, or choose it in the Modify menu.
+3. Look at the see-through gears in the view and at the table: teeth before and after, and how far each gear moves.
+4. Press **Lay out again**.
+
+What stays: the place of both end gears, the direction of their shafts, their teeth, how many turns the driven gear makes for one turn of the driver, and which way it turns. The driven gear only turns about its own shaft until its teeth meet the gaps.
+
+What changes: the gears between get the same number of teeth as each other, as few of them are used as do the work, and they stand on the straightest line that fits without touching each other. Gears that are not needed stay where they were, without links; the answer says how many. Tick **Use every gear** under More to keep all of them in the train.
+
+| Field | What it does |
+|---|---|
+| Driven gear turns | **Any** keeps the way it turns now; for gears that are not linked yet it takes whichever needs fewer gears. An odd number of gears between turns it the same way as the driver, an even number against it. |
+| Turns per turn of the driver | Empty keeps the rate there is now. |
+
+Some things cannot be had, and the form says which:
+
+- Gears between never change the rate: that is set by the teeth of the two ends. Another rate needs two gears on one shaft, which is possible when the driven gear stands a gear's width higher or lower than the driver. Then choose at least two gears between.
+- Helical and herringbone teeth fix the direction: two ends that lean the same way can only turn the same way.
+- It works on parallel shafts with spur, helical and herringbone gears. For a worm, bevel gears, a ring or a rack use **Match gears**.
+
 ### When a gear in a train is changed
 
 Select a gear and Properties says what it runs with and how fast. Another module, number of teeth or kind breaks the mesh, and Properties says so at once. **Match again** opens the form with the whole train in its order and the change kept where it can be.
@@ -1052,6 +1091,8 @@ Select a part and choose Modify → Joint → Hinge or Slider. In Properties you
 
 The **Motion and fit** panel comes below Properties with the first joint or link, and goes again when the last one is removed. To keep it in sight also when nothing moves yet, tick View → Panels → Motion and fit → Show even with no joints. A Motion and fit panel that floats or has a window of its own always stays.
 
+**A part that moves in two ways.** A key turns and is then pushed in; a drawer slides and its handle turns with it. Give the part its first joint, then press **Add hinge** or **Add slider** under it in Properties. The joints are numbered, each has its own axis, limits and position, and each can follow a link of its own. The later ones carry the earlier ones along.
+
 "Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
 
 ### Ready-made mechanisms
@@ -1077,6 +1118,20 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
+
+### Move along a curve
+
+![The form Move along a curve: up, wait, down, wait](images/manual/curve.png)
+
+Some parts have to wait, rise twice in a turn, or fall more slowly than they rise. Modify → Joint → Move along a curve… makes one joint follow another in any such way, as a cam would:
+
+1. **When this turns**: the joint that leads. It has to be a hinge.
+2. **This follows**: the joint that is moved.
+3. **Motion over one turn**: each line is an angle of the first joint and where the second one stands there. The same value twice makes it wait. The drawing shows the whole turn as you type, and the last point leads back to the first.
+4. **Between the points**: rest at each point, as at the top and the foot of a cam; pass smoothly; or move evenly.
+5. Press **Link**, then Play in the Motion and fit panel to watch it.
+
+The curve describes the movement only. It does not draw the cam: for a cam with its outline use Library → Mechanisms → Cam and Cam follower.
 
 ### Electronics and enclosures
 
@@ -1315,7 +1370,8 @@ Things to know:
 - It is an estimate for comparing designs. Compared with textbook formulas for beams and bars it bends within about 1.5 % of them, and the stress away from the ends is within 1 %. That holds for walls along the part's own axes. In a wall that is modelled at an angle the bricks make steps, and with usual detail the stress shown can be about 10 % too low. A print differs more than that from its neighbour: count on a margin.
 - **Sharp inner corners** are weaker than shown. The real peak there grows the sharper the corner is, and the small bricks of the calculation cannot show it. Round them.
 - Right at the edge of a held face the stress depends on how the part is really fastened. It is left out of the weakest place, and the card says so.
-- **Looks strong enough, but this cannot be relied on** appears when the bricks are too large for the shape. It names the reason: narrow gaps, whose two sides the bricks join into one; a thin wall or arm that carries load; or an answer that still changes with the size of the bricks. Choose fine detail under More. If that does not help, check the arm of a clip as a part of its own, or use the quick estimate.
+- Narrow gaps, such as between a gear and its axle printed in one piece, are often finer than the bricks. The part is then worked out a second time with those gaps wide open, and the card shows the worse numbers and says so. When the answer is still in doubt or close to the limit, it is worked out once more with the smallest bricks. That can take half a minute.
+- **Looks strong enough, but this cannot be relied on** appears when even that does not settle it, because the bricks are too large for the shape. It names the reason: narrow gaps, whose two sides the bricks join into one; a thin wall or arm that carries load; or an answer that still changes with the size of the bricks. Choose fine detail under More. If that does not help, check the arm of a clip as a part of its own, or use the quick estimate.
 - Pieces that hang together with nothing that is held are left out, and the card says how many.
 - It does not know heat, knocks, wear, or loads that stay for weeks, under which plastic slowly gives way. It does not see thin parts buckle.
 
@@ -1365,25 +1421,34 @@ Click the button, or press Ctrl+P. Click it again to close the panel. Like every
 
 **Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. **Material** and **Layer** decide, with the nozzle, how much room the [fits](#fits) in the design need; a part that has a material of its own keeps it. The app remembers all of them.
 
-The panel then shows the estimated weight and time, the button that opens your slicer, and the six checks:
+The panel then shows the estimated weight and time, the button that opens your slicer, and the seven checks. What would spoil the print stands first, then what would keep the thing from working:
 
 | Check | What it looks for | What you can do |
 |---|---|---|
 | Every part is watertight | Parts that are not closed solids | Leave the part out, or let the slicer mend it |
+| Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or cut in two |
+| Nothing collides when it moves | Parts that run into each other anywhere on the way of a joint, with everything linked to it moving along | Go to that position and look, or say that they are meant to touch |
+| Moving parts have room | Parts on a joint that touch, and any two parts so close that they would fuse | Move them apart, or let them join |
 | Nothing starts in mid-air | Places that would begin printing with nothing under them | Put the part on the plate, or print with supports |
 | Walls are at least 0.8 mm | Walls thinner than two lines of the nozzle | Make the wall thicker (for hollow parts), or print it anyway |
-| Moving parts have room | Parts on a joint that touch, and any two parts so close that they would fuse | Move them apart, or let them join |
 | Fits suit this printer and material | [Fits](#fits) with too little or too much room for the printer, layer and material chosen above | Adjust them, or keep them as they are |
-| Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or cut in two |
 
 Every problem has a **Show** button. It selects the part, moves the view to it, and rings the places in red.
 
 ![Show has gone to the lid and ringed the place where it starts in mid-air](images/manual/print-show.png)
 
+**Move it there**, at a collision, turns the joint to where it is worst. What the two parts share is red.
+
+![Move it there has turned the arm into the stop](images/manual/print-motion.png)
+
 Accepted problems stay in the list, in grey, and no longer count. **Count it again** takes that back. If an accepted problem gets worse, for example a wall becomes thinner still, it counts again by itself. What you accept is kept until the project is closed.
 
 Things to know:
 
+- Every joint that does not follow another is moved through its limits, one after the other. A hinge without limits makes one full turn; a slider without limits stays where it is, because nothing says how far it may go. Give it limits to have it checked.
+- A latch, a stop pin or a clutch is in the way on purpose. If another joint can clear it for the whole way, it is not listed.
+- Parts are taken as stiff. A spring that bends in reality is reported as a collision: choose **They are meant to touch**.
+- Bumps on a wavy underside that join the rest within two layers are not counted as starting in mid-air. A slanted edge does not count as a thin wall.
 - Two gears that mesh are close enough to fuse if you print them where they stand. "Print them apart" says so. Printed apart and put together afterwards they are right: choose **I print them apart**. Large teeth, from about module 2.5 with a 0.4 mm nozzle, can also be given enough play to come off the plate already meshed: **Print in place: more backlash**.
 - Hidden parts and stand-in boards are not printed, so they are not checked.
 - Two parts that touch and do not move are taken for one piece in two colours. That is not a problem.
@@ -1492,7 +1557,7 @@ Give each part its material in the Materials panel first. Bambu Studio must be i
 
 **Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use the format for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
 
-Every file for printing is tidied as it is written: points closer than a millionth of a millimetre are merged and triangles with no area removed, so that programs which check meshes strictly do not report holes.
+Every file for printing is tidied as it is written: what cutting and joining leaves behind (points a hair apart, triangles without area, films without thickness) is removed. Parts that touch are kept a hair apart in formats that would melt them together. 3MF, STL and OBJ files are then read back before they are saved. If a part would not come back closed, the app says so and writes nothing.
 
 ### Pictures, drawings and imports
 

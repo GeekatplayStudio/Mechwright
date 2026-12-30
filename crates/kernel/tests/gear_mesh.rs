@@ -530,3 +530,161 @@ fn the_best_change_is_the_one_that_brings_the_most_gears_together() {
     let ways = doc.suggest_changes(&[one, two, four], &MatchOptions::default()).unwrap();
     assert_eq!(ways, [Change::Parallel]);
 }
+
+/// A bevel gear cut for shafts that lean by only 5 degrees.
+fn slight_bevel(doc: &mut Document) -> Id {
+    put(doc, GearSpec { axes_deg: 5.0, ..gear(GearKind::Bevel { mate_teeth: 20 }, 20) }, [0.0; 3], [0.0; 3])
+}
+
+#[test]
+fn a_gear_under_a_slight_bevel_stands_on_its_shaft() {
+    let mut doc = Document::default();
+    let bevel = slight_bevel(&mut doc);
+    let spur = put(&mut doc, gear(GearKind::Spur, 12), [0.0, 0.0, -12.0], [0.0; 3]);
+    let r = doc.match_gears(&[bevel, spur], &MatchOptions::default()).unwrap();
+    assert_eq!(r.gears[1].situation, Some(Situation::Shaft), "{r:#?}");
+    assert_eq!(spec(&doc, spur).kind, GearKind::Spur);
+    let at = doc.pose(doc.part(spur).unwrap()).transform_point3(DVec3::ZERO);
+    assert!(at.distance(DVec3::new(0.0, 0.0, -12.0)) < 1e-6, "moved to {at}");
+}
+
+#[test]
+fn a_parallel_neighbour_of_a_slight_bevel_is_told_what_is_wrong() {
+    let beside = [41.0, 0.0, 0.0];
+    for (kind, teeth, code) in [(GearKind::Spur, 20, "bevel-angle"), (GearKind::Worm { diameter_factor: 10.0, length: 30.0 }, 1, "worm-parallel")] {
+        let mut doc = Document::default();
+        let bevel = slight_bevel(&mut doc);
+        let other = put(&mut doc, gear(kind, teeth), beside, [0.0; 3]);
+        let r = doc.match_gears(&[bevel, other], &MatchOptions::default()).unwrap();
+        assert_eq!(r.gears[1].notes.first().map(|n| n.code), Some(code), "{r:#?}");
+    }
+}
+
+#[test]
+fn a_shaft_that_leans_a_little_keeps_its_hole_through_the_frame() {
+    use serde_json::json;
+    let mut s = gp_kernel::api::Session::new(Box::new(gp_kernel::text::NoFonts), Vec::new());
+    for args in [
+        json!({"teeth": 20, "kind": "bevel", "bevel_mate_teeth": 30, "shaft_angle": 2}),
+        json!({"teeth": 30, "kind": "bevel", "bevel_mate_teeth": 20, "shaft_angle": 2, "position": [50, 0, 0], "rotation": [0, 2, 0]}),
+    ] {
+        s.call("add_gear", &args).unwrap();
+    }
+    let ids: Vec<Id> = s.doc.parts.iter().map(|p| p.id).collect();
+    let matched = s.call("match_gears", &json!({"ids": ids})).unwrap();
+    assert_eq!(matched["matched"], json!(1), "{matched:#}");
+    let out = s.call("mount_gears", &json!({"gears": ids})).unwrap();
+    assert_eq!(out["mounted"], json!(2), "{out:#}");
+    // The bar of the frame passes under the leaning pin, and not through it.
+    assert_eq!(out["touching"], json!([]), "{out:#}");
+}
+
+#[test]
+fn worms_with_too_much_thread_are_refused_at_once() {
+    let fine = |length: f64, starts: u32| GearSpec { module: 0.3, bore: 0.0, ..gear(GearKind::Worm { diameter_factor: 10.0, length }, starts) };
+    assert!(fine(30.0, 1).build().is_ok());
+    for length in [5000.0, 200_000.0, f64::INFINITY] {
+        assert!(fine(length, 1).build().is_err(), "{length} mm of thread 0.94 mm apart");
+    }
+    // More threads than the outline of a worm can show.
+    assert!(gear(GearKind::Worm { diameter_factor: 8.0, length: 30.0 }, 4).build().is_ok());
+    assert!(gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 }, 9).build().is_err());
+    assert!(gear(GearKind::WormWheel { starts: 9, diameter_factor: 10.0 }, 30).build().is_err());
+}
+
+#[test]
+fn a_rack_with_steep_flanks_ends_where_its_teeth_end() {
+    for angle in [20.0, 32.0, 35.0] {
+        let rack = GearSpec { pressure_angle_deg: angle, ..gear(GearKind::Rack, 10) };
+        let (lo, hi) = rack.build().unwrap().bounds();
+        let half = 10.0 * std::f64::consts::PI * rack.module / 2.0;
+        assert!((hi.x - half).abs() < 1e-6 && (lo.x + half).abs() < 1e-6, "{angle}°: from {} to {}", lo.x, hi.x);
+    }
+}
+
+#[test]
+fn widening_counts_only_what_is_made() {
+    let hub = Some(gp_kernel::shaft_bore::Hub { diameter: 14.0, height: 8.0, screw: 0.0 });
+    // A ring and a rack have no hub to keep out of it.
+    for kind in [GearKind::Ring { rim: 4.0, smallest_mate: 12 }, GearKind::Rack] {
+        let wide = GearSpec { hub, ..gear(kind, 40) }.widened(2.0).unwrap();
+        assert!((wide.thickness - 16.0).abs() < 1e-9, "{kind:?}: {}", wide.thickness);
+    }
+    let spur = GearSpec { hub, ..gear(GearKind::Spur, 40) }.widened(2.0).unwrap();
+    assert!((spur.thickness - 24.0).abs() < 1e-9, "{}", spur.thickness);
+    // A worm wheel is no wider than its worm reaches: 13.6 mm here.
+    let wheel = gear(GearKind::WormWheel { starts: 1, diameter_factor: 10.0 }, 30);
+    let wide = wheel.widened(3.0).unwrap();
+    assert!((wide.thickness - 13.6).abs() < 1e-9 && wide.widened(2.0).unwrap() == wide, "{}", wide.thickness);
+    let narrow = GearSpec { thickness: 40.0, ..wheel }.widened(0.5).unwrap();
+    assert!((narrow.thickness - 6.8).abs() < 1e-9, "{}", narrow.thickness);
+}
+
+/// The two end gears of a train stay as they are; what stands between is
+/// laid out again.
+mod laid_out_again {
+    use gp_kernel::api::Session;
+    use gp_kernel::text::NoFonts;
+    use serde_json::{Value, json};
+
+    fn gear(s: &mut Session, teeth: u32, at: [f64; 3]) -> u64 {
+        s.call("add_gear", &json!({"teeth": teeth, "module": 2, "position": at})).unwrap()["id"].as_u64().unwrap()
+    }
+
+    fn place(s: &mut Session, id: u64) -> Value {
+        let p = s.call("get_part", &json!({"id": id})).unwrap();
+        // About its own shaft it turns until its teeth meet the gaps.
+        json!([p["position"], p["rotation"][0], p["rotation"][1], p["parameters"]])
+    }
+
+    #[test]
+    fn one_idler_keeps_the_direction_and_two_turn_it_back() {
+        let mut s = Session::new(Box::new(NoFonts), Vec::new());
+        let a = gear(&mut s, 20, [0.0, 0.0, 0.0]);
+        let b = gear(&mut s, 40, [130.0, 0.0, 0.0]);
+        let mids = [gear(&mut s, 15, [50.0, 30.0, 0.0]), gear(&mut s, 33, [80.0, -20.0, 0.0])];
+        let (was_a, was_b) = (place(&mut s, a), place(&mut s, b));
+        let out = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": mids, "same_direction": true})).unwrap();
+        assert_eq!(out["order"].as_array().unwrap().len(), 3, "{out}");
+        assert_eq!(out["spare"].as_array().unwrap().len(), 1);
+        assert!((out["ratio"].as_f64().unwrap() - 0.5).abs() < 1e-9);
+        assert_eq!(out["same_direction"], true);
+        assert_eq!((place(&mut s, a), place(&mut s, b)), (was_a.clone(), was_b.clone()));
+        // The other way round takes both, or none: none do not reach.
+        let out = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": mids, "same_direction": false})).unwrap();
+        assert_eq!(out["order"].as_array().unwrap().len(), 4, "{out}");
+        assert_eq!(out["same_direction"], false);
+        assert_eq!((place(&mut s, a), place(&mut s, b)), (was_a, was_b));
+        // Asked again, nothing moves: the layout is the one it would choose.
+        let again = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": mids})).unwrap();
+        assert_eq!(again["same_direction"], false);
+        assert!(again["gears"].as_array().unwrap().iter().all(|g| g["moved_mm"].as_f64().unwrap() < 0.01), "{again}");
+    }
+
+    #[test]
+    fn what_cannot_be_kept_is_refused_in_words() {
+        let mut s = Session::new(Box::new(NoFonts), Vec::new());
+        let a = gear(&mut s, 20, [0.0, 0.0, 0.0]);
+        let b = gear(&mut s, 40, [130.0, 0.0, 0.0]);
+        let m = gear(&mut s, 15, [60.0, 0.0, 0.0]);
+        let before = s.doc.clone();
+        let e = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": [m], "ratio": 3})).unwrap_err().to_string();
+        assert!(e.contains("ratio"), "{e}");
+        let e = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": [m], "same_direction": false})).unwrap_err().to_string();
+        assert!(e.contains("even number"), "{e}");
+        assert!(s.doc == before);
+    }
+
+    #[test]
+    fn two_gears_on_one_shaft_change_the_rate_between_two_levels() {
+        let mut s = Session::new(Box::new(NoFonts), Vec::new());
+        let a = gear(&mut s, 20, [0.0, 0.0, 0.0]);
+        let b = gear(&mut s, 40, [90.0, 0.0, 12.0]);
+        let mids = [gear(&mut s, 30, [40.0, 30.0, 0.0]), gear(&mut s, 30, [40.0, 30.0, 12.0])];
+        let (was_a, was_b) = (place(&mut s, a), place(&mut s, b));
+        let out = s.call("optimize_gear_train", &json!({"input": a, "output": b, "between": mids, "ratio": 0.25})).unwrap();
+        assert!((out["ratio"].as_f64().unwrap() - 0.25).abs() < 1e-9, "{out}");
+        assert_eq!(out["same_direction"], true);
+        assert_eq!((place(&mut s, a), place(&mut s, b)), (was_a, was_b));
+    }
+}

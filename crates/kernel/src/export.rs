@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::Path;
 
-use crate::mesh::TriMesh;
+use crate::mesh::{Solid, TriMesh};
 use crate::step::Exact;
 use crate::{KernelError, Result};
 
@@ -36,7 +36,14 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 pub fn stl_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
     let mut tris = Vec::new();
+    // The format has no point numbers: whatever is at one place becomes one
+    // point. Parts that touch are kept apart by a hair.
+    let mut all = TriMesh::default();
     for m in meshes {
+        all.append(m);
+    }
+    let all = if meshes.len() > 1 { all.pinches_apart(Solid::PRINT_DETAIL * 2.0) } else { all };
+    for m in [&all] {
         for t in &m.tris {
             let n = m.face_normal(*t);
             let v = |i: u32| stl_io::Vertex::new(m.positions[i as usize].map(|c| c as f32));
@@ -437,14 +444,75 @@ pub fn bytes(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) 
 /// those with true round faces. `exacts` has one entry a part, or none.
 pub fn bytes_exact(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option<Exact>]) -> Result<Vec<u8>> {
     let merged = || parts.iter().map(|(_, m)| *m).collect::<Vec<_>>();
-    match format {
+    let file = match format {
         Format::Stl => stl_bytes(&merged()),
         Format::ThreeMf => threemf_finished(parts, finishes),
         Format::Obj => obj_bytes(parts),
         Format::Glb => glb_bytes(parts, &finishes.iter().map(|f| f.color).collect::<Vec<_>>()),
         Format::Ply => ply_bytes(&merged()),
         Format::Step => crate::step::bytes(parts, finishes, exacts),
+    }?;
+    if matches!(format, Format::Stl | Format::ThreeMf | Format::Obj) {
+        read_back(format, &file, parts)?;
     }
+    Ok(file)
+}
+
+/// Read a finished file as a slicer would, in 32-bit numbers with points
+/// merged by place, and make sure it still holds the same closed bodies.
+fn read_back(format: Format, file: &[u8], parts: &[(String, &TriMesh)]) -> Result<()> {
+    // An open surface, such as a mesh that is being repaired, is not made
+    // worse by writing it.
+    if parts.iter().any(|p| !p.1.report().is_printable()) {
+        return Ok(());
+    }
+    let wrong = |what: &str| KernelError::Internal(format!("the {} file did not read back as it was written ({what}); it was not saved", format.extension().to_uppercase()));
+    let back = crate::import::read_bytes(format.extension(), file, "file".into())?;
+    if format != Format::Stl && back.len() != parts.len() {
+        return Err(wrong("parts are missing"));
+    }
+    let (mut volume, mut area) = (0.0, 0.0);
+    for (_, mesh) in parts {
+        let size = mesh.report();
+        volume += size.volume;
+        area += mesh.tris.iter().map(|t| (mesh.p(t[1]) - mesh.p(t[0])).cross(mesh.p(t[2]) - mesh.p(t[0])).length() / 2.0).sum::<f64>();
+    }
+    let mut read = 0.0;
+    for (name, mesh) in &back {
+        let report = mesh.merged().without_films().separated().report();
+        if !report.is_printable() {
+            return Err(wrong(&format!("{name} is not closed")));
+        }
+        read += report.volume;
+    }
+    if (read - volume).abs() > area * Solid::PRINT_DETAIL * 4.0 + volume * 1e-4 {
+        return Err(wrong("the volume is different"));
+    }
+    Ok(())
+}
+
+/// A ZIP with the text of one of its files changed. `change` gives the new
+/// text, or nothing to leave the whole ZIP as it is.
+pub fn change_in_zip(file: &[u8], name: &str, change: &dyn Fn(&str) -> Option<String>) -> Result<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(file)).map_err(io)?;
+    let mut text = String::new();
+    match archive.by_name(name) {
+        Ok(mut entry) => std::io::Read::read_to_string(&mut entry, &mut text).map_err(io)?,
+        Err(_) => return Ok(file.to_vec()),
+    };
+    let Some(new) = change(&text) else { return Ok(file.to_vec()) };
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for i in 0..archive.len() {
+        let entry = archive.by_index_raw(i).map_err(io)?;
+        if entry.name().map_err(io)? == name {
+            out.start_file(name, options).map_err(io)?;
+            out.write_all(new.as_bytes()).map_err(io)?;
+        } else {
+            out.raw_copy_file(entry).map_err(io)?;
+        }
+    }
+    Ok(out.finish().map_err(io)?.into_inner())
 }
 
 /// A file name that is safe everywhere, from a part's name.

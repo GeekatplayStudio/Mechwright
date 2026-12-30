@@ -13,6 +13,10 @@ pub struct Overhangs {
     /// Lowest points of regions that begin above the plate with nothing of
     /// the same part under them.
     pub starts_in_air: Vec<[f64; 3]>,
+    /// For each of them how far it reaches up, mm, before it joins something
+    /// that began lower: a bump on a wavy underside joins at once, a leg
+    /// that hangs down only at its top.
+    pub hangs: Vec<f64>,
     /// Area facing down more steeply than the limit, above the plate, mm².
     pub overhang_area: f64,
     /// Area of the mesh resting on the plate, mm².
@@ -48,18 +52,18 @@ pub fn overhangs(mesh: &TriMesh, plate: f64, limit_deg: f64, tolerance: f64) -> 
     // A group is a lowest point when no edge leaves it downward.
     let mut has_lower: HashMap<u32, bool> = HashMap::new();
     let mut facing: HashMap<u32, f64> = HashMap::new();
-    let limit = -limit_deg.to_radians().cos();
+    // A wall that leans by t from the vertical faces down by sin t.
+    let limit = -limit_deg.to_radians().sin();
     for t in &mesh.tris {
         let (a, b, c) = (mesh.p(t[0]), mesh.p(t[1]), mesh.p(t[2]));
         let cross = (b - a).cross(c - a);
         let area = cross.length() / 2.0;
         if area > 0.0 {
             let normal_z = cross.z / (2.0 * area);
-            let low = a.z.min(b.z).min(c.z);
             let high = a.z.max(b.z).max(c.z);
             if normal_z < -0.999 && high <= plate + tolerance {
                 out.on_plate_area += area;
-            } else if normal_z < limit && low > plate + tolerance {
+            } else if normal_z < limit && high > plate + tolerance {
                 out.overhang_area += area;
             }
             for &i in t {
@@ -75,7 +79,9 @@ pub fn overhangs(mesh: &TriMesh, plate: f64, limit_deg: f64, tolerance: f64) -> 
             }
         }
     }
+    let hangs = hangs(mesh, plate, tolerance, &mut |i| find(&mut group, i));
     let mut seen = std::collections::HashSet::new();
+    let mut starts = Vec::new();
     for i in 0..n as u32 {
         let root = find(&mut group, i);
         if !seen.insert(root) || has_lower.contains_key(&root) {
@@ -83,10 +89,72 @@ pub fn overhangs(mesh: &TriMesh, plate: f64, limit_deg: f64, tolerance: f64) -> 
         }
         // The floor of a cup is a lowest point too, but it faces up.
         if z(i) > plate + tolerance && facing.get(&root).copied().unwrap_or(0.0) < 0.0 {
-            out.starts_in_air.push(mesh.positions[i as usize]);
+            starts.push((mesh.positions[i as usize], hangs.get(&root).copied().unwrap_or(f64::MAX)));
         }
     }
-    out.starts_in_air.sort_by(|a, b| a[2].total_cmp(&b[2]));
+    starts.sort_by(|a, b| a.0[2].total_cmp(&b.0[2]));
+    (out.starts_in_air, out.hangs) = starts.into_iter().unzip();
+    out
+}
+
+/// How far above its lowest place each region of the surface meets one that
+/// began lower, by the group of that lowest place: the surface is filled
+/// from below, and where two pools meet the one that began higher ends. One
+/// that meets none is held up by nothing and reaches to the top.
+fn hangs(mesh: &TriMesh, plate: f64, tolerance: f64, group: &mut dyn FnMut(u32) -> u32) -> HashMap<u32, f64> {
+    let n = mesh.positions.len();
+    let groups: Vec<u32> = (0..n as u32).map(&mut *group).collect();
+    let mut height: HashMap<u32, f64> = HashMap::new();
+    for (i, g) in groups.iter().enumerate() {
+        let z = mesh.positions[i][2];
+        height.entry(*g).and_modify(|h| *h = h.min(z)).or_insert(z);
+    }
+    let mut lower: HashMap<u32, Vec<u32>> = HashMap::new();
+    for t in &mesh.tris {
+        for k in 0..3 {
+            let (a, b) = (groups[t[k] as usize], groups[t[(k + 1) % 3] as usize]);
+            if a != b {
+                let (up, down) = if (height[&a], a) > (height[&b], b) { (a, b) } else { (b, a) };
+                lower.entry(up).or_default().push(down);
+            }
+        }
+    }
+    let mut order: Vec<u32> = height.keys().copied().collect();
+    order.sort_by(|a, b| height[a].total_cmp(&height[b]).then(a.cmp(b)));
+    // Each pool is known by the group it began with.
+    let mut pool: HashMap<u32, u32> = HashMap::new();
+    fn began(pool: &mut HashMap<u32, u32>, mut g: u32) -> u32 {
+        while pool[&g] != g {
+            let next = pool[&pool[&g]];
+            pool.insert(g, next);
+            g = next;
+        }
+        g
+    }
+    let top = mesh.positions.iter().fold(plate, |t, p| t.max(p[2]));
+    let mut out = HashMap::new();
+    for g in order {
+        pool.insert(g, g);
+        let mut mine = g;
+        for down in lower.remove(&g).unwrap_or_default() {
+            let other = began(&mut pool, down);
+            if other == mine {
+                continue;
+            }
+            let (old, young) = if (height[&other], other) < (height[&mine], mine) { (other, mine) } else { (mine, other) };
+            if young != g {
+                out.insert(young, height[&g] - height[&young]);
+            }
+            pool.insert(young, old);
+            mine = old;
+        }
+    }
+    let ends: Vec<u32> = pool.iter().filter(|(g, p)| g == p).map(|(g, _)| *g).collect();
+    for g in ends {
+        if height[&g] > plate + tolerance {
+            out.insert(g, top - height[&g]);
+        }
+    }
     out
 }
 

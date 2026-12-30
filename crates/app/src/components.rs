@@ -138,7 +138,7 @@ pub fn seat_button(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     if !ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| kernel::seat_kind(&p.shape).is_some()) {
         return;
     }
-    let button = ui.button(format!("{}  {}", icon::SQUARE_HALF_BOTTOM, tr("modify-cut-seat"))).on_hover_text(tr("modify-cut-seat-about"));
+    let button = crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::SQUARE_HALF_BOTTOM, tr("modify-cut-seat")), false).on_hover_text(tr("modify-cut-seat-about"));
     if button.clicked() {
         match crate::command::why_not(app, "modify-cut-seat") {
             Some(why) => app.toast(why, ToastKind::Info),

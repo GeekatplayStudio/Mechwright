@@ -1,6 +1,8 @@
 //! The document: parts, the joints that let them move, and the checks that
 //! say whether they fit together.
 
+use std::sync::Arc;
+
 use glam::{DMat4, DQuat, DVec3, EulerRot};
 use serde::{Deserialize, Serialize};
 
@@ -353,6 +355,16 @@ impl Document {
         self.tidy_groups();
     }
 
+    /// A copy made together with what it was attached to is attached to the
+    /// copy of that, not to the original. `to` holds a copy for each of `from`.
+    fn reattach_copies(&mut self, from: &[Id], to: &[Id]) {
+        for part in self.parts.iter_mut().filter(|p| to.contains(&p.id)) {
+            if let Some(i) = part.parent.and_then(|up| from.iter().position(|id| *id == up)) {
+                part.parent = to.get(i).copied().or(part.parent);
+            }
+        }
+    }
+
     pub fn duplicate(&mut self, ids: &[Id], offset: [f64; 3]) -> Vec<Id> {
         let mut out = Vec::new();
         for id in ids {
@@ -366,6 +378,7 @@ impl Document {
                 self.parts.push(p);
             }
         }
+        self.reattach_copies(ids, &out);
         self.regroup_copies(ids, &out);
         out
     }
@@ -410,10 +423,13 @@ impl Document {
         let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
         // What was attached to a member stays attached to the result, and
         // the result stays attached to what the body was attached to.
-        let parent = members[0].parent.filter(|p| !ids.contains(p));
+        // Not to what hangs under a member either: that will hang under the
+        // result, and the two would hold each other.
+        let below: Vec<Id> = ids.iter().flat_map(|i| self.descendants(*i)).collect();
+        let parent = members[0].parent.filter(|p| !ids.contains(p) && !below.contains(p));
         let group = members[0].group;
         let attached: Vec<Id> = self.parts.iter().filter(|p| !ids.contains(&p.id) && p.parent.is_some_and(|x| ids.contains(&x))).map(|p| p.id).collect();
-        let joint = self.joints.iter().find(|j| j.part == members[0].id).cloned();
+        let joints: Vec<Joint> = self.joints_of(members[0].id).cloned().collect();
         let links = self.links.clone();
         let groups = self.groups.clone();
         self.remove(ids);
@@ -435,17 +451,14 @@ impl Document {
                 p.parent = Some(id);
             }
         }
-        // The body keeps its joint, so a limb can be reshaped without
+        // The body keeps its joints, so a limb can be reshaped without
         // losing how it moves.
-        if let Some(mut j) = joint {
-            j.part = id;
-            let kept = j.id;
-            self.joints.push(j);
-            for l in links {
-                let alive = |x: Id| self.joints.iter().any(|j| j.id == x);
-                if (l.driver == kept || l.driven == kept) && alive(l.driver) && alive(l.driven) {
-                    self.links.push(l);
-                }
+        let kept: Vec<Id> = joints.iter().map(|j| j.id).collect();
+        self.joints.extend(joints.into_iter().map(|j| Joint { part: id, ..j }));
+        for l in links {
+            let alive = |x: Id| self.joints.iter().any(|j| j.id == x);
+            if (kept.contains(&l.driver) || kept.contains(&l.driven)) && alive(l.driver) && alive(l.driven) {
+                self.links.push(l);
             }
         }
         Ok(id)
@@ -495,8 +508,13 @@ impl Document {
         let o = DVec3::from_array(origin);
         let full = (total_deg.abs() - 360.0).abs() < 1e-9;
         let step = if full { total_deg / f64::from(count + 1) } else { total_deg / f64::from(count.max(1)) };
+        if !(1..=1000).contains(&count) {
+            return Err(KernelError::InvalidDimension("`count` is 1 to 1000".into()));
+        }
         let mut out = Vec::new();
         for k in 1..=count {
+            let made_before = out.len();
+            let from: Vec<Id> = ids.iter().copied().filter(|id| self.part(*id).is_some()).collect();
             let turn = DMat4::from_translation(o) * DMat4::from_quat(DQuat::from_axis_angle(axis, (step * f64::from(k)).to_radians())) * DMat4::from_translation(-o);
             for id in ids {
                 let Some(mut p) = self.part(*id).cloned() else { continue };
@@ -506,6 +524,8 @@ impl Document {
                 out.push(p.id);
                 self.parts.push(p);
             }
+            let made = out[made_before..].to_vec();
+            self.reattach_copies(&from, &made);
         }
         if out.is_empty() {
             return Err(KernelError::InvalidDimension("nothing to copy: give part ids and a count of at least 1".into()));
@@ -771,12 +791,50 @@ impl Document {
         out
     }
 
+    /// The first joint of a part: for most parts the only one.
     pub fn joint_of(&self, part: Id) -> Option<&Joint> {
-        self.joints.iter().find(|j| j.part == part)
+        self.joints_of(part).next()
+    }
+
+    /// The joints of a part in the order they act: each carries the ones
+    /// before it along.
+    pub fn joints_of(&self, part: Id) -> impl Iterator<Item = &Joint> {
+        self.joints.iter().filter(move |j| j.part == part)
+    }
+
+    /// The part whose joint moves this one, or the topmost it is fixed to,
+    /// and whether it moves at all. Parts of one body stay together.
+    pub fn body_of(&self, id: Id) -> (Id, bool) {
+        let mut at = id;
+        // No more steps than there are parts: a file may hold a circle.
+        for _ in 0..=self.parts.len() {
+            if self.joint_of(at).is_some() {
+                return (at, true);
+            }
+            match self.part(at).and_then(|p| p.parent) {
+                Some(parent) => at = parent,
+                None => break,
+            }
+        }
+        (at, false)
+    }
+
+    /// What all joints of a part together do to it.
+    pub fn motion_of(&self, part: Id) -> DMat4 {
+        self.joints_of(part).fold(DMat4::IDENTITY, |m, j| j.motion() * m)
     }
 
     pub fn add_joint(&mut self, part: Id, kind: JointKind, origin: [f64; 3], axis: [f64; 3]) -> Id {
+        // Links to the joint that goes would name a joint that is not there.
+        let gone: Vec<Id> = self.joints.iter().filter(|j| j.part == part).map(|j| j.id).collect();
         self.joints.retain(|j| j.part != part);
+        self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
+        self.add_another_joint(part, kind, origin, axis)
+    }
+
+    /// Give a part one more joint, after those it has: a key that turns and
+    /// also slides. The axis is described with all joints at zero.
+    pub fn add_another_joint(&mut self, part: Id, kind: JointKind, origin: [f64; 3], axis: [f64; 3]) -> Id {
         let id = self.fresh_id();
         let (min, max) = match kind {
             JointKind::Hinge => (-90.0, 90.0),
@@ -810,9 +868,7 @@ impl Document {
         let mut at = Some(part);
         for _ in 0..64 {
             let Some(p) = at else { break };
-            if let Some(j) = self.joint_of(p.id) {
-                m = j.motion() * m;
-            }
+            m = self.motion_of(p.id) * m;
             at = p.parent.and_then(|id| self.part(id));
         }
         m
@@ -876,10 +932,19 @@ impl Document {
     }
 
     pub fn from_json(s: &str) -> Result<Document> {
-        let doc: Document = serde_json::from_str(s).map_err(|e| KernelError::Io(e.to_string()))?;
+        let mut doc: Document = serde_json::from_str(s).map_err(|e| KernelError::Io(e.to_string()))?;
         if doc.version > FILE_VERSION {
             return Err(KernelError::Io("this file was saved by a newer version".into()));
         }
+        // A file that was edited by hand or damaged: two things with one
+        // number would be changed and deleted together.
+        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).collect();
+        let most = ids.iter().copied().max().unwrap_or(0);
+        ids.sort_unstable();
+        if ids.first() == Some(&0) || ids.windows(2).any(|w| w[0] == w[1]) {
+            return Err(KernelError::Io("this file is damaged: two of its parts, joints or groups have the same number".into()));
+        }
+        doc.next_id = doc.next_id.max(most.saturating_add(1));
         Ok(doc)
     }
 }
@@ -896,24 +961,16 @@ pub struct Clash {
 }
 
 /// Find every pair of solids (already in world position) that overlap by
-/// more than `min_volume` mm³. Touching faces do not count.
+/// more than `min_volume` mm³. Touching faces do not count. To look at the
+/// same parts again and again, keep a [`crate::clash::Finder`].
 pub fn find_clashes(solids: &[(Id, Solid)], min_volume: f64) -> Vec<Clash> {
-    let mut out = Vec::new();
-    for i in 0..solids.len() {
-        let (alo, ahi) = solids[i].1.bounds();
-        for j in i + 1..solids.len() {
-            let (blo, bhi) = solids[j].1.bounds();
-            if alo.cmpgt(bhi).any() || blo.cmpgt(ahi).any() {
-                continue;
-            }
-            let hit = crate::guarded(|| Ok(solids[i].1.intersection_opt(&solids[j].1)));
-            if let Ok(Some(common)) = hit {
-                let volume = common.volume();
-                if volume > min_volume {
-                    out.push(Clash { a: solids[i].0, b: solids[j].0, volume, region: common.mesh() });
-                }
-            }
-        }
-    }
-    out
+    use crate::clash::{Body, Finder, Skin, in_parallel};
+    let boxes: Vec<_> = solids.iter().map(|s| s.1.bounds()).collect();
+    // Only parts with something near them are worth preparing.
+    let near = |i: usize| (0..solids.len()).any(|j| i != j && !(boxes[i].0.cmpgt(boxes[j].1).any() || boxes[j].0.cmpgt(boxes[i].1).any()));
+    let bodies: Vec<Body> = in_parallel(solids.len(), |i| near(i).then(|| Body { id: solids[i].0, solid: Arc::new(solids[i].1.clone()), skin: Arc::new(Skin::new(&solids[i].1.mesh())), pose: DMat4::IDENTITY }))
+        .into_iter()
+        .flatten()
+        .collect();
+    Finder::default().find(&bodies, min_volume, &|_, _| false)
 }

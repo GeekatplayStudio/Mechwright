@@ -720,6 +720,10 @@ pub fn set(doc: &mut Document, place: &Place, fit: Fit, gap: f64, by: By, inside
 #[allow(clippy::too_many_arguments)]
 fn again(doc: &mut Document, set: Id, tool: &str, args: &Value, gap: f64, written: &FitNote, fonts: &dyn FontProvider, remake: Remake) -> Result<()> {
     let name = PIECE_TOOLS.iter().find(|t| t.0 == tool).map(|t| t.1).ok_or_else(|| KernelError::InvalidDimension(format!("`{tool}` cannot be made anew by this version")))?;
+    // From a file: indexing anything but an object would panic.
+    if !args.is_object() {
+        return Err(KernelError::InvalidDimension(format!("`{tool}` cannot be made anew: what it was made from was not kept")));
+    }
     let mut fresh = args.clone();
     fresh[name] = Value::from(gap);
     if let (Some(shaft), Some(name)) = (written.inside, SHAFTS.iter().find(|n| args.get(**n).is_some())) {
@@ -840,5 +844,6 @@ pub fn test_piece() -> Result<[(&'static str, Solid); 3]> {
 /// printer and material should need for that.
 pub fn correction_from(smallest_free: f64, c: &Conditions) -> f64 {
     let plain = Conditions { correction: 0.0, ..c.clone() };
-    ((smallest_free - gap(Fit::Slide, &plain)) * 1000.0).round() / 1000.0
+    // Within what a printer's settings may hold.
+    (((smallest_free - gap(Fit::Slide, &plain)) * 1000.0).round() / 1000.0).clamp(-0.3, 0.5)
 }

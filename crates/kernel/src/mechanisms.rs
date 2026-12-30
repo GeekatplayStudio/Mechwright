@@ -259,12 +259,14 @@ pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, t
     if rim < 0.8 {
         return bad("the rim around the ring's teeth must be at least 0.8 mm");
     }
-    let ring_teeth = sun_teeth.saturating_add(planet_teeth.saturating_mul(2));
-    if (sun_teeth + ring_teeth) % planets != 0 {
-        return bad(format!(
-            "these tooth counts cannot be assembled with {planets} evenly spaced planets: sun + ring teeth ({}) must divide by the number of planets",
-            sun_teeth + ring_teeth
-        ));
+    // Before any sum of them: counts from a file can be as large as they like.
+    if !(4..=1000).contains(&sun_teeth) || !(4..=1000).contains(&planet_teeth) {
+        return bad("the sun and the planets have 4 to 1000 teeth each");
+    }
+    let ring_teeth = sun_teeth + 2 * planet_teeth;
+    let both = sun_teeth + ring_teeth;
+    if both % planets != 0 {
+        return bad(format!("these tooth counts cannot be assembled with {planets} evenly spaced planets: sun + ring teeth ({both}) must divide by the number of planets"));
     }
     let spec = |teeth: u32, bore: f64| GearSpec { kind: GearKind::Spur, module, teeth, thickness, bore, backlash, ..GearSpec::default() };
     let (sun, planet) = (spec(sun_teeth, bore), spec(planet_teeth, bore.min(module * f64::from(planet_teeth) * 0.4)));
@@ -391,5 +393,13 @@ mod tests {
             assert!(gap < 0.15, "{sun}/{planet}: the ring is {gap} mm away");
         }
         assert!(planetary(1.5, 13, 18, 3, 6.0, 3.0, 4.0, 0.1).is_err(), "13 + 49 does not divide by 3");
+    }
+
+    #[test]
+    fn a_planetary_set_refuses_tooth_counts_out_of_range() {
+        for (sun, planet) in [(u32::MAX, 18), (12, u32::MAX), (u32::MAX - 1, u32::MAX), (3, 18), (12, 1001)] {
+            let said = planetary(1.5, sun, planet, 3, 6.0, 3.0, 4.0, 0.1).err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(said.contains("4 to 1000 teeth"), "{sun}/{planet}: {said}");
+        }
     }
 }

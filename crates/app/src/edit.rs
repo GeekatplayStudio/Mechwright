@@ -152,7 +152,7 @@ pub fn sync(app: &mut App) {
     let same_part = app.edit.mesh.as_ref().is_some_and(|m| m.0 == id);
     let mesh = match app.doc.part(id).map(|p| &p.shape) {
         Some(Shape::Mesh(mesh)) => Some(mesh.clone()),
-        Some(_) => built.solid.as_ref().ok().and_then(|s| EditMesh::from_solid(s).ok()),
+        Some(_) => built.solid.as_ref().ok().and_then(|s| EditMesh::open(s).ok()),
         None => None,
     };
     // A rebuilt part may number its elements differently, unless it is the
@@ -890,12 +890,7 @@ pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui
     }
 
     if response.drag_stopped_by(primary) {
-        if let Some(drag) = app.edit.drag.take() {
-            // Faces that merged or split may have new numbers.
-            if drag.copy.is_none() && app.edit.mesh.as_ref().is_some_and(|m| m.2.renumbered()) {
-                app.edit.selected.clear();
-            }
-        }
+        end_drag(app);
         if let Some(area) = app.edit.area.take() {
             let poly = outline(&area);
             if poly.len() >= 3 {
@@ -1163,4 +1158,20 @@ mod tests {
         }
         assert_eq!(app.mode, crate::app::Mode::Edit);
     }
+}
+
+/// The move of points, edges or faces is over.
+fn end_drag(app: &mut App) {
+    if let Some(drag) = app.edit.drag.take() {
+        // Faces that merged or split may have new numbers.
+        if drag.copy.is_none() && app.edit.mesh.as_ref().is_some_and(|m| m.2.renumbered()) {
+            app.edit.selected.clear();
+        }
+    }
+}
+
+/// The button was let go where no view saw it: nothing is held any more.
+pub fn let_go(app: &mut App) {
+    end_drag(app);
+    app.edit.area = None;
 }

@@ -147,7 +147,14 @@ fn parse_sexp(text: &str) -> Result<Sexp> {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '(' => stack.push(Vec::new()),
+            '(' => {
+                // Lists inside lists without end would use up the stack
+                // when the outline is looked for; no board goes this deep.
+                if stack.len() > 256 {
+                    return bad("the board file is nested too deeply to be a board");
+                }
+                stack.push(Vec::new());
+            }
             ')' => {
                 let done = stack.pop().unwrap_or_default();
                 match stack.last_mut() {
@@ -317,7 +324,12 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
                     chains.push(arc_points(place(a), place(m), place(b)));
                 } else if let (Some(c), Some(from), Some(sweep)) = (e.point("start"), e.point("end"), e.child("angle").and_then(|a| a.numbers().first().copied())) {
                     // KiCad 5: the centre, where the arc begins, and how far it goes round.
-                    let steps = ((sweep.abs() / 15.0).ceil() as usize).max(2);
+                    if !sweep.is_finite() {
+                        return bad("an arc on Edge.Cuts has an angle that is not a number");
+                    }
+                    // Once round is all an arc can be; more only makes points.
+                    let sweep = sweep.clamp(-360.0, 360.0);
+                    let steps = ((sweep.abs() / 15.0).ceil() as usize).clamp(2, 24);
                     chains.push((0..=steps).map(|i| {
                         let (s, co) = (sweep * i as f64 / steps as f64).to_radians().sin_cos();
                         let d = from - c;
@@ -463,24 +475,37 @@ pub fn escapement(teeth: u32, diameter: f64, thickness: f64, bore: f64) -> Resul
 // ---- Wall thickness ----
 
 pub struct Walls {
-    /// Thinnest wall found, mm.
+    /// Thickness of the thinnest wall worth the name, mm.
     pub thinnest: f64,
     /// Where it is.
     pub at: [f64; 3],
-    /// Surface area whose wall is under the limit, mm2.
+    /// Surface area whose wall is under the limit, mm2; 0 when what there
+    /// is is too small to matter.
     pub thin_area: f64,
     /// Middles of some of the thin places, for marking.
     pub spots: Vec<[f64; 3]>,
+    /// Area of skins thinner than [`SKIN`], mm2: left over where shapes all
+    /// but coincided. A slicer leaves them out.
+    pub skins: f64,
 }
 
+/// Thinner than this, mm, nothing is printed: it is no wall but a leftover.
+pub const SKIN: f64 = 0.05;
+/// Thin places of less area than this together, mm2, are of no consequence.
+const TOO_SMALL: f64 = 1.0;
+
 /// Measure the wall behind each face: the distance straight in from the
-/// face to the opposite side. Sharp edges that thin out to nothing by
-/// design are not counted, only walls with two nearly parallel sides.
+/// face to the opposite side. Edges that thin out to nothing by design, a
+/// chamfer among them, are not counted, only walls with two nearly
+/// parallel sides.
 pub fn walls(solid: &Solid, limit: f64) -> Walls {
     let mesh = solid.mesh();
     let reach = (limit * 4.0).max(2.0);
-    let mut out = Walls { thinnest: f64::MAX, at: [0.0; 3], thin_area: 0.0, spots: Vec::new() };
-    let stride = (mesh.tris.len() / 3000).max(1);
+    // Thickness, area and place.
+    let mut thin: Vec<(f64, f64, DVec3)> = Vec::new();
+    let mut skins = 0.0;
+    let mut nearest = (f64::MAX, DVec3::ZERO);
+    let stride = (mesh.tris.len() / 12_000).max(1);
     for t in mesh.tris.iter().step_by(stride) {
         let (a, b, c) = (mesh.p(t[0]), mesh.p(t[1]), mesh.p(t[2]));
         let cross = (b - a).cross(c - a);
@@ -489,24 +514,47 @@ pub fn walls(solid: &Solid, limit: f64) -> Walls {
             continue;
         }
         let n = cross / (area * 2.0);
-        let from = (a + b + c) / 3.0 - n * 1e-4;
-        if let Some((hit, back)) = solid.ray_cast(from, from - n * reach) {
-            let thick = (hit - from).length() + 1e-4;
-            if back.dot(n) > -0.7 || thick < 1e-3 {
-                continue;
-            }
-            if thick < out.thinnest {
-                out.thinnest = thick;
-                out.at = from.to_array();
-            }
-            if thick < limit {
-                out.thin_area += area * stride as f64;
-                if out.spots.len() < 200 {
-                    out.spots.push(from.to_array());
+        // A large face is looked at in several places.
+        let cuts = ((area / 4.0).sqrt().ceil() as usize).clamp(1, 8);
+        let share = area * stride as f64 / (cuts * cuts) as f64;
+        let step = 1.0 / cuts as f64;
+        for i in 0..cuts {
+            for j in 0..2 * (cuts - i) - 1 {
+                let odd = if j % 2 == 1 { 2.0 } else { 1.0 };
+                let (u, v) = ((i as f64 + odd / 3.0) * step, ((j / 2) as f64 + odd / 3.0) * step);
+                let from = a + (b - a) * u + (c - a) * v - n * 1e-4;
+                let Some((hit, back)) = solid.ray_cast(from, from - n * reach) else { continue };
+                let thick = (hit - from).length() + 1e-4;
+                if back.dot(n) > -0.9 {
+                    continue;
+                }
+                if thick < SKIN {
+                    skins += share;
+                    continue;
+                }
+                if thick < nearest.0 {
+                    nearest = (thick, from);
+                }
+                if thick < limit {
+                    thin.push((thick, share, from));
                 }
             }
         }
     }
+    let total: f64 = thin.iter().map(|t| t.1).sum();
+    let mut out = Walls { thinnest: nearest.0, at: nearest.1.to_array(), thin_area: 0.0, spots: Vec::new(), skins };
+    if total < TOO_SMALL {
+        out.thinnest = out.thinnest.max(limit);
+        return out;
+    }
+    out.thin_area = total;
+    thin.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The thinnest of some size: a single speck says nothing.
+    let mut sum = 0.0;
+    let worst = thin.iter().find(|t| { sum += t.1; sum >= (total * 0.05).min(TOO_SMALL) }).unwrap_or(&thin[0]);
+    (out.thinnest, out.at) = (worst.0, worst.2.to_array());
+    let step = (thin.len() / 200).max(1);
+    out.spots = thin.iter().step_by(step).take(200).map(|t| t.2.to_array()).collect();
     out
 }
 
@@ -803,6 +851,26 @@ mod tests {
             (gr_line (start 0 5) (end 0 0) (layer Edge.Cuts)))"#;
         let board = board_outline(old, 1.6).unwrap();
         assert!((board.size[0] - 10.0).abs() < 1e-6 && (board.size[1] - 10.0).abs() < 1e-6, "{:?}", board.size);
+    }
+
+    #[test]
+    fn a_board_file_cannot_ask_for_endless_work() {
+        // Lists nested without end are refused, closed or not.
+        assert!(parse_sexp(&"(".repeat(100_000)).is_err());
+        assert!(board_outline(&format!("{}{}", "(".repeat(300), ")".repeat(300)), 1.6).is_err());
+        assert!(parse_sexp(&format!("{}{}", "(".repeat(200), ")".repeat(200))).is_ok());
+        let with_angle = |angle: &str| {
+            format!(
+                "(kicad_pcb (gr_line (start 0 0) (end 10 0) (layer Edge.Cuts))
+                (gr_line (start 10 0) (end 10 5) (layer Edge.Cuts))
+                (gr_arc (start 5 5) (end 10 5) (angle {angle}) (layer Edge.Cuts))
+                (gr_line (start 0 5) (end 0 0) (layer Edge.Cuts)))"
+            )
+        };
+        assert!(board_outline(&with_angle("inf"), 1.6).is_err());
+        // An arc of any size is at most once round: this comes back at once.
+        let _ = board_outline(&with_angle("1e300"), 1.6);
+        assert!(board_outline(&with_angle("180"), 1.6).is_ok());
     }
 
     #[test]

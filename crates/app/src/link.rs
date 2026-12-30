@@ -23,6 +23,9 @@ const OPENS_PER_MINUTE: usize = 20;
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// How long a request to write the model waits for the window.
 const EXPORT_WAIT: Duration = Duration::from_secs(20);
+/// The longest a whole request may take to arrive. Each read has its own
+/// limit, but a sender of one byte at a time would never reach it.
+const REQUEST_LIMIT: Duration = Duration::from_secs(30);
 
 // ---- shared folders ----------------------------------------------------
 
@@ -73,7 +76,15 @@ pub fn card(inbox: Option<(u16, &str)>) -> Value {
 pub fn write_card(dir: &Path, inbox: Option<(u16, &str)>) {
     let _ = std::fs::create_dir_all(dir);
     if let Ok(text) = serde_json::to_string_pretty(&card(inbox)) {
-        let _ = gp_kernel::export::write_atomic(&card_path(dir, APP_ID), text.as_bytes());
+        let path = card_path(dir, APP_ID);
+        let _ = gp_kernel::export::write_atomic(&path, text.as_bytes());
+        // The card holds the inbox token: no other user of the machine may
+        // read it.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
     }
 }
 
@@ -117,12 +128,16 @@ fn refuse(status: u16, message: &str) -> (u16, Value) {
 fn read_request(stream: &mut impl Read) -> Result<Request, (u16, Value)> {
     let mut data = Vec::new();
     let mut chunk = [0u8; 2048];
+    let started = Instant::now();
     let head_end = loop {
         if let Some(i) = data.windows(4).position(|w| w == b"\r\n\r\n") {
             break i;
         }
         if data.len() > MAX_HEAD {
             return Err(refuse(413, "The request is too long."));
+        }
+        if started.elapsed() > REQUEST_LIMIT {
+            return Err(refuse(400, "The request was cut short."));
         }
         match stream.read(&mut chunk) {
             Ok(0) | Err(_) => return Err(refuse(400, "The request was cut short.")),
@@ -149,6 +164,9 @@ fn read_request(stream: &mut impl Read) -> Result<Request, (u16, Value)> {
             return Err(refuse(413, "The request is too long."));
         }
         while body.len() < length {
+            if started.elapsed() > REQUEST_LIMIT {
+                return Err(refuse(400, "The request was cut short."));
+            }
             match stream.read(&mut chunk) {
                 Ok(0) | Err(_) => return Err(refuse(400, "The request was cut short.")),
                 Ok(n) => body.extend_from_slice(&chunk[..n]),
@@ -194,10 +212,24 @@ fn local_path(request: &Request) -> Result<PathBuf, &'static str> {
         return Err("Give the file as `path`.");
     };
     let path = PathBuf::from(text);
-    if text.starts_with("\\\\") || text.starts_with("//") || !path.is_absolute() {
+    if text.starts_with("\\\\") || text.starts_with("//") || !path.is_absolute() || !on_local_drive(&path) {
         return Err("`path` must be an absolute path on a local drive.");
     }
     Ok(path)
+}
+
+/// On Windows a network share can be written in many ways (`\\server`,
+/// `/\server`, `\/server`, `\\?\UNC\...`), so only a path that starts with
+/// a drive letter is taken.
+#[cfg(windows)]
+fn on_local_drive(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
+#[cfg(not(windows))]
+fn on_local_drive(_path: &Path) -> bool {
+    true
 }
 
 /// Decide the answer to a request. Returns what the window is to do, if

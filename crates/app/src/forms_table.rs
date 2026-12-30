@@ -64,6 +64,8 @@ pub enum Ctl {
     Material,
     /// Sizes that add up to a gap, each with what it can be off by.
     Chain,
+    /// A motion that repeats every turn: angles, and the value at each.
+    Motion,
     /// What materials, electricity and bought parts cost.
     Prices,
     /// A printing material, or a metal that springs are bought in.
@@ -448,6 +450,12 @@ pub const SPECS: &[Spec] = &[
         f("cycles", "form-cycles", Ctl::Num(0.0, 1000.0, "")).more(),
         f("phase", "form-phase", Ctl::Num(-360.0, 360.0, "°")).more(),
         f("offset", "form-offset", Ctl::Num(-10000.0, 10000.0, "")).more().auto(),
+    ], |_, v| (v.get("driver")? == v.get("driven")?).then(|| ("driven", tr("err-other-joint")))),
+    spec("joint-curve", "set_cam_curve", Does::Changes, "do-link", &[
+        f("driver", "form-driver-turns", Ctl::Joint),
+        f("driven", "form-driven", Ctl::Joint),
+        f("points", "form-curve", Ctl::Motion),
+        f("between", "form-curve-between", Ctl::Choice(&[("stop", "between-stop"), ("through", "between-through"), ("straight", "between-straight")])),
     ], |_, v| (v.get("driver")? == v.get("driven")?).then(|| ("driven", tr("err-other-joint")))),
     spec("joint-unlink", "unlink_joint", Does::Changes, "do-unlink", &[f("joint", "form-frees", Ctl::LinkedJoint)], fine),
     spec("joint-attach", "set_parent", Does::Changes, "do-attach", &[
@@ -983,6 +991,14 @@ pub const SPECS: &[Spec] = &[
         TAB, SCOOP, f("lip", "form-bin-lip", Ctl::Flag).more(), f("magnets", "form-magnets", Ctl::Flag).more(),
         f("wall", "label-wall", Ctl::Mm(0.8, 2.6)).more(), COLOR,
     ], fine),
+    spec("modify-optimize-train", "optimize_gear_train", Does::Changes, "do-optimize-train", &[
+        f("input", "train-input", Ctl::Gear),
+        f("output", "train-output", Ctl::Gear),
+        f("between", "train-between", Ctl::Parts).auto(),
+        f("same_direction", "train-direction", Ctl::Either("train-same", "train-opposite")).auto(),
+        f("ratio", "train-ratio", Ctl::Num(0.001, 1000.0, "")).more().auto(),
+        f("keep_all", "train-keep-all", Ctl::Flag).more(),
+    ], train),
     spec("modify-mount-gears", "mount_gears", Does::Changes, "do-mount-gears", &[
         f("gears", "form-gears", Ctl::Parts),
         f("pins", "form-pins", Ctl::Choice(&[("printed", "pins-printed"), ("metal", "pins-metal")])),
@@ -1064,6 +1080,7 @@ pub fn usual(key: &str) -> Value {
         "modify-cut-clearance" => json!({"clearance": 0.2, "fit": "slide", "keep_tools": true}),
         "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "fit": "snug", "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
         "joint-link" => json!({"ratio": 1, "swing": 0, "cycles": 1, "phase": 0}),
+        "joint-curve" => json!({"points": [[0, 0], [90, 5], [180, 5], [270, 0]], "between": "stop"}),
         "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10, "material": "pla", "prices": {}}),
         "print-stack" => json!({"sizes": [{"name": tr("stack-space"), "size": 40}, {"name": tr("answer-part"), "size": -39.5}], "least": 0, "nozzle": 0.4}),
         "print-material" => json!({"process": "", "outdoor": false, "food_contact": false, "max_cost": 5}),
@@ -1099,6 +1116,7 @@ pub fn usual(key: &str) -> Value {
         "add-strain-wave" => json!({"ratio": 30, "diameter": 70, "width": 8, "wall": 0.8, "clearance": 0.1, "fit": "snug", "assembled": true, "bore": 5}),
         "add-gearbox" => json!({"motor_rpm": 3000, "output_rpm": 100, "torque": 0.5, "material": "petg", "plan": "small", "bore": 5}),
         "modify-mount-gears" => json!({"pins": "printed", "caps": true, "other_side": false}),
+        "modify-optimize-train" => json!({"keep_all": false}),
         "modify-gear-load" => json!({"speed": 300, "torque": 400, "material": "pla"}),
         _ => json!({}),
     }
@@ -1219,6 +1237,22 @@ const LIMITS: &[(&str, &[&str], &str)] = &[
     ("compartments would be narrower", &["columns", "across"], "err-rooms-narrow"),
     ("slices would be too narrow", &["columns"], "err-rooms-narrow"),
     ("too low for its floor and lid", &["height"], "err-box-low"),
+    ("must be two gears", &["output"], "err-train-one"),
+    ("a train is laid out between spur", &["input"], "err-train-kinds"),
+    ("must stand on parallel shafts", &["output"], "err-train-parallel"),
+    ("stand on one shaft: there is no room", &["output"], "err-train-shaft"),
+    ("lean opposite ways, so they can only turn against", &["same_direction"], "err-train-hands-against"),
+    ("lean the same way, so they can only turn the same", &["same_direction"], "err-train-hands-same"),
+    ("Gears between cannot change that", &["ratio"], "err-train-ratio"),
+    ("two gears on one shaft are needed between them", &["between"], "err-train-levels"),
+    ("the two gears reach into each other", &["output"], "err-train-reach"),
+    ("to turn the same way the two gears need a gear between", &["between"], "err-train-need-one"),
+    ("an odd number of gears between is needed", &["between"], "err-train-odd"),
+    ("or have an even number of gears between", &["between"], "err-train-even"),
+    ("no gears of 12 to 120 teeth bridge", &["between"], "err-train-far"),
+    ("no layout was found in which the gears between clear", &["between"], "err-train-none"),
+    ("too low for its floor and the one that stands in it", &["height"], "err-box-low-stack"),
+    ("the neck of this jar", &["wall", "width"], "err-jar-neck"),
     ("`frame` is at least", &["frame"], "form-at-least"),
     ("too narrow for screws", &["screws"], "err-channel-screws"),
 ];
@@ -1251,6 +1285,9 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("none of these gears can be mounted", &["gears"], "err-mount-none"),
     ("each other's pivots", &["ground"], "err-bars-meet"),
     ("would make a loop", &["driven"], "err-loop"),
+    ("must turn: give a hinge", &["driver"], "err-driver-turns"),
+    ("have the same angle", &["points"], "err-curve-angles"),
+    ("at 0 and 360 degrees must be the same", &["points"], "err-curve-ends"),
     ("attached to itself", &["parent"], "err-loop"),
     ("same place", &["points"], "err-points-same"),
     ("does not reach the follower", &["direction"], "err-no-reach"),
@@ -1393,6 +1430,11 @@ fn mount(doc: &Document, v: &Values) -> Wrong {
         return Some(("board", tr("err-mount-board")));
     }
     part.locked.then(|| ("board", tr("err-mount-locked")))
+}
+
+fn train(_: &Document, v: &Values) -> Wrong {
+    let (a, b) = (v.get("input").and_then(Value::as_u64)?, v.get("output").and_then(Value::as_u64)?);
+    (a == b).then(|| ("output", tr("err-train-one")))
 }
 
 fn gear_load(doc: &Document, v: &Values) -> Wrong {

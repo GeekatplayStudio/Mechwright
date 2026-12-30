@@ -6,6 +6,7 @@
 //! segment counts, never from decimating afterwards.
 
 pub mod api;
+pub mod clash;
 pub mod components;
 pub mod containers;
 pub mod devices;

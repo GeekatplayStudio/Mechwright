@@ -1,9 +1,9 @@
 //! The Print panel and its button: will this print, what is wrong, how to
 //! put it right, and on to the slicer.
 //!
-//! Two checks are quick and run at once after every change; the other
-//! three run on a thread of their own. The button says "Ready to print"
-//! only when all five have looked at the design exactly as it is now.
+//! Two checks are quick and run at once after every change; the others run
+//! on a thread of their own. The button says "Ready to print" only when all
+//! of them have looked at the design exactly as it is now.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -113,9 +113,12 @@ pub enum Check {
     Room,
     /// The gaps are those this printer and material need.
     Suits,
+    /// Nothing runs into anything else on its way.
+    Motion,
 }
 
-const CHECKS: [Check; 6] = [Check::Solid, Check::Air, Check::Walls, Check::Room, Check::Suits, Check::Fits];
+/// What stops a print comes first, then what stops the thing from working.
+const CHECKS: [Check; 7] = [Check::Solid, Check::Fits, Check::Motion, Check::Room, Check::Air, Check::Walls, Check::Suits];
 
 impl Check {
     fn passed(self) -> &'static str {
@@ -126,6 +129,7 @@ impl Check {
             Check::Walls => "print-ok-walls",
             Check::Room => "print-ok-room",
             Check::Suits => "print-ok-suits",
+            Check::Motion => "print-ok-motion",
         }
     }
 
@@ -137,6 +141,7 @@ impl Check {
             Check::Walls => "print-bad-walls",
             Check::Room => "print-bad-room",
             Check::Suits => "print-bad-suits",
+            Check::Motion => "print-bad-motion",
         }
     }
 
@@ -149,6 +154,7 @@ impl Check {
             Check::Walls => "print-accept-walls",
             Check::Room => "print-accept-room",
             Check::Suits => "print-accept-suits",
+            Check::Motion => "print-accept-motion",
         }
     }
 
@@ -164,6 +170,7 @@ impl Check {
             Check::Walls => Some(1),
             Check::Room => Some(2),
             Check::Suits => Some(3),
+            Check::Motion => Some(4),
             _ => None,
         }
     }
@@ -186,6 +193,8 @@ enum Cause {
     /// Two gears that run together: fine when printed apart, one piece when
     /// printed as they stand. Holds the gap printing in place needs.
     Teeth(f64),
+    /// Two parts run into each other when this joint stands here.
+    Hits { joint: Id, value: f64 },
     /// The check itself did not finish.
     Failed(String),
 }
@@ -294,7 +303,7 @@ pub struct State {
     since: f64,
     printed: usize,
     quick: Vec<Problem>,
-    slow: [Option<Vec<Problem>>; 4],
+    slow: [Option<Vec<Problem>>; 5],
     seen: FitsSeen,
     estimate: Option<Estimate>,
     steep: f64,
@@ -480,7 +489,7 @@ fn start(app: &App) -> Job {
 }
 
 fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool, say: &dyn Fn(Answer, &Sender<Answer>), to: &Sender<Answer>) {
-    let bodies: Vec<(Id, Id, bool)> = ids.iter().map(|id| (*id, body_of(&doc, *id).0, body_of(&doc, *id).1)).collect();
+    let bodies: Vec<(Id, Id, bool)> = ids.iter().map(|id| (*id, doc.body_of(*id).0, doc.body_of(*id).1)).collect();
     let meshed: Vec<(Id, Id)> = gear_train::pairs(&doc).iter().filter(|p| p.situation != gear_train::Situation::Shaft).map(|p| (p.driver, p.driven)).collect();
     let fonts = SystemFonts::scan();
     let names = fonts.names().map(str::to_owned).collect();
@@ -489,7 +498,7 @@ fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool,
     session.printer = printer.conditions();
     let stopped = || halt.load(Ordering::Relaxed);
     if ids.is_empty() {
-        for check in [Check::Air, Check::Walls, Check::Room, Check::Suits] {
+        for check in [Check::Air, Check::Walls, Check::Room, Check::Suits, Check::Motion] {
             say(Answer::Found(check, Vec::new()), to);
         }
         return;
@@ -532,6 +541,13 @@ fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool,
     if stopped() {
         return;
     }
+    match session.call("check_motion", &json!({})) {
+        Ok(v) => say(Answer::Found(Check::Motion, v["collisions"].as_array().into_iter().flatten().filter_map(|r| runs_into(r, ids)).collect()), to),
+        Err(e) => say(failed(Check::Motion, e), to),
+    }
+    if stopped() {
+        return;
+    }
     // One part at a time, so that a change does not wait for all of them.
     let mut thin = Vec::new();
     for id in ids {
@@ -547,23 +563,6 @@ fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool,
         }
     }
     say(Answer::Found(Check::Walls, thin), to);
-}
-
-/// The part whose joint moves this one, or the topmost it is fixed to, and
-/// whether it moves at all.
-fn body_of(doc: &Document, id: Id) -> (Id, bool) {
-    let mut at = id;
-    // No more steps than there are parts: a file may hold a circle.
-    for _ in 0..=doc.parts.len() {
-        if doc.joint_of(at).is_some() {
-            return (at, true);
-        }
-        match doc.part(at).and_then(|p| p.parent) {
-            Some(parent) => at = parent,
-            None => break,
-        }
-    }
-    (at, false)
 }
 
 fn point(v: &Value) -> Option<DVec3> {
@@ -599,6 +598,20 @@ fn too_close(row: &Value, bodies: &[(Id, Id, bool)], meshed: &[(Id, Id)], wanted
     let mut p = Problem::new(Check::Room, vec![a, b], if teeth { Cause::Teeth(wanted) } else { Cause::Plain });
     p.amount = gap;
     p.worse = -gap;
+    Some(p)
+}
+
+/// A row of the motion check. What a latch or a stop holds until it is
+/// drawn is as it should be.
+fn runs_into(row: &Value, ids: &[Id]) -> Option<Problem> {
+    let (a, b) = (row["a"].as_u64()?, row["b"].as_u64()?);
+    if row.get("clears_when").is_some() || !ids.contains(&a) || !ids.contains(&b) {
+        return None;
+    }
+    let mut p = Problem::new(Check::Motion, vec![a, b], Cause::Hits { joint: row["joint"].as_u64()?, value: row["at_value"].as_f64()? });
+    p.amount = row["worst_overlap_mm3"].as_f64()?;
+    p.worse = p.amount;
+    p.marks = point(&row["at"]).into_iter().collect();
     Some(p)
 }
 
@@ -659,6 +672,8 @@ enum Do {
     CountAgain(Problem),
     Drop(Vec<Id>),
     Thicken(Id),
+    /// Move a joint to where its parts meet.
+    Move(Problem, Id, f64),
     /// Set these gaps to what the printer needs.
     Adjust(Vec<String>),
     /// Give these gears the play of printing in place.
@@ -683,6 +698,10 @@ fn act(app: &mut App, what: Do) {
             if let Some(Fill::Shell { wall, .. }) = app.doc.part_mut(id).map(|p| &mut p.fill) {
                 *wall = wall.max(thinnest);
             }
+        }
+        Do::Move(p, joint, value) => {
+            app.doc.drive(joint, value);
+            show(app, &p);
         }
         Do::Adjust(places) => {
             if let Some(done) = app.run_command("apply_fits", json!({ "places": places })) {
@@ -1013,6 +1032,12 @@ fn describe(app: &App, p: &Problem) -> String {
             let key = if g.typed { "print-gap-typed" } else { "print-gap-other" };
             trf(key, &[&place, &crate::fit_fields::mm(p.amount), &crate::fit_fields::name(g.fit), &crate::fit_fields::mm(g.wanted)])
         }
+        (Cause::Hits { joint, value }, _) => {
+            let j = app.doc.joints.iter().find(|j| j.id == *joint);
+            let turns = j.is_none_or(|j| j.kind != gp_kernel::scene::JointKind::Slider);
+            let whose = j.map_or(String::new(), |j| names(app, &[j.part]));
+            trf("print-runs-into", &[&whose, &format!("{:.0}{}", value, if turns { "°" } else { " mm" })])
+        }
         (Cause::TooBig, _) => tr("print-too-big"),
         (Cause::OverEdge, _) => tr("print-over-edge"),
         (Cause::TooMuch, _) => tr("print-too-much"),
@@ -1040,6 +1065,7 @@ fn ways_out(app: &App, p: &Problem) -> Vec<(String, Do, bool)> {
         (Cause::Unbuilt(_), _) | (Cause::Plain, Check::Solid) => out.push((tr("print-leave-out"), Do::LeaveOut(p.parts.clone()), false)),
         (Cause::Gap(g), _) if g.adjustable => out.push((trf("print-adjust", &[&crate::fit_fields::mm(g.wanted)]), Do::Adjust(vec![g.place.clone()]), true)),
         (Cause::Teeth(wanted), _) if can_free(app, &p.parts, *wanted) => out.push((tr("print-gears-room"), Do::FreeTeeth(p.parts.clone()), true)),
+        (Cause::Hits { joint, value }, _) => out.push((tr("print-go-there"), Do::Move(p.clone(), *joint, *value), true)),
         (Cause::TooBig, _) => out.push((tr("print-cut"), Do::Cut(p.parts[0]), true)),
         (Cause::OverEdge, _) => out.push((tr("print-centre"), Do::Centre, true)),
         (Cause::TooMuch, _) => out.push((tr("print-lay-out"), Do::LayOut, true)),
@@ -1088,6 +1114,8 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
     if open.is_empty() && accepted.is_empty() {
         if check == Check::Suits && app.print.seen.places == 0 {
             sign(ui, icon::MINUS_CIRCLE, skin.muted, tr("print-no-fits"), skin.muted);
+        } else if check == Check::Motion && app.doc.joints.is_empty() {
+            sign(ui, icon::MINUS_CIRCLE, skin.muted, tr("print-no-motion"), skin.muted);
         } else {
             sign(ui, icon::CHECK_CIRCLE, skin.success, passed(), skin.text);
         }
@@ -1423,6 +1451,31 @@ mod tests {
                 assert_ne!(crate::i18n::tr_in(lang, &key), key);
             }
         }
+    }
+
+    #[test]
+    fn parts_that_meet_on_the_way_are_found_and_shown_there() {
+        let (mut app, ctx) = app("motion");
+        let arm = cube(&mut app, [30.0, 6.0, 5.0], [15.0, 0.0, 0.0]);
+        let block = cube(&mut app, [6.0, 6.0, 5.0], [0.0, 24.0, 0.0]);
+        app.run_command("add_joint", json!({"part": arm, "kind": "hinge", "pivot": [0, 0, 0], "min": 0, "max": 180})).unwrap();
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        let p = only(&app);
+        assert_eq!((p.check, p.parts.clone()), (Check::Motion, vec![arm, block]));
+        assert!(describe(&app, &p).contains('°'), "{}", describe(&app, &p));
+        let (_, go, moves) = ways_out(&app, &p).into_iter().find(|w| matches!(w.1, Do::Move(..))).unwrap();
+        assert!(moves);
+        act(&mut app, go);
+        assert!((75.0..=105.0).contains(&app.doc.joints[0].value));
+        assert!(!app.marks.is_empty());
+        act(&mut app, Do::Accept(p));
+        settle(&mut app, &ctx, &mut t);
+        // A block that can be lifted out of the way is a latch.
+        app.doc.joints[0].value = 0.0;
+        app.print.accepted.clear();
+        app.run_command("add_joint", json!({"part": block, "kind": "slider", "axis": [0, 0, 1], "min": 0, "max": 9})).unwrap();
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
     }
 
     #[test]

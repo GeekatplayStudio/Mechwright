@@ -5,7 +5,9 @@
 //! All lengths are millimetres, angles degrees, Z is up. Parts and joints are
 //! referred to by the integer `id` the tools return.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -13,7 +15,8 @@ use serde_json::{Value, json};
 use crate::gears::{GearKind, mesh_pair};
 use crate::mesh::{BoolOp, Solid};
 use crate::profile::Profile;
-use crate::scene::{Document, Id, JointKind, Part, find_clashes};
+use crate::clash::{Body, Finder, Skin, in_parallel};
+use crate::scene::{Document, Id, JointKind, Part};
 use crate::shape::{Fill, Shape, Transform, build};
 use crate::text::FontProvider;
 use crate::{KernelError, Result, export};
@@ -38,6 +41,8 @@ pub use spring::{spring_problem, spring_report};
 mod fitted;
 #[path = "api_analysis.rs"]
 mod analysis;
+#[path = "api_ready.rs"]
+mod ready;
 #[path = "api_gears.rs"]
 mod geared;
 pub use geared::{Collision, new_collisions};
@@ -318,13 +323,14 @@ pub fn tools() -> Vec<ToolSpec> {
             ("operation", "string", "One of: join, cut, intersect.", true),
         ]), false),
         t("separate", "Undo `combine`: the members come back as separate parts. Returns their ids.", schema(&[id]), false),
-        t("add_joint", "Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested. Replaces any joint the part already has. Returns the joint id.", schema(&[
+        t("add_joint", "Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be tested. Replaces any joint the part already has, unless `keep` is true. Returns the joint id.", schema(&[
             ("part", "integer", "Part id.", true),
             ("kind", "string", "hinge or slider.", true),
             ("pivot", "vec3", "A point on the axis in world coordinates, mm. Default: the part's position.", false),
             ("axis", "vec3", "Axis direction. Default [0, 0, 1].", false),
             ("min", "number", "Lower limit (degrees or mm). Give both limits or neither.", false),
             ("max", "number", "Upper limit (degrees or mm).", false),
+            ("keep", "boolean", "Keep the joints the part has and add this one after them, for a part that moves in two ways, such as a key that turns and slides. Every joint can follow a link of its own; the new one carries the earlier ones along. Give pivot and axis as they are with all joints at zero. Default false.", false),
         ]), false),
         t("set_joint", "Move a joint to a value (degrees for a hinge, mm for a slider). Linked joints, such as meshed gears, follow. Returns the collisions at the new position.", schema(&[
             ("joint", "integer", "Joint id.", true),
@@ -340,6 +346,12 @@ pub fn tools() -> Vec<ToolSpec> {
             ("swing", "number", "Size of the rocking motion, degrees or mm to each side. Default 0.", false),
             ("cycles", "number", "Rocks per full turn of the driver. Default 1.", false),
             ("phase", "number", "Where in its rock the driven joint is when the driver is at 0, degrees. Default 0.", false),
+        ]), false),
+        t("set_cam_curve", "Make one joint follow another along a curve of your own, as a cam does: name the driver's angle and the driven value at a few points of the turn, and the program draws the curve through them and repeats it every turn. For cams with dwells, several rises, or any motion that `ratio` and `swing` of `link_joints` cannot describe. Replaces any link that already drives the driven joint. Returns the curve's lowest and highest value and how steep it gets.", schema(&[
+            ("driver", "integer", "Joint id that leads: a hinge.", true),
+            ("driven", "integer", "Joint id that follows.", true),
+            ("points", "points", "[[angle, value], …]: angle of the driver in degrees, 0 to 360, and where the driven joint stands there (mm or degrees). Two points with the same value make a dwell. At least 2.", true),
+            ("between", "string", "How it goes from point to point: `stop` (default) comes to rest at every point, as at the top and the foot of a cam; `through` passes smoothly without stopping; `straight` moves evenly.", false),
         ]), false),
         t("unlink_joint", "Remove the link that drives a joint, so that it moves on its own again.", schema(&[("joint", "integer", "The driven joint id.", true)]), false),
         t("list_joints", "List joints with their part, kind, axis, limits, current value and links.", schema(&[]), true),
@@ -511,6 +523,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(fitted::tools());
     all.extend(analysis::tools());
     all.extend(geared::tools());
+    all.extend(ready::tools());
     all.iter_mut().for_each(fitted::extend);
     // Inputs with a fixed set of values say so, for forms and for checking.
     for spec in &mut all {
@@ -536,6 +549,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("list_elements", "kind") => list("vertex edge face"),
         ("combine", "operation") => list("join cut intersect"),
         ("add_joint", "kind") => list("hinge slider"),
+        ("set_cam_curve", "between") => list("stop through straight"),
         ("list_devices", "family") => list("raspberry_pi arduino esp32 esp8266 pico display sensor module other"),
         ("add_enclosure", "lid") => list("lipped flat none"),
         ("add_enclosure" | "fit_device", "posts") => list("pilot bolt peg"),
@@ -619,6 +633,27 @@ fn need<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T> {
     arg(args, name)?.ok_or_else(|| bad(format!("argument `{name}` is required")))
 }
 
+/// Arguments are named, so a list or a bare number would be read as "no
+/// arguments at all" and the call would fail with a misleading message.
+/// Nothing at all (null) counts as no arguments.
+fn object_args(args: &Value) -> Result<()> {
+    if args.is_object() || args.is_null() {
+        Ok(())
+    } else {
+        Err(bad("the arguments must be an object, like {\"teeth\": 20}"))
+    }
+}
+
+/// Refuse to write a file under another ending than its kind has: a
+/// project saved as `part.stl` would not open anywhere.
+fn ends_in(path: &Path, ext: &str, what: &str) -> Result<()> {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+        Ok(())
+    } else {
+        Err(bad(format!("{what} is saved as a .{ext} file; give a `path` ending in .{ext}")))
+    }
+}
+
 fn parse_color(s: &str) -> Result<[u8; 3]> {
     let hex = s.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
     let n = hex.and_then(|h| u32::from_str_radix(h, 16).ok()).ok_or_else(|| bad(format!("`{s}` is not a colour; write it like #d9a441")))?;
@@ -640,16 +675,39 @@ pub struct Session {
     pub path: Option<PathBuf>,
     /// The printer and material that kinds of fit are turned into gaps for.
     pub printer: crate::fits::Conditions,
-    fonts: Box<dyn FontProvider + Send>,
+    fonts: Box<dyn FontProvider + Send + Sync>,
+    /// Solids built so far, so that one is made again only when its part
+    /// has changed.
+    built: Mutex<HashMap<Id, Arc<Built>>>,
+    /// Collisions found so far.
+    clashes: Mutex<Finder>,
     font_names: Vec<String>,
     /// Every call that changed the project since it was new or opened, in
     /// order: replayed on an empty project, they rebuild it.
     log: Vec<Call>,
     /// The calls made inside the batch or script that is running.
     trace: Vec<Call>,
-    undo: Vec<(Document, Vec<Call>)>,
-    redo: Vec<(Document, Vec<Call>)>,
-    checkpoints: Vec<(String, Document, Vec<Call>)>,
+    // Each step also holds the file the project belonged to, so that
+    // saving after an undo does not write over another project's file.
+    undo: Vec<(Document, Vec<Call>, Option<PathBuf>)>,
+    redo: Vec<(Document, Vec<Call>, Option<PathBuf>)>,
+    checkpoints: Vec<(String, Document, Vec<Call>, Option<PathBuf>)>,
+}
+
+/// A part's solid with what it was made from.
+struct Built {
+    from: (Shape, Fill, crate::form::Form),
+    solid: Result<Arc<Solid>>,
+    /// Its surface, prepared for collision checks when first needed.
+    skin: OnceLock<Arc<Skin>>,
+}
+
+impl Built {
+    fn body(&self, id: Id, pose: glam::DMat4) -> Option<Body> {
+        let solid = self.solid.as_ref().ok()?.clone();
+        let skin = self.skin.get_or_init(|| Arc::new(Skin::new(&solid.mesh()))).clone();
+        Some(Body { id, solid, skin, pose })
+    }
 }
 
 /// A tool name with its arguments.
@@ -664,9 +722,20 @@ const OUTER_ONLY: [&str; 8] = ["batch", "run_script", "undo", "redo", "checkpoin
 
 /// Replace `"$2.id"`-style text in batch arguments with values from the
 /// results of earlier calls in the same batch.
+///
+/// Only `$` + a number, then `.name` steps of letters, digits or `_`, is a
+/// reference, so ordinary text such as "$ off" or "$5 each" stays text. For
+/// text that does look like a reference, write `$$`: "$$5" gives "$5".
 fn resolve(value: &Value, results: &[Value]) -> Result<Value> {
+    fn is_reference(s: &str) -> bool {
+        let Some(rest) = s.strip_prefix('$') else { return false };
+        let mut steps = rest.split('.');
+        steps.next().is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            && steps.all(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+    }
     Ok(match value {
-        Value::String(s) if s.starts_with('$') => {
+        Value::String(s) if s.starts_with("$$") => Value::String(s[1..].to_string()),
+        Value::String(s) if is_reference(s) => {
             let mut path = s[1..].split('.');
             let index: usize = path.next().and_then(|i| i.parse().ok()).ok_or_else(|| bad(format!("`{s}` is not a reference; write it like $0.id")))?;
             let mut at = results.get(index).ok_or_else(|| bad(format!("`{s}` refers to call {index}, which has not run yet")))?;
@@ -716,8 +785,8 @@ fn rock_points(size: [f64; 3], seed: u64, roughness: f64, count: u32) -> Vec<[f6
 }
 
 impl Session {
-    pub fn new(fonts: Box<dyn FontProvider + Send>, font_names: Vec<String>) -> Self {
-        Self { doc: Document::default(), path: None, printer: Default::default(), fonts, font_names, log: Vec::new(), trace: Vec::new(), undo: Vec::new(), redo: Vec::new(), checkpoints: Vec::new() }
+    pub fn new(fonts: Box<dyn FontProvider + Send + Sync>, font_names: Vec<String>) -> Self {
+        Self { doc: Document::default(), path: None, printer: Default::default(), fonts, built: Default::default(), clashes: Default::default(), font_names, log: Vec::new(), trace: Vec::new(), undo: Vec::new(), redo: Vec::new(), checkpoints: Vec::new() }
     }
 
     fn part(&self, id: Id) -> Result<&Part> {
@@ -729,7 +798,7 @@ impl Session {
         let part = self.part(id)?;
         match &part.shape {
             Shape::Mesh(mesh) => Ok(mesh.clone()),
-            _ => crate::edit::EditMesh::from_solid(&self.solid(part)?),
+            _ => crate::edit::EditMesh::open(&self.solid(part)?),
         }
     }
 
@@ -739,20 +808,33 @@ impl Session {
         let mut boxes = Vec::new();
         for id in ids {
             let part = self.part(*id)?;
-            let (lo, hi) = self.solid(part)?.transformed(&part.transform.matrix()).bounds();
-            boxes.push((*id, lo, hi));
+            // Measured where the part really is: one that sits on another
+            // part, or is turned by a joint, is not where its own numbers say.
+            let (lo, hi) = self.solid(part)?.transformed(&self.doc.pose(part)).bounds();
+            // The joints of the parts it sits on turn it, and with it the
+            // direction its own numbers move it in.
+            let mut carry = glam::DMat4::IDENTITY;
+            let mut at = part.parent.and_then(|p| self.doc.part(p));
+            for _ in 0..64 {
+                let Some(p) = at else { break };
+                carry = self.doc.motion_of(p.id) * carry;
+                at = p.parent.and_then(|p| self.doc.part(p));
+            }
+            boxes.push((*id, lo, hi, carry));
         }
         // Deepest first, so rows are filled with parts of similar depth.
         boxes.sort_by(|a, b| (b.2.y - b.1.y).total_cmp(&(a.2.y - a.1.y)));
         let (mut x, mut y, mut row, mut widest) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        for (id, lo, hi) in boxes {
+        for (id, lo, hi, carry) in boxes {
             let size = hi - lo;
             if x > 0.0 && x + size.x > width {
                 x = 0.0;
                 y += row + gap;
                 row = 0.0;
             }
-            let delta = glam::DVec3::new(x - lo.x, y - lo.y, -lo.z);
+            // The move wanted on the plate, turned back into the part's own
+            // numbers; its own joint moves along by the same amount.
+            let delta = carry.inverse().transform_vector3(glam::DVec3::new(x - lo.x, y - lo.y, -lo.z));
             if let Some(p) = self.doc.part_mut(id) {
                 p.transform.pos = (glam::DVec3::from_array(p.transform.pos) + delta).to_array();
             }
@@ -785,16 +867,31 @@ impl Session {
     }
 
     fn solid(&self, part: &Part) -> Result<Solid> {
-        part.solid(self.fonts.as_ref())
+        self.built(part).solid.clone().map(|s| Solid::clone(&s))
     }
 
-    fn posed(&self) -> Vec<(Id, Solid)> {
-        self.doc
-            .parts
-            .iter()
-            .filter(|p| p.visible)
-            .filter_map(|p| Some((p.id, self.solid(p).ok()?.transformed(&self.doc.pose(p)))))
-            .collect()
+    /// The part's solid, made now or kept from before.
+    fn built(&self, part: &Part) -> Arc<Built> {
+        let kept = |map: &HashMap<Id, Arc<Built>>| map.get(&part.id).filter(|b| b.from.0 == part.shape && b.from.1 == part.fill && b.from.2 == part.form).cloned();
+        if let Some(b) = kept(&self.built.lock().unwrap_or_else(|e| e.into_inner())) {
+            return b;
+        }
+        let made = Arc::new(Built { from: (part.shape.clone(), part.fill, part.form), solid: part.solid(self.fonts.as_ref()).map(Arc::new), skin: OnceLock::new() });
+        let mut map = self.built.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|id, _| self.doc.part(*id).is_some());
+        map.insert(part.id, made.clone());
+        made
+    }
+
+    /// Every part's solid, made on several cores where it has to be made.
+    fn build_all(&self) -> Vec<Arc<Built>> {
+        in_parallel(self.doc.parts.len(), |i| self.built(&self.doc.parts[i]))
+    }
+
+    /// The visible parts where they stand now, ready for collision checks.
+    fn bodies(&self) -> Vec<Body> {
+        let parts: Vec<&Part> = self.doc.parts.iter().filter(|p| p.visible).collect();
+        in_parallel(parts.len(), |i| self.built(parts[i]).body(parts[i].id, self.doc.pose(parts[i]))).into_iter().flatten().collect()
     }
 
     fn clashes(&self) -> Value {
@@ -807,9 +904,12 @@ impl Session {
     fn clashes_except(&self, ignore: &[[Id; 2]], attached: bool) -> Value {
         let name = |id| self.doc.part(id).map_or(String::new(), |p| p.name.clone());
         let related = |a: Id, b: Id| attached && (self.doc.descendants(a).contains(&b) || self.doc.descendants(b).contains(&a));
-        find_clashes(&self.posed(), 0.01)
+        let skip = |a: Id, b: Id| ignore.iter().any(|p| (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) || related(a, b);
+        let mut finder = self.clashes.lock().unwrap_or_else(|e| e.into_inner());
+        finder.keep(|id| self.doc.part(id).is_some());
+        finder
+            .find(&self.bodies(), 0.01, &skip)
             .iter()
-            .filter(|c| !ignore.iter().any(|p| (p[0] == c.a && p[1] == c.b) || (p[0] == c.b && p[1] == c.a)) && !related(c.a, c.b))
             .map(|c| json!({"a": c.a, "a_name": name(c.a), "b": c.b, "b_name": name(c.b), "overlap_mm3": round(c.volume)}))
             .collect()
     }
@@ -862,6 +962,9 @@ impl Session {
             v["color"] = json!(format!("#{:02x}{:02x}{:02x}", part.color[0], part.color[1], part.color[2]));
             if let Some(j) = self.doc.joint_of(part.id) {
                 v["joint"] = json!(j.id);
+                if self.doc.joints_of(part.id).nth(1).is_some() {
+                    v["joints"] = json!(self.doc.joints_of(part.id).map(|j| j.id).collect::<Vec<_>>());
+                }
             }
         }
         v
@@ -917,28 +1020,29 @@ impl Session {
         if !tools().iter().any(|t| t.name == tool) {
             return Err(bad(format!("unknown tool `{tool}`")));
         }
+        object_args(args)?;
         match tool {
             "undo" | "redo" => {
                 let (from, to) = if tool == "undo" { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
-                let Some((doc, log)) = from.pop() else {
+                let Some((doc, log, path)) = from.pop() else {
                     return Err(bad(format!("there is nothing to {tool}")));
                 };
-                to.push((std::mem::replace(&mut self.doc, doc), std::mem::replace(&mut self.log, log)));
+                to.push((std::mem::replace(&mut self.doc, doc), std::mem::replace(&mut self.log, log), std::mem::replace(&mut self.path, path)));
                 return Ok(json!({"parts": self.doc.parts.len(), "undo_steps": self.undo.len(), "redo_steps": self.redo.len()}));
             }
             "checkpoint" => {
                 let name: String = need(args, "name")?;
                 self.checkpoints.retain(|c| c.0 != name);
-                self.checkpoints.push((name, self.doc.clone(), self.log.clone()));
+                self.checkpoints.push((name, self.doc.clone(), self.log.clone(), self.path.clone()));
                 return Ok(json!({"checkpoints": self.checkpoints.iter().map(|c| c.0.clone()).collect::<Vec<_>>()}));
             }
             "restore_checkpoint" => {
                 let name: String = need(args, "name")?;
-                let Some((_, doc, log)) = self.checkpoints.iter().find(|c| c.0 == name).cloned() else {
+                let Some((_, doc, log, path)) = self.checkpoints.iter().find(|c| c.0 == name).cloned() else {
                     let known: Vec<&str> = self.checkpoints.iter().map(|c| c.0.as_str()).collect();
                     return Err(bad(format!("there is no checkpoint called `{name}`; there are: {}", if known.is_empty() { "none".to_string() } else { known.join(", ") })));
                 };
-                self.undo.push((std::mem::replace(&mut self.doc, doc), std::mem::replace(&mut self.log, log)));
+                self.undo.push((std::mem::replace(&mut self.doc, doc), std::mem::replace(&mut self.log, log), std::mem::replace(&mut self.path, path)));
                 self.redo.clear();
                 return Ok(json!({"restored": name, "parts": self.doc.parts.len()}));
             }
@@ -947,10 +1051,12 @@ impl Session {
         // A failed call must leave the project exactly as it was.
         let before = self.doc.clone();
         let log_before = self.log.clone();
+        let path_before = self.path.clone();
         self.trace.clear();
         let result = crate::guarded(|| self.dispatch(tool, args));
         if result.is_err() {
             self.doc = before;
+            self.path = path_before;
         } else {
             let fresh = tool == "new_project" || (tool == "run_script" && args.get("fresh").and_then(Value::as_bool).unwrap_or(false));
             if fresh {
@@ -968,7 +1074,7 @@ impl Session {
                 }
             }
             if self.doc != before {
-                self.undo.push((before, log_before));
+                self.undo.push((before, log_before, path_before));
                 if self.undo.len() > HISTORY {
                     self.undo.remove(0);
                 }
@@ -988,6 +1094,7 @@ impl Session {
         if OUTER_ONLY.contains(&tool) {
             return Err(bad(format!("`{tool}` cannot be used inside a batch or a script")));
         }
+        object_args(args)?;
         let changed = self.doc.clone();
         let out = self.dispatch(tool, args)?;
         if !spec.read_only && self.doc != changed {
@@ -1014,11 +1121,15 @@ impl Session {
             "save_project" => {
                 let path = arg::<String>(args, "path")?.map(PathBuf::from).or_else(|| self.path.clone());
                 let path = path.ok_or_else(|| bad("give a `path`: this project has not been saved before"))?;
+                ends_in(&path, "gpb", "a project")?;
                 export::write_atomic(&path, self.doc.to_json()?.as_bytes())?;
                 self.path = Some(path.clone());
                 Ok(json!({"path": path}))
             }
-            "list_parts" => Ok(json!({"parts": self.doc.parts.iter().map(|p| self.summary(p, false)).collect::<Vec<_>>()})),
+            "list_parts" => {
+                self.build_all();
+                Ok(json!({"parts": self.doc.parts.iter().map(|p| self.summary(p, false)).collect::<Vec<_>>()}))
+            }
             "get_part" => Ok(self.summary(self.part(need(args, "id")?)?, true)),
             "add_box" => {
                 let size = [need(args, "width")?, need(args, "depth")?, need(args, "height")?];
@@ -1227,10 +1338,21 @@ impl Session {
                 let (name, visible) = (arg::<String>(args, "name")?, arg::<bool>(args, "visible")?);
                 let (locked, see_through) = (arg::<bool>(args, "locked")?, arg::<bool>(args, "see_through")?);
                 let (wall, open_top, infill) = (arg::<f64>(args, "wall")?, arg::<bool>(args, "open_top")?, arg::<f64>(args, "infill")?);
+                if wall.is_some_and(|w| !(w.is_finite() && w >= 0.0)) {
+                    return Err(bad("`wall` must be 0 (solid) or more, in millimetres"));
+                }
+                if infill.is_some_and(|p| !(0.0..=100.0).contains(&p)) {
+                    return Err(bad("`infill` is a percentage, from 0 to 100"));
+                }
                 let fonts = self.fonts.as_ref();
                 let part = self.doc.part_mut(id).ok_or(KernelError::Empty)?;
                 if let Some(s) = shape {
                     part.shape = s;
+                }
+                // Only when a wall is asked for here: a part that already has
+                // one keeps working as before.
+                if wall.is_some_and(|w| w > 0.0) && !part.shape.supports_shell() {
+                    return Err(bad(format!("a {} cannot be hollow", part.shape.kind())));
                 }
                 if wall.is_some() || open_top.is_some() || infill.is_some() {
                     let (w0, o0, i0) = match part.fill {
@@ -1384,7 +1506,8 @@ impl Session {
                 if axis.iter().map(|v| v * v).sum::<f64>() < 1e-12 {
                     return Err(bad("`axis` cannot be [0, 0, 0]"));
                 }
-                let id = self.doc.add_joint(part, kind, arg(args, "pivot")?.unwrap_or(pos), axis);
+                let pivot = arg(args, "pivot")?.unwrap_or(pos);
+                let id = if arg::<bool>(args, "keep")?.unwrap_or(false) { self.doc.add_another_joint(part, kind, pivot, axis) } else { self.doc.add_joint(part, kind, pivot, axis) };
                 let (min, max) = (arg::<f64>(args, "min")?, arg::<f64>(args, "max")?);
                 if let Some(j) = self.doc.joints.iter_mut().find(|j| j.id == id) {
                     match (min, max) {
@@ -1426,7 +1549,7 @@ impl Session {
                 self.doc.links.retain(|l| l.driver != joint && l.driven != joint);
                 Ok(json!({"joints": self.doc.joints.len()}))
             }
-            "link_joints" => {
+            "link_joints" | "set_cam_curve" => {
                 let (driver, driven): (Id, Id) = (need(args, "driver")?, need(args, "driven")?);
                 if driver == driven {
                     return Err(bad("a joint cannot drive itself"));
@@ -1446,6 +1569,28 @@ impl Session {
                     }
                 }
                 let value = |id: Id| self.doc.joints.iter().find(|j| j.id == id).map_or(0.0, |j| j.value);
+                if tool == "set_cam_curve" {
+                    if self.doc.joints.iter().any(|j| j.id == driver && j.kind != JointKind::Hinge) {
+                        return Err(bad("the driver of a cam curve must turn: give a hinge"));
+                    }
+                    let points: Vec<[f64; 2]> = need(args, "points")?;
+                    let between = arg::<String>(args, "between")?.unwrap_or_else(|| "stop".into());
+                    let curve = crate::linkage::motion_curve(&points, &between)?;
+                    let step = 360.0 / curve.len() as f64;
+                    let steepest = (0..curve.len()).map(|i| ((curve[(i + 1) % curve.len()] - curve[i]) / step, i)).max_by(|a, b| a.0.abs().total_cmp(&b.0.abs())).unwrap_or_default();
+                    let (low, high) = curve.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+                    let mut out = json!({"driver": driver, "driven": driven, "lowest": round(low), "highest": round(high), "steepest_per_degree": round(steepest.0), "steepest_at": round(steepest.1 as f64 * step)});
+                    if let Some(j) = self.doc.joints.iter().find(|j| j.id == driven && j.limited && (low < j.min.min(j.max) - 1e-6 || high > j.max.max(j.min) + 1e-6)) {
+                        out["note"] = json!(format!("The curve goes beyond the limits of the driven joint ({} to {}); there the joint stops.", round(j.min), round(j.max)));
+                    }
+                    let mut link = crate::scene::Link::plain(driver, driven, 0.0);
+                    link.curve = curve;
+                    let lead = value(driver);
+                    self.doc.links.retain(|l| l.driven != driven);
+                    self.doc.links.push(link);
+                    self.doc.drive(driver, lead);
+                    return Ok(out);
+                }
                 let (lead, follow) = (value(driver), value(driven));
                 let mut link = crate::scene::Link {
                     driver,
@@ -1494,6 +1639,9 @@ impl Session {
                             v["driven_by"] = json!({"joint": l.driver, "ratio": round(l.ratio)});
                             if !l.curve.is_empty() {
                                 v["driven_by"]["follows_a_curve"] = json!(true);
+                                let n = l.curve.len();
+                                let sample: Vec<[f64; 2]> = (0..n.min(24)).map(|i| i * n / n.min(24)).map(|i| [round(i as f64 * 360.0 / n as f64), round(l.curve[i])]).collect();
+                                v["driven_by"]["curve"] = json!(sample);
                             }
                             if l.swing != 0.0 {
                                 v["driven_by"]["swing"] = json!(round(l.swing));
@@ -1625,6 +1773,7 @@ impl Session {
                 Ok(out)
             }
             "check_fit" => {
+                self.build_all();
                 let not_ready: Vec<Value> = self
                     .doc
                     .parts
@@ -1667,7 +1816,9 @@ impl Session {
                 if size.iter().any(|v: &f64| !(v.is_finite() && *v > 0.0)) {
                     return Err(bad("width, depth and height must be greater than 0"));
                 }
-                let points = rock_points(size, arg(args, "seed")?.unwrap_or(1), arg(args, "roughness")?.unwrap_or(0.35), arg(args, "facets")?.unwrap_or(40));
+                // Any whole number is a seed, negative ones too.
+                let seed = arg::<i64>(args, "seed")?.unwrap_or(1) as u64;
+                let points = rock_points(size, seed, arg(args, "roughness")?.unwrap_or(0.35), arg(args, "facets")?.unwrap_or(40));
                 self.place(Shape::Hull { points }, args)
             }
             "set_parent" => {
@@ -1717,7 +1868,8 @@ impl Session {
                 let mut new = Vec::new();
                 for id in &ids {
                     let part = self.part(*id)?.clone();
-                    let world = self.solid(&part)?.transformed(&part.transform.matrix()).translated(-point);
+                    // Where the part really is, also when it sits on another part.
+                    let world = self.solid(&part)?.transformed(&self.doc.pose(&part)).translated(-point);
                     let flipped = Solid(world.0.mirror(manifold_rust::linalg::Vec3::new(normal.x, normal.y, normal.z))).translated(point);
                     let copy = self.doc.add(Shape::from_solid(&flipped), Fill::Solid, Transform::default());
                     if let Some(p) = self.doc.part_mut(copy) {
@@ -1848,6 +2000,7 @@ impl Session {
                 let text = crate::script::write(&title, &self.log);
                 let mut out = json!({"calls": self.log.len(), "script": text});
                 if let Some(path) = arg::<String>(args, "path")? {
+                    ends_in(Path::new(&path), "mws", "a script")?;
                     export::write_atomic(Path::new(&path), text.as_bytes())?;
                     out["path"] = json!(path);
                 }
@@ -2111,6 +2264,7 @@ impl Session {
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))
                     .or_else(|| self.dispatch_gears(other, args))
+                    .or_else(|| self.dispatch_ready(other, args))
                     .or_else(|| self.dispatch_springs(other, args))
                     .unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
             },

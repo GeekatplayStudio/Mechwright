@@ -1381,18 +1381,27 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
 
 fn joint_editor(app: &mut App, ui: &mut Ui, part: Id) {
     ui.spacing_mut().slider_width = 150.0;
-    let Some(index) = app.doc.joints.iter().position(|j| j.part == part) else {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("{}  {}", icon::ARROWS_CLOCKWISE, tr("joint-add-hinge"))).clicked() {
-                app.add_joint(JointKind::Hinge);
-            }
-            if ui.button(format!("{}  {}", icon::ARROWS_HORIZONTAL, tr("joint-add-slider"))).clicked() {
-                app.add_joint(JointKind::Slider);
-            }
-        });
-        ui.label(RichText::new(tr("joint-none")).weak().small());
-        return;
-    };
+    let own: Vec<Id> = app.doc.joints_of(part).map(|j| j.id).collect();
+    for (i, id) in own.iter().enumerate() {
+        if own.len() > 1 {
+            ui.label(RichText::new(trf("joint-number", &[&(i + 1)])).strong());
+        }
+        ui.push_id(id, |ui| one_joint(app, ui, *id));
+        ui.add_space(8.0);
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(format!("{}  {}", icon::ARROWS_CLOCKWISE, tr("joint-add-hinge"))).clicked() {
+            app.add_joint(JointKind::Hinge);
+        }
+        if ui.button(format!("{}  {}", icon::ARROWS_HORIZONTAL, tr("joint-add-slider"))).clicked() {
+            app.add_joint(JointKind::Slider);
+        }
+    });
+    ui.label(RichText::new(tr(if own.is_empty() { "joint-none" } else { "joint-more" })).weak().small());
+}
+
+fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
+    let Some(index) = app.doc.joints.iter().position(|j| j.id == joint) else { return };
     let mut remove = false;
     let mut drive = None;
     {
@@ -1490,7 +1499,7 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new(icon::LINK).color(app.skin.accent_2)).on_hover_text(tr("motion-linked"));
             }
         });
-        let mut v = if j.limited { j.value } else { j.value.rem_euclid(hi - lo) + lo };
+        let mut v = if j.limited { j.value } else { (j.value - lo).rem_euclid(hi - lo) + lo };
         if ui.add_enabled(!driven, egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(unit).max_decimals(1)).on_disabled_hover_text(tr("why-driven")).changed() {
             drive = Some((j.id, v));
         }

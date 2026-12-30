@@ -157,7 +157,9 @@ impl Reader {
                 (n * unit.unwrap_or(1.0), unit.is_some())
             }
         };
-        if with_unit {
+        // Feet and inches go one after the other; a plain number has no
+        // second part, so `2x3` is not 2 and 3 more.
+        if with_unit && self.length {
             let more = self.attempt(|r| {
                 r.space();
                 r.peek().filter(char::is_ascii_digit)?;
@@ -236,6 +238,7 @@ mod tests {
             assert_eq!(length(text), None, "{text}");
         }
         assert_eq!(number("1in"), None);
+        assert_eq!((number("2x3"), length("2x3"), number("2x")), (None, None, Some(2.0)));
         assert_eq!(length(&"(".repeat(100_000)), None);
         assert!(length(&"-".repeat(100_000)).is_none());
         // Anything at all may be typed.

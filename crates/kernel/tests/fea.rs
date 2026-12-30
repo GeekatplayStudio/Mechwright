@@ -192,6 +192,41 @@ fn a_narrow_slit_is_never_called_strong() {
     }
 }
 
+/// What is in doubt is worked out again with the gaps wide open: a pack of
+/// leaves is never called stronger than its leaves, and a part whose gap
+/// does not matter is no longer in doubt.
+#[test]
+fn a_doubt_about_gaps_is_settled_the_safe_way() {
+    use gp_kernel::mesh::BoolOp;
+    let sure = |solid: &Solid, newton: f64| {
+        let setup = Setup {
+            solid,
+            material: materials::find("pla").unwrap(),
+            settings: PrintSettings::solid(),
+            held: on(solid, DVec3::new(-40.0, 1.0, 5.0), DVec3::NEG_X),
+            loads: vec![Load::Force { on: on(solid, DVec3::new(40.0, 1.0, 5.0), DVec3::X), newton: DVec3::Y * newton }],
+            cells: fea::USUAL_CELLS,
+        };
+        fea::study_surely(&setup, 2.0, &Watch { stop: &AtomicBool::new(false), progress: &|_| {} }).unwrap()
+    };
+    let whole = block([80.0, 20.0, 10.0], DVec3::ZERO);
+    // Four leaves held together at both ends only.
+    let leaves = [-5.0, 0.0, 5.0].iter().fold(whole.clone(), |b, y| b.boolean(&block([72.0, 0.2, 20.0], DVec3::new(0.0, *y, -5.0)), BoolOp::Subtract).unwrap());
+    let (solid, pack) = (sure(&whole, 20.0), sure(&leaves, 20.0));
+    println!("whole {:.1}, leaves {:.1}, {:?} {:?}", solid.weakest.safety, pack.weakest.safety, pack.bridged, pack.opened);
+    assert!(solid.doubt(2.0).is_none() && solid.opened.is_none());
+    assert!(pack.opened.is_some_and(|g| (g - 0.2).abs() < 0.01) && pack.weakest.safety < 0.4 * solid.weakest.safety);
+    // With a load the whole bar would carry and the leaves would not, it is
+    // never called good.
+    let much = 20.0 * solid.weakest.safety / 2.2;
+    let pack = sure(&leaves, much);
+    assert!(pack.weakest.safety < 2.0 || pack.doubt(2.0).is_some(), "{:.1}", pack.weakest.safety);
+    // A slit at the far corner that hardly matters.
+    let nick = whole.boolean(&block([10.0, 0.2, 20.0], DVec3::new(37.0, 7.0, -5.0)), BoolOp::Subtract).unwrap();
+    let o = sure(&nick, 20.0);
+    assert!(o.doubt(2.0).is_none() && o.weakest.safety > 0.8 * solid.weakest.safety, "{:.1} {:?}", o.weakest.safety, o.bridged);
+}
+
 #[test]
 fn loose_pieces_are_named_and_never_joined() {
     use gp_kernel::mesh::BoolOp;

@@ -177,8 +177,9 @@ pub struct HandleDrag {
 
 pub struct MoveDrag {
     pub start: DVec3,
-    pub originals: Vec<(Id, [f64; 3])>,
-    pub joint_origins: Vec<(Id, [f64; 3])>,
+    /// Where each part rested, and the motion the joints above it give it.
+    pub originals: Vec<(Id, [f64; 3], DMat4)>,
+    pub joint_origins: Vec<(Id, [f64; 3], DMat4)>,
     pub moved: bool,
 }
 
@@ -234,6 +235,11 @@ pub struct Settings {
     /// Named panel layouts, and which one is in use.
     pub workspaces: Vec<Workspace>,
     pub workspace: usize,
+    /// Ask GitHub for a newer version when the program starts.
+    pub check_updates: bool,
+    /// When that was asked last, in seconds, and a version not to offer again.
+    pub updates_asked: u64,
+    pub skip_version: String,
     /// Where Meshwright is, when it is not in a usual place.
     pub meshwright_exe: String,
     #[serde(default)]
@@ -279,6 +285,9 @@ impl Default for Settings {
             show_right_panel: true,
             accept_files: true,
             autosave: true,
+            check_updates: true,
+            updates_asked: 0,
+            skip_version: String::new(),
             recent: Vec::new(),
             recent_commands: Vec::new(),
             window: None,
@@ -390,7 +399,7 @@ pub struct Tab {
     views: [Camera; 4],
     play_joint: Option<Id>,
     accepted: Vec<crate::print::Accepted>,
-    exported_to: Option<PathBuf>,
+    exported_to: Option<(PathBuf, crate::exporting::Choice)>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -488,6 +497,8 @@ pub struct App {
     pub handle_drag: Option<HandleDrag>,
     /// The parts an Alt-drag left behind while their copies are dragged.
     pub drag_copy: Option<Vec<Id>>,
+    /// The copies that were made for it.
+    drag_copies: Vec<Id>,
     /// The typed "make copies" values of the Properties panel.
     pub copy_offset: [f64; 3],
     pub copy_turn: [f64; 3],
@@ -509,7 +520,7 @@ pub struct App {
     /// The Export window, while it is open.
     pub export_form: Option<crate::exporting::Choice>,
     /// Where this project was exported to, for doing it again.
-    pub exported_to: Option<PathBuf>,
+    pub exported_to: Option<(PathBuf, crate::exporting::Choice)>,
     pub command: crate::command::State,
     /// The link being set up in the Motion panel: driver, driven, ratio.
     pub new_link: (Option<Id>, Option<Id>, f64),
@@ -537,6 +548,8 @@ pub struct App {
     /// What the Parts and Properties panels keep between frames.
     pub panels: crate::panels::State,
     pub show_about: bool,
+    /// The question about a newer version.
+    pub updates: crate::update::Updates,
     pub show_shortcuts: bool,
     pub settings_form: crate::settings::State,
     /// Parts copied with Ctrl+C, kept across project tabs.
@@ -716,8 +729,19 @@ impl App {
             settings.language = i18n::system_language().into();
         }
         i18n::set_language(&settings.language);
+        // A settings file may hold anything, and the plate is drawn from this.
+        for v in &mut settings.print.size {
+            *v = if v.is_finite() { v.clamp(20.0, 2000.0) } else { 256.0 };
+        }
         let (themes, _) = gp_theme::load_all(&data_dir.join("skins"));
         let theme = themes.iter().find(|t| t.id == settings.theme).or(themes.first());
+        // A theme that is gone or cannot be read: the settings name the one
+        // in use, so that the list of themes marks what is seen.
+        if let Some(t) = theme {
+            if settings.theme != t.id {
+                settings.theme.clone_from(&t.id);
+            }
+        }
         let skin = theme.map_or_else(
             || {
                 Skin::new(&gp_theme::Theme {
@@ -770,6 +794,7 @@ impl App {
             drag: None,
             handle_drag: None,
             drag_copy: None,
+            drag_copies: Vec::new(),
             copy_offset: [20.0, 0.0, 0.0],
             copy_turn: [0.0; 3],
             copy_count: 1,
@@ -807,6 +832,7 @@ impl App {
             edit: Default::default(),
             panels: Default::default(),
             show_about: false,
+            updates: Default::default(),
             show_shortcuts: false,
             settings_form: Default::default(),
             clipboard: Vec::new(),
@@ -960,7 +986,9 @@ impl App {
         self.tool = tool;
         self.select_drag = None;
         self.draft = Draft::None;
-        self.drag = None;
+        if let Some(drag) = self.drag.take() {
+            self.settle_copy(drag.moved);
+        }
         self.measure.clear();
     }
 
@@ -992,12 +1020,17 @@ impl App {
         // A project that has a file is saved to it once the work has rested.
         if self.settings.autosave && self.dirty && !busy && now - self.last_change > 5.0 {
             if let Some(path) = self.path.clone() {
-                if self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())).is_ok() {
-                    self.dirty = false;
-                    self.write_session();
-                } else {
-                    // Do not retry every frame; the next change tries again.
-                    self.last_change = f64::INFINITY;
+                match self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
+                    Ok(()) => {
+                        self.dirty = false;
+                        self.write_session();
+                    }
+                    Err(e) => {
+                        // Do not retry every frame; the next change tries
+                        // again. Said once, or the work seems saved.
+                        self.last_change = f64::INFINITY;
+                        self.fail(trf("toast-save-failed", &[&e]));
+                    }
                 }
             }
         }
@@ -1045,6 +1078,7 @@ impl App {
             self.doc = prev;
             self.dirty = true;
             self.autosave_due = true;
+            self.last_change = self.wake.input(|i| i.time);
         }
     }
 
@@ -1055,6 +1089,7 @@ impl App {
             self.doc = next;
             self.dirty = true;
             self.autosave_due = true;
+            self.last_change = self.wake.input(|i| i.time);
         }
     }
 
@@ -1078,6 +1113,27 @@ impl App {
         self.mode = Mode::Object;
         self.focus = None;
         self.autosave_due = true;
+        // What belonged to the project that was here: its exports, what was
+        // accepted for printing, the joint that played.
+        self.exported_to = None;
+        self.print.accepted.clear();
+        self.print.forget();
+        self.play_joint = None;
+        self.drop_drags();
+    }
+
+    /// Nothing is held by the mouse any more. Part numbers start at 1 in
+    /// every project, so a drag carried into another project would move the
+    /// parts there that have the same numbers.
+    fn drop_drags(&mut self) {
+        self.drag = None;
+        self.handle_drag = None;
+        self.drag_copy = None;
+        self.select_drag = None;
+        self.handle_hover = None;
+        self.hover = None;
+        self.orbiting = false;
+        self.measure.clear();
     }
 
     /// Run `action` now, or ask first when there are unsaved changes.
@@ -1132,6 +1188,8 @@ impl App {
         for project in question.projects.iter().filter(|p| !wanted(p)) {
             if let Some(i) = self.tab_index(project.uid) {
                 self.set_dirty(i, false);
+                // Given up: its copy must not come back as recovered work.
+                let _ = std::fs::remove_file(self.session_file(project.uid));
             }
         }
         self.confirm_discard = None;
@@ -1650,11 +1708,10 @@ impl App {
         self.form = None;
         crate::strength::forget(self);
         self.draft = Draft::None;
-        self.drag = None;
+        self.drop_drags();
         self.playing = false;
         self.mode = Mode::Object;
         self.focus = None;
-        self.hover = None;
     }
 
     pub fn switch_tab(&mut self, index: usize) {
@@ -1663,6 +1720,8 @@ impl App {
             return;
         }
         let Some(next) = self.tabs[index].take() else { return };
+        // The copy for recovery is only written for the project on screen.
+        self.write_session();
         let current = self.take_tab();
         self.tabs[self.active_tab] = Some(current);
         self.active_tab = index;
@@ -1671,6 +1730,7 @@ impl App {
     }
 
     pub fn new_tab(&mut self, doc: Document, path: Option<PathBuf>) {
+        self.write_session();
         let current = self.take_tab();
         self.tabs[self.active_tab] = Some(current);
         self.tabs.push(None);
@@ -1963,7 +2023,9 @@ impl App {
                 None => self.toast(tr("toast-select-one"), ToastKind::Info),
             },
         }
-        self.drag = None;
+        if let Some(drag) = self.drag.take() {
+            self.settle_copy(drag.moved);
+        }
         self.select_drag = None;
     }
 
@@ -2226,6 +2288,7 @@ impl App {
         }
         let from = self.selection.clone();
         self.selection = self.doc.duplicate(&from, [0.0; 3]);
+        self.drag_copies = self.selection.clone();
         self.drag_copy = Some(from);
     }
 
@@ -2234,11 +2297,13 @@ impl App {
     pub fn settle_copy(&mut self, moved: bool) {
         let Some(from) = self.drag_copy.take() else { return };
         if moved {
-            self.toast(trf("toast-copied", &[&self.selection.len()]), ToastKind::Info);
+            self.toast(trf("toast-copied", &[&self.drag_copies.len()]), ToastKind::Info);
         } else {
-            self.doc.remove(&self.selection);
-            self.selection = from;
+            // By their own numbers: the selection may be another by now.
+            self.doc.remove(&self.drag_copies);
+            self.selection = from.into_iter().filter(|id| self.doc.part(*id).is_some()).collect();
         }
+        self.drag_copies.clear();
     }
 
     /// Copies of the selected parts in a row: each one `offset` further
@@ -2313,7 +2378,8 @@ impl App {
         };
         let Some(part) = self.doc.part(id) else { return };
         let origin = part.transform.pos;
-        let joint = self.doc.add_joint(id, kind, origin, [0.0, 0.0, 1.0]);
+        // A part that has a joint gets one more: it then moves in both ways.
+        let joint = self.doc.add_another_joint(id, kind, origin, [0.0, 0.0, 1.0]);
         self.play_joint = Some(joint);
         self.settings.show_right_panel = true;
     }

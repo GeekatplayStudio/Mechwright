@@ -367,6 +367,12 @@ fn place_menu(app: &mut App, ui: &mut Ui, module: Module) {
     for (place, glyph) in glyphs {
         if ui.selectable_label(slot.place == place, format!("{glyph}   {}", tr(place.key()))).clicked() {
             app.settings.dock.put(module, place);
+            // As when it is dragged to a side: the side must be in sight,
+            // and Motion stays where it was put, joints or not.
+            if place.docked() && !module.is_bar() {
+                app.settings.show_right_panel = true;
+                crate::panels::asked_for(app, module);
+            }
             ui.close();
         }
     }

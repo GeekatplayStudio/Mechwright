@@ -54,10 +54,13 @@ A typical request, "make a 60 × 40 × 20 mm box with 2 mm walls and a hinged li
 | 2 | `add_box` | `{"width": 60, "depth": 40, "height": 2, "position": [0, 0, 20], "name": "lid"}` |
 | 3 | `add_joint` | `{"part": 2, "kind": "hinge", "pivot": [0, 20, 20], "axis": [1, 0, 0], "min": -100, "max": 0}` |
 | 4 | `check_fit` | `{"sweep_joint": 3}` |
-| 5 | `export` | `{"path": "D:/prints/box.3mf"}` |
-| 6 | `save_project` | `{"path": "D:/prints/box.gpb"}` |
+| 5 | `ready_to_print` | `{"printer": [256, 256, 256]}` |
+| 6 | `export` | `{"path": "D:/prints/box.3mf"}` |
+| 7 | `save_project` | `{"path": "D:/prints/box.gpb"}` |
 
 Every `add_*` and `update_part` call answers with the measured size and volume of what was built, so the assistant can confirm dimensions instead of assuming them.
+
+`ready_to_print` runs every check in one call, moves the whole mechanism through its range, and lists only what is wrong, worst first, each with its place and a way to put it right. Pairs that are meant to touch, such as a spring that bends, are named in `ignore`.
 
 To show the result to the user, call `show_in_window`: it saves the project and asks the open Mechwright window to load it, or starts the application. To have the meshes checked for a particular printer, call `send_to_meshwright`.
 

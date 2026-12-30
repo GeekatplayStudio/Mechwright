@@ -301,7 +301,7 @@ fn main_fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
                 ui.add(crate::number::plain(mate_teeth).range(4..=400));
                 ui.end_row();
                 ui.label(tr("gear-axes-angle")).on_hover_text(tr("gear-axes-angle-hint"));
-                ui.add(crate::number::plain(&mut spec.axes_deg).speed(0.5).range(10.0..=170.0).suffix("°"));
+                ui.add(crate::number::plain(&mut spec.axes_deg).speed(0.5).range(2.0..=170.0).suffix("°"));
                 ui.end_row();
             }
             GearKind::Ring { rim, .. } => {

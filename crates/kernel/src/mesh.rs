@@ -167,41 +167,39 @@ impl Solid {
     /// printing: a thousandth of the finest step any printer takes.
     pub const PRINT_TOLERANCE: f64 = 1e-6;
 
+    /// Detail finer than this, in mm, is left out of files: a tenth of what
+    /// the finest printer can place.
+    pub const PRINT_DETAIL: f64 = 1e-3;
+
     /// The mesh to write to a file. Cutting and joining leave points a
     /// billionth of a millimetre apart, and with them triangles of no
-    /// area: still a closed surface, but programs that throw such
-    /// triangles away then find holes. Here those points are merged.
+    /// area: still a closed surface, but slicers keep places as 32-bit
+    /// numbers, in which those points fall together and leave faults. Here
+    /// they are merged, and every place is already a 32-bit number, so what
+    /// is checked is what the slicer sees.
     pub fn print_mesh(&self) -> TriMesh {
         let mesh = self.mesh();
-        if mesh.slivers(Self::PRINT_TOLERANCE) == 0 {
-            return mesh;
-        }
-        // Tidying must never cost a closed surface, so each step is kept
-        // only if the result is still one.
-        let mut best = mesh;
-        let welded = best.welded(Self::PRINT_TOLERANCE);
-        if welded.report().is_printable() {
-            best = welded;
-        } else {
-            // Where plain merging would pinch the surface, the library's own
-            // tidying knows which points may go.
-            let simpler = self.0.simplify(Self::PRINT_TOLERANCE);
-            let same = (simpler.volume() - self.0.volume()).abs() <= 1e-6 * self.0.volume().abs().max(1.0);
-            if simpler.status() == MError::NoError && !simpler.is_empty() && same {
-                let simpler = Solid(simpler).mesh();
-                let welded = simpler.welded(Self::PRINT_TOLERANCE);
-                if welded.report().is_printable() {
-                    best = welded;
-                } else if simpler.report().is_printable() && simpler.slivers(Self::PRINT_TOLERANCE) < best.slivers(Self::PRINT_TOLERANCE) {
-                    best = simpler;
+        let volume = self.0.volume();
+        // Tidying must never cost a closed surface or change the part, so a
+        // step is kept only if the result is still the same solid.
+        let allowed = self.0.surface_area() * Self::PRINT_DETAIL + 1e-6 * volume.abs();
+        let good = |m: &TriMesh| {
+            let r = m.report();
+            r.is_printable() && (r.volume - volume).abs() <= allowed
+        };
+        let simpler = self.0.simplify(Self::PRINT_DETAIL);
+        let simpler = (simpler.status() == MError::NoError && !simpler.is_empty()).then(|| Solid(simpler).mesh());
+        for from in simpler.iter().chain([&mesh]) {
+            for merge in [1e-4, 1e-5, Self::PRINT_TOLERANCE] {
+                let tidy = from.welded(merge).in_file_numbers();
+                let tidy = tidy.without_films().without_flat_triangles(1e-4).without_films().separated().without_crumbs();
+                if good(&tidy) {
+                    let apart = tidy.pinches_apart(Self::PRINT_DETAIL * 2.0);
+                    return if good(&apart) { apart } else { tidy };
                 }
             }
         }
-        let flipped = best.without_flat_triangles(Self::PRINT_TOLERANCE);
-        if flipped.report().is_printable() {
-            best = flipped;
-        }
-        best
+        mesh
     }
 
     pub fn mesh(&self) -> TriMesh {
@@ -426,6 +424,267 @@ impl TriMesh {
         out
     }
 
+    /// The mesh with its places as a file holds them, in 32-bit numbers, and
+    /// the points that makes one merged.
+    fn in_file_numbers(&self) -> TriMesh {
+        let rounded = TriMesh { positions: self.positions.iter().map(|p| p.map(|c| f64::from(c as f32) + 0.0)).collect(), tris: self.tris.clone() };
+        rounded.merged()
+    }
+
+    /// The mesh with points at exactly the same place made one, and the
+    /// triangles that closes up removed.
+    pub fn merged(&self) -> TriMesh {
+        let mut index: HashMap<[u64; 3], u32> = HashMap::new();
+        let mut out = TriMesh::default();
+        for t in &self.tris {
+            let t = t.map(|i| {
+                let p = self.positions[i as usize].map(|c| c + 0.0);
+                *index.entry(p.map(f64::to_bits)).or_insert_with(|| {
+                    out.positions.push(p);
+                    out.positions.len() as u32 - 1
+                })
+            });
+            if t[0] != t[1] && t[1] != t[2] && t[2] != t[0] {
+                out.tris.push(t);
+            }
+        }
+        out
+    }
+
+    /// The mesh without films of no thickness: two faces lying back to back
+    /// on the same three points enclose nothing, and both go.
+    pub fn without_films(&self) -> TriMesh {
+        let key = |t: &[u32; 3]| {
+            let mut k = *t;
+            k.sort_unstable();
+            // Whether the corners run up in number or down.
+            let up = [[k[0], k[1], k[2]], [k[1], k[2], k[0]], [k[2], k[0], k[1]]].contains(t);
+            (k, up)
+        };
+        let mut faces: HashMap<[u32; 3], (Vec<usize>, Vec<usize>)> = HashMap::new();
+        for (i, t) in self.tris.iter().enumerate() {
+            let (k, up) = key(t);
+            let e = faces.entry(k).or_default();
+            if up { e.0.push(i) } else { e.1.push(i) }
+        }
+        let mut gone = vec![false; self.tris.len()];
+        for (up, down) in faces.values() {
+            for (a, b) in up.iter().zip(down) {
+                (gone[*a], gone[*b]) = (true, true);
+            }
+        }
+        if !gone.contains(&true) {
+            return self.clone();
+        }
+        TriMesh { positions: self.positions.clone(), tris: self.tris.iter().zip(&gone).filter(|t| !t.1).map(|t| *t.0).collect() }.merged()
+    }
+
+    /// Where two bodies, or two corners of one, touch along an edge, four
+    /// faces meet in it and it is no longer clear which belong together.
+    /// Here each body gets the edge, and its points, for itself. Nothing
+    /// moves; edges with a face missing stay open.
+    pub fn separated(&self) -> TriMesh {
+        // For each edge the sides along it: triangle, corner it starts at,
+        // and whether it runs from the lower number to the higher.
+        let mut edges: HashMap<(u32, u32), Vec<(u32, u8, bool)>> = HashMap::with_capacity(self.tris.len() * 3 / 2);
+        for (i, t) in self.tris.iter().enumerate() {
+            for k in 0..3u8 {
+                let (a, b) = (t[usize::from(k)], t[(usize::from(k) + 1) % 3]);
+                edges.entry((a.min(b), a.max(b))).or_default().push((i as u32, k, a < b));
+            }
+        }
+        // Corners of triangles that are one point of the surface.
+        let mut root: Vec<u32> = (0..self.tris.len() as u32 * 3).collect();
+        fn find(root: &mut [u32], mut i: u32) -> u32 {
+            while root[i as usize] != i {
+                root[i as usize] = root[root[i as usize] as usize];
+                i = root[i as usize];
+            }
+            i
+        }
+        fn join(root: &mut [u32], x: (u32, u8, bool), y: (u32, u8, bool)) {
+            let corner = |s: (u32, u8, bool), end: u8| s.0 * 3 + u32::from((s.1 + end) % 3);
+            for (p, q) in [(corner(x, 0), corner(y, 1)), (corner(x, 1), corner(y, 0))] {
+                let (p, q) = (find(root, p), find(root, q));
+                root[p.max(q) as usize] = p.min(q);
+            }
+        }
+        let mut keys: Vec<_> = edges.keys().copied().collect();
+        keys.sort_unstable();
+        let mut pairs: Vec<[(u32, u8, bool); 2]> = Vec::new();
+        for key in keys {
+            let sides = &edges[&key];
+            let ahead = sides.iter().filter(|s| s.2).count();
+            if sides.len() == 2 && ahead == 1 {
+                join(&mut root, sides[0], sides[1]);
+                continue;
+            }
+            if ahead * 2 != sides.len() {
+                // Not a closed surface here: keep the edge as it is.
+                for s in &sides[1..] {
+                    let (first, s) = (sides[0], *s);
+                    let turned = |s: (u32, u8, bool), from: bool| s.0 * 3 + u32::from((s.1 + u8::from(s.2 != from)) % 3);
+                    for end in [true, false] {
+                        let (p, q) = (find(&mut root, turned(first, end)), find(&mut root, turned(s, end)));
+                        root[p.max(q) as usize] = p.min(q);
+                    }
+                }
+                continue;
+            }
+            // Go round the edge: with it pointing at the eye, a face that
+            // runs along it has its inside clockwise, up to the next face.
+            let (from, along) = (self.p(key.0), (self.p(key.1) - self.p(key.0)).normalize_or_zero());
+            let right = along.any_orthonormal_vector();
+            let up = along.cross(right);
+            let mut around: Vec<(f64, (u32, u8, bool))> = sides
+                .iter()
+                .map(|s| {
+                    let w = self.p(self.tris[s.0 as usize][(usize::from(s.1) + 2) % 3]) - from;
+                    // In steps, so that faces lying on each other count as
+                    // one direction, on either side of the half turn too.
+                    let turn = (w.dot(up).atan2(w.dot(right)) * 1e9).round() / 1e9 + 0.0;
+                    (if turn <= -3.141592653 { -turn } else { turn }, *s)
+                })
+                .collect();
+            // Of two in one direction the one that ends a body comes before
+            // the one that begins the next.
+            around.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.2.cmp(&b.1.2)).then(a.1.cmp(&b.1)));
+            while !around.is_empty() {
+                let n = around.len();
+                // Two neighbours that enclose material.
+                let i = (0..n).find(|&i| around[i].1.2 && !around[(i + 1) % n].1.2).unwrap_or(0);
+                let j = (0..n).map(|d| (i + 1 + d) % n).find(|&j| around[j].1.2 != around[i].1.2).unwrap_or((i + 1) % n);
+                join(&mut root, around[i].1, around[j].1);
+                pairs.push([around[i].1, around[j].1]);
+                around.remove(i.max(j));
+                around.remove(i.min(j));
+            }
+        }
+        let mut index = vec![u32::MAX; self.tris.len() * 3];
+        let mut out = TriMesh::default();
+        for (i, t) in self.tris.iter().enumerate() {
+            let mut tri = [0; 3];
+            for k in 0..3 {
+                let r = find(&mut root, (i * 3 + k) as u32) as usize;
+                if index[r] == u32::MAX {
+                    index[r] = out.positions.len() as u32;
+                    out.positions.push(self.positions[t[k] as usize]);
+                }
+                tri[k] = index[r];
+            }
+            out.tris.push(tri);
+        }
+        // A body that touches itself may hold both ends of the edge in
+        // common all the same. Then one of the two gets a point of its own
+        // halfway, so that no edge is used twice.
+        let mut used: HashMap<(u32, u32), u32> = HashMap::new();
+        for [x, _] in &pairs {
+            let t = out.tris[x.0 as usize];
+            let (a, b) = (t[usize::from(x.1)], t[(usize::from(x.1) + 1) % 3]);
+            *used.entry((a.min(b), a.max(b))).or_default() += 1;
+        }
+        // Which triangles a triangle has become, itself among them.
+        let mut parts: HashMap<u32, Vec<usize>> = HashMap::new();
+        let ends: Vec<[u32; 2]> = pairs.iter().map(|[x, _]| { let t = out.tris[x.0 as usize]; [t[usize::from(x.1)], t[(usize::from(x.1) + 1) % 3]] }).collect();
+        for ([x, y], [a, b]) in pairs.iter().zip(ends) {
+            let Some(n) = used.get_mut(&(a.min(b), a.max(b))).filter(|n| **n > 1) else { continue };
+            *n -= 1;
+            let mid = ((out.p(a) + out.p(b)) / 2.0).to_array().map(|c| f64::from(c as f32));
+            let m = out.positions.len() as u32;
+            out.positions.push(mid);
+            for (tri, (a, b)) in [(x.0, (a, b)), (y.0, (b, a))] {
+                let own = parts.entry(tri).or_insert_with(|| vec![tri as usize]);
+                let Some((i, k)) = own.iter().find_map(|&i| (0..3).find(|&k| out.tris[i][k] == a && out.tris[i][(k + 1) % 3] == b).map(|k| (i, k))) else { continue };
+                let c = out.tris[i][(k + 2) % 3];
+                out.tris[i] = [a, m, c];
+                own.push(out.tris.len());
+                out.tris.push([m, b, c]);
+            }
+        }
+        out
+    }
+
+    /// The mesh without crumbs: closed bits that are on average thinner than
+    /// `PRINT_DETAIL`, left over where surfaces lay on each other.
+    pub fn without_crumbs(&self) -> TriMesh {
+        let mut up: Vec<u32> = (0..self.positions.len() as u32).collect();
+        fn top(up: &mut [u32], mut i: u32) -> u32 {
+            while up[i as usize] != i {
+                up[i as usize] = up[up[i as usize] as usize];
+                i = up[i as usize];
+            }
+            i
+        }
+        for t in &self.tris {
+            let a = top(&mut up, t[0]);
+            for v in &t[1..] {
+                let b = top(&mut up, *v);
+                up[b as usize] = a;
+            }
+        }
+        // Six times the volume and twice the area of each bit, measured from
+        // a point of its own so that small volumes come out exactly.
+        let mut bits: HashMap<u32, (DVec3, f64, f64)> = HashMap::new();
+        for t in &self.tris {
+            let bit = bits.entry(top(&mut up, t[0])).or_insert((self.p(t[0]), 0.0, 0.0));
+            let [a, b, c] = t.map(|i| self.p(i) - bit.0);
+            bit.1 += a.dot(b.cross(c));
+            bit.2 += (b - a).cross(c - a).length();
+        }
+        let crumb = |b: &(DVec3, f64, f64)| b.1.abs() / 6.0 <= b.2 / 2.0 * Solid::PRINT_DETAIL;
+        if bits.len() < 2 || !bits.values().any(crumb) {
+            return self.clone();
+        }
+        let tris = self.tris.iter().filter(|t| !bits.get(&top(&mut up, t[0])).is_some_and(crumb)).copied().collect();
+        TriMesh { positions: self.positions.clone(), tris }.used()
+    }
+
+    /// The mesh without points that no triangle uses.
+    fn used(&self) -> TriMesh {
+        let mut index = vec![u32::MAX; self.positions.len()];
+        let mut out = TriMesh::default();
+        for t in &self.tris {
+            out.tris.push(t.map(|i| {
+                if index[i as usize] == u32::MAX {
+                    index[i as usize] = out.positions.len() as u32;
+                    out.positions.push(self.positions[i as usize]);
+                }
+                index[i as usize]
+            }));
+        }
+        out
+    }
+
+    /// Move the points that lie on one another a hair into their own body.
+    /// Formats without point numbers, and slicers, merge points by place,
+    /// and would join again what touches along an edge.
+    pub fn pinches_apart(&self, by: f64) -> TriMesh {
+        let key = |p: &[f64; 3]| p.map(|c| (c as f32 + 0.0).to_bits());
+        let mut at: HashMap<[u32; 3], u32> = HashMap::new();
+        for p in &self.positions {
+            *at.entry(key(p)).or_default() += 1;
+        }
+        if at.values().all(|n| *n == 1) {
+            return self.clone();
+        }
+        let mut lean = vec![DVec3::ZERO; self.positions.len()];
+        for t in &self.tris {
+            let n = self.face_normal(*t);
+            for k in 0..3 {
+                let (p, q, r) = (self.p(t[k]), self.p(t[(k + 1) % 3]), self.p(t[(k + 2) % 3]));
+                lean[t[k] as usize] += n * (q - p).angle_between(r - p);
+            }
+        }
+        let mut out = self.clone();
+        for (i, p) in out.positions.iter_mut().enumerate() {
+            if at[&key(p)] > 1 {
+                let moved = DVec3::from_array(*p) - lean[i].normalize_or_zero() * by;
+                *p = moved.to_array().map(|c| f64::from(c as f32));
+            }
+        }
+        out
+    }
+
     /// How many triangles are too thin to have an area: lower than
     /// `height` millimetres over their longest side.
     pub fn slivers(&self, height: f64) -> usize {
@@ -467,5 +726,64 @@ impl TriMesh {
                 .map(|&(a, b)| [self.positions[a as usize], self.positions[b as usize]]),
         );
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cube(at: [f64; 3]) -> Solid {
+        Solid(Manifold::cube(Vec3::new(10.0, 10.0, 10.0), false)).translated(DVec3::from_array(at))
+    }
+
+    fn both(a: &Solid, b: &Solid) -> TriMesh {
+        let mut m = a.mesh();
+        m.append(&b.mesh());
+        m.merged()
+    }
+
+    #[test]
+    fn bodies_that_touch_along_an_edge_or_a_face_are_told_apart() {
+        for at in [[10.0, 10.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 10.0]] {
+            let m = both(&cube([0.0; 3]), &cube(at));
+            let apart = m.separated();
+            assert!(apart.report().is_printable(), "{at:?}: {:?}", apart.report());
+            assert_eq!(apart.positions.len(), 16, "{at:?}");
+            let solid = Solid::from_mesh(&apart).unwrap();
+            assert!((solid.volume() - 2000.0).abs() < 1e-6 && solid.pieces().len() == 2, "{at:?}");
+        }
+        // A bit of nothing beside a body goes, and a small body stays.
+        let mut m = cube([0.0; 3]).mesh();
+        let flake = cube([0.0; 3]).transformed(&glam::DMat4::from_scale_rotation_translation(DVec3::new(0.1, 0.1, 1e-5), glam::DQuat::IDENTITY, DVec3::splat(30.0)));
+        let grain = cube([0.0; 3]).transformed(&glam::DMat4::from_scale_rotation_translation(DVec3::splat(0.01), glam::DQuat::IDENTITY, DVec3::splat(40.0)));
+        m.append(&flake.mesh());
+        m.append(&grain.mesh());
+        let left = m.without_crumbs();
+        assert_eq!((left.positions.len(), left.tris.len()), (16, 24));
+        assert!(left.report().is_printable());
+        // A plain body stays as it is, and a hole stays a hole.
+        let one = cube([0.0; 3]).mesh();
+        assert_eq!(one.separated().positions.len(), one.positions.len());
+        let mut open = one.clone();
+        open.tris.pop();
+        assert_eq!(open.separated().report().open_edges, 3);
+    }
+
+    #[test]
+    fn a_printed_mesh_has_no_two_points_in_one_place_and_no_flat_triangles() {
+        // A bar cut by another turned a millionth of a degree: points and
+        // faces that all but coincide. Then two cubes joined at an edge.
+        let turned = DMat4::from_rotation_z(1e-8) * DMat4::from_translation(DVec3::new(5.0, 1e-7, -1.0));
+        let cut = cube([0.0; 3]).boolean(&cube([0.0; 3]).transformed(&turned), BoolOp::Subtract).unwrap();
+        let kissing = Solid::from_mesh(&both(&cube([0.0; 3]), &cube([10.0, 10.0, 0.0])).separated()).unwrap();
+        for solid in [cut, kissing] {
+            let m = solid.print_mesh();
+            assert!(m.report().is_printable(), "{:?}", m.report());
+            assert!((m.report().volume - solid.volume()).abs() < 1.0);
+            assert_eq!(m.merged().positions.len(), m.positions.len());
+            assert!(m.merged().report().is_printable());
+            assert_eq!(m.slivers(1e-5), 0);
+        }
     }
 }

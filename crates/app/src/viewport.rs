@@ -216,35 +216,60 @@ fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, 
         (Grip::Scale, None) => Some(0.0),
         _ => handle_value(&cam, rect, at, pivot, axis, grip == Grip::Turn),
     };
-    let Some(start) = start else { return };
     let stretch = if grip == Grip::Scale { crate::stretch::start(app, axis, pivot, at) } else { None };
-    if grip == Grip::Scale && stretch.is_none() {
+    let (Some(start), false) = (start, grip == Grip::Scale && stretch.is_none()) else {
+        // With Alt a copy was made for this drag: it would stay as a twin.
+        app.settle_copy(false);
         return;
-    }
-    // What is attached to a part moves with it.
+    };
+    let ids = with_attached(app);
+    let above = |id| above(app, &ids, id);
+    let originals = ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform, above(*i)))).collect();
+    let joints = app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis, above(j.part))).collect();
+    app.handle_drag = Some(HandleDrag { axis, grip, pivot, start, value: 0.0, originals, joints, stretch });
+}
+
+/// What is selected and what is attached to it: that moves with it.
+pub(crate) fn with_attached(app: &App) -> Vec<gp_kernel::scene::Id> {
     let mut ids = app.selection.clone();
-    for id in app.selection.clone() {
-        for child in app.doc.descendants(id) {
+    for id in &app.selection {
+        for child in app.doc.descendants(*id) {
             if !ids.contains(&child) && app.doc.part(child).is_some_and(|p| !p.locked) {
                 ids.push(child);
             }
         }
     }
-    // The motion the joints above a part give it. Parts dragged together
-    // share that of the topmost one, so they keep their places among themselves.
-    let above = |id: gp_kernel::scene::Id| {
-        let mut top = id;
-        for _ in 0..64 {
-            match app.doc.part(top).and_then(|p| p.parent) {
-                Some(up) if ids.contains(&up) => top = up,
-                _ => break,
-            }
+    ids
+}
+
+/// The motion the joints above a part give it. Parts moved together share
+/// that of the topmost one, so they keep their places among themselves.
+pub(crate) fn above(app: &App, ids: &[gp_kernel::scene::Id], id: gp_kernel::scene::Id) -> DMat4 {
+    let mut top = id;
+    for _ in 0..64 {
+        match app.doc.part(top).and_then(|p| p.parent) {
+            Some(up) if ids.contains(&up) => top = up,
+            _ => break,
         }
-        app.doc.part(top).and_then(|p| p.parent).and_then(|up| app.doc.part(up)).map_or(DMat4::IDENTITY, |up| app.doc.pose(up) * up.transform.matrix().inverse())
-    };
-    let originals = ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform, above(*i)))).collect();
-    let joints = app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis, above(j.part))).collect();
-    app.handle_drag = Some(HandleDrag { axis, grip, pivot, start, value: 0.0, originals, joints, stretch });
+    }
+    app.doc.part(top).and_then(|p| p.parent).and_then(|up| app.doc.part(up)).map_or(DMat4::IDENTITY, |up| app.doc.pose(up) * up.transform.matrix().inverse())
+}
+
+/// Move parts and their joints by `delta` in the world. They are kept as
+/// they rest, so the move is carried back through the joints above each:
+/// under a hinge that stands at 90 degrees it would else go sideways.
+pub(crate) fn shift_parts(app: &mut App, parts: &[(gp_kernel::scene::Id, [f64; 3], DMat4)], joints: &[(gp_kernel::scene::Id, [f64; 3], DMat4)], delta: DVec3) {
+    let rest = |above: &DMat4, from: &[f64; 3]| (DVec3::from_array(*from) + if above.abs_diff_eq(DMat4::IDENTITY, 1e-12) { delta } else { above.inverse().transform_vector3(delta) }).to_array();
+    for (id, pos, above) in parts {
+        if let Some(p) = app.doc.part_mut(*id) {
+            p.transform.pos = rest(above, pos);
+        }
+    }
+    for (id, origin, above) in joints {
+        if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
+            j.origin = rest(above, origin);
+        }
+    }
 }
 
 /// Move or turn the parts of a handle drag to where the pointer is now.
@@ -412,7 +437,10 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool) 
     let id = ui.scope_id().with(("view", index));
     let response = ui.interact(rect, id, Sense::click_and_drag());
     crate::access::view(app, index, &response);
-    if !ui.input(|i| i.pointer.primary_down()) {
+    // Only the view that is worked in: one in a window of its own has its own
+    // pointer, which is not down while a drag goes on in this one.
+    let let_go = app.active_view == index && !ui.input(|i| i.pointer.primary_down());
+    if let_go {
         // A drag that ended outside the view ends here.
         app.orbiting = false;
         if let Some(drag) = app.handle_drag.take() {
@@ -440,6 +468,17 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool) 
         }
         navigate(app, ui, rect, index, &response);
         tools(app, ui, rect, index, &response);
+    }
+    // Let go over a panel or outside the window, the view was not told:
+    // what is still held then would never be recorded, saved or undone.
+    if let_go {
+        if let Some(drag) = app.drag.take() {
+            app.settle_copy(drag.moved);
+        }
+        if let Some(drag) = app.select_drag.take().filter(|d| d.view == index) {
+            finish_select_drag(app, &drag, rect);
+        }
+        crate::edit::let_go(app);
     }
 
     let pads = if marks_in(app, index) { padlocks(app, ui, rect, index) } else { Vec::new() };
@@ -657,19 +696,11 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
                 if alt {
                     app.copy_for_drag();
                 }
-                // What is attached to a part moves with it.
-                let mut ids = app.selection.clone();
-                for id in app.selection.clone() {
-                    for child in app.doc.descendants(id) {
-                        if !ids.contains(&child) && app.doc.part(child).is_some_and(|p| !p.locked) {
-                            ids.push(child);
-                        }
-                    }
-                }
+                let ids = with_attached(app);
                 app.drag = Some(MoveDrag {
                     start: hit,
-                    originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos))).collect(),
-                    joint_origins: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin)).collect(),
+                    originals: ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform.pos, above(app, &ids, *i)))).collect(),
+                    joint_origins: app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, above(app, &ids, j.part))).collect(),
                     moved: false,
                 });
             }
@@ -686,7 +717,7 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
                 drag.points.truncate(1);
                 drag.points.push(at);
             }
-        } else if let Some(drag) = &mut app.drag {
+        } else if let Some(mut drag) = app.drag.take() {
             let (o, d) = cam.ray(rect, at);
             // Flat views move in their own plane. The free view moves along
             // the plate, or straight up and down with Shift.
@@ -703,17 +734,9 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
                 let snap = |v: f64| if app.settings.snap && step > 0.0 { (v / step).round() * step } else { v };
                 let delta = DVec3::new(snap(delta.x), snap(delta.y), snap(delta.z));
                 drag.moved |= delta.length() > 1e-9;
-                for (id, pos) in &drag.originals {
-                    if let Some(p) = app.doc.part_mut(*id) {
-                        p.transform.pos = (DVec3::from_array(*pos) + delta).to_array();
-                    }
-                }
-                for (id, origin) in &drag.joint_origins {
-                    if let Some(j) = app.doc.joints.iter_mut().find(|j| j.id == *id) {
-                        j.origin = (DVec3::from_array(*origin) + delta).to_array();
-                    }
-                }
+                shift_parts(app, &drag.originals, &drag.joint_origins, delta);
             }
+            app.drag = Some(drag);
         }
     }
     if response.drag_stopped_by(primary) {

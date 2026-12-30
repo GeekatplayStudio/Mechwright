@@ -807,6 +807,10 @@ pub struct Strand {
 /// What the id of a stand-in begins with when it is a belt or chain.
 const STRAND: &str = "strand:";
 
+/// The longest belt or chain that is drawn, mm. Every tooth and link of it
+/// is a piece of the picture.
+const LONGEST: f64 = 100_000.0;
+
 impl Strand {
     pub fn kind(&self) -> Result<Kind> {
         Ok(match self.belt.as_str() {
@@ -857,9 +861,16 @@ impl Strand {
 
     /// What it looks like, its middle at height 0.
     pub fn solid(&self) -> Result<Solid> {
+        // These numbers may come from a file, and anything can stand there.
+        if self.wheels.iter().any(|w| w.iter().any(|v| !v.is_finite()) || w[2] == 0.0 || w[3] <= 0.0) {
+            return bad("a wheel of this belt has a size that cannot be: its radius and the length around it must be more than 0");
+        }
         let turns: Vec<Turn> = self.wheels.iter().map(|w| Turn { at: DVec2::new(w[0], w[1]), radius: w[2], around: w[3] }).collect();
         let reach: Vec<(DVec2, f64)> = self.wheels.iter().map(|w| (DVec2::new(w[0], w[1]), w[4])).collect();
         let r = route(&turns)?;
+        if !(r.length > 0.0 && r.length <= LONGEST) {
+            return bad(format!("this belt would be {:.0} mm long: at most {LONGEST:.0} mm here", r.length));
+        }
         match self.kind()? {
             Kind::Toothed(b) => belt_run(b, &r, &reach, self.width),
             Kind::Round(cord) => cord_run(&r, cord),
@@ -876,7 +887,8 @@ fn belt_run(b: &ToothedBelt, r: &Route, wheels: &[(DVec2, f64)], width: f64) -> 
     let back = b.height - b.tooth_depth - b.cord;
     let band = r.beside(-(back - 0.05)).difference(&r.beside(b.cord * 0.6));
     let mut parts = vec![band];
-    let teeth = (r.length / b.pitch).floor() as usize;
+    // Never more than the longest belt has, whatever the length says.
+    let teeth = ((r.length / b.pitch).floor() as usize).min(60_000);
     for k in 0..teeth {
         let (p, way) = r.at(k as f64 * b.pitch);
         if wheels.iter().any(|w| w.0.distance(p) < w.1 + b.height + 0.3) {
@@ -923,7 +935,7 @@ fn cord_run(r: &Route, cord: f64) -> Result<Solid> {
 /// Plates on both sides of the sprockets, with the rollers drawn only
 /// where the chain runs free: so the wheels can turn without touching it.
 fn chain_run(c: &RollerChain, r: &Route, wheels: &[(DVec2, f64)]) -> Result<Solid> {
-    let links = (r.length / c.pitch).round().max(2.0) as usize;
+    let links = ((r.length / c.pitch).round().max(2.0) as usize).min(20_000);
     let step = r.length / links as f64;
     let pins: Vec<DVec2> = (0..links).map(|k| r.at(k as f64 * step).0).collect();
     let round = |p: DVec2, radius: f64, n: i32| CrossSection::circle(radius, n).translate(v(p));
@@ -980,4 +992,23 @@ pub fn order(shafts: &[DVec2]) -> Vec<usize> {
     let first = out.iter().position(|i| *i == 0).unwrap_or(0);
     out.rotate_left(first);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_belt_with_senseless_wheels_is_refused_before_it_is_drawn() {
+        let wheel = |x: f64| [x, 0.0, 10.0, TAU * 10.0, 12.0];
+        let good = Strand { belt: "round".into(), width: 3.0, length: 0.0, wheels: vec![wheel(0.0), wheel(60.0)] };
+        assert!(good.solid().is_ok());
+        for (number, value) in [(0, 1e12), (0, f64::NAN), (2, 0.0), (2, f64::INFINITY), (3, 0.0), (3, -5.0)] {
+            for belt in ["gt2", "25", "round"] {
+                let mut odd = Strand { belt: belt.into(), width: 6.0, ..good.clone() };
+                odd.wheels[1][number] = value;
+                assert!(odd.solid().is_err(), "{belt}: number {number} of a wheel is {value}");
+            }
+        }
+    }
 }

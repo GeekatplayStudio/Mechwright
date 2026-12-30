@@ -120,11 +120,13 @@ fn resize(app: &App, form: &mut Form, to: f64) -> bool {
         return false;
     }
     let Some(now) = numbers(form) else { return false };
+    // Before it is taken: that is where the size is kept.
+    let (was, to) = (times(form), to.clamp(RANGE.0, RANGE.1));
     let first = match form.sized.take() {
         Some(s) if s.made == now => s.first,
         _ => now.clone(),
     };
-    let (was, to) = (times(form), to.clamp(RANGE.0, RANGE.1));
+    let mut inside = true;
     set(form, first.clone());
     let made = match &first {
         _ if to == 1.0 => first.clone(),
@@ -140,7 +142,11 @@ fn resize(app: &App, form: &mut Form, to: f64) -> bool {
             let mut v = v.clone();
             for (name, was, (lo, hi)) in sizes(form) {
                 let new = was * to;
-                v.insert(name.into(), json!(round(new, if new < 5.0 { 0.01 } else { 0.1 }).clamp(lo, hi)));
+                let new = round(new, if new < 5.0 { 0.01 } else { 0.1 });
+                // One size held back while the others go on would change
+                // what it looks like: the last size that keeps it stays.
+                inside &= (lo..=hi).contains(&new);
+                v.insert(name.into(), json!(new.clamp(lo, hi)));
             }
             Numbers::Fields(v)
         }
@@ -148,7 +154,7 @@ fn resize(app: &App, form: &mut Form, to: f64) -> bool {
     let blocked = form.wrong(app).is_some();
     set(form, made.clone());
     let small = |d: &GearDialog| to >= 1.0 || crate::stretch::small_enough(&d.spec) && (!d.pairs() || crate::stretch::small_enough(&d.mate()));
-    let fits = (blocked || form.wrong(app).is_none()) && if let Numbers::Gear(d) = &made { small(d) } else { true };
+    let fits = inside && (blocked || form.wrong(app).is_none()) && if let Numbers::Gear(d) = &made { small(d) } else { true };
     if fits {
         form.sized = Some(Sized { first, times: to, made });
     } else {
@@ -178,6 +184,10 @@ fn corners((lo, hi): (DVec3, DVec3)) -> [DVec3; 8] {
 /// The cube stands off the corner that is nearest to the top right.
 fn cube_at(cam: &Camera, rect: Rect, reach: (DVec3, DVec3)) -> Option<Pos2> {
     let inside = rect.shrink(12.0);
+    // Clamping to a rectangle turned inside out would panic.
+    if !inside.is_positive() {
+        return None;
+    }
     corners(reach).into_iter().filter_map(|c| cam.project(rect, c)).max_by(|a, b| (a.x - a.y).total_cmp(&(b.x - b.y))).map(|p| inside.clamp(p + Vec2::new(10.0, -10.0)))
 }
 

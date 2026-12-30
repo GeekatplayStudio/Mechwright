@@ -196,6 +196,66 @@ pub struct Follower {
     pub lift: f64,
 }
 
+/// A motion that repeats every turn, from a few points of it: degrees and
+/// the value there. `between` says how it gets from one to the next: `stop`
+/// comes to rest at each, `through` does not, `straight` moves evenly.
+/// Returns the value at every half degree.
+pub fn motion_curve(points: &[[f64; 2]], between: &str) -> Result<Vec<f64>> {
+    let bad = |s: &str| Err(crate::KernelError::InvalidDimension(s.into()));
+    if points.len() < 2 {
+        return bad("`points` needs at least two points of the curve, as [[angle, value], …]");
+    }
+    if points.iter().flatten().any(|v| !v.is_finite() || v.abs() > 1e6) || points.iter().any(|p| !(0.0..=360.0).contains(&p[0])) {
+        return bad("the angles in `points` are 0 to 360 degrees");
+    }
+    let mut p = points.to_vec();
+    p.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    // 0 and 360 are the same place.
+    if p.len() > 1 && p[0][0] == 0.0 && p[p.len() - 1][0] == 360.0 {
+        let last = p.pop().unwrap_or_default();
+        if (last[1] - p[0][1]).abs() > 1e-9 {
+            return bad("the values in `points` at 0 and 360 degrees must be the same: the curve repeats every turn");
+        }
+    }
+    if p.windows(2).any(|w| w[1][0] - w[0][0] < 0.01) {
+        return bad("two of the `points` have the same angle");
+    }
+    let n = p.len();
+    if n < 2 {
+        return Ok(vec![p[0][1]; 720]);
+    }
+    let gap = |i: usize| (p[(i + 1) % n][0] - p[i][0]).rem_euclid(360.0);
+    let slope = |i: usize| (p[(i + 1) % n][1] - p[i][1]) / gap(i);
+    // Slopes that never overshoot a point: none at a top, a foot or a dwell.
+    let tangent: Vec<f64> = (0..n)
+        .map(|i| {
+            let (before, after) = (slope((i + n - 1) % n), slope(i));
+            let (h, k) = (gap((i + n - 1) % n), gap(i));
+            if before * after <= 0.0 { 0.0 } else { 3.0 * (h + k) / ((2.0 * k + h) / before + (k + 2.0 * h) / after) }
+        })
+        .collect();
+    let mut out = Vec::with_capacity(720);
+    for step in 0..720 {
+        let x = f64::from(step) * 0.5;
+        // The last point at or before x, going round.
+        let i = p.iter().rposition(|q| q[0] <= x).unwrap_or(n - 1);
+        let (len, t) = (gap(i), (x - p[i][0]).rem_euclid(360.0) / gap(i));
+        let (a, b) = (p[i][1], p[(i + 1) % n][1]);
+        let v = match between {
+            "straight" => a + (b - a) * t,
+            // Speed and push both start and end at nothing.
+            "stop" => a + (b - a) * (t - (std::f64::consts::TAU * t).sin() / std::f64::consts::TAU),
+            "through" => {
+                let (t2, t3) = (t * t, t * t * t);
+                (2.0 * t3 - 3.0 * t2 + 1.0) * a + (t3 - 2.0 * t2 + t) * len * tangent[i] + (3.0 * t2 - 2.0 * t3) * b + (t3 - t2) * len * tangent[(i + 1) % n]
+            }
+            other => return bad(&format!("`between` is stop, through or straight, not `{other}`")),
+        };
+        out.push((v * 1e6).round() / 1e6);
+    }
+    Ok(out)
+}
+
 /// A bar that rides on a cam and slides along `direction`. `cam` is the
 /// cam's mesh in the world with its joint at zero; `origin` and `axis` are
 /// the line it turns about. The bar is `width` wide where it touches and
