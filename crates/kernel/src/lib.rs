@@ -6,24 +6,39 @@
 //! segment counts, never from decimating afterwards.
 
 pub mod api;
+pub mod components;
 pub mod devices;
+pub mod drives;
 pub mod edit;
 pub mod export;
 pub mod extras;
 pub mod linkage;
 pub mod fasteners;
+pub mod fea;
+pub mod gear_loads;
+pub mod gear_train;
+pub mod fits;
 pub mod gears;
 pub mod gif;
 pub mod import;
 pub mod materials;
 pub mod mechanisms;
 pub mod mesh;
+pub mod prices;
 pub mod printcheck;
+pub mod printed;
 pub mod profile;
+pub mod reducers;
 pub mod scene;
 pub mod script;
 pub mod snapshot;
+pub mod stack;
+pub mod step;
+pub mod shaft_bore;
+pub mod structure;
 pub mod shape;
+pub mod snaps;
+pub mod springs;
 pub mod text;
 
 pub use glam;

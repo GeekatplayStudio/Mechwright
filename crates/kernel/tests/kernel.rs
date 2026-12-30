@@ -117,7 +117,7 @@ fn wall_path_has_the_drawn_thickness() {
 
 #[test]
 fn booleans_give_exact_volumes() {
-    let cube = |pos| Child { shape: Shape::Box { size: [10.0; 3] }, fill: Fill::Solid, transform: Transform::at(pos) };
+    let cube = |pos| Child::new(Shape::Box { size: [10.0; 3] }, Fill::Solid, Transform::at(pos));
     let group = |op| Shape::Group { op, children: vec![cube([0.0; 3]), cube([5.0, 0.0, 0.0])] };
     for (op, expect) in [(BoolOp::Add, 1500.0), (BoolOp::Subtract, 500.0), (BoolOp::Intersect, 500.0)] {
         let s = solid(&group(op), Fill::Solid);

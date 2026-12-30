@@ -16,7 +16,6 @@ use crate::app::{App, Flag, Mode, ToastKind};
 use crate::dock::{Module, Place};
 use crate::i18n::{tr, trf};
 use crate::skin::CONTROL;
-use crate::ui::gear_fields;
 
 const FLAGS: [Flag; 3] = [Flag::Hidden, Flag::Locked, Flag::SeeThrough];
 /// With more parts than this the list gets a box to search in.
@@ -945,8 +944,13 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
     if let [id] = ids[..] {
         own_fields(app, ui, id);
+        crate::gear_match::of_part(app, ui, id);
+        crate::springs::fields(app, ui, id);
+        crate::fit_fields::of_part(app, ui, id);
     }
     bolt_buttons(app, ui, ids);
+    crate::components::seat_button(app, ui, ids);
+    crate::gear_match::button(app, ui, ids);
     let rare: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Rare).collect();
     let text = matches!(ids, [id] if app.doc.part(*id).is_some_and(|p| matches!(p.shape, Shape::Text { .. })));
     if (!rare.is_empty() || text) && more(app, ui, "size-more") {
@@ -966,9 +970,13 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
 /// What only one kind of part has: the words of a text, the teeth of a
 /// gear, the facts about a board.
 fn own_fields(app: &mut App, ui: &mut Ui, id: Id) {
+    let printer = app.settings.print.conditions();
     let fonts = &app.fonts;
     let Some(part) = app.doc.parts.iter_mut().find(|p| p.id == id) else { return };
     let quiet = |ui: &mut Ui, text: String| drop(ui.label(RichText::new(text).weak()));
+    if crate::components::facts(ui, part) {
+        return;
+    }
     match &mut part.shape {
         Shape::Extrude { profile: Profile::Polygon { points }, .. } => quiet(ui, format!("{}: {}", tr("label-points"), points.len())),
         Shape::Hull { points } => quiet(ui, format!("{}: {}", tr("label-points"), points.len())),
@@ -990,11 +998,27 @@ fn own_fields(app: &mut App, ui: &mut Ui, id: Id) {
                 row(ui, &tr("label-text-thickness"), |ui| drop(crate::ui::mm(ui, height).on_hover_text(tr("hint-text-thickness"))));
             });
         }
-        Shape::Gear(spec) => gear_fields(ui, spec),
+        Shape::Gear(spec) => {
+            if crate::gear_form::fields(ui, spec, &printer) {
+                use gp_kernel::fits::{By, Fit, FitNote, Kind};
+                let (plain, gap, inside) = (spec.shaft.is_plain(), spec.shaft.clearance, Some(spec.bore));
+                part.fits.retain(|n| n.place != Kind::Bore.id());
+                if !plain {
+                    part.fits.push(FitNote { place: Kind::Bore.id().into(), fit: Fit::Snug, gap, by: By::Named, inside });
+                }
+            }
+        }
         Shape::Fastener(spec) => crate::library::fastener_fields(ui, spec),
         Shape::Hole { spec, .. } => quiet(ui, format!("{}: {}", tr("fastener-size"), spec.size.name())),
         Shape::Fixed(mesh) => quiet(ui, format!("{}: {}", tr("props-mesh"), trf("props-fixed-counts", &[&mesh.tris.len()]))),
         Shape::Device(device) => crate::library::device_facts(ui, device),
+        Shape::FlexCup(cup) => {
+            quiet(ui, trf("cup-facts", &[&cup.teeth, &crate::forms_answers::short(cup.module)]));
+            let mut round = !cup.bent;
+            if crate::ui::checkbox(ui, &mut round, tr("cup-round")).on_hover_text(tr("cup-round-hint")).changed() {
+                cup.bent = !round;
+            }
+        }
         Shape::Mesh(mesh) => {
             quiet(ui, format!("{}: {}", tr("props-mesh"), trf("props-mesh-counts", &[&mesh.vertices().len(), &mesh.edges().len(), &mesh.faces().len()])));
             ui.label(RichText::new(tr("props-mesh-hint")).weak().small());

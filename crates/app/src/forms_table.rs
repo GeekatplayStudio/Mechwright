@@ -1,10 +1,13 @@
 //! What each form asks for: its fields with their limits and usual values,
 //! and what is said beside a field when the numbers cannot work.
 
+use gp_kernel::components;
 use gp_kernel::fasteners::{MetricSize, info};
 use gp_kernel::gears::{GearKind, GearSpec, mesh_pair};
 use gp_kernel::glam::DVec3;
 use gp_kernel::scene::{Document, Id};
+use gp_kernel::shape::Shape;
+use gp_kernel::springs::Problem;
 use serde_json::{Map, Value, json};
 
 use crate::i18n::{tr, trf};
@@ -16,6 +19,12 @@ pub type Values = Map<String, Value>;
 pub enum Ctl {
     /// Millimetres, from and to.
     Mm(f64, f64),
+    /// A gap per side, from and to: a kind of fit, or a number.
+    Gap(f64, f64),
+    /// The same around something bought: a shaft, a bearing.
+    GapAround(f64, f64),
+    /// A bought component of one of these kinds.
+    Component(&'static [&'static str]),
     /// Any other number: from, to, and the unit after it.
     Num(f64, f64, &'static str),
     Count(i64, i64),
@@ -46,14 +55,29 @@ pub enum Ctl {
     Part,
     /// A part that turns on a hinge.
     TurningPart,
+    /// A gear.
+    Gear,
     Parts,
     Joint,
     /// A joint that follows another.
     LinkedJoint,
     Material,
+    /// Sizes that add up to a gap, each with what it can be off by.
+    Chain,
+    /// What materials, electricity and bought parts cost.
+    Prices,
+    /// A printing material, or a metal that springs are bought in.
+    SpringMaterial,
     Folder,
     /// A file with this ending.
     File(&'static str),
+}
+
+impl Ctl {
+    /// The limits of a gap that a kind of fit can be chosen for.
+    pub fn gap(self) -> Option<(f64, f64)> {
+        if let Ctl::Gap(from, to) | Ctl::GapAround(from, to) = self { Some((from, to)) } else { None }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -67,9 +91,13 @@ pub struct Field {
     pub more: bool,
     /// May be left to the program.
     pub auto: bool,
-    /// Shown only while another field has one of these values.
+    /// Shown only while another field has one of these values. For a list
+    /// of parts: `NONE` while it is empty, `SOME` while it is not.
     pub when: Option<(&'static str, &'static [&'static str])>,
 }
+
+const NONE: &[&str] = &["(none)"];
+const SOME: &[&str] = &["(some)"];
 
 const fn f(name: &'static str, label: &'static str, ctl: Ctl) -> Field {
     Field { name, label, ctl, more: false, auto: false, when: None }
@@ -86,7 +114,14 @@ impl Field {
         Field { when: Some((name, values)), ..self }
     }
     pub fn shown(&self, v: &Values) -> bool {
-        self.when.is_none_or(|(name, values)| v.get(name).and_then(Value::as_str).is_some_and(|now| values.contains(&now)))
+        self.when.is_none_or(|(name, values)| {
+            let empty = v.get(name).and_then(Value::as_array).is_none_or(Vec::is_empty);
+            match values {
+                NONE => empty,
+                SOME => !empty,
+                _ => v.get(name).and_then(|now| if now == &Value::Bool(true) { Some("true") } else { now.as_str() }).is_some_and(|now| values.contains(&now)),
+            }
+        })
     }
 }
 
@@ -117,10 +152,23 @@ pub struct Spec {
     pub check: fn(&Document, &Values) -> Wrong,
 }
 
+impl Spec {
+    /// Whether a field has a meaning with these values. One that depends on
+    /// a hidden field is hidden with it.
+    pub fn shows(&self, field: &Field, v: &Values) -> bool {
+        field.shown(v) && field.when.is_none_or(|(name, _)| self.fields.iter().find(|f| f.name == name).is_none_or(|f| f.shown(v)))
+    }
+}
+
 const COLOR: Field = f("color", "form-color", Ctl::Color).more().auto();
 const THICK: Field = f("thickness", "gear-thickness", Ctl::Mm(0.5, 200.0));
 const BORE: Field = f("bore", "gear-bore", Ctl::Mm(0.0, 200.0));
 const PIN: Field = f("pin_diameter", "form-pin", Ctl::Mm(0.5, 50.0));
+const TOOTHED: &[&str] = &["gt2", "htd5m"];
+const DISTANCE: Field = f("center_distance", "form-shaft-distance", Ctl::Mm(5.0, 2000.0)).when("shafts", NONE);
+const ON_SHAFTS: Field = f("shafts", "form-on-shafts", Ctl::Parts).auto();
+const MOVE_SECOND: Field = f("move_second", "form-move-second", Ctl::Flag).when("shafts", SOME);
+const IDLER: Field = f("idler", "form-idler", Ctl::Flag).more();
 const SIDES: Ctl = Ctl::Choice(&[("top", "side-top"), ("bottom", "side-bottom"), ("left", "side-left"), ("right", "side-right"), ("front", "side-front"), ("back", "side-back")]);
 const CONNECTORS: Ctl = Ctl::Choice(&[
     ("usb-c", "plug-usb-c"),
@@ -144,12 +192,40 @@ const POSTS: &[Field] = &[
     COLOR,
 ];
 
+/// What a spring is made of: printed, or bought of metal.
+const SPRING_OF: Field = f("material", "form-material", Ctl::SpringMaterial);
+const WIRE: Field = f("wire", "form-wire", Ctl::Mm(0.2, 20.0));
+const OUTSIDE: Field = f("diameter", "form-outside", Ctl::Mm(2.0, 200.0));
+const TURNS: Field = f("turns", "form-turns", Ctl::Num(1.0, 60.0, ""));
+const MOVES: Field = f("travel", "form-movement", Ctl::Mm(0.0, 500.0));
+const TWISTS: Field = f("travel", "form-twist", Ctl::Num(0.0, 7200.0, "°"));
+const SECTION: Field = f("section", "form-section", Ctl::Choice(&[("flat", "wire-flat"), ("round", "wire-round")])).more();
+const WIRE_HEIGHT: Field = f("wire_height", "form-wire-height", Ctl::Mm(0.2, 30.0)).more().auto().when("section", &["flat"]);
+const TURN_GAP: Field = f("gap", "form-turn-gap", Ctl::Mm(0.1, 10.0)).more().auto();
+
 const fn spec(key: &'static str, tool: &'static str, does: Does, button: &'static str, fields: &'static [Field], check: fn(&Document, &Values) -> Wrong) -> Spec {
     Spec { key, tool, does, button, fields, check }
 }
 
 fn fine(_: &Document, _: &Values) -> Wrong {
     None
+}
+
+const MOUNT: Field = f("mount", "form-mount", Ctl::Choice(&[("plate", "mount-plate"), ("face", "mount-face")]));
+const HOLDER: Field = f("body", "form-holder", Ctl::Part).auto().when("mount", &["face"]);
+const HOLDER_WAY: Field = f("direction", "form-goes-in", Ctl::Way).when("mount", &["face"]);
+const WITH_SEAT: Field = f("seat", "form-seat", Ctl::Flag).when("mount", &["face"]);
+const SEAT_ROOM: Field = f("clearance", "form-seat-fit", Ctl::GapAround(0.0, 1.0)).when("mount", &["face"]).more();
+const STOCK: Field = f("length", "label-length", Ctl::Mm(2.0, 3000.0));
+const SHAFT: Field = f("bore", "form-on-shaft", Ctl::Mm(1.0, 60.0));
+const SHAFT_FIT: Field = f("clearance", "form-shaft-fit", Ctl::GapAround(0.0, 1.0));
+const SHAFT_SHAPE: Field = f("bore_kind", "form-shaft-shape", Ctl::Choice(&[("round", "shaft-round"), ("d", "shaft-d"), ("double_d", "shaft-double-d"), ("hex", "shaft-hex"), ("square", "shaft-square"), ("keyway", "shaft-keyway")])).more();
+const SHAFT_FLAT: Field = f("shaft_flat", "gear-flat", Ctl::Mm(0.5, 60.0)).when("bore_kind", &["d", "double_d"]).more().auto();
+const SCREW: Field = f("screw", "form-screw", Ctl::Thread);
+
+/// A bought part of one size, on the plate or in a wall.
+const fn bought(key: &'static str, button: &'static str, fields: &'static [Field]) -> Spec {
+    spec(key, "add_component", Does::Adds, button, fields, held)
 }
 
 pub const SPECS: &[Spec] = &[
@@ -174,7 +250,7 @@ pub const SPECS: &[Spec] = &[
         f("body", "form-into", Ctl::Part),
         f("position", "form-middle", Ctl::Point),
         f("direction", "form-through", Ctl::Way),
-        f("clearance", "form-room", Ctl::Mm(0.0, 3.0)).more(),
+        f("clearance", "form-room", Ctl::Gap(0.0, 3.0)),
         f("depth", "form-cut-depth", Ctl::Mm(1.0, 200.0)).more(),
     ], fine),
     spec("add-fan", "cut_fan_mount", Does::Changes, "do-cut-fan", &[
@@ -191,7 +267,7 @@ pub const SPECS: &[Spec] = &[
         THICK,
         f("knuckles", "form-knuckles", Ctl::Odd(3, 21)),
         PIN,
-        f("clearance", "form-play", Ctl::Mm(0.1, 2.0)).more(),
+        f("clearance", "form-play", Ctl::Gap(0.1, 2.0)),
         COLOR,
     ], hinge),
     spec("add-dovetail", "add_dovetail", Does::Adds, "do-add-slide", &[
@@ -199,7 +275,7 @@ pub const SPECS: &[Spec] = &[
         f("width", "form-tail-width", Ctl::Mm(3.0, 200.0)),
         f("depth", "form-tail-depth", Ctl::Mm(0.5, 100.0)),
         f("angle", "form-angle", Ctl::Num(40.0, 85.0, "°")),
-        f("clearance", "form-play", Ctl::Mm(0.0, 1.0)).more(),
+        f("clearance", "form-play", Ctl::Gap(0.0, 1.0)),
         COLOR,
     ], dovetail),
     spec("add-cam", "add_cam", Does::Adds, "do-add-cam", &[
@@ -232,7 +308,7 @@ pub const SPECS: &[Spec] = &[
         THICK,
         BORE,
         PIN.more().auto(),
-        f("clearance", "form-play", Ctl::Mm(0.0, 1.0)).more(),
+        f("clearance", "form-play", Ctl::Gap(0.0, 1.0)),
         COLOR,
     ], geneva),
     spec("add-escapement", "add_escapement", Does::Adds, "do-add-escapement", &[
@@ -260,16 +336,6 @@ pub const SPECS: &[Spec] = &[
         PIN,
         COLOR,
     ], crank_slider),
-    spec("add-spring", "spring_info", Does::Answers, "", &[
-        f("kind", "form-spring-kind", Ctl::Choice(&[("leaf", "spring-leaf"), ("coil", "spring-coil"), ("spiral", "spring-spiral")])),
-        f("material", "form-material", Ctl::Material),
-        f("thickness", "form-strip", Ctl::Mm(0.2, 50.0)),
-        f("width", "form-strip-width", Ctl::Mm(0.5, 200.0)).when("kind", &["leaf", "spiral"]),
-        f("length", "form-strip-length", Ctl::Mm(1.0, 5000.0)).when("kind", &["leaf", "spiral"]),
-        f("coil_diameter", "form-coil", Ctl::Mm(1.0, 500.0)).when("kind", &["coil"]),
-        f("turns", "form-turns", Ctl::Num(0.5, 200.0, "")).when("kind", &["coil"]),
-        f("movement", "form-movement", Ctl::Num(0.1, 2000.0, "")),
-    ], spring),
     spec("add-path-bar", "add_path_bar", Does::Adds, "do-add-bar", &[
         f("points", "form-path", Ctl::Points(2)),
         f("diameter", "label-diameter", Ctl::Mm(0.5, 200.0)),
@@ -295,7 +361,7 @@ pub const SPECS: &[Spec] = &[
         f("height", "label-height", Ctl::Mm(4.0, 1000.0)),
         f("wall", "label-wall", Ctl::Mm(0.8, 10.0)),
         f("rim", "form-lid-rim", Ctl::Mm(0.5, 50.0)).more(),
-        f("clearance", "form-lid-gap", Ctl::Mm(0.0, 2.0)).more(),
+        f("clearance", "form-lid-gap", Ctl::Gap(0.0, 2.0)),
         f("assembled", "form-lid-on", Ctl::Flag).more(),
         COLOR,
     ], box_lid),
@@ -321,7 +387,7 @@ pub const SPECS: &[Spec] = &[
     spec("modify-cut-clearance", "cut_with_clearance", Does::Changes, "do-cut-pocket", &[
         f("body", "form-into", Ctl::Part),
         f("tools", "form-shapes", Ctl::Parts),
-        f("clearance", "form-room", Ctl::Mm(0.0, 5.0)),
+        f("clearance", "form-room", Ctl::Gap(0.0, 5.0)),
         f("keep_tools", "form-keep", Ctl::Flag),
     ], |_, v| {
         let body = v.get("body")?;
@@ -333,7 +399,7 @@ pub const SPECS: &[Spec] = &[
         f("center", "form-ball-middle", Ctl::Point),
         f("direction", "form-stem-way", Ctl::Way),
         f("diameter", "form-ball", Ctl::Mm(2.0, 200.0)),
-        f("clearance", "form-play", Ctl::Mm(0.0, 1.0)),
+        f("clearance", "form-play", Ctl::Gap(0.0, 1.0)),
         f("opening_deg", "form-mouth", Ctl::Num(10.0, 84.0, "°")).more(),
         f("stem_diameter", "form-stem", Ctl::Mm(0.5, 100.0)).more().auto(),
         f("stem_length", "form-stem-length", Ctl::Mm(0.0, 200.0)).more().auto(),
@@ -362,6 +428,8 @@ pub const SPECS: &[Spec] = &[
         f("wall", "form-print-wall", Ctl::Mm(0.0, 20.0)),
         f("infill", "label-infill", Ctl::Num(0.0, 100.0, " %")),
         f("flow", "form-flow", Ctl::Num(0.5, 100.0, " mm³/s")),
+        f("material", "form-material-usual", Ctl::Material),
+        f("prices", "form-prices", Ctl::Prices).more(),
     ], fine),
     spec("print-material", "recommend_material", Does::Answers, "", &[
         f("process", "form-process", Ctl::Choice(&[("", "form-any"), ("fdm", "process-fdm"), ("resin", "process-resin"), ("sls", "process-sls")])),
@@ -371,7 +439,18 @@ pub const SPECS: &[Spec] = &[
         f("food_contact", "form-food", Ctl::Flag),
         f("max_cost", "form-cost", Ctl::Count(1, 5)),
     ], fine),
-    spec("print-fits", "fit_clearance", Does::Answers, "", &[f("nozzle", "print-nozzle", Ctl::Mm(0.1, 2.0))], fine),
+    spec("print-fits", "fit_clearance", Does::Answers, "", &[
+        f("nozzle", "print-nozzle", Ctl::Mm(0.1, 2.0)),
+        f("layer_height", "print-layer", Ctl::Mm(0.04, 1.0)),
+        f("material", "form-material", Ctl::Material),
+        f("correction", "fit-correction", Ctl::Mm(-0.3, 0.5)),
+        f("diameter", "form-bought-round", Ctl::Mm(0.5, 200.0)).auto(),
+    ], fine),
+    spec("print-stack", "tolerance_stack", Does::Answers, "", &[
+        f("sizes", "stack-sizes", Ctl::Chain),
+        f("least", "stack-least", Ctl::Mm(0.0, 100.0)),
+        f("nozzle", "print-nozzle", Ctl::Mm(0.1, 2.0)).more(),
+    ], |_, v| (v.get("sizes").and_then(Value::as_array).map_or(0, Vec::len) < 2).then(|| ("sizes", tr("stack-too-few")))),
     spec("print-gap-between", "measure_gap", Does::Answers, "", &[
         f("a", "form-first", Ctl::Part),
         f("b", "form-second", Ctl::Part),
@@ -387,6 +466,350 @@ pub const SPECS: &[Spec] = &[
         f("print_notes", "form-print-notes", Ctl::LongText).more(),
         f("license", "form-license", Ctl::Text).more(),
     ], fine),
+    spec("add-belt-drive", "add_belt_drive", Does::Adds, "do-add-belt-drive", &[
+        f("kind", "form-belt", Ctl::Choice(&[("gt2", "belt-gt2"), ("htd5m", "belt-htd5m"), ("round", "belt-round")])),
+        f("driver_teeth", "form-driver-teeth", Ctl::Count(12, 150)).when("kind", TOOTHED),
+        f("driven_teeth", "form-driven-teeth", Ctl::Count(12, 150)).when("kind", TOOTHED),
+        f("driver_diameter", "form-driver-wheel", Ctl::Mm(4.0, 300.0)).when("kind", &["round"]),
+        f("driven_diameter", "form-driven-wheel", Ctl::Mm(4.0, 300.0)).when("kind", &["round"]),
+        DISTANCE,
+        ON_SHAFTS,
+        MOVE_SECOND,
+        f("clearance", "form-belt-play", Ctl::Gap(0.0, 0.3)),
+        f("width", "form-belt-width", Ctl::Mm(3.0, 50.0)).more().when("kind", TOOTHED),
+        f("cord", "form-cord", Ctl::Mm(1.0, 12.0)).more().when("kind", &["round"]),
+        BORE.more(),
+        IDLER,
+        f("rims", "form-rims", Ctl::Flag).more().when("kind", TOOTHED),
+        f("printed_belt", "form-printed-belt", Ctl::Flag).more().when("kind", TOOTHED),
+        COLOR,
+    ], belt),
+    spec("add-chain-drive", "add_chain_drive", Does::Adds, "do-add-chain-drive", &[
+        f("chain", "form-chain", Ctl::Choice(&[("25", "chain-25"), ("35", "chain-35")])),
+        f("driver_teeth", "form-driver-teeth", Ctl::Count(9, 120)),
+        f("driven_teeth", "form-driven-teeth", Ctl::Count(9, 120)),
+        DISTANCE,
+        ON_SHAFTS,
+        MOVE_SECOND,
+        f("clearance", "form-chain-play", Ctl::Gap(0.0, 0.4)),
+        BORE.more(),
+        IDLER,
+        COLOR,
+    ], belt),
+    spec("add-cycloidal", "add_cycloidal_drive", Does::Adds, "do-add-reducer", &[
+        f("ratio", "form-reduction", Ctl::Count(5, 60)),
+        f("diameter", "form-housing", Ctl::Mm(25.0, 400.0)),
+        f("discs", "form-discs", Ctl::Count(1, 2)),
+        f("thickness", "form-disc-thickness", Ctl::Mm(2.0, 40.0)),
+        f("clearance", "form-play", Ctl::Gap(0.0, 0.6)),
+        f("assembled", "form-together", Ctl::Flag),
+        BORE.more(),
+        COLOR,
+    ], cycloidal),
+    spec("add-strain-wave", "add_strain_wave_drive", Does::Adds, "do-add-reducer", &[
+        f("ratio", "form-reduction", Ctl::Count(15, 80)),
+        f("diameter", "form-ring-outside", Ctl::Mm(25.0, 400.0)),
+        f("width", "form-tooth-width", Ctl::Mm(3.0, 50.0)),
+        f("wall", "form-cup-wall", Ctl::Mm(0.4, 4.0)),
+        f("clearance", "form-play", Ctl::Gap(0.0, 0.4)),
+        f("assembled", "form-together", Ctl::Flag),
+        BORE.more(),
+        COLOR,
+    ], strain_wave),
+    spec("add-gearbox", "add_gearbox", Does::Adds, "do-add-gearbox", &[
+        f("motor_rpm", "form-motor-rpm", Ctl::Num(1.0, 100_000.0, "")),
+        f("output_rpm", "form-output-rpm", Ctl::Num(0.1, 100_000.0, "")),
+        f("torque", "form-torque", Ctl::Num(0.1, 200.0, "")),
+        f("material", "form-material", Ctl::Material),
+        f("plan", "form-plan", Ctl::Choice(&[("small", "plan-small"), ("few", "plan-few"), ("exact", "plan-exact")])),
+        f("bore", "gear-bore", Ctl::Mm(0.0, 40.0)),
+        COLOR,
+    ], gearbox),
+    spec("add-spring", "design_spring", Does::Adds, "do-add-spring", &[
+        f("kind", "form-spring-kind", Ctl::Choice(&[("coil", "spring-coil"), ("pull", "spring-pull"), ("zigzag", "spring-zigzag"), ("leaf", "spring-leaf")])),
+        SPRING_OF,
+        f("force", "form-force", Ctl::Num(0.1, 5000.0, "unit-force")),
+        f("travel", "form-movement", Ctl::Mm(0.1, 500.0)),
+        f("across", "form-room-across", Ctl::Mm(3.0, 300.0)),
+        f("length", "form-room-along", Ctl::Mm(5.0, 500.0)),
+        f("often", "form-often", Ctl::Choice(&[("once", "often-once"), ("sometimes", "often-sometimes"), ("many", "often-many")])).more(),
+        COLOR,
+    ], |_, v| springy("design_spring", v)),
+    spec("add-coil-spring", "add_coil_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        WIRE,
+        OUTSIDE,
+        f("length", "form-free-length", Ctl::Mm(3.0, 500.0)),
+        TURNS,
+        MOVES,
+        f("top_diameter", "label-top-diameter", Ctl::Mm(2.0, 200.0)).more().auto(),
+        SECTION,
+        WIRE_HEIGHT,
+        f("ends", "form-ends", Ctl::Choice(&[("ground", "ends-ground"), ("closed", "ends-closed")])).more().when("section", &["round"]),
+        f("shown_length", "form-shown-length", Ctl::Mm(1.0, 500.0)).more().auto(),
+        COLOR,
+    ], |_, v| springy("add_coil_spring", v)),
+    spec("add-pull-spring", "add_pull_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        WIRE,
+        OUTSIDE,
+        TURNS,
+        MOVES,
+        SECTION,
+        WIRE_HEIGHT,
+        TURN_GAP,
+        COLOR,
+    ], |_, v| springy("add_pull_spring", v)),
+    spec("add-torsion-spring", "add_torsion_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        WIRE,
+        OUTSIDE,
+        TURNS,
+        f("leg", "form-leg", Ctl::Mm(1.0, 300.0)),
+        TWISTS,
+        SECTION,
+        WIRE_HEIGHT,
+        TURN_GAP,
+        COLOR,
+    ], |_, v| springy("add_torsion_spring", v)),
+    spec("add-clock-spring", "add_clock_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        f("thickness", "form-strip", Ctl::Mm(0.2, 10.0)),
+        f("width", "form-strip-width", Ctl::Mm(0.4, 100.0)),
+        f("diameter", "form-outside", Ctl::Mm(8.0, 300.0)),
+        f("turns", "form-turns", Ctl::Num(1.0, 40.0, "")),
+        TWISTS,
+        f("shaft", "form-shaft", Ctl::Mm(2.0, 50.0)).more(),
+        COLOR,
+    ], |_, v| springy("add_clock_spring", v)),
+    spec("add-leaf-spring", "add_leaf_spring", Does::Adds, "do-add-spring", &[
+        f("kind", "form-spring-kind", Ctl::Choice(&[("single", "spring-leaf"), ("arch", "spring-arch")])),
+        SPRING_OF,
+        f("thickness", "form-strip", Ctl::Mm(0.2, 30.0)),
+        f("length", "form-strip-length", Ctl::Mm(3.0, 500.0)),
+        f("rise", "form-bow-height", Ctl::Mm(0.5, 150.0)).when("kind", &["arch"]),
+        MOVES,
+        f("width", "form-strip-width", Ctl::Mm(0.4, 200.0)).more(),
+        COLOR,
+    ], |_, v| springy("add_leaf_spring", v)),
+    spec("add-disc-spring", "add_disc_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        f("thickness", "form-strip", Ctl::Mm(0.3, 20.0)),
+        f("diameter", "form-outside", Ctl::Mm(6.0, 300.0)),
+        f("hole", "form-hole", Ctl::Mm(1.0, 250.0)),
+        f("rise", "form-cone-height", Ctl::Mm(0.1, 30.0)),
+        f("travel", "form-movement", Ctl::Mm(0.0, 30.0)),
+        COLOR,
+    ], |_, v| springy("add_disc_spring", v)),
+    spec("add-wave-spring", "add_wave_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        f("thickness", "form-strip", Ctl::Mm(0.3, 10.0)),
+        f("diameter", "form-outside", Ctl::Mm(8.0, 300.0)),
+        f("waves", "form-waves", Ctl::Count(3, 12)),
+        f("rise", "form-wave-height", Ctl::Mm(0.3, 50.0)),
+        MOVES,
+        f("rings", "form-rings", Ctl::Count(1, 20)).more(),
+        f("ring", "form-ring-width", Ctl::Mm(0.4, 60.0)).more().auto(),
+        COLOR,
+    ], |_, v| springy("add_wave_spring", v)),
+    spec("add-zigzag-spring", "add_zigzag_spring", Does::Adds, "do-add-spring", &[
+        SPRING_OF,
+        f("thickness", "form-strip", Ctl::Mm(0.2, 20.0)),
+        f("across", "form-across-it", Ctl::Mm(4.0, 300.0)),
+        f("length", "form-free-length", Ctl::Mm(10.0, 500.0)),
+        f("folds", "form-folds", Ctl::Count(1, 40)),
+        MOVES,
+        f("width", "form-strip-width", Ctl::Mm(0.4, 200.0)).more(),
+        COLOR,
+    ], |_, v| springy("add_zigzag_spring", v)),
+    spec("add-snap-hook", "add_snap_hook", Does::Adds, "do-add-snap", &[
+        f("material", "form-material", Ctl::Material),
+        f("length", "form-arm", Ctl::Mm(3.0, 200.0)),
+        f("thickness", "form-arm-thickness", Ctl::Mm(0.4, 20.0)),
+        f("width", "label-width", Ctl::Mm(1.0, 200.0)),
+        f("depth", "form-hook-depth", Ctl::Mm(0.3, 20.0)),
+        f("hold", "form-hook-hold", Ctl::Num(30.0, 90.0, "°")),
+        f("lead", "form-hook-lead", Ctl::Num(15.0, 60.0, "°")).more(),
+        f("taper", "form-hook-taper", Ctl::Flag).more(),
+        f("catch", "form-hook-catch", Ctl::Flag).more(),
+        f("clearance", "form-play", Ctl::Gap(0.05, 1.0)).more().when("catch", &["true"]),
+        COLOR,
+    ], |_, v| springy("add_snap_hook", v)),
+    spec("add-snap-clip", "add_snap_clip", Does::Adds, "do-add-snap", &[
+        f("material", "form-material", Ctl::Material),
+        f("bar", "form-clip-bar", Ctl::Mm(2.0, 200.0)),
+        f("wall", "form-clip-wall", Ctl::Mm(0.4, 30.0)),
+        f("mouth", "form-clip-mouth", Ctl::Mm(1.0, 200.0)),
+        f("width", "label-width", Ctl::Mm(1.0, 200.0)),
+        COLOR,
+    ], |_, v| springy("add_snap_clip", v)),
+    spec("add-living-hinge", "add_living_hinge", Does::Adds, "do-add-hinge", &[
+        f("material", "form-material", Ctl::Material),
+        f("length", "form-fold-length", Ctl::Mm(2.0, 500.0)),
+        f("leaf", "form-leaf", Ctl::Mm(2.0, 300.0)),
+        f("web", "form-web", Ctl::Mm(0.2, 3.0)),
+        f("gap", "form-web-length", Ctl::Mm(0.4, 100.0)),
+        f("angle", "form-fold-angle", Ctl::Num(5.0, 180.0, "°")),
+        f("thickness", "form-leaf-thickness", Ctl::Mm(0.6, 20.0)).more(),
+        COLOR,
+    ], |_, v| springy("add_living_hinge", v)),
+    spec("add-fit-test", "add_fit_test", Does::Adds, "do-add-fit-test", &[COLOR], fine),
+    bought("add-bearing", "do-add-bearing", &[f("component", "form-bearing", Ctl::Component(&["bearing"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-linear-bearing", "do-add-linear-bearing", &[f("component", "form-linear-bearing", Ctl::Component(&["linear_bearing"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-stepper", "do-add-stepper", &[f("component", "form-stepper", Ctl::Component(&["stepper"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-gear-motor", "do-add-gear-motor", &[f("component", "form-gear-motor", Ctl::Component(&["gear_motor"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-servo", "do-add-servo", &[f("component", "form-servo", Ctl::Component(&["servo"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-shaft", "do-add-shaft", &[f("component", "form-shaft-size", Ctl::Component(&["shaft"])), STOCK, MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-lead-screw", "do-add-lead-screw", &[f("component", "form-lead-screw", Ctl::Component(&["lead_screw", "lead_nut"])), STOCK.when("component", &["leadscrew-t8"]), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-magnet", "do-add-magnet", &[f("component", "form-magnet", Ctl::Component(&["magnet"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    bought("add-profile", "do-add-profile", &[f("component", "form-profile", Ctl::Component(&["profile"])), STOCK, MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
+    spec("add-pulley", "add_pulley", Does::Adds, "do-add-pulley", &[
+        f("kind", "form-belt-kind", Ctl::Choice(&[("gt2", "belt-gt2"), ("v", "belt-v"), ("round", "belt-round")])),
+        f("teeth", "gear-teeth", Ctl::Count(12, 200)).when("kind", &["gt2"]),
+        f("diameter", "label-diameter", Ctl::Mm(8.0, 400.0)).when("kind", &["v", "round"]),
+        f("belt_width", "form-belt-width", Ctl::Mm(2.0, 30.0)),
+        SHAFT,
+        SHAFT_FIT,
+        f("flanges", "form-flanges", Ctl::Flag).when("kind", &["gt2"]),
+        SHAFT_SHAPE,
+        SHAFT_FLAT,
+        f("hub", "form-hub-height", Ctl::Mm(0.0, 50.0)).more(),
+        SCREW.more(),
+        f("ease", "form-groove-room", Ctl::Mm(0.0, 0.3)).when("kind", &["gt2"]).more(),
+        COLOR,
+    ], fine),
+    spec("add-belt", "belt_length", Does::Answers, "", &[
+        f("teeth_1", "form-teeth-first", Ctl::Count(8, 400)),
+        f("teeth_2", "form-teeth-second", Ctl::Count(8, 400)),
+        f("centre_distance", "form-shafts-apart", Ctl::Mm(2.0, 5000.0)),
+        f("pitch", "form-belt-pitch", Ctl::Mm(1.0, 20.0)).more(),
+    ], fine),
+    spec("add-knob", "add_knob", Does::Adds, "do-add-knob", &[
+        f("diameter", "label-diameter", Ctl::Mm(8.0, 120.0)),
+        f("height", "label-height", Ctl::Mm(4.0, 100.0)),
+        f("grips", "form-grips", Ctl::Count(0, 40)),
+        f("hold", "form-held-by", Ctl::Choice(&[("nut", "knob-nut"), ("shaft", "knob-shaft")])),
+        SCREW.when("hold", &["nut"]),
+        SHAFT.when("hold", &["shaft"]),
+        SHAFT_FIT.when("hold", &["shaft"]),
+        SHAFT_SHAPE.when("hold", &["shaft"]),
+        SHAFT_FLAT,
+        COLOR,
+    ], grips),
+    spec("add-collar", "add_shaft_collar", Does::Adds, "do-add-collar", &[
+        SHAFT,
+        SHAFT_FIT,
+        f("outer", "form-outer", Ctl::Mm(4.0, 150.0)),
+        f("width", "form-along-shaft", Ctl::Mm(3.0, 100.0)),
+        f("kind", "form-collar-kind", Ctl::Choice(&[("clamp", "collar-clamp"), ("set_screw", "collar-set-screw")])),
+        SCREW,
+        SHAFT_SHAPE,
+        SHAFT_FLAT,
+        COLOR,
+    ], collar),
+    spec("add-coupler", "add_coupler", Does::Adds, "do-add-coupler", &[
+        f("bore_1", "form-shaft-first", Ctl::Mm(1.0, 60.0)),
+        f("bore_2", "form-shaft-second", Ctl::Mm(1.0, 60.0)),
+        SHAFT_FIT,
+        f("outer", "form-outer", Ctl::Mm(6.0, 150.0)),
+        f("length", "label-length", Ctl::Mm(8.0, 300.0)),
+        f("kind", "form-coupler-kind", Ctl::Choice(&[("rigid", "coupler-rigid"), ("flexible", "coupler-flexible")])),
+        SHAFT_SHAPE,
+        SCREW.more(),
+        COLOR,
+    ], coupler),
+    spec("add-hub", "add_hub", Does::Adds, "do-add-hub", &[
+        SHAFT,
+        SHAFT_FIT,
+        f("flange", "form-flange", Ctl::Mm(10.0, 300.0)),
+        f("hub", "form-neck", Ctl::Mm(4.0, 200.0)),
+        f("height", "label-height", Ctl::Mm(4.0, 200.0)),
+        f("screws", "form-screws", Ctl::Count(2, 12)),
+        f("thickness", "form-flange-thick", Ctl::Mm(1.0, 50.0)).more(),
+        SCREW.more(),
+        SHAFT_SHAPE,
+        SHAFT_FLAT,
+        COLOR,
+    ], flange),
+    spec("add-foot", "add_foot", Does::Adds, "do-add-foot", &[
+        f("diameter", "form-sole", Ctl::Mm(6.0, 150.0)),
+        f("height", "label-height", Ctl::Mm(3.0, 100.0)),
+        SCREW,
+        COLOR,
+    ], fine),
+    spec("add-handle", "add_handle", Does::Adds, "do-add-handle", &[
+        f("span", "form-screw-gap", Ctl::Mm(30.0, 400.0)),
+        f("height", "form-stands-out", Ctl::Mm(12.0, 150.0)),
+        f("thickness", "form-bow-thick", Ctl::Mm(3.0, 40.0)),
+        f("width", "form-bow-wide", Ctl::Mm(6.0, 60.0)),
+        SCREW,
+        COLOR,
+    ], bow),
+    spec("add-cable-clip", "add_cable_clip", Does::Adds, "do-add-clip", &[
+        f("cable", "form-cable", Ctl::Mm(1.5, 60.0)),
+        f("width", "label-width", Ctl::Mm(4.0, 60.0)),
+        f("wall", "label-wall", Ctl::Mm(0.8, 8.0)),
+        SCREW,
+        COLOR,
+    ], fine),
+    spec("add-beam", "add_beam", Does::Adds, "do-add-beam", &[
+        f("section", "form-beam-section", Ctl::Choice(&[("i", "section-i"), ("l", "section-l"), ("t", "section-t"), ("u", "section-u"), ("round_tube", "section-round-tube"), ("box", "section-box"), ("solid", "section-solid")])),
+        f("height", "label-height", Ctl::Mm(2.0, 500.0)).when("section", &["i", "l", "t", "u", "box", "solid"]),
+        f("width", "form-width-or-tube", Ctl::Mm(2.0, 500.0)),
+        f("wall", "label-wall", Ctl::Mm(0.4, 100.0)).when("section", &["i", "l", "t", "u", "round_tube", "box"]),
+        f("length", "label-length", Ctl::Mm(5.0, 2000.0)),
+        f("load", "form-load", Ctl::Num(0.1, 20000.0, "unit-force")),
+        f("support", "form-support", Ctl::Choice(&[("both_ends", "support-both"), ("one_end", "support-one")])).more(),
+        f("material", "form-material", Ctl::Material).more(),
+        COLOR,
+    ], fine),
+    spec("add-corner-bracket", "add_corner_bracket", Does::Adds, "do-add-bracket", &[
+        f("profile", "form-profile", Ctl::Component(&["profile"])),
+        f("leg", "form-bracket-leg", Ctl::Mm(10.0, 200.0)).auto(),
+        f("thickness", "gear-thickness", Ctl::Mm(2.0, 20.0)),
+        COLOR,
+    ], fine),
+    spec("add-gusset", "add_gusset", Does::Adds, "do-add-gusset", &[
+        f("first", "form-face-first", Ctl::Point),
+        f("second", "form-face-second", Ctl::Point),
+        f("length", "form-along-first", Ctl::Mm(2.0, 500.0)),
+        f("height", "form-along-second", Ctl::Mm(2.0, 500.0)),
+        f("thickness", "gear-thickness", Ctl::Mm(0.8, 100.0)),
+        f("count", "form-how-many", Ctl::Count(1, 50)),
+        f("spacing", "form-spacing", Ctl::Mm(1.0, 500.0)).more(),
+        f("kind", "form-gusset-kind", Ctl::Choice(&[("straight", "gusset-straight"), ("curved", "gusset-curved")])).more(),
+        f("body", "form-joined-to", Ctl::Part).more().auto(),
+        f("first_way", "form-first-looks", Ctl::Way).more(),
+        f("second_way", "form-second-looks", Ctl::Way).more(),
+        COLOR,
+    ], fine),
+    spec("add-truss", "add_truss_plate", Does::Adds, "do-add-truss", &[
+        f("length", "label-length", Ctl::Mm(20.0, 1000.0)),
+        f("height", "label-height", Ctl::Mm(8.0, 500.0)),
+        f("thickness", "gear-thickness", Ctl::Mm(0.8, 100.0)),
+        f("bar", "form-truss-bar", Ctl::Mm(0.8, 50.0)),
+        f("bays", "form-triangles", Ctl::Count(1, 60)),
+        COLOR,
+    ], fine),
+    spec("add-pattern", "cut_pattern", Does::Changes, "do-cut-pattern", &[
+        f("body", "form-plate", Ctl::Part),
+        f("pattern", "form-pattern", Ctl::Choice(&[("isogrid", "pattern-isogrid"), ("hexagon", "pattern-hexagon")])),
+        f("cell", "form-cell", Ctl::Mm(2.0, 200.0)),
+        f("rib", "form-rib", Ctl::Mm(0.4, 50.0)),
+        f("edge", "form-edge", Ctl::Mm(0.4, 100.0)),
+    ], fine),
+    spec("modify-cut-seat", "cut_seat", Does::Changes, "do-cut-seat", &[
+        f("component", "form-component", Ctl::Part),
+        f("target", "form-into", Ctl::Part),
+        f("clearance", "form-seat-fit", Ctl::GapAround(0.0, 1.0)),
+        f("slit", "form-slit", Ctl::Flag).more(),
+    ], seat),
+    spec("modify-gear-load", "gear_train_info", Does::Answers, "", &[
+        f("gear", "load-gear", Ctl::Gear),
+        f("speed", "load-speed", Ctl::Num(0.1, 100_000.0, "")),
+        f("torque", "load-torque", Ctl::Num(0.1, 1_000_000.0, "")),
+        f("material", "form-material", Ctl::Material),
+    ], gear_load),
 ];
 
 pub fn find(key: &str) -> Option<&'static Spec> {
@@ -400,9 +823,9 @@ pub fn usual(key: &str) -> Value {
         "add-planetary" => json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18, "planets": 3, "thickness": 8, "bore": 3, "rim": 4}),
         "add-cam" => json!({"kind": "harmonic", "base_radius": 12, "lift": 5, "lobes": 1, "thickness": 6, "bore": 5}),
         "add-ratchet" => json!({"teeth": 16, "diameter": 40, "thickness": 6, "bore": 5}),
-        "add-geneva" => json!({"slots": 6, "crank_radius": 15, "thickness": 5, "bore": 3, "clearance": 0.2}),
-        "add-pin-hinge" => json!({"length": 40, "leaf_width": 15, "thickness": 3, "knuckles": 5, "pin_diameter": 3, "clearance": 0.3}),
-        "add-dovetail" => json!({"length": 30, "width": 12, "depth": 5, "angle": 60, "clearance": 0.2}),
+        "add-geneva" => json!({"slots": 6, "crank_radius": 15, "thickness": 5, "bore": 3, "clearance": 0.2, "fit": "slide"}),
+        "add-pin-hinge" => json!({"length": 40, "leaf_width": 15, "thickness": 3, "knuckles": 5, "pin_diameter": 3, "clearance": 0.3, "fit": "print_in_place"}),
+        "add-dovetail" => json!({"length": 30, "width": 12, "depth": 5, "angle": 60, "clearance": 0.2, "fit": "slide"}),
         "add-boss" => json!({"size": "M3", "kind": "self_tap", "wall": 1.6}),
         "add-insert" => json!({"size": "M3", "kind": "heat_set", "wall": 1.6}),
         "add-board-outline" => json!({"path": "", "thickness": 1.6}),
@@ -410,24 +833,196 @@ pub fn usual(key: &str) -> Value {
         "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65, "width": 8, "thickness": 4, "pin_diameter": 3}),
         "add-crank-slider" => json!({"crank": 12, "rod": 50, "width": 8, "thickness": 4, "pin_diameter": 3}),
         "add-cam-follower" => json!({"direction": [1, 0, 0], "length": 30, "width": 6}),
-        "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10], "direction": [0, 1, 0], "clearance": 0.3, "depth": 20}),
+        "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10], "direction": [0, 1, 0], "clearance": 0.3, "fit": "loose", "depth": 20}),
         "add-fan" => json!({"size": 40, "position": [0, 0, 25], "direction": [0, 1, 0], "grille": true, "depth": 20}),
-        "add-spring" => json!({"kind": "leaf", "thickness": 1.2, "width": 8, "length": 40, "material": "petg", "movement": 3, "coil_diameter": 15, "turns": 6}),
+        "add-spring" => json!({"kind": "coil", "material": "petg", "force": 5, "travel": 8, "across": 25, "length": 60, "often": "sometimes"}),
+        "add-coil-spring" => json!({"material": "petg", "wire": 2.4, "diameter": 24, "length": 45, "turns": 6, "travel": 8, "section": "flat", "ends": "ground"}),
+        "add-pull-spring" => json!({"material": "petg", "wire": 2.4, "diameter": 20, "turns": 8, "travel": 8, "section": "flat"}),
+        "add-torsion-spring" => json!({"material": "petg", "wire": 2.4, "diameter": 20, "turns": 5, "leg": 20, "travel": 45, "section": "flat"}),
+        "add-clock-spring" => json!({"material": "petg", "thickness": 1.2, "width": 8, "diameter": 50, "turns": 5, "travel": 180, "shaft": 5}),
+        "add-leaf-spring" => json!({"kind": "single", "material": "petg", "thickness": 1.6, "length": 60, "rise": 8, "travel": 4, "width": 10}),
+        "add-disc-spring" => json!({"material": "petg", "thickness": 1.6, "diameter": 40, "hole": 16, "rise": 1.6, "travel": 1}),
+        "add-wave-spring" => json!({"material": "petg", "thickness": 1.2, "diameter": 40, "waves": 3, "rise": 4, "travel": 4, "rings": 3}),
+        "add-zigzag-spring" => json!({"material": "petg", "thickness": 1.6, "across": 25, "length": 50, "folds": 6, "travel": 6, "width": 8}),
+        "add-snap-hook" => json!({"material": "petg", "length": 20, "thickness": 2, "width": 8, "depth": 1.2, "hold": 90, "lead": 30, "taper": true, "catch": false, "clearance": 0.2, "fit": "slide"}),
+        "add-snap-clip" => json!({"material": "petg", "bar": 10, "wall": 1.6, "mouth": 9.2, "width": 8}),
+        "add-living-hinge" => json!({"material": "pp", "length": 40, "leaf": 20, "web": 0.4, "gap": 4, "angle": 90, "thickness": 2}),
         "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
-        "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "assembled": false}),
+        "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
         "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360}),
         "modify-snap" => json!({"side": "top", "gap": 0, "center": true}),
         "modify-cut-plane" => json!({"normal": [0, 0, 1], "offset": 10}),
-        "modify-cut-clearance" => json!({"clearance": 0.2, "keep_tools": true}),
-        "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
+        "modify-cut-clearance" => json!({"clearance": 0.2, "fit": "slide", "keep_tools": true}),
+        "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "fit": "snug", "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
         "joint-link" => json!({"ratio": 1, "swing": 0, "cycles": 1, "phase": 0}),
-        "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10}),
+        "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10, "material": "pla", "prices": {}}),
+        "print-stack" => json!({"sizes": [{"name": tr("stack-space"), "size": 40}, {"name": tr("answer-part"), "size": -39.5}], "least": 0, "nozzle": 0.4}),
         "print-material" => json!({"process": "", "outdoor": false, "food_contact": false, "max_cost": 5}),
-        "print-fits" => json!({"nozzle": 0.4}),
+        "print-fits" => json!({"nozzle": 0.4, "layer_height": 0.2, "material": "pla", "correction": 0}),
+        "add-fit-test" => json!({}),
+        "add-bearing" => bought_values("bearing-608", "press"),
+        "add-linear-bearing" => bought_values("linear-lm8uu", "snug"),
+        "add-stepper" => bought_values("stepper-nema17-48", "slide"),
+        "add-gear-motor" => bought_values("gearmotor-n20", "slide"),
+        "add-servo" => bought_values("servo-sg90", "slide"),
+        "add-shaft" => bought_values("shaft-8", "slide"),
+        "add-lead-screw" => bought_values("leadscrew-t8", "slide"),
+        "add-magnet" => bought_values("magnet-disc-10x3", "snug"),
+        "add-profile" => bought_values("profile-2020", "slide"),
+        "add-pulley" => json!({"kind": "gt2", "teeth": 20, "diameter": 40, "belt_width": 6, "bore": 5, "bore_kind": "round", "fit": "snug", "clearance": 0.1, "flanges": true, "hub": 7, "screw": "M3", "ease": 0.1}),
+        "add-belt" => json!({"teeth_1": 20, "teeth_2": 60, "centre_distance": 100, "pitch": 2}),
+        "add-knob" => json!({"diameter": 30, "height": 15, "grips": 7, "hold": "nut", "screw": "M5", "bore": 6, "bore_kind": "round", "fit": "snug", "clearance": 0.1}),
+        "add-collar" => json!({"bore": 8, "outer": 20, "width": 10, "kind": "clamp", "screw": "M3", "bore_kind": "round", "fit": "snug", "clearance": 0.1}),
+        "add-coupler" => json!({"bore_1": 5, "bore_2": 8, "outer": 20, "length": 36, "kind": "rigid", "screw": "M3", "bore_kind": "round", "fit": "snug", "clearance": 0.1}),
+        "add-hub" => json!({"bore": 8, "flange": 36, "thickness": 4, "hub": 16, "height": 14, "screws": 4, "screw": "M3", "bore_kind": "round", "fit": "snug", "clearance": 0.1}),
+        "add-foot" => json!({"diameter": 20, "height": 10, "screw": "M4"}),
+        "add-handle" => json!({"span": 90, "height": 32, "thickness": 9, "width": 14, "screw": "M4"}),
+        "add-cable-clip" => json!({"cable": 6, "width": 10, "wall": 2, "screw": "M3"}),
+        "add-corner-bracket" => json!({"profile": "profile-2020", "thickness": 5}),
+        "add-beam" => json!({"section": "i", "height": 20, "width": 15, "wall": 3, "length": 150, "load": 20, "support": "both_ends", "material": "pla"}),
+        "add-gusset" => json!({"first": [10, 0, 0], "first_way": [0, 0, 1], "second": [0, 0, 10], "second_way": [1, 0, 0], "length": 20, "height": 20, "thickness": 3, "count": 1, "spacing": 20, "kind": "straight"}),
+        "add-truss" => json!({"length": 120, "height": 35, "thickness": 4, "bar": 4, "bays": 4}),
+        "add-pattern" => json!({"pattern": "isogrid", "cell": 10, "rib": 2, "edge": 4}),
+        "modify-cut-seat" => json!({"slit": false}),
+        "add-belt-drive" => json!({"kind": "gt2", "driver_teeth": 20, "driven_teeth": 40, "driver_diameter": 20, "driven_diameter": 40, "center_distance": 60, "move_second": false, "clearance": 0.1, "fit": "snug", "width": 6, "cord": 4, "bore": 5, "idler": false, "rims": true, "printed_belt": false}),
+        "add-chain-drive" => json!({"chain": "25", "driver_teeth": 13, "driven_teeth": 26, "center_distance": 80, "move_second": false, "clearance": 0.1, "fit": "snug", "bore": 5, "idler": false}),
+        "add-cycloidal" => json!({"ratio": 11, "diameter": 70, "discs": 2, "thickness": 6, "clearance": 0.2, "fit": "slide", "assembled": true, "bore": 5}),
+        "add-strain-wave" => json!({"ratio": 30, "diameter": 70, "width": 8, "wall": 0.8, "clearance": 0.1, "fit": "snug", "assembled": true, "bore": 5}),
+        "add-gearbox" => json!({"motor_rpm": 3000, "output_rpm": 100, "torque": 0.5, "material": "petg", "plan": "small", "bore": 5}),
+        "modify-gear-load" => json!({"speed": 300, "torque": 400, "material": "pla"}),
         _ => json!({}),
     }
+}
+
+/// A bought part stands on the plate until a wall is clicked, and then
+/// gets its seat with the fit it usually wants.
+fn bought_values(component: &str, fit: &str) -> Value {
+    json!({"component": component, "length": 100, "mount": "plate", "direction": [0, 0, -1], "seat": true, "fit": fit, "clearance": 0.1})
+}
+
+fn held(_: &Document, v: &Values) -> Wrong {
+    let on = |name: &str| v.get(name).and_then(Value::as_bool) == Some(true);
+    let missing = v.get("mount").and_then(Value::as_str) == Some("face") && on("seat") && v.get("body").is_none_or(Value::is_null);
+    missing.then(|| ("body", tr("err-holder")))
+}
+
+fn seat(doc: &Document, v: &Values) -> Wrong {
+    let shape = |name: &str| doc.part(v.get(name)?.as_u64()?).map(|p| &p.shape);
+    let kind = components::seat_kind(shape("component")?);
+    if kind.is_none() {
+        return Some(("component", tr("err-no-seat")));
+    }
+    if matches!(shape("target")?, Shape::Device(_)) {
+        return Some(("target", tr("err-seat-bought")));
+    }
+    if v.get("slit").and_then(Value::as_bool) == Some(true) && kind != Some("linear_bearing") {
+        return Some(("slit", tr("err-slit-only")));
+    }
+    other_part(v, "component", "target")
+}
+
+fn grips(_: &Document, v: &Values) -> Wrong {
+    (1..3).contains(&count(v, "grips")).then(|| ("grips", tr("err-grips")))
+}
+
+fn screw_of(v: &Values) -> Option<gp_kernel::fasteners::FastenerInfo> {
+    MetricSize::parse(v.get("screw")?.as_str()?).ok().map(info)
+}
+
+/// The hole of a part on a shaft, as the kernel makes it.
+fn bore_of(v: &Values, name: &str) -> Option<gp_kernel::printed::Bore> {
+    let flat = v.get("shaft_flat").and_then(Value::as_f64).filter(|_| name == "bore");
+    gp_kernel::printed::Bore::parse(v.get("bore_kind")?.as_str()?, num(v, name), flat, num(v, "clearance")).ok()
+}
+
+/// Enough material around the shaft and beside the screw.
+fn collar(_: &Document, v: &Values) -> Wrong {
+    let clamp = v.get("kind").and_then(Value::as_str) == Some("clamp");
+    let (outer, width) = gp_kernel::printed::collar_least(&bore_of(v, "bore")?, clamp, v.get("screw")?.as_str()?).ok()?;
+    at_least(v, "outer", "form-at-least", outer).or_else(|| at_least(v, "width", "form-at-least", width))
+}
+
+fn coupler(_: &Document, v: &Values) -> Wrong {
+    let bends = v.get("kind").and_then(Value::as_str) == Some("flexible");
+    let (outer, length) = gp_kernel::printed::coupler_least(&bore_of(v, "bore_1")?, &bore_of(v, "bore_2")?, bends, v.get("screw")?.as_str()?).ok()?;
+    at_least(v, "outer", "form-at-least", outer).or_else(|| at_least(v, "length", "form-at-least", length))
+}
+
+/// The legs hold their screws, and the hand goes between them.
+fn bow(_: &Document, v: &Values) -> Wrong {
+    let thin = screw_of(v)?.diameter + 2.4;
+    let thick = num(v, "thickness");
+    at_least(v, "thickness", "form-at-least", thin)
+        .or_else(|| at_least(v, "width", "form-at-least", thin))
+        .or_else(|| at_least(v, "span", "form-at-least", 2.0 * thick + 15.0))
+        .or_else(|| at_least(v, "height", "form-at-least", thick + 15.0))
+}
+
+/// The screw heads lie on the flange beside the neck.
+fn flange(_: &Document, v: &Values) -> Wrong {
+    let head = screw_of(v)?.socket_head_diameter + 1.0;
+    at_least(v, "height", "form-at-least", num(v, "thickness") + 5.0).or_else(|| at_least(v, "flange", "form-at-least", (num(v, "hub") + 2.0 * head + 2.0).ceil()))
+}
+
+/// Refusals with numbers in them: a piece of the kernel's sentence, the
+/// fields it can be about, and what is said instead with those numbers.
+const LIMITS: &[(&str, &[&str], &str)] = &[
+    ("flat of a D shaft", &["shaft_flat"], "err-between"),
+    ("two flats must be less than", &["shaft_flat"], "err-flats"),
+    ("shaft hole leaves too little", &["bore", "bore_1"], "err-bore"),
+    ("the hub has to be at least", &["hub"], "err-hub-low"),
+    ("too small for an", &["diameter"], "err-size-for-screw"),
+    ("needs a foot at least", &["diameter"], "err-size-for-screw"),
+    ("wide outside", &["outer"], "form-at-least"),
+    ("needs a collar at least", &["width"], "form-at-least"),
+    ("coupler has to be at least", &["length"], "form-at-least"),
+    ("flange has to be at least", &["flange"], "form-at-least"),
+    ("do not fit beside each other", &["screws"], "err-screws-crowd"),
+    ("does not fit between the ribs", &["thickness"], "err-bracket-thick"),
+    ("the pulleys would touch", &["centre_distance"], "form-at-least"),
+    ("wall is too thick", &["wall"], "err-wall-section"),
+    ("would run into each other", &["spacing", "count"], "err-gussets-close"),
+    ("look the same way", &["second"], "err-gusset-parallel"),
+    ("form an outer corner", &["second"], "err-gusset-outer"),
+    ("do not touch the part", &["length"], "err-gusset-loose"),
+    ("lie inside the part", &["length"], "err-gusset-inside"),
+    ("this one is bought", &["body", "target"], "err-seat-bought"),
+    ("this is a bought part", &["body"], "err-seat-bought"),
+    ("the bars fill the plate", &["bar"], "err-bars-fill"),
+    ("tens of thousands", &["cell"], "err-cells-many"),
+    ("not a flat plate", &["body"], "err-not-plate"),
+    ("too small for this edge", &["edge"], "err-edge-wide"),
+    ("ribs leave no openings", &["cell"], "err-cell-small"),
+    ("no opening of this size", &["cell"], "err-cell-large"),
+    ("cut the plate apart", &["rib"], "err-rib-thin"),
+    ("does not lie inside this part", &["target", "body"], "err-seat-outside"),
+    ("the cut does not touch", &["target", "body"], "err-seat-outside"),
+    ("so a slit cannot open it", &["slit"], "err-slit-thick"),
+    ("no wall beside the bearing", &["slit"], "err-slit-none"),
+];
+
+/// The numbers in a sentence, without those that belong to a name like M3.
+fn numbers_in(text: &str) -> Vec<f64> {
+    let word = |w: &str| w.trim_matches(|c: char| !c.is_ascii_alphanumeric()).parse::<f64>().ok();
+    text.split_whitespace().filter_map(word).collect()
+}
+
+/// What a limit named by the kernel means for a form.
+fn limits(spec: Option<&Spec>, error: &str) -> Option<(&'static str, String)> {
+    let fields = spec?.fields;
+    let has = |name: &str| fields.iter().find(|f| f.name == name).map(|f| f.name);
+    let found = numbers_in(error);
+    let text = |key: &str| {
+        let list: Vec<&dyn std::fmt::Display> = found.iter().map(|n| n as &dyn std::fmt::Display).collect();
+        trf(key, &list)
+    };
+    // `wall` is 0.8 to 5 mm
+    if let (Some(name), 2, true) = (error.split('`').nth(1).and_then(has), found.len(), error.contains("` is ")) {
+        return Some((name, text("err-between")));
+    }
+    LIMITS.iter().filter(|l| error.contains(l.0)).find_map(|(_, names, key)| Some((names.iter().find_map(|n| has(n))?, text(key))))
 }
 
 /// Refusals of the kernel that only its own work can find: a piece of the
@@ -445,29 +1040,44 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("Edge.Cuts", &["path"], "err-board-outline"),
     ("board file", &["path"], "err-read-file"),
     ("empty", &["points"], "err-points-flat"),
+    ("fits these shafts", &["shafts"], "err-belt-shafts"),
+    ("not parallel", &["shafts"], "err-shafts-parallel"),
+    ("in the same line", &["shafts"], "err-shafts-line"),
+    ("too close together", &["shafts"], "err-shafts-close"),
+    ("at least two different", &["shafts"], "err-shafts-two"),
+    ("no room for an idler", &["idler"], "err-idler-room"),
+    ("inside the loop", &["shafts"], "err-shafts-inside"),
+    ("already driven by the other", &["shafts"], "err-shafts-loop"),
+    ("shaft hole is too wide", &["bore"], "err-bore-shafts"),
 ];
+
+/// The refusal of a change to a part with a lock.
+pub const LOCKED: &str = "a part is locked";
 
 /// What a refusal means for a form: a field and a sentence, or only the
 /// sentence of the kernel.
 pub fn explain(spec: Option<&Spec>, error: &str) -> (&'static str, String) {
+    if error == LOCKED {
+        return ("", tr("why-locked"));
+    }
     for (piece, fields, key) in REFUSALS {
         let field = spec.and_then(|s| fields.iter().find(|name| s.fields.iter().any(|f| f.name == **name)));
         if let (Some(field), true) = (field, error.to_lowercase().contains(&piece.to_lowercase())) {
             return (field, tr(key));
         }
     }
-    ("", trf("form-refused", &[&error]))
+    limits(spec, error).unwrap_or_else(|| ("", trf("form-refused", &[&error])))
 }
 
 /// The first thing that is missing or cannot work.
 pub fn wrong(spec: &Spec, doc: &Document, v: &Values) -> Wrong {
-    for field in spec.fields.iter().filter(|f| !f.auto && f.shown(v)) {
+    for field in spec.fields.iter().filter(|f| !f.auto && spec.shows(f, v)) {
         let value = v.get(field.name);
         let none = value.is_none_or(Value::is_null);
         let empty = value.and_then(Value::as_array).is_none_or(Vec::is_empty);
         let blank = value.and_then(Value::as_str).is_none_or(|s| s.trim().is_empty());
         let say = match field.ctl {
-            Ctl::Part | Ctl::TurningPart if none => "err-choose-part",
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear if none => "err-choose-part",
             Ctl::Parts if empty => "err-choose-parts",
             Ctl::Joint | Ctl::LinkedJoint if none => "err-choose-joint",
             Ctl::File(_) if blank => "err-choose-file",
@@ -537,7 +1147,23 @@ fn planetary(_: &Document, v: &Values) -> Wrong {
             None => Some(("planet_teeth", tr("err-planets-large"))),
         };
     }
+    // A small sun pushes the planets out, and the ring must follow them.
+    let ring = |sun: u32| {
+        let apart = mesh_pair(&gear(sun), &gear(planet)).ok()?.center_distance;
+        gp_kernel::gears::ring_shift_for(&gear(planet), sun + 2 * planet, apart).filter(|x| x.abs() <= 1.2)
+    };
+    if ring(sun).is_none() {
+        let next = (sun + 1..=120).find(|s| (2 * (s + planet)).is_multiple_of(planets) && ring(*s).is_some())?;
+        return say("sun_teeth", "err-planets-ring", f64::from(next));
+    }
     bore_at_most(v, module * (f64::from(sun) - 2.5) - 1.0)
+}
+
+/// The motor sits on a gear that turns others.
+fn gear_load(doc: &Document, v: &Values) -> Wrong {
+    let id = v.get("gear").and_then(Value::as_u64)?;
+    let runs = gp_kernel::gear_loads::drives(doc, id);
+    (!runs).then(|| ("gear", tr("err-gear-alone")))
 }
 
 fn post(_: &Document, v: &Values) -> Wrong {
@@ -648,11 +1274,119 @@ fn crank_slider(_: &Document, v: &Values) -> Wrong {
     bars(v).or_else(|| at_least(v, "rod", "err-rod-short", least))
 }
 
-fn spring(_: &Document, v: &Values) -> Wrong {
-    let least = 1.5 * num(v, "thickness") + 0.1;
-    let coil = v.get("kind").and_then(Value::as_str) == Some("coil");
-    if coil { at_least(v, "coil_diameter", "err-coil-tight", least) } else { None }
+/// The same rules as when it is made. The nozzle is that of the printer,
+/// which is asked for in Print and not here.
+fn springy(tool: &'static str, v: &Values) -> Wrong {
+    thread_local! {
+        /// The last question: a form asks it many times while it is drawn,
+        /// and choosing a spring for a job takes a moment.
+        static LAST: std::cell::RefCell<Option<(&'static str, Values, Option<Problem>)>> = const { std::cell::RefCell::new(None) };
+    }
+    let spec = SPECS.iter().find(|s| s.tool == tool)?;
+    let names = spec.fields.iter().filter(|f| spec.shows(f, v)).map(|f| f.name).chain(["nozzle"]);
+    let args: Values = names.filter_map(|name| Some((name.to_owned(), v.get(name).filter(|x| !x.is_null())?.clone()))).collect();
+    let known = LAST.with_borrow(|last| last.as_ref().filter(|l| l.0 == tool && l.1 == args).map(|l| l.2.clone()));
+    let problem = known.unwrap_or_else(|| {
+        let found = gp_kernel::api::spring_problem(tool, &Value::Object(args.clone()));
+        LAST.with_borrow_mut(|last| *last = Some((tool, args, found.clone())));
+        found
+    })?;
+    Some((problem.field, trf(&format!("err-{}", problem.why), &[&problem.value])))
 }
+
+/// The belt or chain a form asks for.
+fn belt_kind(v: &Values) -> gp_kernel::drives::Kind {
+    use gp_kernel::drives::{ANSI25, ANSI35, GT2, HTD5M, Kind};
+    let named = |name: &str| v.get(name).and_then(Value::as_str);
+    match (named("chain"), named("kind")) {
+        (Some("35"), _) => Kind::Chain(&ANSI35),
+        (Some(_), _) => Kind::Chain(&ANSI25),
+        (_, Some("round")) => Kind::Round(num(v, "cord")),
+        (_, Some("htd5m")) => Kind::Toothed(&HTD5M),
+        _ => Kind::Toothed(&GT2),
+    }
+}
+
+fn belt(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::drives::{Kind, Setup, largest_bore, least_distance};
+    let kind = belt_kind(v);
+    let fields = if matches!(kind, Kind::Round(_)) { ["driver_diameter", "driven_diameter"] } else { ["driver_teeth", "driven_teeth"] };
+    for field in fields {
+        match kind {
+            Kind::Toothed(b) if count(v, field) < b.min_teeth => return say(field, "err-teeth-least", f64::from(b.min_teeth)),
+            Kind::Round(cord) if num(v, field) < up(4.0 * cord) - 1e-6 => return say(field, "err-wheel-small", up(4.0 * cord)),
+            _ => {}
+        }
+    }
+    let sizes = fields.map(|f| num(v, f));
+    let play = num(v, "clearance");
+    if v.get("shafts").and_then(Value::as_array).is_some_and(|s| !s.is_empty()) {
+        return None;
+    }
+    if let Some(wrong) = bore_at_most(v, largest_bore(kind, sizes[0].min(sizes[1]), play)) {
+        return Some(wrong);
+    }
+    let setup = Setup { kind, sizes: sizes.to_vec(), shafts: Vec::new(), fixed: false, idler: false, bores: Vec::new(), width: 6.0, rims: true, play, printed: false };
+    at_least(v, "center_distance", "err-shafts-near", least_distance(&setup).ok()?)
+}
+
+/// The smallest outside that works, when the one asked for does not.
+fn outside(v: &Values, works: impl Fn(f64) -> bool) -> Wrong {
+    let now = num(v, "diameter");
+    if works(now) {
+        return None;
+    }
+    let mut wide = now;
+    while wide < 1200.0 {
+        wide = (wide * 1.03).ceil();
+        if works(wide) {
+            return say("diameter", "err-drive-small", wide);
+        }
+    }
+    Some(("ratio", tr("err-drive-none")))
+}
+
+fn cycloidal(_: &Document, v: &Values) -> Wrong {
+    outside(v, |d| gp_kernel::reducers::Cycloid::plan(count(v, "ratio"), d, count(v, "discs"), num(v, "thickness"), num(v, "bore"), num(v, "clearance")).is_ok())
+}
+
+fn strain_wave(_: &Document, v: &Values) -> Wrong {
+    outside(v, |d| gp_kernel::reducers::plan_cup(count(v, "ratio"), d, num(v, "width"), num(v, "wall"), num(v, "bore"), num(v, "clearance")).is_ok())
+}
+
+fn gearbox(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::reducers::{Wanted, plan_gearbox};
+    let (motor, out) = (num(v, "motor_rpm"), num(v, "output_rpm"));
+    if out > motor {
+        return say("output_rpm", "err-only-slower", down(motor));
+    }
+    if motor / out > 5000.0 {
+        return say("output_rpm", "err-too-slow", up(motor / 5000.0));
+    }
+    let material = gp_kernel::materials::find(v.get("material")?.as_str()?)?;
+    let works = |torque: f64| plan_gearbox(&Wanted { motor_rpm: motor, out_rpm: out, torque, strength: material.tensile_strength_mpa, bore: num(v, "bore"), printer: Default::default() }).is_ok();
+    let torque = num(v, "torque");
+    if works(torque) {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, torque);
+    for _ in 0..12 {
+        let t = (lo + hi) / 2.0;
+        if works(t) { lo = t } else { hi = t }
+    }
+    if lo < 0.1 {
+        return Some(("material", tr("err-torque-none")));
+    }
+    say("torque", "err-torque", down(lo))
+}
+
+/// Whether the printer's nozzle belongs to what this command is told.
+pub fn wants_nozzle(tool: &str) -> bool {
+    SPRINGY.contains(&tool)
+}
+
+/// The springs, snap fits and living hinges.
+const SPRINGY: [&str; 12] = ["design_spring", "add_coil_spring", "add_pull_spring", "add_torsion_spring", "add_clock_spring", "add_leaf_spring", "add_disc_spring", "add_wave_spring", "add_zigzag_spring", "add_snap_hook", "add_snap_clip", "add_living_hinge"];
 
 fn ball(_: &Document, v: &Values) -> Wrong {
     let size = num(v, "diameter");
@@ -670,7 +1404,11 @@ fn ball(_: &Document, v: &Values) -> Wrong {
 /// The parts a field of this kind can be.
 pub fn parts_for(doc: &Document, ctl: Ctl) -> Vec<Id> {
     let turns = |id: Id| doc.joint_of(id).is_some_and(|j| j.kind == gp_kernel::scene::JointKind::Hinge);
-    doc.parts.iter().map(|p| p.id).filter(|id| ctl != Ctl::TurningPart || turns(*id)).collect()
+    doc.parts.iter().map(|p| p.id).filter(|id| match ctl {
+        Ctl::TurningPart => turns(*id),
+        Ctl::Gear => doc.part(*id).is_some_and(|p| matches!(p.shape, gp_kernel::shape::Shape::Gear(_))),
+        _ => true,
+    }).collect()
 }
 
 /// The joints a field of this kind can be.

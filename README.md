@@ -34,7 +34,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Hold Alt while dragging a part or a handle to pull a copy off it; in Edit shape, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
 - Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
 - A right-click ring of eight named commands that keep their directions, so they can be picked without looking.
-- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name.
+- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name. Bearings, motors, servos, shafts, magnets and aluminium profiles stand in the design at their true size, cut their own seats and are counted as things to buy.
 - Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved like in Blender, Fusion or Bambu Studio.
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
@@ -44,10 +44,12 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
+- Belt and chain drives with true tooth forms, the exact distance of the shafts and the belt to buy; cycloidal and strain-wave drives; gearboxes planned from speeds and torque.
+- Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
 - Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
 - Cutting a part in two for printing, drawing sheets as SVG, MP4 recordings.
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
-- Turntable and motion recordings as GIF, exploded views, spring calculations, pockets cut with a fit clearance.
+- Turntable and motion recordings as GIF, exploded views, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.
 - Everything works without a mouse, controls have names for screen readers, and the window can be enlarged to 200 %.
 - Groups of parts that fold, hide, lock and move as one; things added together, such as a gear set, are a group from the start.
@@ -59,12 +61,14 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
 - Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
 - A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and connector openings.
-- A printing-materials table and a quick strength estimate that suggests wall, infill or material changes.
+- A printing-materials table, and a strength check on the real shape: click the faces that are held and pushed, and see stress, bending and idle material in colour. Also a quick estimate by beam formulas.
+- A tolerance stack for sizes that must leave a gap, and a parts list with weights, time and prices that saves as CSV.
 - Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
-- Spur, helical, herringbone, rack, worm and bevel gears. Gear pairs are placed already meshed and linked.
+- Spur, helical, herringbone, ring, rack, worm and bevel gears, with holes for round, D, hex, square and keyed shafts. Gear pairs are placed already meshed and linked.
+- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. The load on the teeth of a train is worked out from the motor.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
-- Export to 3MF, STL, OBJ, GLB and PLY: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. A printability check runs on every part.
+- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. A printability check runs on every part.
 - Split a model into its pieces and lay them out on the print plate in one step.
 - Control from AI assistants over MCP, and from scripts over the command line.
 - Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.

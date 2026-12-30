@@ -8,7 +8,7 @@ use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::{Vec2, Vec3};
 use manifold_rust::manifold::Manifold;
 
-use crate::gears::{GearKind, GearSpec, mesh_pair};
+use crate::gears::{GearKind, GearSpec, mesh_inside, mesh_pair, ring_shift_for};
 use crate::mesh::Solid;
 use crate::{KernelError, Result, positive};
 
@@ -250,20 +250,25 @@ pub fn boss(outer_diameter: f64, height: f64, hole_diameter: f64, hole_depth: f6
 
 /// A planetary gear set with the carrier held still: sun in the middle,
 /// `planets` around it, ring outside. Pieces come in that order; each
-/// piece's `ratio` is its turning per turn of the sun.
-pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, thickness: f64, bore: f64, rim: f64) -> Result<Vec<Piece>> {
+/// piece's `ratio` is its turning per turn of the sun. With them, what each
+/// gear is made from.
+pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, thickness: f64, bore: f64, rim: f64, backlash: f64) -> Result<(Vec<Piece>, Vec<GearSpec>)> {
     if !(2..=8).contains(&planets) {
         return bad("a planetary set has 2 to 8 planets");
     }
-    let ring_teeth = sun_teeth + 2 * planet_teeth;
+    if rim < 0.8 {
+        return bad("the rim around the ring's teeth must be at least 0.8 mm");
+    }
+    let ring_teeth = sun_teeth.saturating_add(planet_teeth.saturating_mul(2));
     if (sun_teeth + ring_teeth) % planets != 0 {
         return bad(format!(
             "these tooth counts cannot be assembled with {planets} evenly spaced planets: sun + ring teeth ({}) must divide by the number of planets",
             sun_teeth + ring_teeth
         ));
     }
-    let spec = |teeth: u32, bore: f64| GearSpec { kind: GearKind::Spur, module, teeth, thickness, bore, ..GearSpec::default() };
+    let spec = |teeth: u32, bore: f64| GearSpec { kind: GearKind::Spur, module, teeth, thickness, bore, backlash, ..GearSpec::default() };
     let (sun, planet) = (spec(sun_teeth, bore), spec(planet_teeth, bore.min(module * f64::from(planet_teeth) * 0.4)));
+    sun.check_hole()?;
     let mesh = mesh_pair(&sun, &planet)?;
     let c = mesh.center_distance;
     // Planets must not touch each other.
@@ -284,73 +289,22 @@ pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, t
         p.ratio = Some(mesh.ratio);
         out.push(p);
     }
-    // The ring's tooth spaces are the teeth of an outside gear of the same
-    // count, made a little larger for running clearance.
-    let cutter = spec(ring_teeth, 0.0);
-    let pitch_radius = cutter.pitch_radius();
     // A small sun is cut with shifted teeth, which pushes the planets out;
-    // the ring follows them.
-    let pushed = (c - module * f64::from(sun_teeth + planet_teeth) / 2.0).max(0.0);
-    let grow = 1.0 + (0.3 + pushed) / pitch_radius;
-    let teeth = cutter.build()?.0.scale(Vec3::new(grow, grow, 1.0));
-    let outer = pitch_radius + 1.25 * module + positive("rim", rim)?;
-    let body = pull(&disc(outer), thickness);
-    let mut ring = piece("Ring gear", Solid::checked(body.difference(&lift(teeth.scale(Vec3::new(1.0, 1.0, 1.5)), -thickness * 0.25)))?);
-    ring.turn_deg = if planet_teeth % 2 == 0 { 180.0 / f64::from(ring_teeth) } else { 0.0 };
+    // the teeth of the ring are moved out with them.
+    let shift = match ring_shift_for(&planet, ring_teeth, c) {
+        Some(x) if x.abs() <= 1.2 => x,
+        _ => return bad("no ring fits around these gears; use a few more teeth on the sun"),
+    };
+    let around = GearSpec { kind: GearKind::Ring { rim: positive("rim", rim)?, smallest_mate: planet_teeth }, shift: Some(shift), ..spec(ring_teeth, 0.0) };
+    let inside = mesh_inside(&planet, &around)?;
+    let mut ring = piece("Ring gear", around.build()?);
+    // The first planet stands on +X, already turned to suit the sun.
+    ring.turn_deg = (inside.phase + mesh.phase * f64::from(planet_teeth) / f64::from(ring_teeth)).to_degrees();
     ring.joint = Some(([0.0; 3], [0.0, 0.0, 1.0], false));
     ring.ratio = Some(-f64::from(sun_teeth) / f64::from(ring_teeth));
     out.push(ring);
-    Ok(out)
-}
-
-/// What a spring does. `kind` is `coil` (round wire, pushed or pulled),
-/// `spiral` (a flat strip wound in a plane, twisted) or `leaf` (a flat
-/// strip held at one end, pushed at the other). Lengths in mm, modulus
-/// and strength in MPa. Returns (rate, stress per unit of load, load
-/// unit, movement unit).
-pub struct SpringAnswer {
-    /// N/mm for coil and leaf, N·mm/degree for a spiral.
-    pub rate: f64,
-    /// Load at the asked-for movement: N, or N·mm for a spiral.
-    pub load: f64,
-    /// Highest stress in the material at that movement, MPa.
-    pub stress: f64,
-    /// Movement at which the stress reaches the material's strength.
-    pub movement_at_yield: f64,
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn spring(kind: &str, modulus: f64, strength: f64, thickness: f64, width: f64, length: f64, coil_diameter: f64, turns: f64, movement: f64) -> Result<SpringAnswer> {
-    let (e, t) = (positive("modulus", modulus)?, positive("thickness", thickness)?);
-    let answer = |rate: f64, stress_per_load: f64| {
-        let load = rate * movement;
-        SpringAnswer { rate, load, stress: load * stress_per_load, movement_at_yield: strength / (rate * stress_per_load) }
-    };
-    Ok(match kind {
-        "coil" => {
-            let (d, n) = (positive("coil_diameter", coil_diameter)?, positive("turns", turns)?);
-            let index = d / t;
-            if index <= 1.5 {
-                return bad("the coil is too tight for its wire: coil_diameter must be more than 1.5 times the wire thickness");
-            }
-            // Shear modulus from Young's modulus, Poisson's ratio 0.35 for plastics.
-            let g = e / 2.7;
-            let wahl = (4.0 * index - 1.0) / (4.0 * index - 4.0) + 0.615 / index;
-            // Shear strength is taken as 0.58 of tensile strength.
-            let mut a = answer(g * t.powi(4) / (8.0 * d.powi(3) * n), 8.0 * d * wahl / (PI * t.powi(3)));
-            a.movement_at_yield *= 0.58;
-            a
-        }
-        "spiral" => {
-            let (b, l) = (positive("width", width)?, positive("length", length)?);
-            answer(e * b * t.powi(3) / (12.0 * l) * PI / 180.0, 6.0 / (b * t * t))
-        }
-        "leaf" => {
-            let (b, l) = (positive("width", width)?, positive("length", length)?);
-            answer(e * b * t.powi(3) / (4.0 * l.powi(3)), 6.0 * l / (b * t * t))
-        }
-        other => return bad(format!("`{other}` is not a spring; use coil, spiral or leaf")),
-    })
+    let specs = std::iter::once(sun).chain(vec![planet; planets as usize]).chain([around]).collect();
+    Ok((out, specs))
 }
 
 #[cfg(test)]
@@ -417,23 +371,25 @@ mod tests {
     }
 
     #[test]
-    fn a_planetary_set_meshes_without_overlap() {
-        let pieces = planetary(1.5, 12, 18, 3, 6.0, 3.0, 4.0).unwrap();
-        assert_eq!(pieces.len(), 5);
-        printable(&pieces);
-        assert!(overlap(&pieces) < 0.05, "gears overlap by {} mm3", overlap(&pieces));
-        assert!((pieces[4].ratio.unwrap() + 12.0 / 48.0).abs() < 1e-12);
-        assert!(planetary(1.5, 12, 18, 4, 6.0, 3.0, 4.0).is_err() || (12 + 48) % 4 == 0);
-        assert!(planetary(1.5, 13, 18, 3, 6.0, 3.0, 4.0).is_err(), "13 + 49 does not divide by 3");
-    }
-
-    #[test]
-    fn spring_formulas_give_textbook_values() {
-        // Steel leaf: E 200 GPa, 20 x 2 mm, 100 mm long, 5 mm movement.
-        let leaf = spring("leaf", 200_000.0, 1000.0, 2.0, 20.0, 100.0, 0.0, 0.0, 5.0).unwrap();
-        assert!((leaf.rate - 8.0).abs() < 1e-9 && (leaf.load - 40.0).abs() < 1e-9 && (leaf.stress - 300.0).abs() < 1e-9);
-        assert!((leaf.movement_at_yield - 5.0 * 1000.0 / 300.0).abs() < 1e-9);
-        let coil = spring("coil", 2700.0, 50.0, 2.0, 0.0, 0.0, 16.0, 5.0, 1.0).unwrap();
-        assert!((coil.rate - 1000.0 * 16.0 / (8.0 * 4096.0 * 5.0)).abs() < 1e-9);
+    fn a_planetary_set_turns_a_whole_tooth_without_overlap() {
+        for (sun, planet, planets, module) in [(12, 18, 3, 1.5), (9, 12, 3, 2.0), (20, 20, 4, 1.0), (30, 15, 5, 1.0), (24, 12, 6, 1.25), (12, 24, 3, 1.0)] {
+            let (mut pieces, _) = planetary(module, sun, planet, planets, 6.0, 3.0, 4.0, 0.1).unwrap();
+            assert_eq!(pieces.len(), planets as usize + 2);
+            printable(&pieces);
+            let ring = f64::from(sun + 2 * planet);
+            assert!((pieces.last().unwrap().ratio.unwrap() + f64::from(sun) / ring).abs() < 1e-12);
+            // The sun through one tooth, every piece following as linked.
+            for _ in 0..7 {
+                assert!(overlap(&pieces) < 1e-6, "{sun}/{planet}: overlap of {} mm3", overlap(&pieces));
+                for p in &mut pieces {
+                    p.turn_deg += 360.0 / f64::from(sun) / 6.0 * p.ratio.unwrap_or(1.0);
+                }
+            }
+            // The teeth are in reach of each other all the same.
+            let (last, first) = (placed(pieces.last().unwrap()), placed(&pieces[1]));
+            let gap = last.min_gap(&first, 5.0);
+            assert!(gap < 0.15, "{sun}/{planet}: the ring is {gap} mm away");
+        }
+        assert!(planetary(1.5, 13, 18, 3, 6.0, 3.0, 4.0, 0.1).is_err(), "13 + 49 does not divide by 3");
     }
 }

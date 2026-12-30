@@ -12,6 +12,7 @@ use std::sync::{Arc, OnceLock};
 use eframe::egui::{self, Align, Layout, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::fasteners::{FastenerKind, FastenerSpec, MetricSize};
+use gp_kernel::fits::{By, Conditions, Fit, FitNote, Kind};
 use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::glam::DVec3;
 use gp_kernel::scene::{Document, Id};
@@ -33,15 +34,20 @@ pub enum Body {
     Gear(GearDialog),
     Fastener(FastenerSpec),
     Board(DeviceDialog),
+    /// The check of strength: a card of its own, in `strength.rs`.
+    Strength,
+    Match(crate::gear_match::Match),
 }
 
 /// Everything needed to do it, on the project or on a copy.
 #[derive(Clone, PartialEq)]
 pub enum Job {
-    Tool(&'static str, Value),
-    Gear { spec: GearSpec, mate: Option<GearSpec>, at: [f64; 3] },
+    /// A tool, what it is told, and the printer its gaps are for.
+    Tool(&'static str, Value, Conditions),
+    Gear { spec: GearSpec, mate: Option<GearSpec>, at: [f64; 3], fit: Option<Fit>, shaft: Option<Fit> },
     Fastener(FastenerSpec, [f64; 3]),
     Board(BoardDo, [f64; 3]),
+    Match(crate::gear_match::Order),
 }
 
 struct Done {
@@ -79,7 +85,7 @@ pub struct Form {
 pub const WHERE: &str = "position";
 
 /// The fonts of this computer, read once for all previews.
-struct Fonts;
+pub(crate) struct Fonts;
 
 fn fonts() -> &'static SystemFonts {
     static FONTS: OnceLock<SystemFonts> = OnceLock::new();
@@ -96,28 +102,51 @@ impl FontProvider for Fonts {
 fn perform(job: &Job, doc: &mut Document) -> Result<Value, String> {
     let before = doc.clone();
     let result = match job {
-        Job::Tool(tool, args) => {
+        Job::Tool(tool, args, printer) => {
             let mut session = gp_kernel::api::Session::new(Box::new(Fonts), fonts().names().map(str::to_owned).collect());
             session.doc = std::mem::take(doc);
+            session.printer = printer.clone();
             let answer = session.call(tool, args);
             *doc = session.doc;
             answer.map_err(|e| e.to_string())
         }
-        Job::Gear { spec, mate: Some(mate), at } => doc.add_gear_pair(spec.clone(), mate.clone(), *at).map(|_| Value::Null).map_err(|e| e.to_string()),
-        Job::Gear { spec, mate: None, at } => {
-            doc.add(Shape::Gear(spec.clone()), Fill::Solid, Transform::at(*at));
-            Ok(Value::Null)
+        Job::Gear { spec, mate, at, fit, shaft } => {
+            let made = match mate {
+                Some(mate) => doc.add_gear_pair(spec.clone(), mate.clone(), *at).map(|(_, both)| both.to_vec()).map_err(|e| e.to_string()),
+                None => Ok(vec![doc.add(Shape::Gear(spec.clone()), Fill::Solid, Transform::at(*at))]),
+            };
+            // A number that is no fit's was typed.
+            let (fit, by) = fit.map_or((Fit::Snug, By::Typed), |f| (f, By::Named));
+            made.map(|ids| {
+                for part in doc.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+                    part.fits.push(FitNote { place: Kind::Teeth.id().into(), fit, gap: spec.backlash / 2.0, by, inside: None });
+                    if let Some(fit) = shaft {
+                        part.fits.push(FitNote { place: Kind::Bore.id().into(), fit: *fit, gap: spec.shaft.clearance, by: By::Named, inside: Some(spec.bore) });
+                    }
+                }
+                Value::Null
+            })
         }
         Job::Fastener(spec, at) => {
-            doc.add(Shape::Fastener(spec.clone()), Fill::Solid, Transform::at(*at));
+            let id = doc.add(Shape::Fastener(spec.clone()), Fill::Solid, Transform::at(*at));
+            if let (FastenerKind::Nut | FastenerKind::Standoff { .. }, Some(part)) = (&spec.kind, doc.part_mut(id)) {
+                part.fits.push(FitNote { place: Kind::Thread.id().into(), fit: Fit::Snug, gap: spec.clearance / 2.0, by: By::Named, inside: None });
+            }
             Ok(Value::Null)
         }
         Job::Board(what, at) => crate::library::do_board(what, *at, doc, &Fonts).map(|warnings| json!({ "warnings": warnings })),
+        Job::Match(order) => crate::gear_match::perform(order, doc, &Fonts),
     };
+    let result = result.and_then(|answer| if locked_changed(&before, doc) { Err(crate::forms_table::LOCKED.into()) } else { Ok(answer) });
     if result.is_err() {
         *doc = before;
     }
     result
+}
+
+/// Whether a part with a lock is not what or where it was.
+fn locked_changed(before: &Document, after: &Document) -> bool {
+    before.parts.iter().filter(|p| p.locked).any(|old| after.part(old.id).is_none_or(|new| new.shape != old.shape || new.transform != old.transform || new.fill != old.fill))
 }
 
 /// Open the form of a command, ready to be used as it is.
@@ -131,15 +160,22 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
     let mut at = [0.0; 3];
     let mut placed = false;
     let body = match thing.map(|t| t.make) {
+        None if key == crate::gear_match::KEY => Body::Match(Default::default()),
         Some(Make::Gear(kind)) => {
             let mut spec = GearSpec { kind, ..Default::default() };
+            spec.backlash = crate::fit_fields::usual_backlash(app, spec.module);
             if matches!(kind, GearKind::Worm { .. }) {
                 spec.teeth = 1;
             }
-            Body::Gear(GearDialog { spec, mate_teeth: 40, pair: kind == GearKind::Spur })
+            if let GearKind::Ring { .. } = kind {
+                spec.teeth = 48;
+            }
+            Body::Gear(GearDialog { spec, mate_teeth: 40, pair: kind == GearKind::Spur, teeth_fit: Some(Fit::Snug), shaft_fit: None })
         }
         Some(Make::Fastener(kind)) => {
-            let spec = crate::library::usual_fastener(kind);
+            let mut spec = crate::library::usual_fastener(kind);
+            // A thread goes on by hand on this printer.
+            spec.clearance = 2.0 * crate::fit_fields::follow(app, Fit::Snug, None, (0.0, 1.0));
             if let FastenerKind::Bolt { length, .. } = spec.kind {
                 // Standing on the plate, tip down, or on the part selected.
                 at[2] = length;
@@ -153,16 +189,25 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
             Body::Fastener(spec)
         }
         Some(Make::Board) => Body::Board(DeviceDialog::default()),
+        _ if key == "print-strength" => {
+            crate::strength::begin(app);
+            Body::Strength
+        }
         _ => {
             let Some(spec) = find(key) else { return };
             let mut values = usual(key).as_object().cloned().unwrap_or_default();
             from_selection(app, spec, &mut values);
             values.extend(given.as_object().cloned().unwrap_or_default());
+            if let Some(top) = crate::components::into_selected(app, spec, &mut values) {
+                at = top;
+                placed = true;
+            }
             Body::Fields(spec, values)
         }
     };
     app.library.open = false;
-    app.form = Some(Form { key, body, at, placed, pick: None, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false });
+    let pick = if let (Body::Fields(spec, _), false) = (&body, placed) { crate::components::first_click(app, spec) } else { None };
+    app.form = Some(Form { key, body, at, placed, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false });
     app.settings.show_right_panel = true;
     if app.settings.dock.slot(Module::Form).collapsed {
         app.settings.dock.toggle_fold(Module::Form);
@@ -179,10 +224,24 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
     for f in spec.fields {
         match f.ctl {
             Ctl::Part if !f.auto => drop(left.next().map(|id| v.insert(f.name.into(), json!(id)))),
+            Ctl::Gear => {
+                // The motor is most likely on the gear that turns the rest.
+                let id = app.selection.iter().copied().find(|id| parts_for(&app.doc, f.ctl).contains(id));
+                let id = id.or_else(|| gp_kernel::gear_train::pairs(&app.doc).first().and_then(|p| gp_kernel::gear_train::train_of(&app.doc, p.driver).first().copied()));
+                id.map(|id| v.insert(f.name.into(), json!(id)));
+            }
             Ctl::TurningPart => {
                 let can = parts_for(&app.doc, f.ctl);
                 let id = app.selection.iter().find(|id| can.contains(id)).or(can.last());
                 id.map(|id| v.insert(f.name.into(), json!(id)));
+            }
+            // Wheels go on what is selected only when those can be shafts.
+            Ctl::Parts if f.name == "shafts" => {
+                if can_be_shafts(&app.doc, &app.selection) {
+                    v.insert(f.name.into(), json!(app.selection));
+                    // Something has to give for a whole belt to fit.
+                    v.insert(if app.selection.len() == 2 { "move_second" } else { "idler" }.into(), json!(true));
+                }
             }
             Ctl::Parts => drop(v.insert(f.name.into(), json!(left.by_ref().collect::<Vec<Id>>()))),
             Ctl::Joint | Ctl::LinkedJoint => {
@@ -205,13 +264,54 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
     let set = match spec.key {
         // The middle of the front wall.
         "add-connector" | "add-fan" => bounds("body").map(|(lo, hi)| ("position", json!(round(DVec3::new((lo.x + hi.x) / 2.0, lo.y, (lo.z + hi.z) / 2.0))))),
+        "modify-cut-seat" => {
+            crate::components::seat_parts(app, v);
+            None
+        }
         "modify-cut-plane" => bounds("part").map(|(lo, hi)| ("offset", json!(round((lo + hi) / 2.0)[2]))),
-        "print-fits" => Some(("nozzle", json!(app.settings.print.nozzle))),
+        "print-stack" => Some(("nozzle", json!(app.settings.print.conditions().nozzle))),
+        "print-parts" => {
+            v.insert("prices".into(), json!(app.settings.prices));
+            Some(("material", json!(app.settings.print.conditions().material)))
+        }
+        "modify-gear-load" => Some(("material", json!(app.settings.print.conditions().material))),
+        _ if crate::forms_table::wants_nozzle(spec.tool) => Some(("nozzle", json!(app.settings.print.nozzle))),
+        "print-fits" => {
+            let c = app.settings.print.conditions();
+            for (name, value) in [("layer_height", json!(c.layer)), ("material", json!(c.material)), ("correction", json!(c.correction))] {
+                v.insert(name.into(), value);
+            }
+            Some(("nozzle", json!(c.nozzle)))
+        }
         _ => None,
     };
     if let Some((name, value)) = set {
         v.insert(name.into(), value);
     }
+}
+
+/// Whether these parts are two or more shafts side by side: each turns on a
+/// hinge or is a cylinder, and they point the same way. A gear sits on a
+/// shaft and is none itself.
+fn can_be_shafts(doc: &gp_kernel::scene::Document, ids: &[Id]) -> bool {
+    if ids.iter().any(|id| doc.part(*id).is_some_and(|p| matches!(p.shape, Shape::Gear(_)))) {
+        return false;
+    }
+    let lines: Option<Vec<(DVec3, DVec3)>> = ids
+        .iter()
+        .map(|id| {
+            let hinge = doc.joint_of(*id).filter(|j| j.kind == gp_kernel::scene::JointKind::Hinge);
+            if let Some(j) = hinge {
+                return Some((DVec3::from_array(j.origin), DVec3::from_array(j.axis).normalize_or(DVec3::Z)));
+            }
+            let part = doc.part(*id)?;
+            let m = part.transform.matrix();
+            matches!(part.shape, gp_kernel::shape::Shape::Cylinder { .. }).then(|| (m.transform_point3(DVec3::ZERO), m.transform_vector3(DVec3::Z).normalize_or(DVec3::Z)))
+        })
+        .collect();
+    let Some(lines) = lines.filter(|l| l.len() > 1) else { return false };
+    let beside = |a: &(DVec3, DVec3), b: &(DVec3, DVec3)| a.1.cross(b.1).length() < 1e-4 && (a.0 - b.0).cross(a.1).length() > 5.0;
+    lines.iter().enumerate().all(|(i, a)| lines[i + 1..].iter().all(|b| beside(a, b)))
 }
 
 /// Where a ball sits in the side of its socket's part that faces the other
@@ -265,12 +365,20 @@ fn ball_outside(app: &App, v: &Values) -> Option<(&'static str, String)> {
 }
 
 impl Form {
+    /// Whether it was just opened and its first field wants the keys.
+    pub fn take_focus(&mut self) -> bool {
+        std::mem::take(&mut self.focus)
+    }
+
     /// Whether it makes new parts that need a place.
     fn has_place(&self) -> bool {
         match &self.body {
             // A follower goes to its cam, a bar follows its points.
-            Body::Fields(s, _) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar"].contains(&s.key),
+            // Wheels go to their shafts.
+            Body::Fields(s, v) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar", "add-gusset"].contains(&s.key) && v.get("shafts").and_then(Value::as_array).is_none_or(Vec::is_empty),
             Body::Board(d) => d.what != crate::library::What::Fit,
+            Body::Strength => false,
+            Body::Match(_) => false,
             _ => true,
         }
     }
@@ -279,6 +387,8 @@ impl Form {
         match &self.body {
             Body::Fields(s, _) => s.does,
             Body::Board(d) if d.what == crate::library::What::Fit => Does::Changes,
+            Body::Strength => Does::Answers,
+            Body::Match(_) => Does::Changes,
             _ => Does::Adds,
         }
     }
@@ -292,6 +402,11 @@ impl Form {
                 Some(_) if d.what == crate::library::What::Fit && app.selection.len() != 1 => Some(("fit", tr("device-fit-hint"))),
                 Some(_) => None,
             },
+            Body::Match(_) => crate::gear_match::wrong(app, self.answer(app)),
+            Body::Gear(d) => {
+                let most = d.spec.widest_hole().min(if d.pairs() { d.mate().widest_hole() } else { f64::INFINITY });
+                (d.spec.bore > most + 1e-6).then(|| ("bore", trf("err-bore", &[&((most * 10.0).floor() / 10.0)])))
+            }
             _ => None,
         }
     }
@@ -300,22 +415,35 @@ impl Form {
         Some(match &self.body {
             Body::Fields(s, v) => {
                 let mut args = Values::new();
-                for f in s.fields.iter().filter(|f| f.shown(v)) {
+                for f in s.fields.iter().filter(|f| s.shows(f, v)) {
                     if let Some(value) = v.get(f.name).filter(|x| !x.is_null() && x.as_str() != Some("")) {
                         args.insert(f.name.into(), value.clone());
                     }
+                    // The kind of fit goes along with its number.
+                    if let (Some(_), Some(fit)) = (f.ctl.gap(), v.get("fit").filter(|x| x.is_string())) {
+                        args.insert("fit".into(), fit.clone());
+                    }
+                }
+                if s.tool == "add_component" {
+                    crate::components::name_it(&mut args);
+                }
+                // The printer's nozzle has no field here: its home is Print.
+                if let (true, Some(nozzle)) = (crate::forms_table::wants_nozzle(s.tool), v.get("nozzle")) {
+                    args.insert("nozzle".into(), nozzle.clone());
                 }
                 if self.has_place() {
                     args.insert(WHERE.into(), json!(self.at));
                 }
-                Job::Tool(s.tool, Value::Object(args))
+                Job::Tool(s.tool, Value::Object(args), app.settings.print.conditions())
             }
             Body::Gear(d) => {
                 let mate = d.pairs().then(|| d.mate());
-                Job::Gear { spec: d.spec.clone(), mate, at: self.at }
+                Job::Gear { spec: d.spec.clone(), mate, at: self.at, fit: d.teeth_fit, shaft: d.shaft_fit.filter(|_| crate::gear_form::has_shaft(&d.spec) && d.spec.bore > 0.0 && !d.spec.shaft.is_plain()) }
             }
             Body::Fastener(s) => Job::Fastener(s.clone(), self.at),
             Body::Board(d) => Job::Board(d.order(app.selection.first().copied())?, self.at),
+            Body::Strength => return None,
+            Body::Match(m) => Job::Match(crate::gear_match::order(app, m)),
         })
     }
 
@@ -323,6 +451,11 @@ impl Form {
     fn current(&self, app: &App) -> Option<&Done> {
         let job = self.job(app)?;
         self.done.as_ref().filter(|d| d.job == job && d.before == app.doc)
+    }
+
+    /// The answer to what is asked now, when it is there.
+    pub fn answer(&self, app: &App) -> Option<&Value> {
+        self.current(app)?.result.as_ref().ok().map(|r| &r.1)
     }
 
     /// Whether the views should show what will come of it.
@@ -344,11 +477,36 @@ pub fn preview(app: &App) -> Option<Preview> {
     form.shown().cloned()
 }
 
+/// A part or a joint that has been deleted is no longer chosen. Done at
+/// once: the next one that is made can get the same number.
+fn forget_gone(doc: &Document, form: &mut Form) {
+    let Body::Fields(spec, v) = &mut form.body else { return };
+    for f in spec.fields {
+        let gone = |id: u64| match f.ctl {
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::Parts => doc.part(id).is_none(),
+            Ctl::Joint | Ctl::LinkedJoint => !doc.joints.iter().any(|j| j.id == id),
+            _ => false,
+        };
+        match v.get_mut(f.name) {
+            Some(Value::Array(ids)) => ids.retain(|id| !id.as_u64().is_some_and(gone)),
+            Some(Value::Number(id)) if id.as_u64().is_some_and(gone) => drop(v.remove(f.name)),
+            _ => {}
+        }
+    }
+}
+
 /// Ask for the result again when something has changed, and take it when it
 /// is there. Called before the parts are drawn.
 pub fn tick(app: &mut App) {
+    if crate::strength::is_open(app) {
+        crate::strength::tick(app);
+        return;
+    }
     let Some(mut form) = app.form.take() else { return };
+    forget_gone(&app.doc, &mut form);
     seat_ball(app, &mut form);
+    follow_printer(app, &mut form);
+    crate::forms_chain::keep_prices(app, &mut form.body, form.done.as_ref().and_then(|d| d.result.as_ref().ok()).map(|r| &r.1));
     if let Some(running) = &form.running {
         match running.try_recv() {
             Ok(done) => {
@@ -424,6 +582,10 @@ fn bring_into_view(app: &mut App, lo: DVec3, hi: DVec3) {
 
 /// Do what the form says. The button and the Enter key both come here.
 pub fn apply(app: &mut App) {
+    if crate::strength::is_open(app) {
+        crate::strength::start(app);
+        return;
+    }
     let Some(form) = app.form.take() else { return };
     let does = form.does();
     let refused = form.wrong(app);
@@ -455,7 +617,8 @@ pub fn apply(app: &mut App) {
     let new: Vec<Id> = app.doc.parts.iter().map(|p| p.id).filter(|id| before.part(*id).is_none()).collect();
     let changed: Vec<Id> = app.doc.parts.iter().filter(|p| before.part(p.id).is_some_and(|old| old != *p)).map(|p| p.id).collect();
     let pick = if new.is_empty() { changed } else { new };
-    if !pick.is_empty() {
+    // Matched gears stay selected in their order.
+    if !pick.is_empty() && !matches!(form.body, Body::Match(_)) {
         app.selection = pick;
     }
     if let Some(joint) = app.doc.joints.iter().find(|j| !before.joints.iter().any(|b| b.id == j.id)) {
@@ -469,6 +632,16 @@ pub fn apply(app: &mut App) {
     match (&form.body, does) {
         (Body::Fields(_, v), Does::Writes) => {
             app.toast(trf("form-written", &[&v.get("folder").and_then(Value::as_str).unwrap_or("")]), ToastKind::Good);
+        }
+        (Body::Match(_), _) => {
+            // Play turns the train by its main gear.
+            let main = answer["report"]["gears"][0]["joint"].as_u64();
+            app.play_joint = main.or(app.play_joint);
+            let count = |status: &str| answer["report"]["gears"].as_array().map_or(0, |g| g.iter().filter(|g| g["status"] == status).count());
+            app.toast(trf("toast-matched", &[&count("matched")]), ToastKind::Good);
+            if count("skipped") > 0 {
+                app.toast(trf("toast-not-matched", &[&count("skipped")]), ToastKind::Info);
+            }
         }
         (Body::Gear(d), _) if d.pairs() => app.toast(tr("toast-gears-added"), ToastKind::Good),
         _ => app.toast(trf("cmd-done", &[&name.trim_end_matches('…')]), ToastKind::Good),
@@ -490,21 +663,41 @@ fn main_way(n: DVec3) -> DVec3 {
 /// corners of the part are of no use.
 pub fn wants_wall(app: &App) -> bool {
     let Some(Form { body: Body::Fields(spec, _), pick: Some(name), .. }) = &app.form else { return false };
+    if *name == WHERE && crate::components::mounted(spec) {
+        return true;
+    }
     spec.fields.iter().any(|f| f.name == *name && f.ctl == Ctl::Point) && (spec.key == "joint-ball" || spec.fields.iter().any(|f| f.name == "body"))
+}
+
+/// Whether the click means a whole face: then it stays where it hit.
+pub fn wants_face(app: &App) -> bool {
+    app.form.as_ref().is_some_and(|f| match (&f.body, f.pick) {
+        (Body::Strength, _) => true,
+        (Body::Fields(spec, _), Some(name)) => spec.fields.iter().any(|f| f.name == name && f.ctl == Ctl::Chain),
+        _ => false,
+    })
 }
 
 /// A click in a view while the form waits for one: a place, a part, or a
 /// wall with the way through it.
 pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>) {
+    if crate::strength::is_open(app) {
+        crate::strength::picked(app, at, part, normal);
+        return;
+    }
     let Some(form) = app.form.as_mut() else { return };
     let Some(name) = form.pick else { return };
     let point = at;
-    let at = |p: DVec3| json!(p.to_array().map(|c| (c * 1000.0).round() / 1000.0));
+    let at = |p: DVec3| json!(p.to_array().map(|c| (c * 1000.0).round() / 1000.0 + 0.0));
     if let Body::Fields(spec, v) = &mut form.body {
         if let Some(field) = spec.fields.iter().find(|f| f.name == name) {
             match (field.ctl, part) {
                 (Ctl::Point, _) => {
                     v.insert(name.into(), at(point));
+                    if spec.key == "add-gusset" {
+                        form.pick = crate::components::gusset_face(v, name, part, normal);
+                        return;
+                    }
                     // On a wall: the way through it, and the part it is in.
                     if let (Some(id), Some(n), true) = (part, normal, spec.fields.iter().any(|f| f.name == "body")) {
                         v.insert("body".into(), json!(id));
@@ -519,9 +712,20 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
                         }
                     }
                 }
-                (Ctl::Part | Ctl::TurningPart, Some(id)) => {
+                (Ctl::Chain, Some(id)) => {
+                    // The first click says where from and which way.
+                    match crate::forms_chain::clicked(v, name, point, normal, app.doc.part(id).map_or("", |p| p.name.as_str())) {
+                        Ok(true) => {}
+                        Ok(false) => return,
+                        Err(why) => {
+                            app.toast(tr(why), ToastKind::Info);
+                            return;
+                        }
+                    }
+                }
+                (Ctl::Part | Ctl::TurningPart | Ctl::Gear, Some(id)) => {
                     if !parts_for(&app.doc, field.ctl).contains(&id) {
-                        app.toast(tr("form-no-hinge"), ToastKind::Info);
+                        app.toast(tr(if field.ctl == Ctl::Gear { "form-no-gear" } else { "form-no-hinge" }), ToastKind::Info);
                         return;
                     }
                     v.insert(name.into(), json!(id));
@@ -536,6 +740,18 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
     if name == WHERE {
         let was = form.at[2];
         form.at = serde_json::from_value(at(point)).unwrap_or(form.at);
+        if let (Body::Fields(spec, v), Some(id), Some(n)) = (&mut form.body, part, normal) {
+            if crate::components::mounted(spec) {
+                crate::components::hold_in(&app.doc, v, id, main_way(n));
+            }
+        }
+        // Beside the parts there is no wall to go into.
+        if let (Body::Fields(spec, v), None) = (&mut form.body, part) {
+            if crate::components::mounted(spec) {
+                v.insert("mount".into(), json!("plate"));
+                v.remove("body");
+            }
+        }
         // A bolt hangs from its head: its height stays its own on the plate.
         if part.is_none() && matches!(form.body, Body::Fastener(_)) {
             form.at[2] = was;
@@ -545,6 +761,14 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
     form.pick = None;
 }
 
+/// What the click that is waited for means.
+fn click_words(form: &Form) -> String {
+    match &form.body {
+        Body::Fields(spec, v) if spec.key == "print-stack" => tr(if v.contains_key(crate::forms_chain::FROM) { "stack-click-second" } else { "stack-click-first" }),
+        _ => tr("form-click"),
+    }
+}
+
 /// The card's heading.
 pub fn title(app: &App) -> String {
     app.form.as_ref().map_or_else(|| tr("panel-form"), |f| tr(f.key).trim_end_matches('…').to_owned())
@@ -552,17 +776,35 @@ pub fn title(app: &App) -> String {
 
 /// The section of the manual about a form.
 fn help(key: &str) -> &'static str {
+    match key {
+        "print-strength" => return "strength",
+        "print-stack" => return "tolerance-stack",
+        _ => {}
+    }
+    if [crate::gear_match::KEY, crate::gear_match::LOAD].contains(&key) {
+        return "gears";
+    }
     match crate::library::group_of(key) {
         Some("library-gears") => "gears",
         Some("library-fasteners") => "bolts-nuts-and-threads",
         Some("library-boards") => "boards-displays-and-sensors",
         Some("library-openings") => "electronics-and-enclosures",
+        Some("library-drives") => "belts-chains-and-reducers",
+        Some("library-components") => "components",
+        Some("library-structure") => "structure",
+        _ if key == "modify-cut-seat" => "seats-for-components",
+        _ if ["add-snap-hook", "add-snap-clip", "add-living-hinge"].contains(&key) => "snap-fits-and-living-hinges",
+        Some("library-springs") if key != "add-path-bar" => "springs",
         _ => "forms",
     }
 }
 
 /// The form, in its card.
 pub fn panel(app: &mut App, ui: &mut Ui) {
+    if crate::strength::is_open(app) {
+        crate::strength::panel(app, ui);
+        return;
+    }
     let Some(mut form) = app.form.take() else { return };
     let skin = app.skin.clone();
     let from_library = crate::library::group_of(form.key).is_some();
@@ -577,12 +819,16 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         _ => None,
     };
     let problem = wrong.or(refused);
+    // The gears as they were said last stay on the screen while the next
+    // answer is worked out.
+    let said = if matches!(form.body, Body::Match(_)) { form.done.as_ref().and_then(|d| d.result.as_ref().ok()).map(|r| r.1.clone()) } else { None };
     let hot = form.hot;
     let mut now_hot = "";
     let mut pick = form.pick;
     let mut more = form.more;
+    let mut table = None;
     // The values scroll when the window is low, so that the button is always seen.
-    let room = (ui.clip_rect().height() - 190.0).max(150.0);
+    let room = (ui.clip_rect().height() - 206.0).max(150.0);
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
         // A form asked for by key is filled in by key: start at its first field.
         if ui.is_visible() && std::mem::take(&mut form.focus) && crate::access::by_key(ui.ctx()) {
@@ -591,15 +837,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         match &mut form.body {
             Body::Fields(spec, v) => {
                 crate::forms_pictures::show(ui, &skin, spec.key, v, hot);
-                // A part that has been deleted is no longer chosen.
-                for f in spec.fields.iter().filter(|f| matches!(f.ctl, Ctl::Part | Ctl::TurningPart)) {
-                    if v.get(f.name).and_then(Value::as_u64).is_some_and(|id| app.doc.part(id).is_none()) {
-                        v.remove(f.name);
-                    }
-                }
                 let mut rows = |ui: &mut Ui, v: &mut Values, more: bool| {
                     for f in spec.fields.iter().filter(|f| f.more == more) {
-                        if !f.shown(v) {
+                        if !spec.shows(f, v) {
                             continue;
                         }
                         let say = problem.as_ref().filter(|p| p.0 == f.name).map(|p| p.1.as_str());
@@ -613,7 +853,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 if spec.fields.iter().any(|f| f.more && problem.as_ref().is_some_and(|p| p.0 == f.name)) {
                     more = true;
                 }
-                if spec.fields.iter().any(|f| f.more && f.shown(v)) {
+                if spec.fields.iter().any(|f| f.more && spec.shows(f, v)) {
                     let arrow = if more { icon::CARET_DOWN } else { icon::CARET_RIGHT };
                     if ui.add(egui::Button::new(RichText::new(format!("{arrow}  {}", tr("form-more"))).color(skin.muted)).frame(false)).clicked() {
                         more = !more;
@@ -623,9 +863,13 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                     }
                 }
             }
-            Body::Gear(d) => crate::ui::gear_form(ui, &skin, d),
+            Body::Gear(d) => {
+                crate::gear_form::show(app, ui, d);
+            }
             Body::Fastener(s) => crate::library::fastener_form(ui, s),
             Body::Board(d) => crate::library::board_form(app, ui, d),
+            Body::Strength => {}
+            Body::Match(m) => crate::gear_match::show(app, ui, m, said.as_ref()),
         }
         form.more = more;
         form.hot = now_hot;
@@ -636,11 +880,16 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             form.placed |= before != form.at;
         }
         if let (None, Some(Done { result: Ok((_, answer, _)), .. }), Body::Fields(spec, v)) = (&problem, &form.done, &form.body) {
-            crate::forms_answers::show(ui, &skin, spec, v, answer);
+            if crate::forms_answers::show(ui, &skin, spec, v, answer) {
+                table = Some(crate::forms_answers::sheet(answer));
+            }
         }
         crate::access::follow(ui);
     });
     form.pick = pick;
+    if let Some(text) = table {
+        save_table(app, &text);
+    }
 
     // What is said about no field in particular.
     let has_row = |name: &str| matches!(&form.body, Body::Fields(s, _) if s.fields.iter().any(|f| f.name == name));
@@ -648,7 +897,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         ui.add(egui::Label::new(RichText::new(format!("{}  {say}", icon::INFO)).color(skin.warning).small()).wrap());
     }
     if form.pick.is_some() {
-        ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CROSSHAIR, tr("form-click"))).color(skin.accent_2).small()).wrap());
+        ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CROSSHAIR, click_words(&form))).color(skin.accent_2).small()).wrap());
     }
 
     let label = match &mut form.body {
@@ -657,6 +906,8 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         Body::Gear(_) => "gear-add",
         Body::Fastener(s) => crate::library::fastener_button(s),
         Body::Board(d) => d.what.button(),
+        Body::Strength => "",
+        Body::Match(_) => "do-match-gears",
     };
     if !label.is_empty() || form.running.is_some() {
         ui.add_space(6.0);
@@ -683,6 +934,16 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// Ask where to, and write a table for spreadsheets.
+fn save_table(app: &mut App, text: &str) {
+    let name = format!("{}.csv", app.stem());
+    let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(name).save_file() else { return };
+    match gp_kernel::export::write_atomic(&path, text.as_bytes()) {
+        Ok(()) => app.toast(trf("form-written", &[&path.display()]), ToastKind::Good),
+        Err(e) => app.fail(trf("toast-save-failed", &[&e])),
+    }
+}
+
 /// The ✕ in the card's heading.
 pub fn close_button(app: &mut App, ui: &mut Ui) {
     let x = ui.add(egui::Button::new(icon::X).frame(false)).on_hover_text(tr("form-close"));
@@ -705,7 +966,7 @@ fn close_to_library(app: &mut App) {
 
 /// The name of a value on the left and its control on the right. True while
 /// the pointer is on it.
-fn row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) -> bool {
+pub(crate) fn row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) -> bool {
     let wide = ui.available_width();
     let left = (wide * 0.4).clamp(64.0, 150.0);
     let inner = ui.horizontal_top(|ui| {
@@ -745,7 +1006,7 @@ fn point(ui: &mut Ui, skin: &crate::skin::Skin, at: &mut [f64; 3], name: &'stati
     pick_button(ui, skin, name, pick, "form-pick-place");
 }
 
-fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static str, pick: &mut Option<&'static str>, hint: &str) {
+pub(crate) fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static str, pick: &mut Option<&'static str>, hint: &str) {
     let on = *pick == Some(name);
     let text = RichText::new(icon::CROSSHAIR).color(if on { skin.accent_2 } else { skin.text });
     let button = ui.add(egui::Button::selectable(on, text).frame_when_inactive(true)).on_hover_text(tr(hint));
@@ -796,8 +1057,22 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                     value = json!(n);
                 }
             }
+            Ctl::Component(kinds) => crate::components::chooser(ui, skin, salt, kinds, &mut value),
+            Ctl::Gap(from, to) | Ctl::GapAround(from, to) => {
+                let (mut n, mut fit) = (number, chosen_fit(v));
+                let material = cut_material(&app.doc, v);
+                if matches!(f.ctl, Ctl::GapAround(..)) {
+                    let bought = crate::components::around(&app.doc, v);
+                    crate::fit_fields::gap_around(app, ui, key, &tr(f.label), &mut n, &mut fit, (bought, material.as_deref()), (from, to));
+                } else {
+                    crate::fit_fields::gap(app, ui, key, &tr(f.label), &mut n, &mut fit, material.as_deref(), (from, to));
+                }
+                v.insert("fit".into(), fit.map_or(Value::Null, |f| json!(f.id())));
+                value = json!(n);
+            }
             Ctl::Num(from, to, unit) => {
-                let unit = if f.name == "movement" { if v.get("kind").and_then(Value::as_str) == Some("spiral") { "°" } else { " mm" } } else { unit };
+                // Units that are words are said in the user's language.
+                let unit = &if unit.starts_with("unit-") { format!(" {}", tr(unit)) } else { unit.to_owned() };
                 let mut n = number;
                 if ui.add(crate::number::in_unit(&mut n, unit).speed(((to - from) / 500.0).clamp(0.01, 0.5)).range(from..=to).max_decimals(2).suffix(unit)).changed() {
                     value = json!(n);
@@ -958,7 +1233,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                     value = json!(list);
                 }
             }
-            Ctl::Part | Ctl::TurningPart => {
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear => {
                 let now = value.as_u64();
                 let shown = now.map_or_else(|| tr(if f.auto { "form-none" } else { "form-choose" }), |id| part_name(&app.doc, id));
                 let wide = (ui.available_width() - 44.0).max(70.0);
@@ -980,7 +1255,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 let mut left: Vec<Id> = ids.iter().copied().filter(|id| app.doc.part(*id).is_some()).collect();
                 left.retain(|id| {
                     let name = part_name(&app.doc, *id);
-                    let chip = ui.push_id(id, |ui| ui.button(format!("{name}  {}", icon::X))).inner;
+                    let chip = ui.push_id(id, |ui| ui.add(egui::Button::new(format!("{name}  {}", icon::X)).wrap_mode(egui::TextWrapMode::Extend))).inner;
                     !chip.on_hover_text(tr("form-leave-out")).accessible_name(format!("{}: {name}", tr("form-leave-out"))).clicked()
                 });
                 let others: Vec<Id> = app.selection.iter().copied().filter(|id| Some(*id) != v.get("body").and_then(Value::as_u64)).collect();
@@ -989,6 +1264,9 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 }
                 if left != ids {
                     value = json!(left);
+                }
+                if left.is_empty() && f.auto && app.selection.is_empty() {
+                    ui.label(RichText::new(tr("form-none-selected")).weak());
                 }
             }
             Ctl::Joint | Ctl::LinkedJoint => {
@@ -1013,6 +1291,29 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                     }
                 });
             }
+            Ctl::Chain => {
+                let nozzle = crate::forms_table::num(v, "nozzle");
+                crate::forms_chain::chain(ui, skin, &mut value, nozzle, v.contains_key(crate::forms_chain::FROM), f.name, pick);
+            }
+            Ctl::Prices => crate::forms_chain::prices(app, ui, &mut value, v),
+            Ctl::SpringMaterial => {
+                let now = value.as_str().unwrap_or("").to_owned();
+                let metals = gp_kernel::springs::METALS.map(|m| (m, tr(&format!("metal-{m}"))));
+                let printed = gp_kernel::materials::library().iter().map(|m| (m.id.as_str(), m.name.clone()));
+                let all: Vec<(&str, String)> = printed.chain(metals).collect();
+                let shown = all.iter().find(|m| m.0 == now).map_or(now.clone(), |m| m.1.clone());
+                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                    for (id, name) in &all {
+                        if ui.selectable_label(*id == now, name).clicked() {
+                            value = json!(id);
+                            // Wire that is bought is round; flat wire prints better.
+                            if let Some(section) = v.get_mut("section") {
+                                *section = json!(if gp_kernel::springs::is_metal(id) { "round" } else { "flat" });
+                            }
+                        }
+                    }
+                });
+            }
             Ctl::Folder | Ctl::File(_) => {
                 if ui.button(format!("{}  {}", icon::FOLDER_OPEN, tr("cmd-browse"))).clicked() {
                     let dialog = rfd::FileDialog::new();
@@ -1031,15 +1332,51 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             }
         }
         if v.get(f.name) != Some(&value) && !(value.is_null() && !v.contains_key(f.name)) {
+            if key == "modify-cut-seat" && f.name == "component" {
+                // Another component may want another kind of fit.
+                v.remove("fit");
+            }
             v.insert(f.name.into(), value);
         }
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
-    let over = if f.ctl == Ctl::Point { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
     if let Some(wrong) = wrong {
         ui.add(egui::Label::new(RichText::new(format!("{}  {wrong}", icon::WARNING)).color(skin.warning).small()).wrap());
     }
     over
+}
+
+/// The kind of fit chosen in a form.
+fn chosen_fit(v: &Values) -> Option<Fit> {
+    v.get("fit").and_then(Value::as_str).and_then(|s| Fit::parse(s).ok())
+}
+
+/// The material of the part that a form cuts into.
+fn cut_material(doc: &Document, v: &Values) -> Option<String> {
+    let Some(id) = v.get("body").or_else(|| v.get("socket_part")).or_else(|| v.get("target")) else {
+        // What is made new says it itself.
+        return v.get("material")?.as_str().map(str::to_owned);
+    };
+    let id = id.as_u64()?;
+    doc.part(id)?.material.clone()
+}
+
+/// A chosen fit has the gap of the printer as it is set now.
+fn follow_printer(app: &App, form: &mut Form) {
+    if let Body::Gear(d) = &mut form.body {
+        crate::fit_fields::follow_teeth(app, d);
+    }
+    let Body::Fields(spec, v) = &mut form.body else { return };
+    let Some((f, range)) = spec.fields.iter().find_map(|f| Some((f, f.ctl.gap()?))) else { return };
+    if spec.key == "modify-cut-seat" && !v.contains_key("fit") {
+        crate::components::usual_fit(&app.doc, v);
+    }
+    if let Some(fit) = chosen_fit(v) {
+        let material = cut_material(&app.doc, v);
+        let bought = if matches!(f.ctl, Ctl::GapAround(..)) { crate::components::around(&app.doc, v) } else { None };
+        v.insert(f.name.into(), json!(crate::fit_fields::follow_around(app, fit, bought, material.as_deref(), range)));
+    }
 }
 
 /// A number to start from when one is no longer left to the program: what
@@ -1052,6 +1389,11 @@ fn first_value(name: &str, v: &Values) -> f64 {
         "pin_diameter" => n("crank_radius") / 5.0,
         "stem_diameter" | "stem_length" => n("diameter") / 2.0,
         "max_temp_c" => 60.0,
+        "top_diameter" => n("diameter") * 0.7,
+        "wire_height" => n("wire"),
+        "shown_length" => n("length") - n("travel"),
+        "gap" => 0.5,
+        "ring" => (n("diameter") * 0.1).max(1.2),
         _ => 0.0,
     };
     (first * 10.0).round() / 10.0
@@ -1069,15 +1411,20 @@ fn read_hex(text: &str) -> Option<[u8; 3]> {
 /// The command with this name, if it has a form.
 pub fn known(key: &str) -> Option<&'static str> {
     let own = crate::library::THINGS.iter().map(|t| t.key);
-    own.chain(crate::forms_table::SPECS.iter().map(|s| s.key)).find(|k| *k == key)
+    own.chain(crate::forms_table::SPECS.iter().map(|s| s.key)).chain([crate::gear_match::KEY]).find(|k| *k == key)
 }
 
 /// Change a value of the open form by its name, for scripts and tests.
 pub fn set(app: &mut App, name: &str, value: &str) {
+    if crate::strength::is_open(app) {
+        crate::strength::set(app, name, value);
+        return;
+    }
     let value: Value = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
     match app.form.as_mut().map(|f| &mut f.body) {
         Some(Body::Fields(_, v)) => drop(v.insert(name.into(), value)),
         Some(Body::Gear(d)) if name == "teeth" => d.spec.teeth = value.as_u64().unwrap_or(20) as u32,
+        Some(Body::Match(m)) if name == "ratio" => m.ratio = value.as_f64(),
         Some(Body::Board(d)) => d.picked = value.as_str().map(str::to_owned),
         _ => {}
     }
@@ -1100,6 +1447,8 @@ mod tests {
         }
         let joints: Vec<Id> = app.doc.joints.iter().map(|j| j.id).collect();
         app.run_command("link_joints", json!({"driver": joints[0], "driven": joints[1]})).unwrap();
+        // Two gears that already run together, out of the way.
+        app.run_command("add_gear_pair", json!({"module": 2, "teeth": 16, "mate_teeth": 24, "position": [0, 200, 0]})).unwrap();
         app.selection = ids;
         app.build_parts();
         (app, ctx)
@@ -1118,9 +1467,9 @@ mod tests {
         panic!("the form never got an answer");
     }
 
-    /// Those that need a file or a folder from the disk.
+    /// Those that need a file or a folder from the disk, or a bought part.
     fn needs_file(key: &str) -> bool {
-        ["add-board-outline", "file-publish"].contains(&key)
+        ["add-board-outline", "file-publish", "modify-cut-seat"].contains(&key)
     }
 
     #[test]
@@ -1161,7 +1510,7 @@ mod tests {
                 }
                 // The place of new parts is one more line.
                 let values = usual(spec.key).as_object().cloned().unwrap();
-                let shown = spec.fields.iter().filter(|f| !f.more && f.shown(&values)).count();
+                let shown = spec.fields.iter().filter(|f| !f.more && spec.shows(f, &values)).count();
                 assert!(shown <= 6, "{} shows {shown} fields", spec.key);
             }
         }
@@ -1173,7 +1522,7 @@ mod tests {
     #[test]
     fn every_form_works_as_it_opens_and_is_shown_first() {
         let (mut app, ctx) = app("open");
-        let keys = SPECS.iter().map(|s| s.key).chain(["add-gear", "add-rack", "add-worm", "add-bevel", "add-bolt", "add-nut", "add-washer", "add-standoff"]);
+        let keys = SPECS.iter().map(|s| s.key).chain(["add-gear", "add-ring", "add-rack", "add-worm", "add-worm-wheel", "add-bevel", "add-bolt", "add-nut", "add-washer", "add-standoff"]);
         for key in keys.filter(|k| !needs_file(k)) {
             app.end_frame(&ctx);
             let before = app.doc.clone();
@@ -1208,6 +1557,200 @@ mod tests {
             assert_eq!(app.doc.parts, before.parts, "{key}");
             app.selection = before.parts.iter().map(|p| p.id).collect();
         }
+    }
+
+    #[test]
+    fn a_belt_goes_on_the_selected_shafts_but_not_on_gears() {
+        let (mut app, _ctx) = app("shafts");
+        let all: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
+        for (chosen, on_them) in [(&all[..2], true), (&all[..], false)] {
+            app.selection = chosen.to_vec();
+            open(&mut app, "add-belt-drive");
+            settle(&mut app);
+            let form = app.form.as_ref().unwrap();
+            let Body::Fields(_, v) = &form.body else { panic!("no fields") };
+            assert_eq!(v.get("shafts") == Some(&json!(chosen)), on_them, "{chosen:?}");
+            let done = form.current(&app).unwrap();
+            assert!(done.result.is_ok(), "{:?}", done.result.as_ref().err());
+            close(&mut app);
+        }
+    }
+
+    #[test]
+    fn a_chosen_fit_follows_the_printer_and_a_typed_number_does_not() {
+        let (mut app, _ctx) = app("fits");
+        open(&mut app, "add-box-lid");
+        let gap = |app: &App| match &app.form.as_ref().unwrap().body {
+            Body::Fields(_, v) => (v["clearance"].as_f64().unwrap(), v["fit"].clone()),
+            _ => panic!("no fields"),
+        };
+        settle(&mut app);
+        let (first, fit) = gap(&app);
+        assert!(fit.is_string());
+        app.settings.print.nozzle = 0.8;
+        settle(&mut app);
+        assert!(gap(&app).0 > first);
+        if let Body::Fields(_, v) = &mut app.form.as_mut().unwrap().body {
+            v.insert("clearance".into(), json!(0.33));
+            v.insert("fit".into(), Value::Null);
+        }
+        app.settings.print.nozzle = 0.4;
+        settle(&mut app);
+        assert_eq!(gap(&app).0, 0.33);
+        apply(&mut app);
+        let note = app.doc.parts.iter().flat_map(|p| &p.fits).next().unwrap();
+        assert_eq!((note.gap, note.by), (0.33, By::Typed));
+    }
+
+    #[test]
+    fn a_form_does_not_follow_into_another_project() {
+        let (mut app, _ctx) = app("tabs");
+        app.new_tab(Document::default(), None);
+        app.run_command("add_box", json!({"width": 9, "depth": 9, "height": 9})).unwrap();
+        app.switch_tab(0);
+        for go in [|a: &mut App| a.switch_tab(1), |a: &mut App| a.new_tab(Document::default(), None)] {
+            app.switch_tab(0);
+            app.selection = vec![app.doc.parts[0].id];
+            open(&mut app, "modify-cut-plane");
+            assert!(app.form.is_some());
+            go(&mut app);
+            assert!(app.form.is_none());
+        }
+    }
+
+    #[test]
+    fn a_locked_part_is_not_changed_by_a_form() {
+        let (mut app, _ctx) = app("locked");
+        let id = app.doc.parts[0].id;
+        app.selection = vec![id];
+        app.doc.part_mut(id).unwrap().locked = true;
+        let before = app.doc.clone();
+        open(&mut app, "modify-cut-plane");
+        settle(&mut app);
+        let form = app.form.as_ref().unwrap();
+        assert_eq!(form.current(&app).unwrap().result.as_ref().err().map(String::as_str), Some(crate::forms_table::LOCKED));
+        apply(&mut app);
+        assert!(app.doc == before && app.form.is_some());
+        app.doc.part_mut(id).unwrap().locked = false;
+        settle(&mut app);
+        apply(&mut app);
+        assert!(app.doc != before && app.form.is_none());
+    }
+
+    #[test]
+    fn a_deleted_part_is_forgotten_before_its_number_is_used_again() {
+        let (mut app, _ctx) = app("gone");
+        let id = app.doc.parts[0].id;
+        app.selection = vec![id];
+        open(&mut app, "modify-cut-plane");
+        app.doc.parts.retain(|p| p.id != id);
+        tick(&mut app);
+        let Body::Fields(_, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        assert!(v.get("part").is_none());
+    }
+
+    #[test]
+    fn what_a_form_has_just_made_suits_the_printer_it_was_made_for() {
+        use gp_kernel::fits::{State, report};
+        for (nozzle, module) in [(0.4, 2.0), (0.8, 1.0), (0.8, 3.0), (0.2, 0.5)] {
+            let (mut app, _ctx) = app("suits");
+            app.settings.print.nozzle = nozzle;
+            for key in ["add-gear", "add-planetary", "add-gearbox", "add-strain-wave"] {
+                app.selection.clear();
+                app.doc = Document::default();
+                open(&mut app, key);
+                match &mut app.form.as_mut().unwrap().body {
+                    Body::Gear(d) => (d.spec.module, d.spec.bore) = (module, 0.0),
+                    Body::Fields(_, v) if key == "add-gearbox" => drop(v.insert("torque".into(), json!(20))),
+                    _ => {}
+                }
+                settle(&mut app);
+                apply(&mut app);
+                assert!(app.form.is_none(), "{key}: {:?}", app.toasts.last().map(|t| &t.text));
+                let places = report(&app.doc, None, &app.settings.print.conditions(), &app.fonts);
+                assert!(!places.is_empty(), "{key}");
+                for p in places.iter().filter(|p| p.kind != Kind::Bore) {
+                    assert!(p.state == State::Suits && p.by == By::Named, "{key} with {nozzle}: {p:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bearing_goes_into_the_wall_that_is_clicked_and_gets_its_seat() {
+        let (mut app, ctx) = app("bearing");
+        let block = app.doc.parts[0].id;
+        // With one part selected it goes into the middle of its top.
+        app.selection = vec![block];
+        open(&mut app, "add-bearing");
+        settle(&mut app);
+        let (lo, hi) = app.scene.bounds(&app.doc, Some(&[block])).unwrap();
+        let form = app.form.as_ref().unwrap();
+        assert_eq!(form.at, [(lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, hi.z]);
+        assert_eq!(form.wrong(&app), None);
+        assert!(form.current(&app).unwrap().result.is_ok());
+        close(&mut app);
+
+        // With nothing selected it stands on the plate until a wall is clicked.
+        app.selection.clear();
+        open(&mut app, "add-bearing");
+        settle(&mut app);
+        let Body::Fields(_, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        assert_eq!(v["mount"], "plate");
+        app.form.as_mut().unwrap().pick = Some(WHERE);
+        assert!(wants_wall(&app));
+        let side = app.doc.parts[1].id;
+        picked(&mut app, DVec3::new(47.0, 0.0, 15.0), Some(side), Some(-DVec3::Y));
+        settle(&mut app);
+        let Body::Fields(_, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        assert_eq!((&v["mount"], &v["body"], &v["direction"]), (&json!("face"), &json!(side), &json!([0.0, 1.0, 0.0])));
+        let gap = v["clearance"].as_f64().unwrap();
+        let before = app.doc.clone();
+        apply(&mut app);
+        assert!(app.form.is_none(), "{:?}", app.toasts.last().map(|t| &t.text));
+        // The seat is cut, and what was agreed on is remembered.
+        let part = app.doc.part(side).unwrap();
+        assert_ne!(Some(part), before.part(side));
+        assert_eq!((part.fits.last().unwrap().gap, part.fits.last().unwrap().fit), (gap, Fit::Press));
+        let bearing = app.doc.parts.last().unwrap().id;
+        assert_eq!(app.selection, [bearing]);
+        app.build_parts();
+        app.end_frame(&ctx);
+
+        // A second seat, for the same bearing in the part beside it.
+        assert_eq!(crate::command::why_not(&app, "modify-cut-seat"), None);
+        open(&mut app, "modify-cut-seat");
+        settle(&mut app);
+        let Body::Fields(_, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        assert_eq!((&v["component"], &v["target"], &v["fit"]), (&json!(bearing), &json!(side), &json!("press")));
+        // Nothing is left to cut there, and it is said so.
+        let form = app.form.as_ref().unwrap();
+        let error = form.current(&app).unwrap().result.as_ref().err().unwrap();
+        assert_eq!(explain(find("modify-cut-seat"), error).0, "target");
+    }
+
+    #[test]
+    fn a_gusset_goes_into_the_corner_of_two_clicked_faces() {
+        let (mut app, _) = app("gusset");
+        app.run_command("add_box", json!({"width": 60, "depth": 30, "height": 5, "position": [0, 100, 0]})).unwrap();
+        app.run_command("add_box", json!({"width": 5, "depth": 30, "height": 40, "position": [-27.5, 100, 0]})).unwrap();
+        let ids: Vec<Id> = app.doc.parts.iter().rev().take(2).map(|p| p.id).collect();
+        app.run_command("combine", json!({"operation": "join", "ids": ids})).unwrap();
+        app.build_parts();
+        let corner = app.doc.parts.last().unwrap().id;
+        open(&mut app, "add-gusset");
+        app.form.as_mut().unwrap().pick = Some("first");
+        picked(&mut app, DVec3::new(0.0, 100.0, 5.0), Some(corner), Some(DVec3::Z));
+        assert_eq!(app.form.as_ref().unwrap().pick, Some("second"));
+        picked(&mut app, DVec3::new(-25.0, 100.0, 20.0), Some(corner), Some(DVec3::X));
+        settle(&mut app);
+        let form = app.form.as_ref().unwrap();
+        assert_eq!((form.pick, form.wrong(&app)), (None, None));
+        let count = app.doc.parts.len();
+        apply(&mut app);
+        assert!(app.form.is_none(), "{:?}", app.toasts.last().map(|t| &t.text));
+        assert_eq!(app.doc.parts.len(), count, "it is joined to the part");
+        assert_eq!(app.selection, [corner]);
     }
 
     #[test]
@@ -1318,6 +1861,10 @@ mod tests {
                             refused += 1;
                             let field = spec.fields.iter().find(|f| f.name == name).unwrap_or_else(|| panic!("{}: no field {name}", spec.key));
                             let numbers: Vec<f64> = say.split(|c: char| !c.is_ascii_digit() && c != '.').filter_map(|w| w.trim_end_matches('.').parse().ok()).collect();
+                            if name == "body" && v.contains_key("mount") {
+                                v.insert("mount".into(), json!("plate"));
+                                continue;
+                            }
                             let Some(number) = numbers.first() else { break };
                             if name == "size" {
                                 v.insert("size".into(), json!("M3"));
@@ -1330,9 +1877,9 @@ mod tests {
                         if wrong(spec, &doc, &v).is_some() {
                             continue;
                         }
-                        let args: Values = spec.fields.iter().filter(|f| f.shown(&v)).filter_map(|f| Some((f.name.to_owned(), v.get(f.name)?.clone()))).collect();
+                        let args: Values = spec.fields.iter().filter(|f| spec.shows(f, &v)).filter_map(|f| Some((f.name.to_owned(), v.get(f.name)?.clone()))).collect();
                         let mut doc = doc.clone();
-                        match perform(&Job::Tool(spec.tool, Value::Object(args)), &mut doc) {
+                        match perform(&Job::Tool(spec.tool, Value::Object(args), Conditions::default()), &mut doc) {
                             Ok(_) => made += 1,
                             Err(e) => assert!(!explain(Some(spec), &e).0.is_empty(), "{}: {e} with {v:?}", spec.key),
                         }

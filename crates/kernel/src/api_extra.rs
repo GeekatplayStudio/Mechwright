@@ -119,17 +119,17 @@ impl Session {
     fn printable(&self, args: &Value) -> Result<Vec<Id>> {
         Ok(match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
         })
     }
 
-    fn placed(&self, id: Id) -> Result<Solid> {
+    pub(super) fn placed(&self, id: Id) -> Result<Solid> {
         let part = self.part(id)?;
         Ok(self.solid(part)?.transformed(&self.doc.pose(part)))
     }
 
     /// Take `tool` (in world position) out of a part. Returns the volume removed.
-    fn carve(&mut self, body: Id, tool: &Solid) -> Result<f64> {
+    pub(super) fn carve(&mut self, body: Id, tool: &Solid) -> Result<f64> {
         let pose = self.doc.pose(self.part(body)?);
         let before = self.placed(body)?;
         let after = before.boolean(tool, BoolOp::Subtract)?;
@@ -145,7 +145,7 @@ impl Session {
         Ok(removed)
     }
 
-    fn add_fixed(&mut self, solid: &Solid, pos: [f64; 3], name: Option<String>, color: Option<[u8; 3]>) -> Id {
+    pub(super) fn add_fixed(&mut self, solid: &Solid, pos: [f64; 3], name: Option<String>, color: Option<[u8; 3]>) -> Id {
         let id = self.doc.add(Shape::Fixed(solid.mesh()), Fill::Solid, Transform::at(pos));
         if let Some(part) = self.doc.part_mut(id) {
             if let Some(n) = name {

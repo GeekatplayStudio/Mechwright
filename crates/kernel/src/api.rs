@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::gears::{GearKind, GearSpec, mesh_pair};
+use crate::gears::{GearKind, mesh_pair};
 use crate::mesh::{BoolOp, Solid};
 use crate::profile::Profile;
 use crate::scene::{Document, Id, JointKind, Part, find_clashes};
@@ -22,6 +22,21 @@ use crate::{KernelError, Result, export};
 mod more;
 #[path = "api_extra.rs"]
 mod extra;
+#[path = "api_parts.rs"]
+mod parts;
+#[path = "api_drives.rs"]
+mod drive;
+#[path = "api_springs.rs"]
+mod spring;
+pub use spring::{spring_problem, spring_report};
+#[path = "api_fits.rs"]
+mod fitted;
+#[path = "api_analysis.rs"]
+mod analysis;
+#[path = "api_gears.rs"]
+mod geared;
+pub use geared::{Collision, new_collisions};
+use geared::{GEAR, gear_spec};
 
 /// One callable tool: its name, what it does, and its arguments as a JSON
 /// Schema object.
@@ -46,6 +61,7 @@ fn schema(fields: &[Field]) -> Value {
             "points3" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "description": desc}),
             "pairs" => json!({"type": "array", "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             "calls" => json!({"type": "array", "items": {"type": "object", "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}, "required": ["tool"]}, "description": desc}),
+            "array" => json!({"type": "array", "items": {"type": "object"}, "description": desc}),
             "points" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             t => json!({"type": t, "description": desc}),
         };
@@ -388,11 +404,11 @@ pub fn tools() -> Vec<ToolSpec> {
             ("b", "integer", "Second part id.", true),
             ("search", "number", "Give up beyond this distance, mm. Default 100.", false),
         ]), true),
-        t("export", "Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.", schema(&[
-            ("path", "string", "Absolute path ending in .3mf, .stl, .obj, .glb, .ply or .zip.", true),
+        t("export", "Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up), .ply or .step (other CAD programs: solids with names and colours; curved surfaces become narrow flat faces, except parts that are still a plain cylinder, cone or sphere). A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.", schema(&[
+            ("path", "string", "Absolute path ending in .3mf, .stl, .obj, .glb, .ply, .step or .zip.", true),
             ("ids", "ids", "Part ids. Default: every visible part except stand-in boards. Give one id to export a single part.", false),
             ("separate", "boolean", "Write one file per part next to each other, named after `path` with the part's number and name added. Default false.", false),
-            ("format", "string", "For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb or ply.", false),
+            ("format", "string", "For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb, ply or step.", false),
             ("quads", "boolean", "For a single .obj: write flat neighbouring triangles as four-sided faces, for sculpting and subdivision programs. Default false.", false),
         ]), false),
         t("split_parts", "Prepare a model for printing piece by piece. Every part made of bodies that do not touch becomes one part per body, and then all the parts are laid side by side on the plate, each resting on Z = 0. A part that is split loses its shape history and its joint; the pieces keep its colour and material.", schema(&[
@@ -481,6 +497,13 @@ pub fn tools() -> Vec<ToolSpec> {
     ];
     all.extend(more::tools());
     all.extend(extra::tools());
+    all.extend(parts::tools());
+    all.extend(drive::tools());
+    all.extend(spring::tools());
+    all.extend(fitted::tools());
+    all.extend(analysis::tools());
+    all.extend(geared::tools());
+    all.iter_mut().for_each(fitted::extend);
     // Inputs with a fixed set of values say so, for forms and for checking.
     for spec in &mut all {
         let name = spec.name;
@@ -502,7 +525,6 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("add_fastener", "head") => list("socket_cap hex countersunk pan none"),
         ("add_fastener", "kind") => list("bolt nut washer standoff"),
         ("add_fastener" | "fastener_info", "size") => list("M1.6 M2 M2.5 M3 M4 M5 M6 M8 M10 M12"),
-        ("add_gear" | "add_gear_pair" | "gear_info", "kind") => list("spur helical herringbone rack worm bevel"),
         ("list_elements", "kind") => list("vertex edge face"),
         ("combine", "operation") => list("join cut intersect"),
         ("add_joint", "kind") => list("hinge slider"),
@@ -513,33 +535,21 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("estimate_strength", "axis" | "layer_direction" | "load_dir") | ("snapshot", "cut_axis") => list("x y z"),
         ("estimate_strength", "fixed_end") => list("min max"),
         ("estimate_strength", "load") => list("tension compression cantilever supported"),
-        ("export", "format") => list("3mf stl obj glb ply"),
+        ("export", "format") => list("3mf stl obj glb ply step"),
         ("snapshot", "view") => list("iso front back left right top bottom"),
         ("snap_parts", "side") => list("top bottom left right front back"),
         ("add_cam", "kind") => list("eccentric harmonic snail"),
         ("add_boss", "kind") => list("heat_set self_tap through"),
         ("spring_info", "kind") => list("coil spiral leaf"),
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
-        ("estimate_strength" | "spring_info", "material") => materials().collect(),
+        ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
         ("set_material", "material") => std::iter::once(String::new()).chain(materials()).collect(),
-        _ => Vec::new(),
+        _ => match [parts::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
+            "" => spring::choices(tool, field).unwrap_or_else(|| [fitted::choices(tool, field), geared::choices(tool, field)].concat()),
+            own => list(own),
+        },
     }
 }
-
-const GEAR: [Field; 12] = [
-    ("teeth", "integer", "Number of teeth (number of starts for a worm).", true),
-    ("module", "number", "Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2.", false),
-    ("kind", "string", "spur (default), helical, herringbone, rack, worm or bevel.", false),
-    ("thickness", "number", "Face width along the axis, mm. Default 8.", false),
-    ("bore", "number", "Shaft hole diameter, mm. Default 5; 0 for none.", false),
-    ("pressure_angle", "number", "Degrees. Default 20.", false),
-    ("backlash", "number", "Play between meshing teeth, mm. Default 0.1, good for FDM printing.", false),
-    ("helix_angle", "number", "For helical and herringbone gears, degrees. Default 20.", false),
-    ("length", "number", "For a worm: length along the axis, mm. Default 30.", false),
-    ("diameter_factor", "number", "For a worm: pitch diameter / module. Default 10.", false),
-    ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`.", false),
-    ("flank_points", "integer", "Points per tooth flank. Default 4; more is smoother and heavier.", false),
-];
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -571,6 +581,18 @@ struct GearArgs {
     bevel_mate_teeth: Option<u32>,
     flank_points: Option<u32>,
     mate_teeth: Option<u32>,
+    shaft: Option<String>,
+    shaft_flat: Option<f64>,
+    shaft_clearance: Option<f64>,
+    hub_diameter: Option<f64>,
+    hub_height: Option<f64>,
+    hub_screw: Option<f64>,
+    web: Option<String>,
+    web_count: Option<u32>,
+    rim: Option<f64>,
+    smallest_mate: Option<u32>,
+    starts: Option<u32>,
+    left_hand: Option<bool>,
 }
 
 fn bad(msg: impl Into<String>) -> KernelError {
@@ -595,30 +617,6 @@ fn parse_color(s: &str) -> Result<[u8; 3]> {
     Ok([r, g, b])
 }
 
-fn gear_spec(g: &GearArgs) -> Result<GearSpec> {
-    let d = GearSpec::default();
-    let helix = g.helix_angle.unwrap_or(20.0);
-    let kind = match g.kind.as_deref().unwrap_or("spur") {
-        "spur" => GearKind::Spur,
-        "helical" => GearKind::Helical { helix_deg: helix },
-        "herringbone" => GearKind::Herringbone { helix_deg: helix },
-        "rack" => GearKind::Rack,
-        "worm" => GearKind::Worm { diameter_factor: g.diameter_factor.unwrap_or(10.0), length: g.length.unwrap_or(30.0) },
-        "bevel" => GearKind::Bevel { mate_teeth: g.bevel_mate_teeth.unwrap_or(g.teeth) },
-        other => return Err(bad(format!("unknown gear kind `{other}`; use spur, helical, herringbone, rack, worm or bevel"))),
-    };
-    Ok(GearSpec {
-        kind,
-        module: g.module.unwrap_or(d.module),
-        teeth: g.teeth,
-        pressure_angle_deg: g.pressure_angle.unwrap_or(d.pressure_angle_deg),
-        thickness: g.thickness.unwrap_or(d.thickness),
-        bore: g.bore.unwrap_or(d.bore),
-        backlash: g.backlash.unwrap_or(d.backlash),
-        flank_points: g.flank_points.unwrap_or(d.flank_points),
-    })
-}
-
 fn round(v: f64) -> f64 {
     (v * 1e4).round() / 1e4
 }
@@ -631,6 +629,8 @@ fn r3(v: [f64; 3]) -> [f64; 3] {
 pub struct Session {
     pub doc: Document,
     pub path: Option<PathBuf>,
+    /// The printer and material that kinds of fit are turned into gaps for.
+    pub printer: crate::fits::Conditions,
     fonts: Box<dyn FontProvider + Send>,
     font_names: Vec<String>,
     /// Every call that changed the project since it was new or opened, in
@@ -708,7 +708,7 @@ fn rock_points(size: [f64; 3], seed: u64, roughness: f64, count: u32) -> Vec<[f6
 
 impl Session {
     pub fn new(fonts: Box<dyn FontProvider + Send>, font_names: Vec<String>) -> Self {
-        Self { doc: Document::default(), path: None, fonts, font_names, log: Vec::new(), trace: Vec::new(), undo: Vec::new(), redo: Vec::new(), checkpoints: Vec::new() }
+        Self { doc: Document::default(), path: None, printer: Default::default(), fonts, font_names, log: Vec::new(), trace: Vec::new(), undo: Vec::new(), redo: Vec::new(), checkpoints: Vec::new() }
     }
 
     fn part(&self, id: Id) -> Result<&Part> {
@@ -761,7 +761,7 @@ impl Session {
     /// (stand-in boards left out), with its colour and material.
     pub fn print_parts(&self) -> Result<(Vec<(String, crate::TriMesh)>, Vec<export::Finish>)> {
         let (mut meshes, mut finishes) = (Vec::new(), Vec::new());
-        for part in self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))) {
+        for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
             let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
             if !mesh.report().is_printable() {
                 return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", part.id, part.name)));
@@ -984,7 +984,7 @@ impl Session {
         Ok(out)
     }
 
-    fn dispatch(&mut self, tool: &str, args: &Value) -> Result<Value> {
+    fn dispatch_plain(&mut self, tool: &str, args: &Value) -> Result<Value> {
         let seg = |default: u32| -> Result<u32> { Ok(arg::<u32>(args, "segments")?.unwrap_or(default)) };
         match tool {
             "new_project" => {
@@ -1162,6 +1162,10 @@ impl Session {
                     GearKind::Herringbone { helix_deg } => GearKind::Herringbone { helix_deg: -helix_deg },
                     k => k,
                 };
+                if g.bore.is_none() {
+                    driven.bore = driven.bore.min((driven.widest_hole() * 10.0).floor() / 10.0);
+                }
+                driven.check_hole()?;
                 let m = mesh_pair(&driver, &driven)?;
                 driver.build()?;
                 driven.build()?;
@@ -1185,6 +1189,14 @@ impl Session {
                 if let Some(z) = g.mate_teeth {
                     let mut mate = spec.clone();
                     mate.teeth = z;
+                    if let GearKind::Ring { .. } = spec.kind {
+                        // The other gear runs inside.
+                        mate.kind = GearKind::Spur;
+                        let m = crate::gears::mesh_inside(&mate, &spec)?;
+                        v["ratio"] = json!(round(1.0 / m.ratio));
+                        v["center_distance"] = json!(round(m.center_distance));
+                        return Ok(v);
+                    }
                     if let GearKind::Helical { helix_deg } | GearKind::Herringbone { helix_deg } = &mut mate.kind {
                         *helix_deg = -*helix_deg;
                     }
@@ -1720,7 +1732,7 @@ impl Session {
             "arrange_plate" => {
                 let ids: Vec<Id> = match arg(args, "ids")? {
                     Some(ids) => ids,
-                    None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
                 };
                 let gap = arg::<f64>(args, "gap")?.unwrap_or(5.0).max(0.0);
                 let width = arg::<f64>(args, "plate_width")?.unwrap_or(220.0);
@@ -1843,11 +1855,13 @@ impl Session {
                 let ids = match arg::<Vec<Id>>(args, "ids")? {
                     Some(ids) => ids,
                     // Stand-in boards are for designing around, not for printing.
-                    None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
                 };
                 let (mut meshes, mut colors) = (Vec::new(), Vec::new());
+                let mut exacts = Vec::new();
                 for id in ids {
                     let part = self.part(id)?;
+                    exacts.push(crate::step::exact(part, self.doc.pose(part)));
                     let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
                     if !mesh.report().is_printable() {
                         return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", id, part.name)));
@@ -1866,8 +1880,8 @@ impl Session {
                         return Err(bad("a .zip pack already holds one file per part; leave `separate` out"));
                     }
                     let name = arg::<String>(args, "format")?.unwrap_or_else(|| "3mf".to_string());
-                    let format = export::Format::from_extension(&name).ok_or_else(|| bad(format!("`{name}` is not a format; use 3mf, stl, obj, glb or ply")))?;
-                    export::write_atomic(&path, &export::pack(format, &refs, &colors)?)?;
+                    let format = export::Format::from_extension(&name).ok_or_else(|| bad(format!("`{name}` is not a format; use 3mf, stl, obj, glb, ply or step")))?;
+                    export::write_atomic(&path, &export::pack_bytes(&export::part_files(format, &refs, &colors, &exacts)?)?)?;
                     return Ok(json!({"path": path, "pack_of": format.extension(), "parts": meshes.len(), "triangles": triangles, "units": "mm"}));
                 }
                 if arg::<String>(args, "format")?.is_some() {
@@ -1879,7 +1893,7 @@ impl Session {
                     let mut files = Vec::new();
                     for (i, part) in refs.iter().enumerate() {
                         let file = path.with_file_name(format!("{stem}_{:02}_{}.{ext}", i + 1, export::safe_name(&part.0)));
-                        export::export_colored(&file, std::slice::from_ref(part), &colors[i..=i])?;
+                        export::write_atomic(&file, &export::bytes_exact(export::Format::from_path(&file), std::slice::from_ref(part), &colors[i..=i], &exacts[i..=i])?)?;
                         files.push(file);
                     }
                     return Ok(json!({"files": files, "parts": meshes.len(), "units": "mm"}));
@@ -1892,7 +1906,7 @@ impl Session {
                     export::write_atomic(&path, &bytes)?;
                     return Ok(json!({"path": path, "parts": meshes.len(), "quads": quads, "triangles_left": triangles - 2 * quads, "units": "mm"}));
                 }
-                export::export_colored(&path, &refs, &colors)?;
+                export::write_atomic(&path, &export::bytes_exact(export::Format::from_path(&path), &refs, &colors, &exacts)?)?;
                 Ok(json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
             }
             "check_mesh" => {
@@ -1950,7 +1964,7 @@ impl Session {
                 let (mut rows, mut meshes, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
                 let (mut lo, mut hi, mut volume) = (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN), 0.0);
                 let mut shades = std::collections::BTreeSet::new();
-                for part in self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))) {
+                for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
                     let world = self.solid(part)?.transformed(&self.doc.pose(part));
                     let mesh = world.print_mesh();
                     if !mesh.report().is_printable() {
@@ -2038,7 +2052,7 @@ impl Session {
             "split_parts" => {
                 let ids: Vec<Id> = match arg(args, "ids")? {
                     Some(ids) => ids,
-                    None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
                 };
                 if ids.is_empty() {
                     return Err(KernelError::Empty);
@@ -2078,7 +2092,13 @@ impl Session {
             }
             other => match self.dispatch_more(other, args) {
                 Some(done) => done,
-                None => self.dispatch_extra(other, args).unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
+                None => self
+                    .dispatch_extra(other, args)
+                    .or_else(|| self.dispatch_parts(other, args))
+                    .or_else(|| self.dispatch_drives(other, args))
+                    .or_else(|| self.dispatch_gears(other, args))
+                    .or_else(|| self.dispatch_springs(other, args))
+                    .unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
             },
         }
     }
@@ -2089,7 +2109,7 @@ fn check_export_path(path: &Path) -> Result<bool> {
     match path.extension().and_then(|e| e.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case("zip") => Ok(true),
         Some(ext) if export::Format::from_extension(ext).is_some() => Ok(false),
-        _ => Err(bad("`path` must end in .3mf, .stl, .obj, .glb, .ply or .zip")),
+        _ => Err(bad("`path` must end in .3mf, .stl, .obj, .glb, .ply, .step or .zip")),
     }
 }
 

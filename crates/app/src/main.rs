@@ -7,12 +7,17 @@ mod app;
 mod bambu;
 mod camera;
 mod command;
+mod components;
 mod dock;
 mod edit;
 mod exporting;
+mod fit_fields;
+mod gear_form;
+mod gear_match;
 mod fonts;
 mod forms;
 mod forms_answers;
+mod forms_chain;
 mod forms_pictures;
 mod forms_table;
 mod i18n;
@@ -34,7 +39,9 @@ mod skin;
 #[cfg(test)]
 mod house_rules;
 mod slicers;
+mod springs;
 mod start;
+mod strength;
 mod ui;
 mod typing;
 mod viewport;
@@ -88,6 +95,7 @@ impl eframe::App for App {
         forms::tick(self);
         let options = DrawOptions {
             preview: forms::preview(self),
+            paint: strength::shown(self),
             selection: self.selection.clone(),
             hover: self.hover,
             lit: panels::take_lit(self),
@@ -212,6 +220,8 @@ fn session(project: Option<&str>) -> Result<gp_kernel::api::Session, String> {
     let fonts = fonts::SystemFonts::scan();
     let names = fonts.names().map(str::to_owned).collect();
     let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+    // Kinds of fit mean the gaps of the printer set in the window.
+    session.printer = app::load_settings().print.conditions();
     if let Some(path) = project {
         let path = std::path::absolute(path).map_err(|e| e.to_string())?;
         session.call("open_project", &serde_json::json!({ "path": path })).map_err(|e| e.to_string())?;

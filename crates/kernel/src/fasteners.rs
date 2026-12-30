@@ -709,6 +709,10 @@ pub struct HoleSpec {
     pub simplified: bool,
     /// Facets per turn of thread (8 to 96).
     pub segments: u32,
+    /// Added to the table diameter of a hole a bolt passes through, for
+    /// the printer and material; see `fits`.
+    #[serde(default, skip_serializing_if = "crate::fits::is_zero")]
+    pub oversize: f64,
 }
 
 impl Default for HoleSpec {
@@ -721,6 +725,7 @@ impl Default for HoleSpec {
             clearance: 0.2,
             simplified: false,
             segments: 24,
+            oversize: 0.0,
         }
     }
 }
@@ -733,9 +738,9 @@ impl HoleSpec {
         Ok(match self.kind {
             HoleKind::Threaded if self.simplified => r.tap_drill,
             HoleKind::Threaded => r.d + self.clearance,
-            HoleKind::Clearance(Fit::Close) => r.clearance[0],
-            HoleKind::Clearance(Fit::Normal) => r.clearance[1],
-            HoleKind::Clearance(Fit::Loose) => r.clearance[2],
+            HoleKind::Clearance(Fit::Close) => r.clearance[0] + self.oversize,
+            HoleKind::Clearance(Fit::Normal) => r.clearance[1] + self.oversize,
+            HoleKind::Clearance(Fit::Loose) => r.clearance[2] + self.oversize,
             HoleKind::TapDrill => r.tap_drill,
             HoleKind::HeatSet => self.heat_set()?[0],
             HoleKind::SelfTapping => 0.85 * r.d,
@@ -757,6 +762,9 @@ impl HoleSpec {
     pub fn cutter(&self, length: f64) -> Result<Solid> {
         let length = length_ok("length", length)?;
         let clearance = clearance_ok(self.clearance)?;
+        if !(-2.0..=4.0).contains(&self.oversize) {
+            return Err(invalid("a hole can be made at most 2 mm smaller or 4 mm larger than its table size"));
+        }
         let (depth, through) = match (self.depth, self.kind) {
             (Some(d), _) => (length_ok("depth", d)?, false),
             (None, HoleKind::HeatSet) => {
@@ -844,6 +852,7 @@ pub fn cut_holes_for(bolt: &FastenerSpec, bolt_pose: DMat4, target: &Solid, thre
             clearance: 0.2,
             simplified: bolt.simplified,
             segments: bolt.segments,
+            oversize: 0.0,
         };
         // A little spare depth so the bolt's tip does not bottom out.
         let mut cut = hole.cutter((length + size.pitch()).min(MAX_LENGTH))?.0;

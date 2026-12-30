@@ -66,6 +66,17 @@ pub struct Child {
     pub shape: Shape,
     pub fill: Fill,
     pub transform: Transform,
+    /// The fits of its places, and how it was made: the same as in `Part`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<crate::fits::FitNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<crate::fits::Made>,
+}
+
+impl Child {
+    pub fn new(shape: Shape, fill: Fill, transform: Transform) -> Child {
+        Child { shape, fill, transform, fits: Vec::new(), made: None }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,6 +102,8 @@ pub enum Shape {
     Gear(GearSpec),
     /// A bolt, nut, washer or standoff.
     Fastener(FastenerSpec),
+    /// A spring, printed or bought.
+    Spring(crate::springs::SpringSpec),
     /// The shape to cut out of a part for a screw: only useful as a member
     /// of a group that subtracts it.
     Hole { spec: HoleSpec, length: f64 },
@@ -100,9 +113,14 @@ pub enum Shape {
     /// A finished solid kept as plain triangles, for generated parts too
     /// intricate to be edited point by point.
     Fixed(crate::mesh::TriMesh),
-    /// An electronics board or module from the device library, by id: a
-    /// stand-in to design around, not something to print.
+    /// Something bought, by id: a stand-in to design around, not something to
+    /// print. A board from the device library, a part from the component
+    /// library (see `components`), or a belt or chain, whose id says how it
+    /// runs (see `drives::Strand`).
     Device(String),
+    /// The thin toothed cup of a strain-wave drive, which bends as the drive
+    /// turns.
+    FlexCup(crate::reducers::FlexCup),
     /// A free-form mesh whose points, edges and faces are edited directly.
     /// Any other part becomes one the first time it is edited that way.
     Mesh(crate::edit::EditMesh),
@@ -151,9 +169,11 @@ impl Shape {
             Shape::Text { .. } => "text",
             Shape::Gear(_) => "gear",
             Shape::Fastener(_) => "fastener",
+            Shape::Spring(_) => "spring",
             Shape::Hole { .. } => "hole",
             Shape::Mesh(_) | Shape::Fixed(_) => "mesh",
             Shape::Device(_) => "device",
+            Shape::FlexCup(_) => "flex-cup",
             Shape::Hull { .. } => "hull",
             Shape::Group { .. } => "group",
         }
@@ -218,6 +238,7 @@ impl Shape {
             }
             Shape::Gear(spec) => spec.build()?.0,
             Shape::Fastener(spec) => spec.build()?.0,
+            Shape::Spring(spec) => spec.build()?.0,
             Shape::Hole { spec, length } => spec.cutter(*length)?.0,
             Shape::Mesh(mesh) => mesh.to_solid()?.0,
             Shape::Fixed(mesh) => Solid::from_mesh(mesh)?.0,
@@ -228,7 +249,14 @@ impl Shape {
                 let points: Vec<Vec3> = points.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect();
                 Manifold::hull(&points)
             }
+            Shape::FlexCup(cup) => cup.build()?.0,
             Shape::Device(id) => {
+                if let Some(strand) = crate::drives::Strand::from_id(id) {
+                    return Ok(strand.solid()?.0);
+                }
+                if let Some((component, length)) = crate::components::resolve(id) {
+                    return Ok(component.solid(length)?.0);
+                }
                 let device = crate::devices::find(id).ok_or_else(|| KernelError::InvalidDimension(format!("there is no device called `{id}` in the library")))?;
                 crate::devices::device_solid(device)?.0
             }
@@ -291,9 +319,19 @@ impl Shape {
         })
     }
 
+    /// Bought, not printed: a board, or a spring of metal. Drawn to design
+    /// around, and left out of what goes to the printer.
+    pub fn is_bought(&self) -> bool {
+        match self {
+            Shape::Device(_) => true,
+            Shape::Spring(spec) => spec.bought(),
+            _ => false,
+        }
+    }
+
     /// Whether a wall thickness means anything for this shape.
     pub fn supports_shell(&self) -> bool {
-        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::Group { .. })
+        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Spring(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::FlexCup(_) | Shape::Group { .. })
     }
 }
 

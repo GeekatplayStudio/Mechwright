@@ -3,7 +3,7 @@
 use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::materials;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::forms_table::{Does, Spec, Values, num};
 use crate::i18n::{tr, trf};
@@ -24,13 +24,15 @@ pub struct Answer {
     pub rows: Vec<Vec<String>>,
     /// Said under the table, small.
     pub note: String,
+    /// A second table under a heading of its own.
+    pub more: Option<(String, Vec<String>, Vec<Vec<String>>)>,
 }
 
 impl Answer {
-    fn say(&mut self, text: String) {
+    pub fn say(&mut self, text: String) {
         self.lines.push((None, text));
     }
-    fn judge(&mut self, tone: Tone, text: String) {
+    pub fn judge(&mut self, tone: Tone, text: String) {
         self.lines.push((Some(tone), text));
     }
 }
@@ -60,31 +62,125 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_escapement" => a.say(trf("answer-anchor", &[&short(n(v, "anchor_swing_deg"))])),
         "add_cam_follower" => a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))])),
         "add_geneva" => a.say(trf("answer-geneva", &[&short(360.0 / num(asked, "slots").max(1.0))])),
+        "add_belt_drive" | "add_chain_drive" => belt_answer(&mut a, tool == "add_chain_drive", asked, v),
+        "add_cycloidal_drive" => {
+            a.say(trf("answer-reducer", &[&num(asked, "ratio")]));
+            a.rows = vec![vec![tr("answer-free-turn"), format!("{}°", short(n(v, "backlash_deg")))], vec![tr("label-height"), format!("{} mm", short(n(v, "height_mm")))]];
+            if num(asked, "discs") < 2.0 {
+                a.judge(Tone::Warn, tr("answer-one-disc"));
+            }
+        }
+        "add_strain_wave_drive" => {
+            a.say(trf("answer-reducer", &[&num(asked, "ratio")]));
+            a.rows = vec![vec![tr("answer-teeth-both"), format!("{} / {}", n(v, "cup_teeth"), n(v, "ring_teeth"))], vec![tr("answer-stretch"), format!("{} %", short(n(v, "strain_percent")))]];
+            a.note = tr("answer-strain-note");
+        }
+        "add_gearbox" => {
+            a.head = vec![tr("answer-plan"), tr("answer-stages"), tr("answer-result")];
+            for p in v["plans"].as_array().into_iter().flatten() {
+                let name = p["plan"].as_str().unwrap_or("");
+                let built = v["built"] == p["plan"];
+                let stages: Vec<String> = p["stages"].as_array().into_iter().flatten().map(|s| format!("{}:{} m{}", n(s, "pinion_teeth"), n(s, "wheel_teeth"), short(n(s, "module")))).collect();
+                let size: Vec<String> = p["size_mm"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(|v| format!("{v:.0}")).collect();
+                a.rows.push(vec![
+                    format!("{}{}", if built { "● " } else { "" }, tr(&format!("plan-{name}"))),
+                    stages.join("\n"),
+                    format!("{}\n{} mm\n{}", trf("answer-rpm", &[&short(n(p, "output_rpm"))]), size.join(" × "), trf("answer-arrives", &[&format!("{:.0}", n(p, "efficiency") * 100.0)])),
+                ]);
+                if built {
+                    a.say(trf("answer-motor-torque", &[&short(n(p, "motor_torque_nm"))]));
+                }
+            }
+            a.note = tr("answer-gearbox-note");
+        }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.
         "cut_connector" | "cut_fan_mount" if n(v, "removed_mm3") < 0.01 => a.judge(Tone::Warn, tr("answer-misses")),
-        "spring_info" => {
-            let safety = v["safety_factor"].as_f64().unwrap_or(f64::INFINITY);
-            let spiral = v["kind"] == "spiral";
-            let (tone, key) = if safety < 1.0 { (Tone::Warn, "answer-spring-breaks") } else if safety < 2.0 { (Tone::Warn, "answer-spring-tight") } else { (Tone::Good, "answer-spring-fine") };
-            a.judge(tone, tr(key));
-            let (load, way) = if spiral { ("N·mm", "°") } else { ("N", " mm") };
-            a.rows = vec![
-                vec![tr("answer-force"), format!("{} {load}", short(n(v, "load")))],
-                vec![tr("answer-limit"), format!("{}{way}", short(n(v, "movement_at_limit")))],
-                vec![tr("answer-rate"), format!("{} {load}/{}", short(n(v, "rate")), way.trim())],
-                vec![tr("answer-stress"), format!("{} MPa", short(n(v, "stress_mpa")))],
-            ];
-            a.note = tr("answer-spring-note");
-        }
+        "design_spring" | "add_coil_spring" | "add_pull_spring" | "add_torsion_spring" | "add_clock_spring" | "add_leaf_spring" | "add_disc_spring" | "add_wave_spring" | "add_zigzag_spring" => return crate::springs::spring(v),
+        "add_snap_hook" | "add_snap_clip" | "add_living_hinge" => return crate::springs::snap(v),
         "parts_list" => {
             a.say(trf("answer-weight", &[&short(n(v, "total_weight_g")), &hours(n(v, "print_time_hours"))]));
-            a.head = vec![tr("answer-part"), tr("label-size"), tr("answer-grams")];
+            let costs = &v["costs"];
+            let sum = |v: &Value| v.as_f64().map_or_else(|| "—".to_owned(), |n| money(costs["currency"].as_str().unwrap_or(""), n));
+            let mut of = vec![trf("price-plastic", &[&sum(&costs["plastic"])])];
+            for (name, key) in [("electricity", "price-electricity"), ("bought", "price-bought")] {
+                if n(costs, name) > 0.0 {
+                    of.push(trf(key, &[&sum(&costs[name])]));
+                }
+            }
+            a.say(trf(if costs["typical_prices"] == true { "price-total-typical" } else { "price-total" }, &[&sum(&costs["total"]), &of.join(", ")]));
+            let open: Vec<String> = costs["without_a_price"].as_array().into_iter().flatten().filter_map(Value::as_str)
+                .map(|name| v["to_buy"].as_array().into_iter().flatten().find(|b| b["name"] == name).map_or_else(|| name.to_owned(), |b| to_buy(b).0))
+                .collect();
+            if !open.is_empty() {
+                a.judge(Tone::Warn, trf("price-missing", &[&open.join(", ")]));
+            }
+            a.head = vec![tr("answer-part"), tr("label-size"), tr("answer-grams"), tr("answer-price")];
             for p in v["parts"].as_array().into_iter().flatten() {
                 let size: Vec<String> = p["size"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect();
-                a.rows.push(vec![p["name"].as_str().unwrap_or("").to_owned(), size.join(" × "), short(n(p, "weight_g"))]);
+                a.rows.push(vec![p["name"].as_str().unwrap_or("").to_owned(), size.join(" × "), short(n(p, "weight_g")), sum(&p["cost"])]);
             }
             a.note = tr("answer-weight-note");
+            let rows: Vec<Vec<String>> = v["to_buy"].as_array().into_iter().flatten().map(|b| { let (name, size) = to_buy(b); vec![name, size, n(b, "count").to_string(), sum(&b["cost"])] }).collect();
+            if !rows.is_empty() {
+                a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count"), tr("answer-price")], rows));
+            }
+            if a.rows.is_empty() {
+                // Nothing here is printed: no weight and no time to speak of.
+                a.lines.remove(0);
+                a.head.clear();
+                a.note.clear();
+            }
+        }
+        "belt_length" => {
+            let pitch = n(v, "belt_to_buy") / n(v, "belt_teeth").max(1.0);
+            a.judge(Tone::Good, trf("answer-belt", &[&short(n(v, "belt_to_buy")), &n(v, "belt_teeth")]));
+            a.rows = vec![
+                vec![tr("answer-belt-exact"), format!("{:.1} mm", n(v, "belt_length"))],
+                vec![tr("answer-belt-apart"), format!("{:.2} mm", n(v, "centre_distance"))],
+                vec![tr("answer-belt-mesh"), short(n(v, "teeth_in_mesh"))],
+                vec![tr("answer-belt-turns"), short(n(v, "turns_of_second_per_turn_of_first"))],
+            ];
+            if n(v, "teeth_in_mesh") < 6.0 {
+                a.judge(Tone::Warn, tr("answer-belt-few"));
+            }
+            a.note = trf("answer-belt-note", &[&short(pitch)]);
+        }
+        "add_component" => {
+            if v["accuracy"] != "official-drawing" {
+                a.judge(Tone::Warn, tr("answer-component-measure"));
+            }
+            if let Some(gap) = v["seat"]["gap_per_side"].as_f64() {
+                a.say(trf("answer-seat", &[&crate::fit_fields::mm(gap)]));
+            }
+        }
+        "cut_seat" => {
+            a.say(trf("answer-seat", &[&crate::fit_fields::mm(n(v, "gap_per_side"))]));
+            let sizes = v["sizes_mm"].as_object().into_iter().flatten();
+            a.rows = sizes.map(|(name, size)| vec![tr(&format!("seat-{}", name.replace('_', "-"))), format!("{} mm", short(size.as_f64().unwrap_or(0.0)))]).collect();
+        }
+        "add_pulley" => a.say(trf("answer-pulley", &[&short(n(v, "pitch_diameter"))])),
+        "add_hub" => a.say(trf("answer-hub", &[&short(n(v, "screw_circle"))])),
+        "add_corner_bracket" => a.say(trf("answer-bracket", &[&v["screw"].as_str().unwrap_or("")])),
+        "cut_pattern" => a.say(trf("answer-pattern", &[&n(v, "openings"), &short(n(v, "lighter_percent"))])),
+        "add_beam" => {
+            let carries = v["carries_n"].as_f64().unwrap_or(0.0);
+            let (tone, key) = match v["verdict"].as_str() {
+                Some("ok") => (Tone::Good, "answer-beam-fine"),
+                Some("marginal") => (Tone::Warn, "answer-beam-tight"),
+                _ => (Tone::Warn, "answer-beam-breaks"),
+            };
+            a.judge(tone, trf(key, &[&short(n(v, "load_n")), &short(carries), &short(carries / 9.81)]));
+            a.rows = vec![
+                vec![tr("answer-beam-bends"), format!("{} mm", short(n(v, "deflection_mm")))],
+                vec![tr("answer-beam-stress"), format!("{} MPa", short(n(v, "stress_mpa")))],
+                vec![tr("answer-beam-area"), format!("{} mm²", short(n(v, "area_mm2")))],
+                vec![tr("answer-beam-upright"), format!("{} mm⁴", short(n(v, "ixx_mm4")))],
+                vec![tr("answer-beam-sideways"), format!("{} mm⁴", short(n(v, "iyy_mm4")))],
+                vec![tr("answer-beam-weight"), format!("{} g/m", short(1000.0 * n(v, "weight_kg_per_m")))],
+            ];
+            let way = if asked.get("support").and_then(Value::as_str) == Some("one_end") { "answer-beam-one-end" } else { "answer-beam-both-ends" };
+            a.note = format!("{} {}", trf(way, &[&v["material"].as_str().unwrap_or("")]), trf("answer-beam-note", &[&n(v, "target_safety_factor")]));
         }
         "recommend_material" => {
             let ids: Vec<&str> = v["recommendations"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect();
@@ -109,12 +205,68 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
         }
         "fit_clearance" => {
-            a.head = vec![tr("answer-fit"), tr("answer-each-side"), tr("answer-for")];
+            // With something bought in the hole, its size is the answer.
+            let hole = v["fits"][0].get("hole_diameter_mm").is_some();
+            a.head = vec![tr("answer-fit"), tr("answer-each-side"), tr(if hole { "answer-hole" } else { "answer-for" })];
             for f in v["fits"].as_array().into_iter().flatten() {
                 let id = f["fit"].as_str().unwrap_or("").replace('_', "-");
-                a.rows.push(vec![tr(&format!("fit-{id}")), format!("{} mm", short(n(f, "clearance_per_side_mm"))), tr(&format!("fit-{id}-use"))]);
+                a.rows.push(vec![tr(&format!("fit-{id}")), format!("{} mm", short(n(f, "clearance_per_side_mm"))), if hole { format!("{} mm", short(n(f, "hole_diameter_mm"))) } else { tr(&format!("fit-{id}-use")) }]);
             }
-            a.note = tr("answer-fit-note");
+            a.note = tr(if hole { "answer-hole-note" } else { "answer-fit-note" });
+        }
+        "tolerance_stack" => {
+            let range = |name: &str| (v[name][0].as_f64().unwrap_or(0.0), v[name][1].as_f64().unwrap_or(0.0));
+            let ((low, high), (from, to)) = (range("worst_mm"), range("likely_mm"));
+            let least = num(asked, "least");
+            let (tone, key) = match v["verdict"].as_str() {
+                Some("always") => (Tone::Good, "stack-always"),
+                Some("mostly") => (Tone::Good, "stack-mostly"),
+                Some("often_not") => (Tone::Warn, "stack-often"),
+                _ => (Tone::Warn, "stack-never"),
+            };
+            a.judge(tone, trf(key, &[&short(low), &short(least), &v["fails_per_1000"].as_f64().unwrap_or(0.0).max(1.0)]));
+            let between = |a: f64, b: f64| trf("stack-from-to", &[&short(a), &short(b)]);
+            a.rows = vec![vec![tr("stack-drawn"), format!("{} mm", short(n(v, "gap_mm")))], vec![tr("stack-worst"), between(low, high)], vec![tr("stack-likely"), between(from, to)]];
+            let row = v["widest_row"].as_u64().unwrap_or(0) + 1;
+            let name = v["widest"].as_str().filter(|n| !n.is_empty()).map_or_else(|| trf("stack-row", &[&row]), str::to_owned);
+            // Only when one size stands out: of equals none is to blame.
+            let mut spans: Vec<f64> = v["sizes"].as_array().into_iter().flatten().map(|l| n(l, "plus") + n(l, "minus")).collect();
+            spans.sort_by(|a, b| b.total_cmp(a));
+            if spans.len() < 2 || spans[0] > spans[1] + 1e-6 {
+                a.say(trf("stack-widest", &[&name]));
+            }
+            a.note = tr("stack-note");
+        }
+        "gear_train_info" => {
+            let safety = v["lowest_safety"].as_f64().unwrap_or(0.0);
+            // A double gear is two rows: said which of its gears is meant.
+            let called = |g: &Value| {
+                let name = g["name"].as_str().unwrap_or("").to_owned();
+                if g["one_of_several"] == true { trf("answer-gear-with", &[&name, &g["teeth"]]) } else { name }
+            };
+            let weakest = v["gears"].as_array().into_iter().flatten().filter(|g| g["safety"].is_number()).min_by(|a, b| n(a, "safety").total_cmp(&n(b, "safety"))).map(called).unwrap_or_default();
+            let (tone, key) = if safety < 1.0 { (Tone::Warn, "answer-teeth-break") } else if safety < 2.0 { (Tone::Warn, "answer-teeth-tight") } else if safety < 4.0 { (Tone::Plain, "answer-teeth-short") } else { (Tone::Good, "answer-teeth-fine") };
+            let unknown: Vec<&str> = v["not_checked"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str()).collect();
+            // Good news about a part of them is no good news yet.
+            a.judge(if unknown.is_empty() { tone } else { Tone::Warn }, trf(key, &[&weakest, &short(safety)]));
+            if !unknown.is_empty() {
+                a.judge(Tone::Warn, trf("answer-load-unknown", &[&unknown.join(", ")]));
+            }
+            a.head = vec![tr("answer-gear"), tr("answer-turns"), tr("answer-torque"), tr("answer-tooth-force"), tr("answer-safety")];
+            for g in v["gears"].as_array().into_iter().flatten() {
+                let with = |name: &str, unit: &str| format!("{} {}", short(n(g, name)), tr(unit));
+                let (speed, torque) = if g["speed_mm_s"].is_number() { (with("speed_mm_s", "unit-speed"), with("force_n", "unit-force")) } else { (with("speed_rpm", "unit-turns"), with("torque_nmm", "unit-torque")) };
+                let safety = g["safety"].as_f64().map_or_else(|| "—".to_owned(), short);
+                a.rows.push(vec![called(g), speed, torque, with("tooth_force_n", "unit-force"), safety]);
+            }
+            for g in v["gears"].as_array().into_iter().flatten().filter(|g| g["self_locking"] == true) {
+                a.say(trf("answer-locks", &[&g["name"].as_str().unwrap_or("")]));
+            }
+            let open: Vec<&str> = v["gears"].as_array().into_iter().flatten().filter(|g| g["body_not_counted"] == true).filter_map(|g| g["name"].as_str()).collect();
+            if !open.is_empty() {
+                a.judge(Tone::Warn, trf("answer-load-open", &[&open.join(", ")]));
+            }
+            a.note = tr("answer-load-note");
         }
         "measure_gap" => {
             let gap = n(v, "gap_mm");
@@ -125,16 +277,121 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
     a
 }
 
+/// One thing that has to be bought: named in the user's language when it
+/// is from the library.
+pub fn to_buy(row: &Value) -> (String, String) {
+    let text = |name: &str| row[name].as_str().unwrap_or("").to_owned();
+    let key = text("component");
+    let (mut name, mut size) = (text("name"), text("size"));
+    if let Some((c, length)) = gp_kernel::components::resolve(&key) {
+        name = crate::components::title(c, length);
+    } else if let Some(belt) = gp_kernel::drives::Strand::from_id(&key) {
+        use gp_kernel::drives::Kind;
+        let count = belt.count().unwrap_or(0);
+        name = match belt.kind() {
+            Ok(Kind::Toothed(b)) => trf("list-belt", &[&b.name, &count]),
+            Ok(Kind::Chain(c)) => trf("list-chain", &[&c.name, &count]),
+            _ => tr("list-round-belt"),
+        };
+    } else if let Ok(spring) = serde_json::from_value::<gp_kernel::springs::SpringSpec>(row["spring"].clone()) {
+        name = crate::springs::to_buy(&spring);
+        if spring.kind.coiled() {
+            size = format!("{size}, {}", trf("list-turns", &[&short(spring.turns)]));
+        }
+    }
+    (name, size)
+}
+
+/// Which belt or chain to buy, in the user's language.
+pub fn belt_to_buy(belt: &gp_kernel::drives::Strand) -> String {
+    use gp_kernel::drives::Kind;
+    let (count, long) = (belt.count().unwrap_or(0), format!("{:.0}", belt.length));
+    match belt.kind() {
+        Ok(Kind::Toothed(b)) => trf("buy-belt", &[&b.name, &count, &long, &short(belt.width)]),
+        Ok(Kind::Chain(c)) => trf("buy-chain", &[&c.name, &count, &long]),
+        _ => trf("buy-round", &[&short(belt.width), &long]),
+    }
+}
+
+fn belt_answer(a: &mut Answer, chain: bool, asked: &Values, v: &Value) {
+    let text = |name: &str| asked.get(name).and_then(Value::as_str);
+    let round = text("kind") == Some("round");
+    let belt = gp_kernel::drives::Strand {
+        belt: text(if chain { "chain" } else { "kind" }).unwrap_or("gt2").to_owned(),
+        width: num(asked, if round { "cord" } else { "width" }),
+        length: n(v, "length_mm"),
+        wheels: Vec::new(),
+    };
+    a.judge(Tone::Plain, belt_to_buy(&belt));
+    let holds = n(v, "holds");
+    a.rows = vec![
+        vec![tr("answer-distance"), format!("{} mm", short_mm(n(v, "center_distance_mm")))],
+        vec![tr("answer-driven-turns"), short(n(v, "driven_turns_per_driver_turn").abs())],
+        if chain || round { vec![tr("answer-wrap"), format!("{:.0}°", n(v, "wrap_deg"))] } else { vec![tr("answer-hold"), short(holds)] },
+    ];
+    if v["few_hold"] == true {
+        a.judge(Tone::Warn, tr(if chain { "answer-few-chain" } else { "answer-few-belt" }));
+    }
+    if n(v, "mismatch_mm") > 0.02 {
+        a.judge(Tone::Warn, tr("answer-tighten"));
+    }
+    if asked.get("idler").and_then(Value::as_bool) == Some(true) {
+        a.say(tr("answer-idler"));
+    }
+    if round {
+        a.note = tr("answer-round-note");
+    }
+}
+
+/// A distance to build to: hundredths say something here.
+fn short_mm(v: f64) -> String {
+    let text = format!("{v:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 fn hours(h: f64) -> String {
     let minutes = (h * 60.0).round() as u64;
     if minutes < 60 { trf("print-minutes", &[&minutes.max(1)]) } else { trf("print-hours-minutes", &[&(minutes / 60), &(minutes % 60)]) }
 }
 
-pub fn show(ui: &mut Ui, skin: &Skin, spec: &Spec, asked: &Values, v: &Value) {
-    let a = answer(spec.tool, asked, v);
-    if a.lines.is_empty() && a.rows.is_empty() {
-        return;
+/// A sum of money, the way it is written for this currency.
+fn money(currency: &str, v: f64) -> String {
+    let c = currency.trim();
+    if ["$", "£", "¥"].contains(&c) { format!("{c}{v:.2}") } else { format!("{v:.2} {c}").trim_end().to_owned() }
+}
+
+/// The parts list as a table for spreadsheets, with its heads translated.
+pub fn sheet(v: &Value) -> String {
+    let n = gp_kernel::prices::HEADS.len();
+    let heads: Vec<String> = (1..=n).map(|i| tr(&format!("table-head-{i}"))).collect();
+    let mut v = v.clone();
+    for row in v.get_mut("to_buy").and_then(Value::as_array_mut).into_iter().flatten() {
+        let (name, size) = to_buy(row);
+        row["name"] = json!(name);
+        row["size"] = json!(size);
     }
+    gp_kernel::prices::csv(&v, &std::array::from_fn(|i| heads[i].clone()), crate::i18n::language() == "ru")
+}
+
+/// Shows the answer. True when the table is to be saved as a file.
+pub fn show(ui: &mut Ui, skin: &Skin, spec: &Spec, asked: &Values, v: &Value) -> bool {
+    let a = answer(spec.tool, asked, v);
+    if a.lines.is_empty() && a.rows.is_empty() && a.more.is_none() {
+        return false;
+    }
+    draw(ui, skin, spec.key, &a);
+    // Everything at once, for a spreadsheet.
+    let long = a.rows.len() + a.more.as_ref().map_or(0, |m| m.2.len()) > 1;
+    if spec.does == Does::Answers && long && ui.button(format!("{}  {}", icon::COPY, tr("answer-copy"))).on_hover_text(tr("answer-copy-hint")).clicked() {
+        let more = a.more.iter().flat_map(|(title, head, rows)| [vec![String::new()], vec![title.clone()], head.clone()].into_iter().chain(rows.iter().cloned()));
+        let table = std::iter::once(a.head.clone()).filter(|h| !h.is_empty()).chain(a.rows.iter().cloned()).chain(more).map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+        ui.ctx().copy_text(table);
+    }
+    spec.tool == "parts_list" && ui.button(format!("{}  {}", icon::FILE_CSV, tr("answer-save-table"))).on_hover_text(tr("answer-save-table-hint")).clicked()
+}
+
+/// The sentences, the table and the note of an answer.
+pub fn draw(ui: &mut Ui, skin: &Skin, key: &str, a: &Answer) {
     ui.add_space(4.0);
     for (tone, text) in &a.lines {
         let text = match tone {
@@ -145,20 +402,32 @@ pub fn show(ui: &mut Ui, skin: &Skin, spec: &Spec, asked: &Values, v: &Value) {
         };
         ui.add(egui::Label::new(text).wrap());
     }
-    if !a.rows.is_empty() {
+    table(ui, skin, key, "form-answer", &a.head, &a.rows);
+    if let Some((title, head, rows)) = &a.more {
         ui.add_space(4.0);
-        egui::ScrollArea::vertical().id_salt("form-answer").max_height(260.0).show(ui, |ui| {
-            let columns = a.rows[0].len();
+        ui.label(RichText::new(title).strong());
+        table(ui, skin, key, "form-answer-more", head, rows);
+    }
+    if !a.note.is_empty() {
+        ui.add(egui::Label::new(RichText::new(&a.note).weak().small()).wrap());
+    }
+}
+
+fn table(ui: &mut Ui, skin: &Skin, key: &str, salt: &str, head: &[String], rows: &[Vec<String>]) {
+    if !rows.is_empty() {
+        ui.add_space(4.0);
+        let grid = |ui: &mut Ui| {
+            let columns = rows[0].len();
             // The last column takes what is left and wraps.
             let share = ui.available_width() / columns as f32;
-            egui::Grid::new(("form-answer", spec.key)).num_columns(columns).spacing([10.0, 5.0]).max_col_width(share + 10.0).striped(true).show(ui, |ui| {
-                if !a.head.is_empty() {
-                    for name in &a.head {
+            egui::Grid::new((salt, key)).num_columns(columns).spacing([10.0, 5.0]).max_col_width(share + 10.0).striped(true).show(ui, |ui| {
+                if !head.is_empty() {
+                    for name in head {
                         ui.label(RichText::new(name).small().color(skin.muted));
                     }
                     ui.end_row();
                 }
-                for row in &a.rows {
+                for row in rows {
                     for (i, cell) in row.iter().enumerate() {
                         let text = if i == 0 { RichText::new(cell).strong() } else { RichText::new(cell) };
                         ui.add(egui::Label::new(text).wrap());
@@ -166,13 +435,12 @@ pub fn show(ui: &mut Ui, skin: &Skin, spec: &Spec, asked: &Values, v: &Value) {
                     ui.end_row();
                 }
             });
-        });
-    }
-    if !a.note.is_empty() {
-        ui.add(egui::Label::new(RichText::new(&a.note).weak().small()).wrap());
-    }
-    if spec.does == Does::Answers && a.rows.len() > 1 && ui.button(format!("{}  {}", icon::COPY, tr("answer-copy"))).on_hover_text(tr("answer-copy-hint")).clicked() {
-        let table = std::iter::once(&a.head).filter(|h| !h.is_empty()).chain(&a.rows).map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
-        ui.ctx().copy_text(table);
+        };
+        // A short table is read with the form and needs no bar of its own.
+        if rows.len() > 6 {
+            egui::ScrollArea::vertical().id_salt(salt).max_height(260.0).min_scrolled_height(260.0).show(ui, grid);
+        } else {
+            grid(ui);
+        }
     }
 }

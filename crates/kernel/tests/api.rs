@@ -395,7 +395,7 @@ fn exports_every_format_packs_and_splits() {
     let one = ok(&mut s, "export", json!({"path": dir.join("one.obj"), "ids": [a["id"]]}));
     assert_eq!(one["parts"], 1);
     assert!(s.call("export", &json!({"path": dir.join("x.stl"), "format": "obj"})).is_err());
-    assert_eq!(ok(&mut s, "list_export_formats", json!({}))["formats"].as_array().unwrap().len(), 5);
+    assert_eq!(ok(&mut s, "list_export_formats", json!({}))["formats"].as_array().unwrap().len(), 6);
 
     // Two bodies joined without touching are one part; splitting gives them back, side by side.
     let joined = ok(&mut s, "combine", json!({"ids": [a["id"], b["id"]], "operation": "join"}));
@@ -424,7 +424,7 @@ fn mechanisms_come_with_joints_and_do_not_clash() {
     let joints = ok(&mut s, "list_joints", json!({}));
     assert!((joints["joints"][4]["value"].as_f64().unwrap() + 37.0 * 12.0 / 48.0).abs() < 1e-6, "the ring follows the sun");
     let fit = ok(&mut s, "check_fit", json!({}));
-    assert!(fit["collisions"].as_array().unwrap().iter().all(|c| c["overlap_mm3"].as_f64().unwrap() < 0.5), "{fit}");
+    assert_eq!(fit["collisions"], json!([]), "no tooth touches another");
     ok(&mut s, "add_ratchet", json!({"teeth": 16, "diameter": 40, "position": [120, 0, 0]}));
     ok(&mut s, "add_geneva", json!({"slots": 6, "crank_radius": 15, "position": [0, 120, 0]}));
     ok(&mut s, "add_cam", json!({"base_radius": 10, "lift": 4, "position": [120, 120, 0]}));
@@ -679,4 +679,120 @@ fn pieces_and_mirrored_parts_stay_in_their_group() {
     assert_eq!(s.doc.parts.len(), 3);
     assert!(s.doc.parts.iter().all(|p| p.group == group));
     assert_eq!(s.doc.groups.len(), 1);
+}
+
+#[test]
+fn gears_are_matched_and_loaded_by_command() {
+    let mut s = session();
+    let main = ok(&mut s, "add_gear", json!({"teeth": 20}))["id"].clone();
+    let other = ok(&mut s, "add_gear", json!({"teeth": 40, "module": 1.5, "position": [52, 3, 0]}))["id"].clone();
+    let cube = ok(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10, "position": [95, 3, 0]}))["id"].clone();
+    let steps = ok(&mut s, "list_parts", json!({}));
+    let plan = ok(&mut s, "match_gears", json!({"ids": [main, other], "dry_run": true}));
+    assert_eq!(ok(&mut s, "list_parts", json!({})), steps, "a dry run changes nothing");
+    let done = ok(&mut s, "match_gears", json!({"ids": [main, other]}));
+    assert_eq!((&plan["gears"], &plan["matched"]), (&done["gears"], &json!(1)));
+    let g = &done["gears"][1];
+    assert_eq!((&g["is"]["teeth"], &g["is"]["module"], &g["mesh"], &g["direction"]), (&json!(30), &json!(2.0), &json!("outside"), &json!("opposite")));
+    assert_eq!(g["center_distance"], 50.0);
+    assert_eq!(done["collisions"], json!([]));
+    ok(&mut s, "set_joint", json!({"joint": done["driving_joint"], "value": 33}));
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+
+    let load = ok(&mut s, "gear_train_info", json!({"gear": main, "speed": 300, "torque": 400}));
+    assert_eq!(load["gears"][1]["speed_rpm"], 200.0);
+    assert_eq!(load["gears"][1]["torque_nmm"], 576.0);
+    assert!(load["lowest_safety"].as_f64().unwrap() > 4.0 && load["assumptions"].as_array().unwrap().len() > 4);
+    assert!(s.call("gear_train_info", &json!({"gear": cube, "speed": 300, "torque": 400})).is_err());
+
+    // Twice as large: it now reaches into the cube.
+    let wide = ok(&mut s, "match_gears", json!({"ids": [main, other], "ratio": 2.5}));
+    assert_eq!(wide["gears"][1]["is"]["teeth"], 50);
+    assert_eq!(wide["collisions"][0]["with"], cube, "{wide}");
+    ok(&mut s, "undo", json!({}));
+    assert!(s.call("match_gears", &json!({"ids": [main]})).is_err());
+    assert!(s.call("match_gears", &json!({"ids": [cube, main]})).is_err());
+}
+
+#[test]
+fn every_kind_of_gear_and_shaft_can_be_added_by_command() {
+    let mut s = session();
+    for (i, args) in [
+        json!({"teeth": 48, "kind": "ring", "rim": 5}),
+        json!({"teeth": 24, "kind": "ring"}),
+        json!({"teeth": 30, "kind": "worm_wheel", "starts": 2}),
+        json!({"teeth": 20, "shaft": "d", "shaft_clearance": 0.2, "hub_diameter": 14, "hub_screw": 3}),
+        json!({"teeth": 40, "shaft": "hex", "bore": 6, "web": "spokes", "web_count": 5}),
+        json!({"teeth": 40, "shaft": "keyway", "bore": 10, "web": "holes"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut args = args;
+        args["position"] = json!([0, 150 * i, 0]);
+        let id = ok(&mut s, "add_gear", args.clone())["id"].clone();
+        assert_eq!(ok(&mut s, "get_part", json!({"id": id}))["print_ready"], true, "{args}");
+    }
+    assert!(s.call("add_gear", &json!({"teeth": 20, "shaft": "oval"})).is_err());
+    assert!(s.call("add_gear", &json!({"teeth": 20, "hub_screw": 3})).is_err());
+    let ring = ok(&mut s, "gear_info", json!({"teeth": 48, "kind": "ring", "mate_teeth": 16}));
+    assert_eq!(ring["ratio"], 3.0);
+    // A shaft hole that says its shaft gets its room from the printer.
+    let report = ok(&mut s, "fit_report", json!({}));
+    let bore = |r: &serde_json::Value, d: f64| r["places"].as_array().unwrap().iter().find(|p| p["what"] == "bore" && p["inside_mm"] == d).unwrap().clone();
+    let hex = bore(&report, 6.0);
+    assert_eq!(hex["state"], "tight");
+    ok(&mut s, "apply_fits", json!({"places": [hex["place"]], "fit": "slide"}));
+    let hex = bore(&ok(&mut s, "fit_report", json!({})), 6.0);
+    assert_eq!((&hex["state"], &hex["from"]), (&json!("suits"), &json!("chosen")), "{hex}");
+}
+
+#[test]
+fn the_gears_of_a_planetary_set_are_known_to_fit() {
+    use gp_kernel::gear_train::{fits, pairs};
+    let mut s = session();
+    ok(&mut s, "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18, "position": [30, -20, 5], "fit": "loose"}));
+    let all = pairs(&s.doc);
+    assert_eq!(all.len(), 4);
+    assert!(all.iter().all(|p| fits(&s.doc, p)), "{all:?}");
+    let places = ok(&mut s, "fit_report", json!({}));
+    let teeth: Vec<_> = places["places"].as_array().unwrap().iter().filter(|p| p["what"] == "teeth").collect();
+    assert!(teeth.len() == 5 && teeth.iter().all(|p| p["fit"] == "loose" && p["from"] == "chosen"), "{teeth:?}");
+    // Another sun: the set is fitted again around it.
+    let ids: Vec<u64> = s.doc.parts.iter().map(|p| p.id).collect();
+    let again = ok(&mut s, "match_gears", json!({"ids": ids, "keep_pairs": true}));
+    assert_eq!((&again["matched"], &again["touching"], &again["loops_that_cannot_turn"], &again["collisions"]), (&json!(4), &json!([]), &json!([]), &json!([])), "{again}");
+    assert!(again["gears"].as_array().unwrap().iter().skip(1).all(|g| g["moved_mm"].as_f64().unwrap() < 0.001));
+}
+
+#[test]
+fn a_rack_and_a_ring_have_no_shaft_hole_to_fit() {
+    let mut s = session();
+    ok(&mut s, "add_gear", json!({"kind": "rack", "module": 2, "teeth": 12}));
+    ok(&mut s, "add_gear", json!({"kind": "ring", "module": 2, "teeth": 48}));
+    let v = ok(&mut s, "fit_report", json!({}));
+    assert!(v["places"].as_array().unwrap().iter().all(|p| p["what"] == "teeth"), "{v}");
+}
+
+#[test]
+fn a_shaft_hole_is_as_wide_as_asked_or_refused() {
+    let mut s = session();
+    assert!(s.call("add_gear", &json!({"teeth": 8, "module": 1, "bore": 5})).is_err());
+    assert!(s.call("add_gear", &json!({"kind": "worm_wheel", "teeth": 12, "module": 1, "bore": 9})).is_err());
+    // Without a number it takes what there is room for.
+    ok(&mut s, "add_gear", json!({"teeth": 8, "module": 1}));
+    assert!(s.call("add_gear", &json!({"teeth": 1_000_000, "module": 1})).is_err());
+    assert!(s.call("add_belt_drive", &json!({"center_distance": 1e9})).is_err());
+    let two = ok(&mut s, "add_gear_pair", json!({"teeth": 20, "module": 1, "mate_teeth": 20, "position": [100, 0, 0]}));
+    let v = ok(&mut s, "match_gears", json!({"ids": [two["driver"], two["driven"]], "ratio": 100}));
+    assert_eq!(v["matched"], 0, "{v}");
+}
+
+#[test]
+fn a_spring_to_buy_is_not_checked_for_fusing() {
+    let mut s = session();
+    ok(&mut s, "add_coil_spring", json!({"material": "spring-steel"}));
+    ok(&mut s, "add_box", json!({"width": 5, "depth": 5, "height": 5}));
+    let v = ok(&mut s, "check_clearance", json!({}));
+    assert_eq!(v["pairs"].as_array().map_or(0, Vec::len), 0, "{v}");
 }

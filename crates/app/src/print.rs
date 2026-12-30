@@ -11,9 +11,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Key, Modifiers, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
+use gp_kernel::gear_train;
+use gp_kernel::fits::{Conditions, Fit, Kind, State as FitState};
 use gp_kernel::glam::DVec3;
 use gp_kernel::scene::{Document, Id, Part};
-use gp_kernel::shape::{Fill, Shape};
+use gp_kernel::shape::Fill;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -27,16 +29,28 @@ use crate::i18n::{tr, trf};
 const REST_OPEN: f64 = 0.3;
 const REST_CLOSED: f64 = 3.0;
 
-/// Build sizes of common printers, mm, and whose they are.
-const PRINTERS: [([f64; 3], &str); 8] = [
-    ([256.0, 256.0, 256.0], "Bambu Lab X1, P1, A1"),
-    ([180.0, 180.0, 180.0], "Bambu Lab A1 mini"),
-    ([350.0, 320.0, 325.0], "Bambu Lab H2D"),
-    ([250.0, 210.0, 220.0], "Prusa MK4"),
+/// Build sizes of common printers, mm, and whose they are, from the makers'
+/// pages. All of them come with a 0.4 nozzle. Of printers with two nozzles
+/// it is the size that one of them reaches: the larger figure in the
+/// adverts is what both reach together.
+const PRINTERS: [([f64; 3], &str); 17] = [
+    ([256.0, 256.0, 256.0], "Bambu Lab X1, P1, P2S, A1 · Elegoo Centauri Carbon"),
+    ([180.0, 180.0, 180.0], "Bambu Lab A1 mini · Prusa MINI+"),
+    ([325.0, 320.0, 325.0], "Bambu Lab H2D"),
+    ([340.0, 320.0, 340.0], "Bambu Lab H2S"),
+    ([250.0, 210.0, 220.0], "Prusa MK4, MK4S"),
     ([250.0, 210.0, 210.0], "Prusa MK3"),
-    ([220.0, 220.0, 250.0], "Creality Ender-3"),
-    ([300.0, 300.0, 300.0], ""),
+    ([250.0, 220.0, 270.0], "Prusa CORE One"),
+    ([300.0, 300.0, 330.0], "Prusa CORE One L · Creality Ender-3 V3 Plus"),
+    ([360.0, 360.0, 360.0], "Prusa XL"),
+    ([220.0, 220.0, 250.0], "Creality Ender-3, Ender-3 V3, K1"),
+    ([300.0, 300.0, 300.0], "Creality K1 Max"),
+    ([350.0, 350.0, 350.0], "Creality K2 Plus"),
     ([300.0, 300.0, 400.0], "Creality CR-10"),
+    ([225.0, 225.0, 265.0], "Elegoo Neptune 4"),
+    ([320.0, 320.0, 385.0], "Elegoo Neptune 4 Plus"),
+    ([420.0, 420.0, 480.0], "Elegoo Neptune 4 Max"),
+    ([250.0, 250.0, 260.0], "Anycubic Kobra 3"),
 ];
 
 const NOZZLES: [f64; 4] = [0.2, 0.4, 0.6, 0.8];
@@ -47,6 +61,12 @@ pub struct Settings {
     /// Width, depth and height the printer can build, mm.
     pub size: [f64; 3],
     pub nozzle: f64,
+    /// Layer height, mm, and the material of parts that have none of their
+    /// own: with the nozzle they decide how much room a fit needs.
+    pub layer: f64,
+    pub material: String,
+    /// Own correction of every fit, mm per side, from the test piece.
+    pub correction: f64,
     /// Thinnest wall and smallest gap, mm; 0 takes them from the nozzle.
     pub wall: f64,
     pub gap: f64,
@@ -56,11 +76,18 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { size: PRINTERS[0].0, nozzle: 0.4, wall: 0.0, gap: 0.0, slicer: String::new() }
+        Self { size: PRINTERS[0].0, nozzle: 0.4, layer: 0.2, material: "pla".into(), correction: 0.0, wall: 0.0, gap: 0.0, slicer: String::new() }
     }
 }
 
 impl Settings {
+    /// What the kernel turns kinds of fit into gaps with. A settings file
+    /// may hold anything; what cannot be is left at the usual.
+    pub fn conditions(&self) -> Conditions {
+        let c = Conditions { nozzle: self.nozzle, layer: self.layer, material: self.material.clone(), correction: self.correction };
+        if c.validate().is_ok() { c } else { Conditions::default() }
+    }
+
     /// Two lines side by side: anything thinner comes out weak or not at all.
     fn thinnest(&self) -> f64 {
         if self.wall > 0.0 {
@@ -83,9 +110,11 @@ pub enum Check {
     Air,
     Walls,
     Room,
+    /// The gaps are those this printer and material need.
+    Suits,
 }
 
-const CHECKS: [Check; 5] = [Check::Solid, Check::Air, Check::Walls, Check::Room, Check::Fits];
+const CHECKS: [Check; 6] = [Check::Solid, Check::Air, Check::Walls, Check::Room, Check::Suits, Check::Fits];
 
 impl Check {
     fn passed(self) -> &'static str {
@@ -95,6 +124,7 @@ impl Check {
             Check::Air => "print-ok-air",
             Check::Walls => "print-ok-walls",
             Check::Room => "print-ok-room",
+            Check::Suits => "print-ok-suits",
         }
     }
 
@@ -105,6 +135,7 @@ impl Check {
             Check::Air => "print-bad-air",
             Check::Walls => "print-bad-walls",
             Check::Room => "print-bad-room",
+            Check::Suits => "print-bad-suits",
         }
     }
 
@@ -116,6 +147,7 @@ impl Check {
             Check::Air => "print-accept-air",
             Check::Walls => "print-accept-walls",
             Check::Room => "print-accept-room",
+            Check::Suits => "print-accept-suits",
         }
     }
 
@@ -130,6 +162,7 @@ impl Check {
             Check::Air => Some(0),
             Check::Walls => Some(1),
             Check::Room => Some(2),
+            Check::Suits => Some(3),
             _ => None,
         }
     }
@@ -147,8 +180,25 @@ enum Cause {
     OverEdge,
     /// All of it together is larger than the printer.
     TooMuch,
+    /// A gap that this printer and material need another way.
+    Gap(Box<Gap>),
+    /// Two gears that run together: fine when printed apart, one piece when
+    /// printed as they stand. Holds the gap printing in place needs.
+    Teeth(f64),
     /// The check itself did not finish.
     Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Gap {
+    /// Its name for `apply_fits`.
+    place: String,
+    kind: Kind,
+    fit: Fit,
+    wanted: f64,
+    typed: bool,
+    adjustable: bool,
+    changed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -172,8 +222,13 @@ impl Problem {
         !matches!(self.cause, Cause::Unbuilt(_) | Cause::Failed(_) | Cause::TooBig | Cause::OverEdge)
     }
 
+    /// Which of several places of one part it is about.
+    fn place(&self) -> &str {
+        if let Cause::Gap(g) = &self.cause { &g.place } else { "" }
+    }
+
     fn covered_by(&self, a: &Accepted) -> bool {
-        a.check == self.check && a.parts == self.parts && self.can_accept() && self.worse <= a.worse + 1e-6
+        a.check == self.check && a.parts == self.parts && a.place == self.place() && self.can_accept() && self.worse <= a.worse + 1e-6
     }
 }
 
@@ -182,6 +237,7 @@ impl Problem {
 pub struct Accepted {
     check: Check,
     parts: Vec<Id>,
+    place: String,
     worse: f64,
 }
 
@@ -200,7 +256,18 @@ struct Estimate {
     hours: f64,
 }
 
+/// How much of the design the check of the fits could look at.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct FitsSeen {
+    places: usize,
+    /// Plain solids: nobody wrote down what gaps they have.
+    plain: usize,
+    /// Materials that shrink a lot: name, percent, scale in percent.
+    shrinks: Vec<(String, f64, f64)>,
+}
+
 enum Answer {
+    Seen(FitsSeen),
     Found(Check, Vec<Problem>),
     Steep(f64),
     Estimate(Estimate),
@@ -226,7 +293,8 @@ pub struct State {
     since: f64,
     printed: usize,
     quick: Vec<Problem>,
-    slow: [Option<Vec<Problem>>; 3],
+    slow: [Option<Vec<Problem>>; 4],
+    seen: FitsSeen,
     estimate: Option<Estimate>,
     steep: f64,
     job: Option<Job>,
@@ -272,7 +340,7 @@ impl State {
 
 /// The parts that go to the printer. Boards are there to design around.
 pub fn is_printed(part: &Part) -> bool {
-    part.visible && !matches!(part.shape, Shape::Device(_))
+    part.visible && !part.shape.is_bought()
 }
 
 /// Called once a frame, after the parts are built: keep the answers up to
@@ -320,6 +388,7 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
     loop {
         match job.answers.try_recv() {
             Ok(Answer::Found(check, list)) => s.slow[check.slow().unwrap_or(0)] = Some(list),
+            Ok(Answer::Seen(seen)) => s.seen = seen,
             Ok(Answer::Steep(area)) => s.steep = area,
             Ok(Answer::Estimate(e)) => s.estimate = Some(e),
             Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -411,13 +480,15 @@ fn start(app: &App) -> Job {
 
 fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool, say: &dyn Fn(Answer, &Sender<Answer>), to: &Sender<Answer>) {
     let bodies: Vec<(Id, Id, bool)> = ids.iter().map(|id| (*id, body_of(&doc, *id).0, body_of(&doc, *id).1)).collect();
+    let meshed: Vec<(Id, Id)> = gear_train::pairs(&doc).iter().filter(|p| p.situation != gear_train::Situation::Shaft).map(|p| (p.driver, p.driven)).collect();
     let fonts = SystemFonts::scan();
     let names = fonts.names().map(str::to_owned).collect();
     let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
     session.doc = doc;
+    session.printer = printer.conditions();
     let stopped = || halt.load(Ordering::Relaxed);
     if ids.is_empty() {
-        for check in [Check::Air, Check::Walls, Check::Room] {
+        for check in [Check::Air, Check::Walls, Check::Room, Check::Suits] {
             say(Answer::Found(check, Vec::new()), to);
         }
         return;
@@ -442,8 +513,23 @@ fn slow_checks(doc: Document, printer: &Settings, ids: &[Id], halt: &AtomicBool,
         return;
     }
     match session.call("check_clearance", &json!({ "ids": ids, "nozzle": printer.nozzle, "min_gap": printer.smallest_gap() })) {
-        Ok(v) => say(Answer::Found(Check::Room, v["too_close"].as_array().into_iter().flatten().filter_map(|r| too_close(r, &bodies)).collect()), to),
+        Ok(v) => say(Answer::Found(Check::Room, v["too_close"].as_array().into_iter().flatten().filter_map(|r| too_close(r, &bodies, &meshed, printer.smallest_gap())).collect()), to),
         Err(e) => say(failed(Check::Room, e), to),
+    }
+    match session.call("fit_report", &json!({ "ids": ids })) {
+        Ok(v) => {
+            let shrinks = v["shrinkage"].as_array().into_iter().flatten().filter_map(|m| {
+                let name = gp_kernel::materials::find(m["material"].as_str()?)?.name.clone();
+                Some((name, m["percent"].as_f64()?, m["scale_for_export"].as_f64()? * 100.0))
+            });
+            let count = |name: &str| v[name].as_array().map_or(0, Vec::len);
+            say(Answer::Seen(FitsSeen { places: count("places"), plain: count("not_known"), shrinks: shrinks.collect() }), to);
+            say(Answer::Found(Check::Suits, v["places"].as_array().into_iter().flatten().filter_map(unsuited).collect()), to);
+        }
+        Err(e) => say(failed(Check::Suits, e), to),
+    }
+    if stopped() {
+        return;
     }
     // One part at a time, so that a change does not wait for all of them.
     let mut thin = Vec::new();
@@ -495,8 +581,8 @@ fn in_air(row: &Value) -> Option<Problem> {
 
 /// A row of the gap check that matters: parts that should move against each
 /// other, or that nearly touch. Parts that touch and do not move are one
-/// piece in several colours.
-fn too_close(row: &Value, bodies: &[(Id, Id, bool)]) -> Option<Problem> {
+/// piece in several colours. Gears that run together are close on purpose.
+fn too_close(row: &Value, bodies: &[(Id, Id, bool)], meshed: &[(Id, Id)], wanted: f64) -> Option<Problem> {
     let (a, b, gap) = (row["a"].as_u64()?, row["b"].as_u64()?, row["gap_mm"].as_f64()?);
     let body = |id: Id| bodies.iter().find(|x| x.0 == id).map_or((id, false), |x| (x.1, x.2));
     let ((body_a, moves_a), (body_b, moves_b)) = (body(a), body(b));
@@ -504,9 +590,54 @@ fn too_close(row: &Value, bodies: &[(Id, Id, bool)]) -> Option<Problem> {
     if !moving && gap <= 1e-6 || body_a == body_b {
         return None;
     }
-    let mut p = Problem::new(Check::Room, vec![a, b], Cause::Plain);
+    // Teeth that already run into each other are no matter of printing.
+    let teeth = gap > 1e-6 && meshed.iter().any(|m| *m == (a, b) || *m == (b, a));
+    if teeth && gap >= FREE_TEETH * wanted {
+        return None;
+    }
+    let mut p = Problem::new(Check::Room, vec![a, b], if teeth { Cause::Teeth(wanted) } else { Cause::Plain });
     p.amount = gap;
     p.worse = -gap;
+    Some(p)
+}
+
+/// Play is measured round the gear, but the teeth stand at a slant to that:
+/// what is left between them is up to a tenth less.
+const FREE_TEETH: f64 = 0.9;
+
+/// Whether these teeth are large enough for the play that printing them
+/// already meshed takes.
+fn can_free(app: &App, ids: &[Id], wanted: f64) -> bool {
+    ids.iter().all(|id| {
+        app.doc.part(*id).is_some_and(|p| {
+            let gp_kernel::shape::Shape::Gear(g) = &p.shape else { return false };
+            let c = app.settings.print.conditions().for_part(p.material.as_deref());
+            let gap = gp_kernel::fits::teeth_gap(Fit::PrintedInPlace, g.module, &c);
+            gap * g.pressure_angle_deg.to_radians().cos() >= FREE_TEETH * wanted
+        })
+    })
+}
+
+/// A row of the fit report, when the gap does not suit.
+fn unsuited(row: &Value) -> Option<Problem> {
+    let state = row["state"].as_str()?;
+    if state != FitState::Tight.id() && state != FitState::Roomy.id() {
+        return None;
+    }
+    let (gap, wanted) = (row["gap_mm"].as_f64()?, row["wanted_mm"].as_f64()?);
+    let what = row["what"].as_str()?;
+    let about = Gap {
+        place: row["place"].as_str()?.to_owned(),
+        kind: Kind::ALL.into_iter().find(|k| k.id() == what)?,
+        fit: Fit::parse(row["fit"].as_str()?).ok()?,
+        wanted,
+        typed: row["from"] == "typed",
+        adjustable: row["adjustable"] == true,
+        changed: row["why"].as_str().is_some_and(|w| w.contains("changed")),
+    };
+    let mut p = Problem::new(Check::Suits, serde_json::from_value(row["parts"].clone()).ok()?, Cause::Gap(Box::new(about)));
+    p.amount = gap;
+    p.worse = (gap - wanted).abs();
     Some(p)
 }
 
@@ -527,6 +658,10 @@ enum Do {
     CountAgain(Problem),
     Drop(Vec<Id>),
     Thicken(Id),
+    /// Set these gaps to what the printer needs.
+    Adjust(Vec<String>),
+    /// Give these gears the play of printing in place.
+    FreeTeeth(Vec<Id>),
     LeaveOut(Vec<Id>),
     Centre,
     LayOut,
@@ -537,8 +672,8 @@ fn act(app: &mut App, what: Do) {
     match what {
         Do::Show(p) => show(app, &p),
         Do::Accept(p) => {
-            app.print.accepted.retain(|a| !(a.check == p.check && a.parts == p.parts));
-            app.print.accepted.push(Accepted { check: p.check, parts: p.parts, worse: p.worse });
+            app.print.accepted.retain(|a| !(a.check == p.check && a.parts == p.parts && a.place == p.place()));
+            app.print.accepted.push(Accepted { check: p.check, place: p.place().to_owned(), parts: p.parts, worse: p.worse });
         }
         Do::CountAgain(p) => app.print.accepted.retain(|a| !p.covered_by(a)),
         Do::Drop(ids) => put_down(app, &ids),
@@ -548,7 +683,17 @@ fn act(app: &mut App, what: Do) {
                 *wall = wall.max(thinnest);
             }
         }
+        Do::Adjust(places) => {
+            if let Some(done) = app.run_command("apply_fits", json!({ "places": places })) {
+                let count = |name: &str| done[name].as_array().map_or(0, Vec::len);
+                app.toast(trf("toast-fits-set", &[&count("changed")]), crate::app::ToastKind::Good);
+            }
+        }
         Do::LeaveOut(ids) => app.set_flag(crate::app::Flag::Hidden, Some(&ids), true),
+        Do::FreeTeeth(ids) => {
+            let places: Vec<String> = ids.iter().map(|id| format!("{id}:{}", Kind::Teeth.id())).collect();
+            app.run_command("apply_fits", json!({ "places": places, "fit": Fit::PrintedInPlace.id() }));
+        }
         Do::Centre => centre(app),
         Do::LayOut => {
             // A finger's width free at the edges.
@@ -788,7 +933,56 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.end_row();
+        ui.label(RichText::new(tr("form-material")).color(muted)).on_hover_text(tr("print-material-hint"));
+        let name = gp_kernel::materials::find(&p.material).map_or(p.material.as_str(), |m| m.name.as_str()).to_owned();
+        egui::ComboBox::from_id_salt("print-material").width(ui.available_width().min(210.0)).truncate().selected_text(name).show_ui(ui, |ui| {
+            for m in gp_kernel::materials::library() {
+                ui.selectable_value(&mut p.material, m.id.clone(), m.name.as_str());
+            }
+        });
+        ui.end_row();
+        ui.label(RichText::new(tr("print-layer")).color(muted)).on_hover_text(tr("print-layer-hint"));
+        ui.add(crate::number::mm(&mut p.layer).speed(0.01).range(0.04..=1.0).max_decimals(2).suffix(" mm"));
+        ui.end_row();
     });
+}
+
+/// The own correction of the fits, and the test piece it comes from.
+pub fn correction_fields(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.label(crate::fonts::strong(tr("fit-correction-heading"), app.skin.text_size));
+        crate::ui::help_button(ui, "the-fit-test-piece");
+    });
+    ui.add(egui::Label::new(RichText::new(tr("fit-correction-how")).weak()).wrap());
+    ui.add_space(4.0);
+    let p = &mut app.settings.print;
+    let plain = Conditions { correction: 0.0, ..p.conditions() };
+    egui::Grid::new("print-correction").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+        ui.label(tr("fit-smallest-free")).on_hover_text(tr("fit-smallest-free-hint"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for g in gp_kernel::fits::TEST_GAPS {
+                let to = gp_kernel::fits::correction_from(g, &plain);
+                let on = (p.correction - to).abs() < 1e-6;
+                if ui.selectable_label(on, format!("{:.0}", g * 100.0)).on_hover_text(format!("{g:.2} mm")).clicked() {
+                    p.correction = to;
+                }
+            }
+        });
+        ui.end_row();
+        ui.label(tr("fit-correction")).on_hover_text(tr("fit-correction-hint"));
+        ui.horizontal(|ui| {
+            ui.add(crate::number::mm(&mut p.correction).speed(0.005).range(-0.3..=0.5).max_decimals(3).suffix(" mm"));
+            if p.correction != 0.0 && ui.button(tr("fit-correction-none")).clicked() {
+                p.correction = 0.0;
+            }
+        });
+        ui.end_row();
+    });
+    if ui.button(tr("fit-test-add")).clicked() {
+        app.settings_form.open = false;
+        crate::forms::open(app, "add-fit-test");
+    }
 }
 
 fn names(app: &App, ids: &[Id]) -> String {
@@ -806,9 +1000,18 @@ fn hundredths(mm: f64) -> f64 {
 
 /// One problem in a line: what it is about, and how bad.
 fn describe(app: &App, p: &Problem) -> String {
+    if let Cause::Teeth(wanted) = p.cause {
+        let name = |i: usize| p.parts.get(i).map_or(String::new(), |id| names(app, &[*id]));
+        return trf("print-gears-apart-hint", &[&name(0), &name(1), &hundredths(p.amount), &hundredths(wanted)]);
+    }
     let who = names(app, &p.parts);
     let what = match (&p.cause, p.check) {
         (Cause::Unbuilt(e) | Cause::Failed(e), _) => e.clone(),
+        (Cause::Gap(g), _) => {
+            let place = crate::fit_fields::place_name(g.kind);
+            let key = if g.typed { "print-gap-typed" } else { "print-gap-other" };
+            trf(key, &[&place, &crate::fit_fields::mm(p.amount), &crate::fit_fields::name(g.fit), &crate::fit_fields::mm(g.wanted)])
+        }
         (Cause::TooBig, _) => tr("print-too-big"),
         (Cause::OverEdge, _) => tr("print-over-edge"),
         (Cause::TooMuch, _) => tr("print-too-much"),
@@ -834,6 +1037,8 @@ fn ways_out(app: &App, p: &Problem) -> Vec<(String, Do, bool)> {
     }
     match (&p.cause, p.check) {
         (Cause::Unbuilt(_), _) | (Cause::Plain, Check::Solid) => out.push((tr("print-leave-out"), Do::LeaveOut(p.parts.clone()), false)),
+        (Cause::Gap(g), _) if g.adjustable => out.push((trf("print-adjust", &[&crate::fit_fields::mm(g.wanted)]), Do::Adjust(vec![g.place.clone()]), true)),
+        (Cause::Teeth(wanted), _) if can_free(app, &p.parts, *wanted) => out.push((tr("print-gears-room"), Do::FreeTeeth(p.parts.clone()), true)),
         (Cause::TooBig, _) => out.push((tr("print-cut"), Do::Cut(p.parts[0]), true)),
         (Cause::OverEdge, _) => out.push((tr("print-centre"), Do::Centre, true)),
         (Cause::TooMuch, _) => out.push((tr("print-lay-out"), Do::LayOut, true)),
@@ -847,7 +1052,8 @@ fn ways_out(app: &App, p: &Problem) -> Vec<(String, Do, bool)> {
         _ => {}
     }
     if p.can_accept() {
-        out.push((tr(p.check.accept()), Do::Accept(p.clone()), false));
+        let accept = if matches!(p.cause, Cause::Teeth(_)) { "print-gears-accept" } else { p.check.accept() };
+        out.push((tr(accept), Do::Accept(p.clone()), false));
     }
     out
 }
@@ -872,19 +1078,39 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
         return;
     }
     let (accepted, open): (Vec<&Problem>, Vec<&Problem>) = app.print.problems().filter(|p| p.check == check).partition(|p| app.print.is_accepted(p));
+    // Gaps nobody wrote down cannot be called good.
+    let plain = |ui: &mut Ui| {
+        if check == Check::Suits && app.print.seen.plain > 0 {
+            ui.indent("print-plain", |ui| ui.add(egui::Label::new(RichText::new(trf("print-fits-plain", &[&app.print.seen.plain])).color(skin.muted).small()).wrap()).on_hover_text(tr("print-fits-plain-hint")));
+        }
+    };
     if open.is_empty() && accepted.is_empty() {
-        sign(ui, icon::CHECK_CIRCLE, skin.success, passed(), skin.text);
+        if check == Check::Suits && app.print.seen.places == 0 {
+            sign(ui, icon::MINUS_CIRCLE, skin.muted, tr("print-no-fits"), skin.muted);
+        } else {
+            sign(ui, icon::CHECK_CIRCLE, skin.success, passed(), skin.text);
+        }
+        plain(ui);
         return;
     }
+    let teeth = |list: &[&Problem]| list.iter().filter(|p| matches!(p.cause, Cause::Teeth(_))).count();
+    // Gears that are close on purpose are not called joined together.
+    let title = |list: &[&Problem]| {
+        // Of one design that is too large there is one problem and many parts.
+        let count = if check == Check::Fits { list.iter().map(|p| p.parts.len()).sum() } else { list.len() };
+        match teeth(list) {
+            0 => trf(check.found(), &[&count]),
+            n if n == count => trf("print-gears-apart", &[&n]),
+            n => format!("{}. {}", trf(check.found(), &[&(count - n)]), trf("print-gears-apart", &[&n])),
+        }
+    };
     if open.is_empty() {
-        sign(ui, icon::CHECK, skin.muted, trf("print-accepted", &[&trf(check.found(), &[&accepted.len()])]), skin.muted);
+        sign(ui, icon::CHECK, skin.muted, trf("print-accepted", &[&title(&accepted)]), skin.muted);
     } else if open.iter().any(|p| matches!(p.cause, Cause::Failed(_))) {
         sign(ui, icon::WARNING, skin.warning, trf("print-not-checked", &[&passed()]), skin.text);
     } else {
-        let (glyph, color) = if check.fatal() { (icon::X_CIRCLE, skin.danger) } else { (icon::WARNING, skin.warning) };
-        // Of one design that is too large there is one problem and many parts.
-        let count = if check == Check::Fits { open.iter().map(|p| p.parts.len()).sum() } else { open.len() };
-        sign(ui, glyph, color, trf(check.found(), &[&count]), skin.text);
+        let (glyph, color) = if check.fatal() { (icon::X_CIRCLE, skin.danger) } else if teeth(&open) == open.len() { (icon::INFO, skin.accent) } else { (icon::WARNING, skin.warning) };
+        sign(ui, glyph, color, title(&open), skin.text);
     }
     let all = egui::Id::unique(("print-all", check as u8));
     let show_all = ui.data(|d| d.get_temp::<bool>(all)).unwrap_or(false);
@@ -898,6 +1124,14 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
                     every.parts.dedup();
                     every.marks = open.iter().flat_map(|p| p.marks.clone()).take(400).collect();
                     todo.push(Do::Show(every));
+                }
+                // Typed numbers are left out here: each is asked for by itself.
+                let set: Vec<&Problem> = open.iter().copied().filter(|p| matches!(&p.cause, Cause::Gap(g) if g.adjustable && !g.typed)).collect();
+                if set.len() > 1 {
+                    let locked = app.doc.parts.iter().any(|q| q.locked && set.iter().any(|p| p.parts.contains(&q.id)));
+                    if ui.add_enabled(!locked, egui::Button::new(trf("print-adjust-all", &[&set.len()]))).on_disabled_hover_text(tr("why-locked")).clicked() {
+                        todo.push(Do::Adjust(set.iter().map(|p| p.place().to_owned()).collect()));
+                    }
                 }
                 if ui.button(trf("print-accept-all", &[&tr(check.accept())])).clicked() {
                     todo.extend(open.iter().map(|p| Do::Accept((*p).clone())));
@@ -926,6 +1160,12 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
                     }
                 }
             });
+            if let (Cause::Gap(g), false) = (&p.cause, done) {
+                if !g.adjustable {
+                    let why = tr(if g.changed { "fit-changed-since" } else { "fit-plain-solid" });
+                    ui.add(egui::Label::new(RichText::new(why).color(skin.muted).small()).wrap());
+                }
+            }
             ui.add_space(2.0);
         }
         if total > LISTED {
@@ -935,6 +1175,7 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
             }
         }
     });
+    plain(ui);
 }
 
 /// "3 h 20 min", to ten minutes: the estimate is no better than that.
@@ -1018,6 +1259,13 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(icon::INFO).color(skin.muted).size(skin.sized(16.0)));
             ui.add(egui::Label::new(RichText::new(trf("print-steep", &[&app.print.steep.round()])).color(skin.muted)).wrap());
+        });
+    }
+    for (name, percent, scale) in app.print.seen.shrinks.iter().filter(|_| fresh) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icon::INFO).color(skin.muted).size(skin.sized(16.0)));
+            let words = trf("print-shrinks", &[name, percent, &format!("{scale:.1}")]);
+            ui.add(egui::Label::new(RichText::new(words).color(skin.muted)).wrap()).on_hover_text(tr("print-shrinks-hint"));
         });
     }
     if let Some(index) = chosen {
@@ -1110,6 +1358,73 @@ mod tests {
     }
 
     #[test]
+    fn a_fit_that_does_not_suit_is_adjusted_only_when_asked() {
+        let (mut app, ctx) = app("fits");
+        app.run_command("add_gear", json!({"module": 2, "teeth": 20, "thickness": 8, "backlash": 0.1})).unwrap();
+        app.end_frame(&ctx);
+        let mut t = 0.0;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        let p = only(&app);
+        assert_eq!(p.check, Check::Suits);
+        assert!(describe(&app, &p).contains("0.05 mm") && describe(&app, &p).contains("0.10 mm"), "{}", describe(&app, &p));
+        let play = |app: &App| match &app.doc.parts[0].shape {
+            gp_kernel::shape::Shape::Gear(g) => g.backlash,
+            _ => panic!("no gear"),
+        };
+        act(&mut app, Do::Adjust(vec![p.place().into()]));
+        assert!((play(&app) - 0.2).abs() < 1e-9);
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        // One step back.
+        app.end_frame(&ctx);
+        app.undo();
+        assert!((play(&app) - 0.1).abs() < 1e-9);
+        settle(&mut app, &ctx, &mut t);
+        act(&mut app, Do::Adjust(vec![p.place().into()]));
+        // Another printer is checked at once, and changes nothing by itself.
+        let before = app.doc.clone();
+        app.settings.print.nozzle = 0.8;
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        assert!(app.doc == before);
+        app.settings.print.nozzle = 0.4;
+        app.settings.print.material = "petg".into();
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::ToFix { count: 1, fatal: false });
+        assert!(app.doc == before);
+        // A part's own material goes before that of the panel.
+        app.doc.parts[0].material = Some("pla".into());
+        assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready);
+        // A typed number is said to be one, and may be kept.
+        app.run_command("apply_fits", json!({"places": [p.place()], "gap": 0.03})).unwrap();
+        settle(&mut app, &ctx, &mut t);
+        let p = only(&app);
+        assert!(describe(&app, &p).contains("typed by you"));
+        act(&mut app, Do::Accept(p));
+        assert_eq!(app.print.verdict(), Verdict::Ready);
+    }
+
+    #[test]
+    fn plain_parts_are_not_called_good_and_old_settings_load() {
+        let (mut app, ctx) = app("plain");
+        let id = cube(&mut app, [20.0; 3], [0.0; 3]);
+        settle(&mut app, &ctx, &mut 0.0);
+        assert_eq!(app.print.seen.places, 0);
+        app.doc.part_mut(id).unwrap().material = Some("abs".into());
+        settle(&mut app, &ctx, &mut 100.0);
+        assert_eq!(app.print.seen.shrinks.len(), 1, "a material that shrinks a lot is mentioned");
+        let old: Settings = serde_json::from_str(r#"{"size": [220.0, 220.0, 250.0], "nozzle": 0.6}"#).unwrap();
+        assert_eq!((old.layer, old.material.as_str(), old.correction), (0.2, "pla", 0.0));
+        assert_eq!(old.conditions().nozzle, 0.6);
+        // Nonsense in the file is not passed on.
+        let odd = Settings { layer: -1.0, ..Default::default() };
+        assert_eq!(odd.conditions(), Conditions::default());
+        for lang in ["en", "ru"] {
+            for kind in Kind::ALL {
+                let key = format!("place-{}", kind.id().replace('_', "-"));
+                assert_ne!(crate::i18n::tr_in(lang, &key), key);
+            }
+        }
+    }
+
+    #[test]
     fn a_part_in_mid_air_is_found_and_put_down() {
         let (mut app, ctx) = app("air");
         cube(&mut app, [20.0; 3], [0.0; 3]);
@@ -1198,10 +1513,39 @@ mod tests {
     fn only_parts_that_should_move_need_room() {
         let row = |gap: f64| json!({"a": 1, "b": 2, "gap_mm": gap});
         let (still, moving) = ([(1, 1, false), (2, 2, false)], [(1, 1, false), (2, 2, true)]);
+        let too_close = |row: &Value, bodies: &[(Id, Id, bool)]| super::too_close(row, bodies, &[], 0.3);
         assert!(too_close(&row(0.0), &still).is_none(), "one piece in two colours");
         assert!(too_close(&row(0.1), &still).is_some(), "they nearly touch");
         assert!(too_close(&row(0.0), &moving).is_some());
         assert!(too_close(&row(0.1), &[(1, 3, true), (2, 3, true)]).is_none(), "they move together");
+    }
+
+    /// Meshed gears are close on purpose: said as it is, with the way to
+    /// print them in place where the teeth are large enough for it.
+    #[test]
+    fn meshed_gears_are_not_called_joined_together() {
+        let (mut app, ctx) = app("meshed");
+        let mut t = 0.0;
+        for (module, can) in [(1.5, false), (3.0, true)] {
+            app.doc = Default::default();
+            app.print.accepted.clear();
+            app.run_command("add_gear_pair", json!({"module": module, "teeth": 16, "mate_teeth": 24, "thickness": 8, "backlash": 0.2})).unwrap();
+            app.end_frame(&ctx);
+            settle(&mut app, &ctx, &mut t);
+            let p = only(&app);
+            assert_eq!(p.check, Check::Room);
+            assert!(matches!(p.cause, Cause::Teeth(_)), "{p:?}");
+            assert!(describe(&app, &p).contains("0.3 mm"), "{}", describe(&app, &p));
+            let free = ways_out(&app, &p).into_iter().find(|w| matches!(w.1, Do::FreeTeeth(_)));
+            assert_eq!(free.is_some(), can, "module {module}");
+            if let Some((_, free, _)) = free {
+                act(&mut app, free);
+            } else {
+                act(&mut app, Do::Accept(p));
+            }
+            app.end_frame(&ctx);
+            assert_eq!(settle(&mut app, &ctx, &mut t), Verdict::Ready, "module {module}");
+        }
     }
 
     #[test]

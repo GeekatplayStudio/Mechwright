@@ -76,7 +76,7 @@ The open window listens on this computer only, on a port and with a key that cha
 | Request | Does |
 |---|---|
 | `POST /open` with `{"path": ...}` | Opens a `.gpb` project, or takes an `.stl`, `.obj`, `.3mf`, `.mws` or `.kicad_pcb` file into the open project |
-| `POST /export` with `{"path": ...}` | Writes the selection, or the whole design, to a `.3mf`, `.stl`, `.obj`, `.glb` or `.ply` file |
+| `POST /export` with `{"path": ...}` | Writes the selection, or the whole design, to a `.3mf`, `.stl`, `.obj`, `.glb`, `.ply` or `.step` file |
 | `GET /ping` | Says whether a window is listening |
 
 The add-on and the nodes are short Python files and show how to use these from your own tools.

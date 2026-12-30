@@ -78,7 +78,6 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`import_mesh`](#import_mesh) | yes | Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them |
 | [`check_overhangs`](#check_overhangs) | no | What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit |
 | [`check_clearance`](#check_clearance) | no | For a model printed in one go with moving parts: every pair of parts closer together than the printer can keep apart, so that they would fuse |
-| [`fit_clearance`](#fit_clearance) | no | How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle size |
 | [`cut_with_clearance`](#cut_with_clearance) | yes | Cut pockets for other parts into a body, with space left around them so the printed parts fit: the body loses the shape of each tool part made larger by `clearance` all round |
 | [`snap_parts`](#snap_parts) | yes | Move one part against another: onto its top, under it, or against one of its sides, with a set gap between them, and centred on it in the other two directions |
 | [`set_visibility`](#set_visibility) | yes | Hide or show parts |
@@ -105,6 +104,50 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`cut_plane`](#cut_plane) | yes | Cut a part in two along a flat plane, to print a tall or overhanging part as pieces |
 | [`check_thin_walls`](#check_thin_walls) | no | Find walls too thin to print well: for each part the thinnest wall, where it is, and the surface area whose wall is under the limit |
 | [`drawing_sheet`](#drawing_sheet) | no | Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale |
+| [`list_components`](#list_components) | no | Search the library of bought parts: ball bearings, linear bearings, stepper motors, gear motors, servos, shafts, lead screws, magnets and aluminium profiles |
+| [`component_info`](#component_info) | no | Everything stored about one bought part: its sizes, the source they come from, and its load ratings where the maker gives them |
+| [`add_component`](#add_component) | yes | Add a bought part from the library as a stand-in to design around: a bearing, motor, servo, shaft, magnet or profile |
+| [`cut_seat`](#cut_seat) | yes | Cut what a bought part needs into the part that holds it, where it stands: the pocket and shoulder for a bearing, the opening and screw holes for a motor or servo, the pocket for a magnet, the trap for a nut |
+| [`add_pulley`](#add_pulley) | yes | Add a belt pulley to print: GT2 toothed with 2 mm pitch, or grooved for a V-belt or a round belt |
+| [`belt_length`](#belt_length) | no | Work out the belt for two toothed pulleys: its length for a distance between the shafts, the nearest belt with whole teeth, and the exact distance that belt sets |
+| [`add_knob`](#add_knob) | yes | Add a knob to print, with a trap for a nut or a hole for a shaft in its underside |
+| [`add_shaft_collar`](#add_shaft_collar) | yes | Add a collar to print that is held on a shaft and keeps things in place on it |
+| [`add_coupler`](#add_coupler) | yes | Add a coupler to print that joins two shafts end to end with set screws, rigid or with slits that let it bend a little |
+| [`add_hub`](#add_hub) | yes | Add a hub to print that holds a wheel or an arm on a shaft: a flange with screw holes, a neck and a set screw |
+| [`add_foot`](#add_foot) | yes | Add a round foot to print, with a sunk hole for its screw |
+| [`add_handle`](#add_handle) | yes | Add a bow handle to print, held by a screw in each leg |
+| [`add_cable_clip`](#add_cable_clip) | yes | Add a clip to print that snaps around a cable or a pipe and is screwed down beside it |
+| [`add_corner_bracket`](#add_corner_bracket) | yes | Add a corner bracket to print for two aluminium profiles that meet at a right angle |
+| [`add_beam`](#add_beam) | yes | Add a beam along X with a standard section, and work out what it carries: the area and second moments of the section, its weight per metre, and how far it bends under a load |
+| [`add_gusset`](#add_gusset) | yes | Add gussets that stiffen the inner corner where two faces meet |
+| [`add_truss_plate`](#add_truss_plate) | yes | Add a flat frame filled with triangles: stiff in its plane for little material |
+| [`cut_pattern`](#cut_pattern) | yes | Hollow out a flat plate with a pattern of openings to save weight |
+| [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
+| [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
+| [`add_cycloidal_drive`](#add_cycloidal_drive) | yes | Add a cycloidal reducer: an eccentric shaft presses one or two lobed discs round inside a ring of pins, and pins through holes in the discs turn the output, slowly and the other way |
+| [`add_strain_wave_drive`](#add_strain_wave_drive) | yes | Add a strain-wave (harmonic) drive: an oval plug bends a thin toothed cup into a ring with two teeth more, so the cup turns slowly the other way |
+| [`add_gearbox`](#add_gearbox) | yes | Plan a train of spur gears from a motor speed, a wanted speed and a torque, and build it, meshed and linked |
+| [`design_spring`](#design_spring) | yes | Add a spring chosen by what it must do: a force at a movement, in the room there is, in a material |
+| [`add_coil_spring`](#add_coil_spring) | yes | Add a coil spring that is pushed, with a flat ring at each end to stand on; a cone when `top_diameter` differs |
+| [`add_pull_spring`](#add_pull_spring) | yes | Add a coil spring that is pulled, with a hook at each end |
+| [`add_torsion_spring`](#add_torsion_spring) | yes | Add a coil spring that is twisted by two straight legs, as in a clothes peg |
+| [`add_clock_spring`](#add_clock_spring) | yes | Add a flat spiral spring, as in a clock: a strip wound around a hub with a square hole, with an eye at its outer end |
+| [`add_leaf_spring`](#add_leaf_spring) | yes | Add a leaf spring: a strip held by a block at one end (single), or a bow that lies on both ends and is pushed in the middle (arch) |
+| [`add_disc_spring`](#add_disc_spring) | yes | Add a disc spring (Belleville washer): a shallow cone that gives a large force over a short way |
+| [`add_wave_spring`](#add_wave_spring) | yes | Add a wave spring: wavy rings stacked crest to crest in one piece, for a short space |
+| [`add_zigzag_spring`](#add_zigzag_spring) | yes | Add a flat zigzag spring with a pad at each end |
+| [`add_snap_hook`](#add_snap_hook) | yes | Add a snap hook: an arm with a hook at its end, on a block to join to a part |
+| [`add_snap_clip`](#add_snap_clip) | yes | Add a clip that snaps over a round bar, pipe or cable, with a flat foot |
+| [`add_living_hinge`](#add_living_hinge) | yes | Add a living hinge: two leaves with a thin strip between them that bends, printed flat in one piece |
+| [`fit_clearance`](#fit_clearance) | no | How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle, layer height and material |
+| [`fit_report`](#fit_report) | no | Every place in the design that has a fit: gear teeth, shaft holes, printed threads, screw holes, ball sockets, mechanisms, lids, pockets and plug openings |
+| [`apply_fits`](#apply_fits) | yes | Set gaps to what this printer and material need, as one step |
+| [`add_fit_test`](#add_fit_test) | yes | Add the fit test piece: a plate with a hole and a slot for each gap from 0.10 to 0.50 mm per side, pins printed in the holes, and a tongue for the slots |
+| [`stress_analysis`](#stress_analysis) | no | Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks |
+| [`tolerance_stack`](#tolerance_stack) | no | Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square) |
+| [`export_parts_list`](#export_parts_list) | yes | Write the parts list with its costs as a table for spreadsheets (CSV) |
+| [`match_gears`](#match_gears) | yes | Make gears work together |
+| [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -290,6 +333,7 @@ Add a metric bolt, nut, washer or standoff with a real printable thread. A bolt'
 | `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `head` | string |  | For a bolt: socket_cap (default), hex, countersunk, pan, or none (threaded rod). |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `kind` | string |  | bolt (default), nut, washer or standoff. |
@@ -318,6 +362,7 @@ Cut the hole a placed bolt needs into the parts it passes through: an internal t
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `bolt` | integer | yes | Id of the bolt part. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `targets` | [integer, …] |  | Parts to cut. Default: every part the bolt overlaps. |
 | `thread` | boolean |  | true (default): cut a thread to screw into. false: a clearance hole the bolt passes through. |
 
@@ -327,22 +372,35 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1, good for FDM printing. |
+| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
-| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. |
+| `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
 | `color` | string |  | Display colour as #rrggbb. |
-| `diameter_factor` | number |  | For a worm: pitch diameter / module. Default 10. |
+| `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
-| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm or bevel. |
+| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. Positive is left-handed. |
+| `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
+| `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
+| `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `module` | number |  | Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2. |
 | `name` | string |  | Name shown in the parts list. |
 | `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
 | `pressure_angle` | number |  | Degrees. Default 20. |
+| `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
+| `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
+| `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
+| `web` | string |  | What is between the shaft and the teeth. Default solid. |
+| `web_count` | integer |  | Number of holes or spokes. Default 6. |
 
 ## `add_gear_pair`
 
@@ -350,20 +408,33 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1, good for FDM printing. |
+| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
-| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. |
-| `diameter_factor` | number |  | For a worm: pitch diameter / module. Default 10. |
+| `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
+| `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
-| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm or bevel. |
+| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. Positive is left-handed. |
+| `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
+| `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
+| `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `mate_teeth` | integer | yes | Teeth of the second gear. |
 | `module` | number |  | Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2. |
 | `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
 | `pressure_angle` | number |  | Degrees. Default 20. |
+| `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
+| `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
+| `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
+| `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
+| `web` | string |  | What is between the shaft and the teeth. Default solid. |
+| `web_count` | integer |  | Number of holes or spokes. Default 6. |
 
 ## `gear_info`
 
@@ -371,19 +442,31 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1, good for FDM printing. |
+| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
-| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. |
-| `diameter_factor` | number |  | For a worm: pitch diameter / module. Default 10. |
+| `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
+| `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
-| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm or bevel. |
+| `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. Positive is left-handed. |
+| `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
+| `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
+| `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `mate_teeth` | integer |  | Teeth of a mating gear. |
 | `module` | number |  | Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2. |
 | `pressure_angle` | number |  | Degrees. Default 20. |
+| `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
+| `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
+| `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
+| `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
+| `web` | string |  | What is between the shaft and the teeth. Default solid. |
+| `web_count` | integer |  | Number of holes or spokes. Default 6. |
 
 ## `update_part`
 
@@ -731,13 +814,13 @@ Smallest distance between the surfaces of two parts, in mm. 0 means they touch o
 
 ## `export`
 
-Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up) or .ply. A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.
+Write parts to a file; the extension of `path` chooses the format. .3mf (preferred for printing: keeps millimetres, separate parts, and each part's colour, material name and filament number for Bambu Studio and Orca Slicer; call set_material first to have a material written), .stl (read by everything, one merged mesh), .obj (modelling programs, keeps part names), .glb (viewers, web and game engines; keeps colours; metres, Y up), .ply or .step (other CAD programs: solids with names and colours; curved surfaces become narrow flat faces, except parts that are still a plain cylinder, cone or sphere). A path ending in .zip writes a pack: one file per part inside one archive. Parts are exported where they are in the scene; call split_parts or arrange_plate first to lay them out for printing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `format` | string |  | For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb or ply. |
+| `format` | string |  | For a .zip pack: the format of the files inside: 3mf (default), stl, obj, glb, ply or step. |
 | `ids` | [integer, …] |  | Part ids. Default: every visible part except stand-in boards. Give one id to export a single part. |
-| `path` | string | yes | Absolute path ending in .3mf, .stl, .obj, .glb, .ply or .zip. |
+| `path` | string | yes | Absolute path ending in .3mf, .stl, .obj, .glb, .ply, .step or .zip. |
 | `quads` | boolean |  | For a single .obj: write flat neighbouring triangles as four-sided faces, for sculpting and subdivision programs. Default false. |
 | `separate` | boolean |  | Write one file per part next to each other, named after `path` with the part's number and name added. Default false. |
 
@@ -817,6 +900,7 @@ Join two parts with a printable ball joint in one step. A ball on a stem is adde
 | `clearance` | number |  | Gap between ball and socket all round, mm. Default 0.15; less grips harder. |
 | `diameter` | number |  | Ball diameter, mm. Default 8. |
 | `direction` | [number, …] |  | From the socket out along the stem, toward the ball's part. Default [0, 0, 1]. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `opening_deg` | number |  | Half-angle of the socket's mouth, degrees. Smaller holds the ball tighter and lets it tilt less. Default 55. |
 | `slot_width` | number |  | mm. Default 0.8. |
 | `slots` | integer |  | Flex slots across the socket's rim, 0-6. Default 2 (four fingers). |
@@ -957,16 +1041,8 @@ For a model printed in one go with moving parts: every pair of parts closer toge
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `ids` | [integer, …] |  | Parts to check. Default: every visible part. |
+| `ids` | [integer, …] |  | Parts to check. Default: every visible part except stand-ins that are not printed. |
 | `min_gap` | number |  | Smallest gap that stays open, mm. Default: 0.75 of the nozzle. |
-| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4. |
-
-## `fit_clearance`
-
-How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle size.
-
-| Argument | Type | Required | Meaning |
-|---|---|---|---|
 | `nozzle` | number |  | Nozzle diameter, mm. Default 0.4. |
 
 ## `cut_with_clearance`
@@ -977,6 +1053,7 @@ Cut pockets for other parts into a body, with space left around them so the prin
 |---|---|---|---|
 | `body` | integer | yes | Part to cut into. |
 | `clearance` | number |  | Space left around each tool part, mm per side. See fit_clearance. Default 0.2. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `keep_tools` | boolean |  | Keep the tool parts in the project. Default true. |
 | `tools` | [integer, …] | yes | Parts whose shapes are cut out. |
 
@@ -1005,12 +1082,14 @@ Hide or show parts. Hidden parts are left out of exports, pictures and checks.
 
 ## `parts_list`
 
-A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model. Weights assume the given walls and infill; they are estimates.
+A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model. With what it costs: plastic, electricity and what is bought. Weights assume the given walls and infill; they are estimates.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `flow` | number |  | Plastic laid down per second, mm3. Default 10. Used for the time estimate. |
 | `infill` | number |  | Percent of the inside filled. Default 15. |
+| `material` | string |  | Material of the parts that have none of their own. Default: the one set for the printer. |
+| `prices` | object |  | Prices to reckon with: {"currency": "$", "per_kg": {"pla": 22}, "bought": {`component` in to_buy: price of one; for a spring "name, size, N turns"}, "watts": 120, "per_kwh": 0.3}. All of it can be left out: materials then cost their typical price in US dollars, and electricity is not counted. |
 | `wall` | number |  | Total thickness of the outer walls, mm. Default 0.8. |
 
 ## `export_by_colour`
@@ -1078,6 +1157,7 @@ Add a Geneva drive: each full turn of the driver moves the wheel on by one slot 
 | `clearance` | number |  | Space between the moving surfaces, mm. Default 0.2. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `crank_radius` | number | yes | Distance from the driver's shaft to its pin, mm. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `pin_diameter` | number |  | Diameter of the pin, mm. Default: a fifth of the crank radius. |
 | `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `slots` | integer | yes | Slots in the wheel, 3-12: the wheel takes this many turns of the driver to go round once. |
@@ -1091,6 +1171,7 @@ Add a pin hinge that prints in one go, lying flat: two leaves with interleaved k
 |---|---|---|---|
 | `clearance` | number |  | Space between the moving surfaces, mm. Default 0.3. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `knuckles` | integer |  | Number of knuckles, odd, 3-21. Default 5. |
 | `leaf_width` | number |  | Width of each leaf, mm. Default 15. |
 | `length` | number | yes | Length along the pin, mm. |
@@ -1108,6 +1189,7 @@ Add a sliding dovetail: a rail with the tail on it and the block that slides alo
 | `clearance` | number |  | Space between the sliding surfaces, mm. Default 0.2. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `depth` | number |  | Depth of the tail, mm. Default 5. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `length` | number | yes | Length of the slide, mm. |
 | `position` | [number, …] |  | Where the mechanism goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `width` | number |  | Width of the tail at its widest, mm. Default 12. |
@@ -1131,8 +1213,10 @@ Add a planetary gear set, meshed and linked: a sun gear, planets around it and a
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. For a set printed already together give `fit` print_in_place instead. |
 | `bore` | number |  | Shaft hole diameter, mm. Default 3. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `module` | number | yes | Tooth size: pitch diameter in mm divided by tooth count. |
 | `planet_teeth` | integer | yes | Teeth on each planet. |
 | `planets` | integer |  | Number of planets, 2-8. Default 3. Sun + ring teeth must divide by it. |
@@ -1180,6 +1264,7 @@ Cut an opening for a connector through a wall of a part: usb-c, micro-usb, mini-
 | `clearance` | number |  | Space left around the plug, mm per side. Default 0.3. |
 | `depth` | number |  | How far the cut reaches along `direction`, centred on `position`, mm. Default 20. |
 | `direction` | [number, …] |  | The way through the wall, as a vector. Default [0, 1, 0]. The opening stands upright for a side wall. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `kind` | string | yes | Which connector. |
 | `position` | [number, …] | yes | Middle of the opening, [x, y, z] in mm, in the wall it goes through. |
 
@@ -1216,6 +1301,7 @@ Add a printable box and a lid that fits it: an open box, and a lid with a rim th
 | `clearance` | number |  | Space between the lid's rim and the walls, mm per side. Default 0.2. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `depth` | number | yes | Outside depth, mm. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `height` | number | yes | Outside height of the box without the lid, mm. |
 | `position` | [number, …] |  | Where the middle of the box's underside goes. Default [0, 0, 0]. |
 | `rim` | number |  | How far the rim of the lid reaches into the box, mm. Default 4. |
@@ -1307,6 +1393,722 @@ Write a drawing of the model as an SVG sheet (A4 landscape): front, top and righ
 | `note` | string |  | A second line for the title block: material, author, revision. |
 | `path` | string | yes | Absolute path ending in .svg. |
 | `title` | string |  | Title for the title block. Default: the name of the first part. |
+
+## `list_components`
+
+Search the library of bought parts: ball bearings, linear bearings, stepper motors, gear motors, servos, shafts, lead screws, magnets and aluminium profiles. Each entry gives its sizes and how far they can be trusted. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `kind` | string |  | Only this kind. |
+| `search` | string |  | Words to look for: 608, nema 17, skate bearing. |
+
+## `component_info`
+
+Everything stored about one bought part: its sizes, the source they come from, and its load ratings where the maker gives them. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `component` | string | yes | Component id or designation from list_components, for example bearing-608. |
+
+## `add_component`
+
+Add a bought part from the library as a stand-in to design around: a bearing, motor, servo, shaft, magnet or profile. It is left out of printing and exports, and the parts list names it as something to buy.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer |  | The part that holds it, for `seat`. |
+| `clearance` | number |  | With `seat`: space around it, mm per side, instead of what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `component` | string | yes | Component id or designation from list_components, for example bearing-608. |
+| `direction` | [number, …] |  | With mount = face: the way into the part that holds it. Default [0, 0, -1], down into a top face. |
+| `fit` | string |  | With `seat`: the kind of fit. Default: what suits this kind of part. |
+| `length` | number |  | For shafts, lead screws and profiles: length of the piece, mm. Default 100. |
+| `mount` | string |  | plate (default): it stands with its underside at `position`. face: the side it is mounted with lies at `position` and it faces along `direction`. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `seat` | boolean |  | Also cut the seat it needs into `body`. Default false. |
+
+## `cut_seat`
+
+Cut what a bought part needs into the part that holds it, where it stands: the pocket and shoulder for a bearing, the opening and screw holes for a motor or servo, the pocket for a magnet, the trap for a nut. Only walls that meet the component are cut. The part becomes a plain mesh.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space around the component, mm per side. Default: what `fit` needs on this printer. |
+| `component` | integer | yes | The placed component: a part from `add_component`, or a nut from `add_fastener`. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap. Default: press for bearings, snug for magnets, nuts and linear bearings, slide for the rest. |
+| `slit` | boolean |  | For a linear bearing: also cut a slit through the housing, so that it can be clamped. Default false. |
+| `target` | integer | yes | The part to cut into. |
+
+## `add_pulley`
+
+Add a belt pulley to print: GT2 toothed with 2 mm pitch, or grooved for a V-belt or a round belt.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `belt_width` | number |  | Width of a GT2 belt, top width of a V-belt, or thickness of a round belt, mm. Default 6. |
+| `bore` | number |  | Diameter of the shaft, mm. Default 5. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | V and round belts: outside diameter, mm. Default 40. |
+| `ease` | number |  | GT2: extra room in the tooth grooves for a printed pulley, mm per side. Default 0.1. |
+| `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
+| `flanges` | boolean |  | GT2: rims that keep the belt on. Default true. |
+| `hub` | number |  | Height of the hub that takes the set screw, mm; 0 for none. Default 7. |
+| `kind` | string |  | gt2 (default), v or round. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Set screw in the hub. Default M3. |
+| `shaft_flat` | number |  | For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft. |
+| `teeth` | integer |  | GT2: number of teeth. Default 20. |
+
+## `belt_length`
+
+Work out the belt for two toothed pulleys: its length for a distance between the shafts, the nearest belt with whole teeth, and the exact distance that belt sets. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `centre_distance` | number | yes | Distance between the two shafts, mm. |
+| `pitch` | number |  | Distance between two teeth of the belt, mm. Default 2, a GT2 belt. |
+| `teeth_1` | integer | yes | Teeth of the pulley that drives. |
+| `teeth_2` | integer | yes | Teeth of the other pulley. |
+
+## `add_knob`
+
+Add a knob to print, with a trap for a nut or a hole for a shaft in its underside.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Diameter of the shaft, mm. Default 6. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Diameter, mm. Default 30. |
+| `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
+| `grips` | integer |  | Hollows around the rim for the fingers, 3 to 40; 0 for a round knob. Default 7. |
+| `height` | number |  | Height, mm. Default 15. |
+| `hold` | string |  | nut (default): a nut is pressed in. shaft: it goes on a shaft. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of the nut. Default M5. |
+| `shaft_flat` | number |  | For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft. |
+
+## `add_shaft_collar`
+
+Add a collar to print that is held on a shaft and keeps things in place on it.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Diameter of the shaft, mm. Default 8. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
+| `kind` | string |  | clamp (default): slit, with a screw and nut. set_screw: a screw presses on the shaft. |
+| `name` | string |  | Name shown in the parts list. |
+| `outer` | number |  | Outside diameter, mm. Default 20. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of the screw. Default M3. |
+| `shaft_flat` | number |  | For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft. |
+| `width` | number |  | Length along the shaft, mm. Default 10. |
+
+## `add_coupler`
+
+Add a coupler to print that joins two shafts end to end with set screws, rigid or with slits that let it bend a little.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore_1` | number |  | Diameter of the shaft that goes in from below, mm. Default 5. |
+| `bore_2` | number |  | Diameter of the shaft that goes in from above, mm. Default 8. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
+| `kind` | string |  | rigid (default) or flexible. |
+| `length` | number |  | Length, mm. Default 36. |
+| `name` | string |  | Name shown in the parts list. |
+| `outer` | number |  | Outside diameter, mm. Default 20. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Set screws. Default M3. |
+| `shaft_flat` | number |  | For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft. |
+
+## `add_hub`
+
+Add a hub to print that holds a wheel or an arm on a shaft: a flange with screw holes, a neck and a set screw.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Diameter of the shaft, mm. Default 8. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
+| `flange` | number |  | Diameter of the flange, mm. Default 36. |
+| `height` | number |  | Whole height, mm. Default 14. |
+| `hub` | number |  | Diameter of the neck, mm. Default 16. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of those screws. Default M3. |
+| `screws` | integer |  | Screw holes in the flange. Default 4. |
+| `shaft_flat` | number |  | For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft. |
+| `thickness` | number |  | Thickness of the flange, mm. Default 4. |
+
+## `add_foot`
+
+Add a round foot to print, with a sunk hole for its screw.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Diameter of the sole, mm. Default 20. |
+| `height` | number |  | Height, mm. Default 10. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of its screw. Default M4. |
+
+## `add_handle`
+
+Add a bow handle to print, held by a screw in each leg. It lies on its side, as it prints strongest.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `height` | number |  | How far it stands out, mm. Default 32. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of its screws, which cut their own thread. Default M4. |
+| `span` | number |  | Distance between its two screws, mm. Default 90. |
+| `thickness` | number |  | Thickness of the bow, mm. Default 9. |
+| `width` | number |  | Width of the bow, mm. Default 14. |
+
+## `add_cable_clip`
+
+Add a clip to print that snaps around a cable or a pipe and is screwed down beside it.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `cable` | number |  | Diameter of the cable, mm. Default 6. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of its screw. Default M3. |
+| `wall` | number |  | Thickness of the clip, mm. Default 2. |
+| `width` | number |  | Width of the clip, mm. Default 10. |
+
+## `add_corner_bracket`
+
+Add a corner bracket to print for two aluminium profiles that meet at a right angle.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `leg` | number |  | Length of each side, mm. Default: the width of the profile and 5 mm more. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `profile` | string |  | The profile it is for: 2020 (default), 2040, 3030 or 4040. It sets the width and the screw. |
+| `thickness` | number |  | Thickness of the plates, mm. Default 5. |
+
+## `add_beam`
+
+Add a beam along X with a standard section, and work out what it carries: the area and second moments of the section, its weight per metre, and how far it bends under a load.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `height` | number |  | Height of the section, mm. For a round tube the width counts. Default 20. |
+| `length` | number |  | Length, mm. Default 150. |
+| `load` | number |  | Load to check it with, newtons (10 N is about 1 kg). Default 20. |
+| `material` | string |  | Material id from list_materials. Default pla. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes. Default [0, 0, 0]. |
+| `section` | string |  | i, l (angle), t, u (channel), round_tube, box or solid. Default i. |
+| `support` | string |  | both_ends (default): it rests on both ends with the load in the middle. one_end: held at one end with the load on the other. |
+| `wall` | number |  | Thickness of its walls, mm. Default 3. |
+| `width` | number |  | Width of the section, or the diameter of a round tube, mm. Default 15. |
+
+## `add_gusset`
+
+Add gussets that stiffen the inner corner where two faces meet. Give a point on each face and the way the face looks.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer |  | Join them to this part. Left out, they are a part of their own. |
+| `color` | string |  | Display colour as #rrggbb, for a part of its own. |
+| `count` | integer |  | How many, side by side. Default 1. |
+| `first` | [number, …] |  | A point on the first face, mm. Default [10, 0, 0]. |
+| `first_way` | [number, …] |  | The way the first face looks. Default [0, 0, 1]. |
+| `height` | number |  | How far it reaches along the second face, mm. Default 20. |
+| `kind` | string |  | straight (default) or curved, hollowed towards the corner. |
+| `length` | number |  | How far it reaches along the first face, mm. Default 20. |
+| `second` | [number, …] |  | A point on the second face, mm. Default [0, 0, 10]. |
+| `second_way` | [number, …] |  | The way the second face looks. Default [1, 0, 0]. |
+| `spacing` | number |  | Distance between two gussets, middle to middle, mm. Default 20. |
+| `thickness` | number |  | Thickness, mm. Default 3. |
+
+## `add_truss_plate`
+
+Add a flat frame filled with triangles: stiff in its plane for little material.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bar` | number |  | Width of its bars, mm. Default 4. |
+| `bays` | integer |  | Number of triangles along it. Default 4. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `height` | number |  | Height of the frame, mm. Default 35. |
+| `length` | number |  | Length, mm. Default 120. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thickness` | number |  | Thickness, mm. Default 4. |
+
+## `cut_pattern`
+
+Hollow out a flat plate with a pattern of openings to save weight. Its edges, its holes and anything that stands on it stay whole. The plate becomes a plain mesh.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `body` | integer | yes | The plate. |
+| `cell` | number |  | Width of an opening, mm. Default 10. |
+| `edge` | number |  | Material left along edges and around holes, mm. Default 4. |
+| `pattern` | string |  | isogrid (default): triangles, the stiffest. hexagon: honeycomb. |
+| `rib` | number |  | Material left between two openings, mm. Default 2. |
+
+## `add_belt_drive`
+
+Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed. Works out the length of the belt in whole teeth, the exact distance of the shafts for it and how many teeth hold. The answer says which belt to buy.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. Not used for round `shafts`. |
+| `center_distance` | number |  | Wanted distance of the two shafts, mm. The nearest one that suits a whole belt or chain is used, unless there is an idler. Default 60. |
+| `clearance` | number |  | Room on each side of a belt tooth, mm. Default 0.1. On round `shafts` also the room round the shaft. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `cord` | number |  | Thickness of the round belt, mm. Default 4. |
+| `driven_diameter` | number |  | For a round belt: diameter of the driven pulley, mm. Default 40. |
+| `driven_teeth` | integer |  | Teeth of the driven pulley. Default 40. |
+| `driver_diameter` | number |  | For a round belt: diameter of the driving pulley at the middle of the belt, mm. Default 20. |
+| `driver_teeth` | integer |  | Teeth of the driving pulley. Default 20. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `idler` | boolean |  | Add a wheel that takes up the slack, so any distance suits. It sits on the side that does not pull and is pressed in just enough. Default false. |
+| `kind` | string |  | gt2 (default, 2 mm pitch, for motion), htd5m (5 mm pitch, for more force) or round (a smooth cord that slips when overloaded). |
+| `move_second` | boolean |  | With two `shafts`: move the second one, with what is attached to it, until the belt or chain fits exactly and the wheels have room. Default false: the shafts stay. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `printed_belt` | boolean |  | Also make the toothed belt to print in a flexible material (TPU). It has no cord inside, so it stretches. Default false. |
+| `rims` | boolean |  | Rims that keep the belt on the pulleys. Default true. |
+| `shafts` | [integer, …] |  | Instead of `center_distance`: parts of the project that are the shafts, two or more, the driving one first. The wheels are put on them, made as wide inside as each shaft, and turn with them. |
+| `sizes` | [[x, y], …] |  | With more than two `shafts`: teeth (round belt: diameter) of each wheel as [[size, 0], ...], in the order of `shafts`. Default: the driven size for all but the first. |
+| `width` | number |  | Width of the toothed belt, mm. Default 6 (HTD 5M: 15). |
+
+## `add_chain_drive`
+
+Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed. Works out the number of links (always even) and the exact distance of the shafts for it. The answer says which chain to buy.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. Not used for round `shafts`. |
+| `center_distance` | number |  | Wanted distance of the two shafts, mm. The nearest one that suits a whole belt or chain is used, unless there is an idler. Default 60. |
+| `chain` | string |  | ANSI size of the chain: 25 (default, 6.35 mm pitch) or 35 (9.525 mm pitch). |
+| `clearance` | number |  | Room round a roller, mm. Default 0.1. On round `shafts` also the room round the shaft. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `driven_teeth` | integer |  | Teeth of the driven sprocket. Default 26. |
+| `driver_teeth` | integer |  | Teeth of the driving sprocket. Default 13. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `idler` | boolean |  | Add a wheel that takes up the slack, so any distance suits. It sits on the side that does not pull and is pressed in just enough. Default false. |
+| `move_second` | boolean |  | With two `shafts`: move the second one, with what is attached to it, until the belt or chain fits exactly and the wheels have room. Default false: the shafts stay. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `shafts` | [integer, …] |  | Instead of `center_distance`: parts of the project that are the shafts, two or more, the driving one first. The wheels are put on them, made as wide inside as each shaft, and turn with them. |
+| `sizes` | [[x, y], …] |  | With more than two `shafts`: teeth of each sprocket as [[teeth, 0], ...], in the order of `shafts`. |
+
+## `add_cycloidal_drive`
+
+Add a cycloidal reducer: an eccentric shaft presses one or two lobed discs round inside a ring of pins, and pins through holes in the discs turn the output, slowly and the other way. A large reduction in a flat case, with many lobes sharing the load. All parts are linked: turning the shaft moves the discs as they really move.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): put together, with joints. false: every part beside the other on the plate, as it prints. |
+| `bore` | number |  | Hole in the eccentric for the motor shaft, mm. Default 5. |
+| `clearance` | number |  | Play between the moving surfaces, mm. Default 0.15. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter of the housing, mm. Default 70. |
+| `discs` | integer |  | 1, or 2 half a turn apart, which balance each other. Default 2. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `ratio` | integer |  | Turns of the shaft for one turn of the output, 5-60. Default 11. |
+| `thickness` | number |  | Thickness of each disc, mm. Default 6. |
+
+## `add_strain_wave_drive`
+
+Add a strain-wave (harmonic) drive: an oval plug bends a thin toothed cup into a ring with two teeth more, so the cup turns slowly the other way. A demonstration to print: when it moves, the cup is shown bending, but its force and life are not worked out. Bearings are left out: the plug rubs.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): put together, with joints. false: every part beside the other on the plate and the cup round, as it prints. |
+| `bore` | number |  | Shaft hole in plug and cup, mm. Default 5. |
+| `clearance` | number |  | Play between the moving surfaces, mm. Default 0.1. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter of the ring, mm. Default 70. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `ratio` | integer |  | Turns of the plug for one turn of the cup, 15-80. Default 30. |
+| `wall` | number |  | Thickness of the wall that bends, mm. Default 0.8. |
+| `width` | number |  | Width of the teeth, mm. Default 8. |
+
+## `add_gearbox`
+
+Plan a train of spur gears from a motor speed, a wanted speed and a torque, and build it, meshed and linked. Three plans are worked out: `few` (fewest gears), `small` (smallest) and `exact` (closest speed), each with its tooth counts, size and estimated efficiency. Teeth are sized with the Lewis formula at a third of the material's strength.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bore` | number |  | Shaft hole diameter, mm. Default 5. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `material` | string |  | Material of the gears, an id from list_materials. Default petg. |
+| `motor_rpm` | number | yes | Speed of the motor, turns per minute. |
+| `only_plan` | boolean |  | Only give the plans; build nothing. Default false. |
+| `output_rpm` | number | yes | Wanted speed at the end, turns per minute. |
+| `plan` | string |  | Which plan to build: small (default), few or exact. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `torque` | number |  | Torque wanted at the end, N m. Default 0.5. |
+
+## `design_spring`
+
+Add a spring chosen by what it must do: a force at a movement, in the room there is, in a material. Picks the wire, the turns and the diameter, or the strip, that use the least of the material's strength. When nothing fits, says what would: more room, less movement, or metal.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `across` | number | yes | Room across: the outside diameter of a coil at most, or the width, mm. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `force` | number | yes | Force it has to give at `travel`, N. 1 kg weighs about 10 N. |
+| `kind` | string |  | coil (pushed, default), pull (with hooks), zigzag (flat, prints without supports) or leaf (a strip held at one end). |
+| `length` | number | yes | Room along, for the spring when it is free, mm. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `often` | string |  | once, sometimes (default) or many: how often it is moved. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `travel` | number | yes | How far it is moved then, mm. |
+
+## `add_coil_spring`
+
+Add a coil spring that is pushed, with a flat ring at each end to stand on; a cone when `top_diameter` differs. Says its force, stiffness, stress, height when closed, and whether it bends out sideways.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter, mm. Default 24 pushed, 20 pulled or twisted. |
+| `ends` | string |  | Round wire: ground (default, cut flat to stand well) or closed. |
+| `length` | number |  | Length when free, mm. Default 45. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `section` | string |  | flat, which prints better, or round. Default flat printed, round for metal. |
+| `shown_length` | number |  | Draw it pushed to this length, mm. Set it back to its free length before printing. |
+| `top_diameter` | number |  | Outside diameter at the top, for a cone, mm. Default: as `diameter`. |
+| `travel` | number |  | How far it is pushed, for the answer, mm. Default 8. |
+| `turns` | number |  | Turns that work, between the end rings. Default 6. |
+| `wire` | number |  | Thickness of the wire, mm; of flat wire, the side that points away from the axis. Default 2.4. |
+| `wire_height` | number |  | Flat wire: its side along the axis, mm. Default: as `wire`. |
+
+## `add_pull_spring`
+
+Add a coil spring that is pulled, with a hook at each end. Says its force, stiffness and stress; the hooks usually give first.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter, mm. Default 24 pushed, 20 pulled or twisted. |
+| `gap` | number |  | Space between the turns when free, mm. Default 0.4 printed, tight when bought. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `section` | string |  | flat, which prints better, or round. Default flat printed, round for metal. |
+| `travel` | number |  | How far it is pulled, for the answer, mm. Default 8. |
+| `turns` | number |  | Turns. Default 8. |
+| `wire` | number |  | Thickness of the wire, mm; of flat wire, the side that points away from the axis. Default 2.4. |
+| `wire_height` | number |  | Flat wire: its side along the axis, mm. Default: as `wire`. |
+
+## `add_torsion_spring`
+
+Add a coil spring that is twisted by two straight legs, as in a clothes peg. Says the turning force for each degree, and the pin it still fits on when twisted.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter, mm. Default 24 pushed, 20 pulled or twisted. |
+| `gap` | number |  | Space between the turns, mm. Default 0.4 printed, tight when bought. |
+| `leg` | number |  | Length of each leg, mm. Default 20. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `section` | string |  | flat, which prints better, or round. Default flat printed, round for metal. |
+| `travel` | number |  | How far it is twisted, the way that winds it up, degrees. Default 45. |
+| `turns` | number |  | Turns; the part of a turn sets the angle between the legs. Default 5. |
+| `wire` | number |  | Thickness of the wire, mm; of flat wire, the side that points away from the axis. Default 2.4. |
+| `wire_height` | number |  | Flat wire: its side along the axis, mm. Default: as `wire`. |
+
+## `add_clock_spring`
+
+Add a flat spiral spring, as in a clock: a strip wound around a hub with a square hole, with an eye at its outer end. Prints flat without supports.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter of the coil without the eye, mm. Default 50. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `shaft` | number |  | Side of the square hole in the hub, mm. Default 5. |
+| `thickness` | number |  | Thickness of the strip, mm. Default 1.2. |
+| `travel` | number |  | How far it is wound up, degrees. Default 180. |
+| `turns` | number |  | Turns of the strip. Default 5. |
+| `width` | number |  | Width of the strip, its height when printed, mm. Default 8. |
+
+## `add_leaf_spring`
+
+Add a leaf spring: a strip held by a block at one end (single), or a bow that lies on both ends and is pushed in the middle (arch). Prints on its side without supports.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `kind` | string |  | single (default) or arch. |
+| `length` | number |  | Free length of the strip, or from end to end of the bow, mm. Default 40 single, 60 arch. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rise` | number |  | Height of the bow, mm. Default 8. |
+| `thickness` | number |  | Thickness of the strip, mm. Default 1.6. |
+| `travel` | number |  | How far it is pushed, mm. Default 4. |
+| `width` | number |  | Width of the strip, mm. Default 10 single, 12 arch. |
+
+## `add_disc_spring`
+
+Add a disc spring (Belleville washer): a shallow cone that gives a large force over a short way. Calculated as in DIN 2092.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter, mm. Default 40. |
+| `hole` | number |  | Diameter of the hole, mm. Default 16. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rise` | number |  | Height of the cone without the thickness, mm. Default 1.6. |
+| `thickness` | number |  | Thickness, mm. Default 1.6. |
+| `travel` | number |  | How far it is pushed flat, mm. Default 1. |
+
+## `add_wave_spring`
+
+Add a wave spring: wavy rings stacked crest to crest in one piece, for a short space. Calculated with Smalley's formulas.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Outside diameter, mm. Default 40. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `ring` | number |  | Width of the rings, mm. Default: a tenth of the diameter. |
+| `rings` | integer |  | Rings on each other. Default 3. |
+| `rise` | number |  | Height of a wave, mm. Default 4. |
+| `thickness` | number |  | Thickness of a ring, mm. Default 1.2. |
+| `travel` | number |  | How far it is pushed, mm. Default 4. |
+| `waves` | integer |  | Waves around each ring, 3-12. Default 3. |
+
+## `add_zigzag_spring`
+
+Add a flat zigzag spring with a pad at each end. It can be pushed and pulled, and prints lying down without supports with its layers along the strip.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `across` | number |  | Width across the way it moves, mm. Default 25. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `folds` | integer |  | Bends to and fro. Default 6. |
+| `length` | number |  | Length from pad to pad, mm. Default 50. |
+| `material` | string |  | Material id from list_materials, or spring-steel or stainless-spring for a bought spring, which is drawn but not printed. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thickness` | number |  | Thickness of the strip, mm. Default 1.6. |
+| `travel` | number |  | How far it is pushed or pulled, mm. Default 6. |
+| `width` | number |  | Height of the strip above the plate, mm. Default 8. |
+
+## `add_snap_hook`
+
+Add a snap hook: an arm with a hook at its end, on a block to join to a part. Says the strain when it bends, how often it takes that, and the force to push it in and to pull it out.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `catch` | boolean |  | Also add the edge it grips, in its place. Default false. |
+| `clearance` | number |  | Space between the hook and that edge, mm. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `depth` | number |  | How far the hook reaches behind the edge, mm. Default 1.2. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `hold` | number |  | Slope of the face that holds, degrees: 90 does not come off by pulling, 45 does. Default 90. |
+| `lead` | number |  | Slope of the face that slides in, degrees. Default 30. |
+| `length` | number |  | Length of the arm from its root to the face that holds, mm. Default 20. |
+| `material` | string |  | Material id from list_materials. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `taper` | boolean |  | Half as thick at the hook, which bends more evenly. Default true. |
+| `thickness` | number |  | Thickness of the arm at its root, mm. Default 2. |
+| `width` | number |  | Width of the arm, mm. Default 8. |
+
+## `add_snap_clip`
+
+Add a clip that snaps over a round bar, pipe or cable, with a flat foot. Says the strain when the bar goes in and the forces in and out.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bar` | number |  | Diameter of the bar, mm. Default 10. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `material` | string |  | Material id from list_materials. Default petg. |
+| `mouth` | number |  | Width of the opening the bar goes through, mm. Default 9.2. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `wall` | number |  | Thickness of the clip, mm. Default 1.6. |
+| `width` | number |  | Width of the clip along the bar, mm. Default 8. |
+
+## `add_living_hinge`
+
+Add a living hinge: two leaves with a thin strip between them that bends, printed flat in one piece. Lasts in polypropylene and flexible plastics.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `angle` | number |  | How far it folds, degrees. Default 90. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `gap` | number |  | Length of the strip between the leaves, mm. Default 4. |
+| `leaf` | number |  | Width of each leaf, mm. Default 20. |
+| `length` | number |  | Length along the fold, mm. Default 40. |
+| `material` | string |  | Material id from list_materials. Default petg. |
+| `name` | string |  | Name shown in the parts list. |
+| `nozzle` | number |  | Nozzle of the printer, mm. When given, wire and strips thinner than two lines of it are refused. |
+| `position` | [number, …] |  | Where it goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thickness` | number |  | Thickness of the leaves, mm. Default 2. |
+| `web` | number |  | Thickness of the strip that bends, mm: two or three layers. Default 0.4. |
+
+## `fit_clearance`
+
+How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle, layer height and material. With `diameter`, also the hole to draw around a bought shaft or bolt of that size.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `correction` | number |  | Own correction from a test piece, mm per side, added to every gap. Default 0, or as set in the program. |
+| `diameter` | number |  | Diameter of a bought shaft, pin or bolt that goes into a printed hole, mm. |
+| `layer_height` | number |  | Layer height, mm. Default 0.2, or as set in the program. |
+| `material` | string |  | Material of the parts that have none of their own. Default pla, or as set in the program. |
+| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4, or the printer set in the program. |
+
+## `fit_report`
+
+Every place in the design that has a fit: gear teeth, shaft holes, printed threads, screw holes, ball sockets, mechanisms, lids, pockets and plug openings. For each: the kind of fit, the gap it has, the gap this printer and material need, and whether it can be adjusted. Also the parts whose gaps are not known, and what shrinkage does. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `correction` | number |  | Own correction from a test piece, mm per side, added to every gap. Default 0, or as set in the program. |
+| `ids` | [integer, …] |  | Parts to look at. Default: all. |
+| `layer_height` | number |  | Layer height, mm. Default 0.2, or as set in the program. |
+| `material` | string |  | Material of the parts that have none of their own. Default pla, or as set in the program. |
+| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4, or the printer set in the program. |
+
+## `apply_fits`
+
+Set gaps to what this printer and material need, as one step. Without `places`: every gap that does not suit, except those typed by hand. Named places are always set. Each change is listed with the old and the new gap.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `correction` | number |  | Own correction from a test piece, mm per side, added to every gap. Default 0, or as set in the program. |
+| `fit` | string |  | Give the places this kind of fit. Default: the one each has. Needs `places`. |
+| `gap` | number |  | Set this gap instead, mm per side: a number of your own, kept as typed by hand. Needs `places`. |
+| `ids` | [integer, …] |  | Only places of these parts. |
+| `layer_height` | number |  | Layer height, mm. Default 0.2, or as set in the program. |
+| `material` | string |  | Material of the parts that have none of their own. Default pla, or as set in the program. |
+| `nozzle` | number |  | Nozzle diameter, mm. Default 0.4, or the printer set in the program. |
+| `places` | array |  | Only these places, by the `place` that fit_report gives. |
+| `shaft` | number |  | Diameter of the shaft, for shaft holes that have not been told yet, mm. Needs `places`. |
+| `typed` | boolean |  | Also change gaps that were typed by hand. Default false. |
+
+## `add_fit_test`
+
+Add the fit test piece: a plate with a hole and a slot for each gap from 0.10 to 0.50 mm per side, pins printed in the holes, and a tongue for the slots. The smallest number that moves freely gives the own correction. Prints without supports.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `position` | [number, …] |  | Where the middle of the plate goes, [x, y, z] in mm. Default [0, 0, 0]. |
+
+## `stress_analysis`
+
+Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks. Gives the largest movement, the weakest place, the safety there, and how much of the plastic carries next to nothing. Faces are named by a point on or near them. The limit across the layers is counted apart. An estimate for comparing designs: it knows nothing of sharp inner corners, long-term load, heat, knocks or thin parts that buckle. Changes nothing. Takes a second or more.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `detail` | string |  | How small the bricks are: coarse, usual (default) or fine. |
+| `direction` | [number, …] |  | The way the force acts. Default: straight into the pushed faces, the mean of them when there are several. |
+| `force` | number |  | Force in newtons, shared by all pushed faces by their area. 10 N is about 1 kg. Default 50. |
+| `held` | [[x, y], …] | yes | A point on each face that cannot move, [x, y, z] in mm, where the part stands. |
+| `id` | integer | yes | The part. |
+| `infill_percent` | number |  | Percent of the inside filled, 0 to 100. Default 20. |
+| `layer_direction` | string |  | The part's own axis that points up on the printer. Default z. |
+| `load` | string |  | What pushes: force (default), pressure, or weight, the part's own. |
+| `material` | string |  | Material id. Default: the part's own, or the one set for the printer. |
+| `pressure` | number |  | Pressure in MPa (N/mm2; 1 bar is 0.1), square to the faces. Default 0.1. |
+| `pushed` | [[x, y], …] |  | A point on each face that is pushed. Not needed for `load` = weight. |
+| `walls_mm` | number |  | Thickness of the printed outer walls, mm. Default 1.2. |
+
+## `tolerance_stack`
+
+Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square). Sizes that open the gap are above 0, sizes that fill it below 0. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `least` | number |  | The smallest gap that is still wanted, mm. Default 0. |
+| `nozzle` | number |  | Nozzle for the usual limits, mm. Default 0.4, or the printer set in the program. |
+| `sizes` | array | yes | The chain: [{"name": "Housing", "size": 40, "plus": 0.2, "minus": 0.2}, {"name": "Gear", "size": -20}]. `plus` and `minus` are how much larger and smaller the size itself can come out. Left out, both are what printing usually manages with the nozzle: an estimate. |
+
+## `export_parts_list`
+
+Write the parts list with its costs as a table for spreadsheets (CSV).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `decimal_comma` | boolean |  | Write 4,5 and put semicolons between, as spreadsheets in much of Europe expect. Default false. |
+| `flow` | number |  | Plastic laid down per second, mm3. Default 10. |
+| `infill` | number |  | Percent of the inside filled. Default 15. |
+| `material` | string |  | Material of the parts that have none of their own. Default: the one set for the printer. |
+| `path` | string | yes | Absolute path ending in .csv. |
+| `prices` | object |  | Prices to reckon with: {"currency": "$", "per_kg": {"pla": 22}, "bought": {`component` in to_buy: price of one; for a spring "name, size, N turns"}, "watts": 120, "per_kwh": 0.3}. All of it can be left out: materials then cost their typical price in US dollars, and electricity is not counted. |
+| `wall` | number |  | Total thickness of the outer walls, mm. Default 0.8. |
+
+## `match_gears`
+
+Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears meeting at a right angle, a rack. Gears that cannot be matched are left alone and the reason is given.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `dry_run` | boolean |  | Only report what would be done. Default false. |
+| `ids` | [integer, …] | yes | The gears in order, the main one first. Two or more. |
+| `keep_pairs` | boolean |  | Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false. |
+| `ratio` | number |  | For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size. |
+
+## `gear_train_info`
+
+What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part. An estimate that leans to the safe side; its assumptions are listed. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `gear` | integer | yes | The gear on the motor's shaft. For a rack that drives, the rack. |
+| `material` | string |  | Material of the gears that have none of their own. Default: the material set in the program. |
+| `speed` | number | yes | Turns per minute of the motor. For a rack, mm per second. |
+| `torque` | number | yes | Torque of the motor, N·mm (a NEMA 17 stepper has about 400). For a rack, its push in N. |
 
 ## `show_in_window`
 

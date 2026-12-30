@@ -7,6 +7,7 @@ use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::TriMesh;
 use gp_kernel::export::{self, FORMATS, Format};
+use gp_kernel::step::Exact;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, ToastKind};
@@ -108,7 +109,8 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
         }
         return;
     }
-    let result = make(choice, &refs, &finishes, &app.stem(), target);
+    let exacts = exacts(app, choice.selected);
+    let result = make(choice, &refs, &finishes, &exacts, &app.stem(), target);
     match result {
         Ok(files) => {
             keep(app, choice, target);
@@ -127,16 +129,24 @@ fn keep(app: &mut App, choice: &Choice, target: &Path) {
     app.exported_to = Some(target.to_owned());
 }
 
+/// Which of the exported parts are still plain round shapes, in the order of
+/// the meshes: a part that could not be built has none.
+pub fn exacts(app: &App, selected: bool) -> Vec<Option<Exact>> {
+    let ids: Vec<_> = if selected { app.selection.clone() } else { app.doc.parts.iter().filter(|p| crate::print::is_printed(p)).map(|p| p.id).collect() };
+    let built = ids.iter().filter(|id| app.scene.built(**id).is_some_and(|b| b.solid.is_ok()));
+    built.filter_map(|id| app.doc.part(*id)).map(|p| gp_kernel::step::exact(p, app.doc.pose(p))).collect()
+}
+
 /// Write to `target`, a file or a folder. Returns how many files there are.
-fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finish], stem: &str, target: &Path) -> gp_kernel::Result<usize> {
+fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finish], exacts: &[Option<Exact>], stem: &str, target: &Path) -> gp_kernel::Result<usize> {
     let format = choice.format();
     let files = match choice.files() {
         Files::One => {
-            export::write_atomic(target, &export::bytes(format, parts, finishes)?)?;
+            export::write_atomic(target, &export::bytes_exact(format, parts, finishes, exacts)?)?;
             return Ok(1);
         }
-        Files::PerPart => export::part_files(format, parts, finishes)?,
-        Files::PerColour => export::colour_files(format, parts, finishes, &export::colour_groups(parts, finishes))?,
+        Files::PerPart => export::part_files(format, parts, finishes, exacts)?,
+        Files::PerColour => export::colour_files(format, parts, finishes, &export::colour_groups(parts, finishes), exacts)?,
     };
     if choice.zip {
         export::write_atomic(target, &export::pack_bytes(&files)?)?;
@@ -276,6 +286,11 @@ mod tests {
             write(&mut app, &Choice { zip: true, ..choice }, &zip);
             assert!(std::fs::read(&zip).unwrap().starts_with(b"PK"));
         }
+        app.run_command("add_cylinder", serde_json::json!({"diameter": 10, "height": 5, "position": [0, 40, 0]})).unwrap();
+        app.build_parts();
+        let step = out.join("round.step");
+        write(&mut app, &Choice { format: "step".into(), ..Default::default() }, &step);
+        assert!(std::fs::read_to_string(step).unwrap().contains("CYLINDRICAL_SURFACE"), "a plain cylinder is written as one");
         assert!(files(&out.join("colours")).iter().any(|f| f.ends_with("colours.txt")));
     }
 

@@ -74,6 +74,10 @@ impl Sheet<'_> {
         self.name(a + (b - a) / 2.0 + beside * self.scale().max(1.0), field, label, beside);
     }
     fn name(&self, at: Pos2, field: &str, label: &str, beside: Vec2) {
+        // No words, no ground behind them: it would cut the measured line.
+        if label.is_empty() {
+            return;
+        }
         let color = if self.hot == field { self.skin.accent_2 } else { self.skin.text };
         let align = if beside.x > 0.0 { Align2::LEFT_CENTER } else if beside.x < 0.0 { Align2::RIGHT_CENTER } else { Align2::CENTER_CENTER };
         let galley = self.painter.layout_no_wrap(tr(label), self.skin.font(11.0), color);
@@ -84,6 +88,37 @@ impl Sheet<'_> {
         let area = area.translate(shift);
         self.painter.rect_filled(area.expand(1.0), 2.0, crate::skin::faded(self.skin.background, 0.8));
         self.painter.galley(area.min, galley, color);
+    }
+    /// A bar `w` thick with square ends.
+    fn bar_of(&self, a: (f32, f32), b: (f32, f32), w: f32) {
+        let (a, b) = (self.at(a.0, a.1), self.at(b.0, b.1));
+        let side = (b - a).normalized().rot90() * (w / 2.0 * self.scale());
+        self.painter.add(Shape::convex_polygon(vec![a + side, b + side, b - side, a - side], self.fill(), self.pen()));
+    }
+    fn ink(&self, field: &str) -> Stroke {
+        if self.hot == field { Stroke::new(2.4, self.skin.accent_2) } else { Stroke::new(1.2, self.skin.accent) }
+    }
+    /// A name with a line from it to what it means.
+    fn points_to(&self, field: &str, label: &str, from: (f32, f32), to: (f32, f32)) {
+        self.painter.line_segment([self.at(from.0, from.1), self.at(to.0, to.1)], self.ink(field));
+        self.painter.circle_filled(self.at(to.0, to.1), 2.4, self.ink(field).color);
+        self.name(self.at(from.0, from.1), field, label, Vec2::ZERO);
+    }
+    /// An arrow for what pushes or pulls: at the left end, or from above.
+    fn push(&self, field: &str, label: &str, at: (f32, f32), pull: bool) {
+        let down = at.0 > 60.0;
+        let (from, way) = if down { ((at.0, at.1 + 8.0), Vec2::new(0.0, 20.0)) } else if pull { ((24.0, 46.0), Vec2::new(-20.0, 0.0)) } else { ((6.0, 46.0), Vec2::new(20.0, 0.0)) };
+        self.painter.arrow(self.at(from.0, from.1), way * self.scale(), self.ink(field));
+        self.name(self.at(at.0, at.1), field, label, Vec2::ZERO);
+    }
+    /// A turn between two angles, in radians, clockwise from the right.
+    fn arc(&self, field: &str, label: &str, at: (f32, f32), r: f32, from_to: (f32, f32), name: (f32, f32)) {
+        let points = (0..=20).map(|i| {
+            let a = from_to.0 + (from_to.1 - from_to.0) * i as f32 / 20.0;
+            self.at(at.0 + r * a.cos(), at.1 + r * a.sin())
+        });
+        self.painter.add(Shape::line(points.collect(), self.ink(field)));
+        self.name(self.at(name.0, name.1), field, label, LEFT);
     }
     fn wheel(&self, x: f32, y: f32, root: f32, tip: f32, teeth: usize) {
         self.disc(x, y, root);
@@ -105,13 +140,20 @@ pub fn show(ui: &mut Ui, skin: &Skin, key: &str, v: &Values, hot: &str) {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr("form-picture")));
     let s = Sheet { painter: ui.painter_at(rect), rect, skin, hot };
     s.painter.rect(rect, skin.small_radius(), skin.background, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
-    draw(&s, key, v.get("kind").and_then(Value::as_str).unwrap_or(""));
+    let said = |name: &str| v.get(name).and_then(Value::as_str).unwrap_or("");
+    draw(&s, key, said("kind"));
+    components(&s, key, &said);
     ui.add_space(4.0);
 }
 
 pub fn has(key: &str) -> bool {
-    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "joint-ball")
+    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "add-coil-spring" | "add-pull-spring" | "add-torsion-spring" | "add-clock-spring" | "add-leaf-spring" | "add-disc-spring" | "add-wave-spring" | "add-zigzag-spring" | "add-snap-hook" | "add-snap-clip" | "add-living-hinge" | "joint-ball" | "add-belt-drive" | "add-chain-drive" | "add-cycloidal" | "add-strain-wave" | "add-gearbox") || WITH_COMPONENTS.contains(&key)
 }
+
+/// The forms drawn in `components`.
+const WITH_COMPONENTS: [&str; 17] = [
+    "add-bearing", "add-linear-bearing", "add-magnet", "add-pulley", "add-belt", "add-knob", "add-collar", "add-coupler", "add-hub", "add-foot", "add-handle", "add-cable-clip", "add-beam", "add-corner-bracket", "add-gusset", "add-truss", "add-pattern",
+];
 
 fn draw(s: &Sheet, key: &str, kind: &str) {
     match key {
@@ -246,38 +288,231 @@ fn draw(s: &Sheet, key: &str, kind: &str) {
             s.name(s.at(98.0, 32.0), "rod", "form-rod", UP);
             s.name(s.at(144.0, 82.0), "", "form-slider-block", DOWN);
         }
-        "add-spring" => match kind {
-            "coil" => {
-                let points = (0..=160).map(|i| {
-                    let t = i as f32 / 160.0;
-                    s.at(40.0 + 100.0 * t, 50.0 - 26.0 * (TAU * 6.0 * t).cos())
-                });
-                s.painter.add(Shape::line(points.collect(), Stroke::new(3.0, s.skin.text)));
-                s.size("coil_diameter", "form-coil", (152.0, 24.0), (152.0, 76.0), RIGHT);
-                s.name(s.at(90.0, 90.0), "turns", "form-turns", DOWN);
+        "add-spring" => {
+            match kind {
+                "zigzag" => zigzag(s),
+                "leaf" => leaf(s),
+                kind => coil(s, kind == "pull"),
             }
-            "spiral" => {
-                let points = (0..=200).map(|i| {
-                    let t = i as f32 / 200.0;
-                    let (a, r) = (TAU * 4.0 * t, 6.0 + 34.0 * t);
-                    s.at(76.0 + r * a.cos(), 50.0 + r * a.sin())
-                });
-                s.painter.add(Shape::line(points.collect(), Stroke::new(2.4, s.skin.text)));
-                s.name(s.at(124.0, 30.0), "length", "form-strip-length", RIGHT);
-                s.name(s.at(124.0, 70.0), "thickness", "form-strip", RIGHT);
+            s.size("across", "", (164.0, 22.0), (164.0, 70.0), Vec2::ZERO);
+            s.name(s.at(164.0, 77.0), "across", "form-room-across", Vec2::ZERO);
+            s.size("length", "form-room-along", (28.0, 91.0), (150.0, 91.0), Vec2::ZERO);
+            s.push("force", "form-force", (26.0, 14.0), kind == "pull");
+        }
+        "add-coil-spring" | "add-pull-spring" => {
+            let pull = key == "add-pull-spring";
+            coil(s, pull);
+            s.size("diameter", "", (160.0, 22.0), (160.0, 70.0), Vec2::ZERO);
+            s.name(s.at(160.0, 77.0), "diameter", "form-outside", Vec2::ZERO);
+            if !pull {
+                s.size("length", "form-free-length", (40.0, 91.0), (140.0, 91.0), Vec2::ZERO);
             }
-            _ => {
-                s.block(20.0, 20.0, 20.0, 60.0);
-                s.block(40.0, 38.0, 110.0, 7.0);
-                s.painter.add(Shape::line((0..=20).map(|i| {
-                    let t = i as f32 / 20.0;
-                    s.at(40.0 + 110.0 * t, 42.0 + 26.0 * t * t)
-                }).collect(), Stroke::new(1.4, s.skin.muted)));
-                s.size("length", "form-strip-length", (40.0, 26.0), (150.0, 26.0), UP);
-                s.size("movement", "form-movement", (158.0, 41.0), (158.0, 68.0), RIGHT);
+            s.name(s.at(102.0, 10.0), "turns", "form-turns", Vec2::ZERO);
+            s.points_to("wire", "form-wire", (66.0, 10.0), (59.0, 28.0));
+            s.push("travel", "form-movement", (26.0, 14.0), pull);
+        }
+        "add-torsion-spring" => {
+            for r in [30.0, 23.0] {
+                s.painter.circle_stroke(s.at(80.0, 46.0), r * s.scale(), s.pen());
+            }
+            s.bar_of((80.0, 72.5), (156.0, 72.5), 7.0);
+            s.bar_of((53.5, 46.0), (53.5, 94.0), 7.0);
+            s.size("leg", "form-leg", (80.0, 86.0), (156.0, 86.0), DOWN * 0.7);
+            s.size("diameter", "", (50.0, 9.0), (110.0, 9.0), Vec2::ZERO);
+            s.name(s.at(113.0, 9.0), "diameter", "form-outside", RIGHT);
+            s.points_to("wire", "form-wire", (24.0, 24.0), (54.0, 40.0));
+            s.arc("travel", "form-twist", (80.0, 46.0), 84.0, (0.02, 0.32), (178.0, 38.0));
+        }
+        "add-clock-spring" => {
+            let at = (76.0, 50.0);
+            let points = (0..=240).map(|i| {
+                let t = i as f32 / 240.0;
+                let (a, r) = (TAU * 4.0 * t, 11.0 + 31.0 * t);
+                s.at(at.0 + r * a.cos(), at.1 + r * a.sin())
+            });
+            s.painter.add(Shape::line(points.collect(), Stroke::new(2.6, s.skin.text)));
+            s.disc(at.0, at.1, 11.0);
+            let hole = Rect::from_two_pos(s.at(at.0 - 4.5, at.1 - 4.5), s.at(at.0 + 4.5, at.1 + 4.5));
+            s.painter.rect(hole, 0.0, s.skin.background, s.pen(), egui::StrokeKind::Middle);
+            s.disc(at.0 + 46.0, at.1, 5.0);
+            s.hole(at.0 + 46.0, at.1, 2.4);
+            s.size("diameter", "form-outside", (34.0, 96.0), (118.0, 96.0), UP * 0.0);
+            s.points_to("thickness", "form-strip", (136.0, 18.0), (103.0, 24.0));
+            s.points_to("shaft", "form-shaft", (136.0, 74.0), (80.0, 53.0));
+            s.name(s.at(20.0, 14.0), "turns", "form-turns", Vec2::ZERO);
+        }
+        "add-leaf-spring" => {
+            if kind == "arch" {
+                let bow = |t: f32, k: f32| (30.0 + 130.0 * t, 74.0 - (34.0 + k) * (PI * t).sin() - k * 0.4);
+                s.painter.line_segment([s.at(20.0, 77.0), s.at(170.0, 77.0)], Stroke::new(1.0, s.skin.muted));
+                s.outline((0..=30).map(|i| bow(i as f32 / 30.0, 6.0)).chain((0..=30).rev().map(|i| bow(i as f32 / 30.0, 0.0))));
+                s.size("length", "form-strip-length", (30.0, 88.0), (160.0, 88.0), Vec2::ZERO);
+                s.size("rise", "form-bow-height", (95.0, 41.0), (95.0, 76.0), RIGHT);
+                s.points_to("thickness", "form-strip", (150.0, 30.0), (126.0, 48.0));
+                s.push("travel", "form-movement", (95.0, 8.0), false);
+            } else {
+                leaf(s);
+                s.size("length", "form-strip-length", (40.0, 24.0), (150.0, 24.0), UP * 0.8);
+                s.size("travel", "form-movement", (158.0, 41.0), (158.0, 68.0), DOWN * 2.4);
                 s.size("thickness", "form-strip", (70.0, 38.0), (70.0, 45.0), DOWN * 2.0);
             }
-        },
+        }
+        "add-belt-drive" | "add-chain-drive" => {
+            let (a, b) = ((52.0, 50.0), (140.0, 50.0));
+            let (r, big) = (17.0, 31.0);
+            // Where the belt leaves the wheels.
+            let lean = ((big - r) / (b.0 - a.0) as f32).asin();
+            let (small, large) = (r + 4.0, big + 4.0);
+            let mut way: Vec<Pos2> = Vec::new();
+            let arc = |way: &mut Vec<Pos2>, c: (f32, f32), r: f32, from: f32, to: f32| way.extend((0..=30).map(|i| { let t = from + (to - from) * i as f32 / 30.0; s.at(c.0 + r * t.cos(), c.1 + r * t.sin()) }));
+            arc(&mut way, a, small, PI / 2.0 + lean, 1.5 * PI - lean);
+            arc(&mut way, b, large, -PI / 2.0 - lean, PI / 2.0 + lean);
+            if key == "add-chain-drive" {
+                s.painter.extend(Shape::dashed_line(&[way.clone(), vec![way[0]]].concat(), Stroke::new(3.5 * s.scale(), s.skin.muted), 7.0 * s.scale(), 3.0 * s.scale()));
+            } else {
+                s.painter.add(Shape::closed_line(way, Stroke::new(3.0 * s.scale(), s.skin.muted)));
+            }
+            if kind == "round" {
+                s.disc(a.0, a.1, r);
+                s.disc(b.0, b.1, big);
+            } else {
+                s.wheel(a.0, a.1, r - 3.0, r, 12);
+                s.wheel(b.0, b.1, big - 3.0, big, 22);
+            }
+            s.hole(a.0, a.1, 3.5);
+            s.hole(b.0, b.1, 3.5);
+            s.size("center_distance", "form-shaft-distance", a, b, UP);
+            let fields = if kind == "round" { ["driver_diameter", "driven_diameter"] } else { ["driver_teeth", "driven_teeth"] };
+            s.name(s.at(a.0, 80.0), fields[0], "picture-driver", Vec2::ZERO);
+            s.name(s.at(b.0, 70.0), fields[1], "picture-driven", Vec2::ZERO);
+        }
+        "add-cycloidal" => {
+            let c = (78.0, 50.0);
+            s.disc(c.0, c.1, 46.0);
+            s.hole(c.0, c.1, 40.0);
+            for i in 0..12 {
+                let t = TAU * i as f32 / 12.0;
+                s.disc(c.0 + 38.0 * t.cos(), c.1 + 38.0 * t.sin(), 4.0);
+            }
+            let m = (c.0 + 2.2, c.1);
+            s.outline((0..220).map(|i| {
+                let t = TAU * i as f32 / 220.0;
+                let r = 34.0 - 2.4 * (11.0 * t).cos();
+                (m.0 + r * t.cos(), m.1 + r * t.sin())
+            }));
+            for i in 0..6 {
+                let t = TAU * i as f32 / 6.0;
+                s.hole(m.0 + 20.0 * t.cos(), m.1 + 20.0 * t.sin(), 5.6);
+                s.disc(c.0 + 20.0 * t.cos(), c.1 + 20.0 * t.sin(), 3.2);
+            }
+            s.disc(m.0, m.1, 9.0);
+            s.hole(c.0, c.1, 4.0);
+            s.size("diameter", "form-housing", (c.0 - 46.0, 97.0), (c.0 + 46.0, 97.0), UP * 0.0);
+            s.name(s.at(134.0, 22.0), "discs", "form-discs", RIGHT);
+            s.name(s.at(134.0, 78.0), "bore", "gear-bore", RIGHT);
+            s.painter.line_segment([s.at(107.0, 34.0), s.at(133.0, 22.0)], Stroke::new(1.0, s.skin.accent));
+            s.painter.line_segment([s.at(82.0, 52.0), s.at(133.0, 78.0)], Stroke::new(1.0, s.skin.accent));
+        }
+        "add-strain-wave" => {
+            let c = (78.0, 50.0);
+            s.disc(c.0, c.1, 46.0);
+            s.painter.circle_filled(s.at(c.0, c.1), 40.0 * s.scale(), s.skin.background);
+            let teeth = |n: usize, root: f32, tip: f32, wave: f32| {
+                s.outline((0..n * 4).map(|i| {
+                    let t = TAU * (i as f32 + 0.5) / (n * 4) as f32;
+                    let r = if i % 4 < 2 { tip } else { root } + wave * (2.0 * t).cos();
+                    (c.0 + r * t.cos(), c.1 + r * t.sin())
+                }));
+            };
+            teeth(38, 41.0, 37.5, 0.0);
+            teeth(36, 33.0, 36.0, 3.0);
+            let oval = |r: f32| (0..60).map(move |i| {
+                let t = TAU * i as f32 / 60.0;
+                let r = r + 3.0 * (2.0 * t).cos();
+                (c.0 + r * t.cos(), c.1 + r * t.sin())
+            });
+            s.shape(&oval(29.0).collect::<Vec<_>>());
+            s.hole(c.0, c.1, 5.0);
+            s.size("diameter", "form-ring-outside", (c.0 - 46.0, 97.0), (c.0 + 46.0, 97.0), UP * 0.0);
+            s.name(s.at(134.0, 24.0), "wall", "form-cup-wall", RIGHT);
+            s.painter.line_segment([s.at(c.0 + 22.0, 29.0), s.at(133.0, 24.0)], Stroke::new(1.0, s.skin.accent));
+            s.name(s.at(134.0, 76.0), "bore", "gear-bore", RIGHT);
+            s.painter.line_segment([s.at(c.0 + 5.0, 52.0), s.at(133.0, 76.0)], Stroke::new(1.0, s.skin.accent));
+        }
+        "add-gearbox" => {
+            // Seen from the side: wide and narrow gears on their shafts.
+            for x in [44.0, 86.0, 142.0] {
+                s.block(x - 2.5, 10.0, 5.0, 80.0);
+            }
+            s.block(33.0, 64.0, 22.0, 14.0);
+            s.block(56.0, 64.0, 60.0, 14.0);
+            s.block(74.0, 40.0, 24.0, 14.0);
+            s.block(99.0, 40.0, 86.0, 14.0);
+            s.name(s.at(44.0, 93.0), "motor_rpm", "picture-motor", Vec2::ZERO);
+            s.name(s.at(142.0, 14.0), "output_rpm", "picture-output", Vec2::ZERO);
+        }
+        "add-disc-spring" => {
+            s.painter.add(Shape::dashed_line(&[s.at(80.0, 22.0), s.at(80.0, 78.0)], Stroke::new(1.0, s.skin.muted), 6.0, 4.0));
+            s.shape(&[(20.0, 62.0), (22.0, 70.0), (62.0, 48.0), (60.0, 40.0)]);
+            s.shape(&[(140.0, 62.0), (138.0, 70.0), (98.0, 48.0), (100.0, 40.0)]);
+            s.size("diameter", "form-outside", (20.0, 86.0), (140.0, 86.0), Vec2::ZERO);
+            s.size("hole", "form-hole", (60.0, 24.0), (100.0, 24.0), UP);
+            s.size("rise", "form-cone-height", (150.0, 48.0), (150.0, 70.0), RIGHT);
+            s.points_to("thickness", "form-strip", (30.0, 30.0), (42.0, 53.0));
+        }
+        "add-wave-spring" => {
+            for (level, flip) in [(62.0, 1.0), (43.0, -1.0), (24.0, 1.0)] {
+                let points = (0..=80).map(|i| {
+                    let t = i as f32 / 80.0;
+                    s.at(24.0 + 112.0 * t, level + 8.0 * flip * (TAU * 3.0 * t).cos())
+                });
+                s.painter.add(Shape::line(points.collect(), Stroke::new(3.4, s.skin.text)));
+            }
+            s.size("diameter", "form-outside", (24.0, 86.0), (136.0, 86.0), Vec2::ZERO);
+            s.size("rise", "form-wave-height", (146.0, 54.0), (146.0, 70.0), RIGHT);
+            s.points_to("thickness", "form-strip", (156.0, 14.0), (134.0, 31.0));
+            s.name(s.at(80.0, 8.0), "waves", "form-waves", Vec2::ZERO);
+            s.name(s.at(156.0, 36.0), "rings", "form-rings", RIGHT);
+        }
+        "add-zigzag-spring" => {
+            zigzag(s);
+            s.size("across", "", (166.0, 22.0), (166.0, 70.0), Vec2::ZERO);
+            s.name(s.at(166.0, 77.0), "across", "form-across-it", Vec2::ZERO);
+            s.size("length", "form-free-length", (28.0, 91.0), (150.0, 91.0), Vec2::ZERO);
+            s.points_to("thickness", "form-strip", (52.0, 10.0), (55.0, 40.0));
+            s.name(s.at(112.0, 10.0), "folds", "form-folds", Vec2::ZERO);
+        }
+        "add-snap-hook" => {
+            s.block(14.0, 26.0, 18.0, 52.0);
+            s.outline([(32.0, 46.0), (128.0, 46.0), (128.0, 30.0), (134.0, 30.0), (166.0, 48.0), (166.0, 53.0), (32.0, 60.0)].into_iter());
+            s.size("length", "form-arm", (32.0, 78.0), (128.0, 78.0), DOWN * 0.8);
+            s.size("depth", "form-hook-depth", (120.0, 30.0), (120.0, 46.0), LEFT);
+            s.size("thickness", "form-arm-thickness", (42.0, 46.0), (42.0, 60.0), RIGHT);
+            s.points_to("hold", "form-hook-hold", (112.0, 12.0), (128.0, 35.0));
+            s.points_to("lead", "form-hook-lead", (170.0, 22.0), (150.0, 39.0));
+        }
+        "add-snap-clip" => {
+            let (x, y, r, wall) = (84.0, 48.0, 22.0, 7.0);
+            let ring = |r: f32, i: i32| {
+                let a = -PI / 2.0 + 0.95 + (TAU - 1.9) * i as f32 / 40.0;
+                (x + r * a.cos(), y + r * a.sin())
+            };
+            s.block(x - 16.0, y + r + 2.0, 32.0, 12.0);
+            s.outline((0..=40).map(|i| ring(r, i)).chain((0..=40).rev().map(|i| ring(r + wall, i))));
+            s.painter.circle_stroke(s.at(x, y), (r - 1.0) * s.scale(), Stroke::new(1.0, s.skin.muted));
+            s.size("bar", "form-clip-bar", (x - r + 1.0, y), (x + r - 1.0, y), DOWN);
+            s.size("mouth", "form-clip-mouth", (x - 18.0, 20.0), (x + 18.0, 20.0), UP);
+            s.size("wall", "form-clip-wall", (x + r, y + 6.0), (x + r + wall, y + 6.0), RIGHT * 2.0);
+        }
+        "add-living-hinge" => {
+            s.block(18.0, 44.0, 62.0, 18.0);
+            s.block(118.0, 44.0, 62.0, 18.0);
+            s.block(80.0, 57.0, 38.0, 5.0);
+            s.size("leaf", "form-leaf", (18.0, 78.0), (80.0, 78.0), DOWN);
+            s.size("gap", "form-web-length", (80.0, 30.0), (118.0, 30.0), UP);
+            s.points_to("web", "form-web", (112.0, 88.0), (99.0, 60.0));
+            s.size("thickness", "form-leaf-thickness", (150.0, 44.0), (150.0, 62.0), UP * 2.2);
+        }
         "joint-ball" => {
             s.block(20.0, 40.0, 72.0, 44.0);
             s.hole(84.0, 50.0, 24.0);
@@ -292,4 +527,317 @@ fn draw(s: &Sheet, key: &str, kind: &str) {
         }
         _ => {}
     }
+}
+
+/// Components, parts for shafts and shapes that carry loads.
+fn components<'a>(s: &Sheet, key: &str, said: &dyn Fn(&str) -> &'a str) {
+    const NONE: Vec2 = Vec2::ZERO;
+    let line = |points: &[(f32, f32)], pen: Stroke| s.painter.add(Shape::line(points.iter().map(|p| s.at(p.0, p.1)).collect(), pen));
+    let clear = |x: f32, y: f32, w: f32, h: f32| {
+        s.painter.rect_filled(Rect::from_two_pos(s.at(x, y), s.at(x + w, y + h)), 0.0, s.skin.background);
+        for x in [x, x + w] {
+            line(&[(x, y), (x, y + h)], s.pen());
+        }
+    };
+    let thin = Stroke::new(1.0, s.skin.muted);
+    let dashes = |a: (f32, f32), b: (f32, f32)| s.painter.extend(Shape::dashed_line(&[s.at(a.0, a.1), s.at(b.0, b.1)], thin, 5.0, 3.0));
+    match key {
+        "add-bearing" | "add-linear-bearing" | "add-magnet" => {
+            // Standing on the plate, or cut through in the wall that holds it.
+            let (round, face) = (key != "add-magnet", said("mount") == "face");
+            let tall: f32 = if key == "add-linear-bearing" { 38.0 } else if round { 20.0 } else { 14.0 };
+            let top = if face { 36.0 } else { 80.0 - tall };
+            if face {
+                s.block(20.0, top, 160.0, 54.0);
+                clear(66.0, top - 1.0, 68.0, tall + 3.0);
+                line(&[(66.0, top + tall + 2.0), (134.0, top + tall + 2.0)], s.pen());
+                if round {
+                    clear(80.0, top + tall + 2.0, 40.0, 52.0 - tall);
+                }
+                s.name(s.at(42.0, 78.0), "body", "form-holder", NONE);
+            } else {
+                s.block(20.0, 80.0, 160.0, 8.0);
+            }
+            s.block(68.0, top, 64.0, tall);
+            if round {
+                clear(88.0, top, 24.0, tall);
+            }
+            s.name(s.at(100.0, 16.0), "component", if key == "add-magnet" { "form-magnet" } else if round && tall < 30.0 { "form-bearing" } else { "form-linear-bearing" }, NONE);
+        }
+        "add-pulley" => {
+            let kind = said("kind");
+            s.block(70.0, 70.0, 36.0, 22.0);
+            if kind == "gt2" {
+                s.block(48.0, 28.0, 80.0, 42.0);
+                for i in 0..9 {
+                    let x = 48.0 + 8.0 * i as f32;
+                    line(&[(x + 4.0, 32.0), (x + 4.0, 66.0)], s.pen());
+                }
+                s.block(42.0, 66.0, 92.0, 5.0);
+                s.block(42.0, 27.0, 92.0, 5.0);
+                s.name(s.at(88.0, 14.0), "teeth", "gear-teeth", NONE);
+                s.size("belt_width", "form-belt-width", (142.0, 32.0), (142.0, 66.0), RIGHT);
+            } else {
+                let deep = if kind == "v" { [(134.0, 28.0), (134.0, 34.0), (114.0, 44.0), (114.0, 54.0), (134.0, 64.0), (134.0, 70.0)] } else { [(134.0, 28.0), (134.0, 36.0), (120.0, 42.0), (120.0, 56.0), (134.0, 62.0), (134.0, 70.0)] };
+                let left = deep.iter().rev().map(|p| (176.0 - p.0, p.1));
+                s.outline(deep.iter().copied().chain(left));
+                s.size("diameter", "label-diameter", (42.0, 20.0), (134.0, 20.0), UP * 0.0);
+                s.size("belt_width", "form-belt-width", (142.0, 34.0), (142.0, 64.0), RIGHT);
+            }
+            dashes((80.0, 24.0), (80.0, 94.0));
+            dashes((96.0, 24.0), (96.0, 94.0));
+            s.name(s.at(34.0, 82.0), "bore", "form-on-shaft", NONE);
+            line(&[(48.0, 84.0), (80.0, 84.0)], thin);
+        }
+        "add-belt" => {
+            s.disc(48.0, 50.0, 14.0);
+            s.disc(142.0, 50.0, 30.0);
+            line(&[(45.0, 34.0), (138.0, 18.0)], Stroke::new(3.0, s.skin.text));
+            line(&[(45.0, 66.0), (138.0, 82.0)], Stroke::new(3.0, s.skin.text));
+            let arc = |x: f32, r: f32, from: f32, to: f32| (0..=24).map(|i| from + (to - from) * i as f32 / 24.0).map(|a| (x + r * a.cos(), 50.0 + r * a.sin())).collect::<Vec<_>>();
+            line(&arc(48.0, 16.5, PI * 0.55, PI * 1.45), Stroke::new(3.0, s.skin.text));
+            line(&arc(142.0, 32.5, -PI * 0.54, PI * 0.54), Stroke::new(3.0, s.skin.text));
+            s.hole(48.0, 50.0, 3.0);
+            s.hole(142.0, 50.0, 3.0);
+            s.size("centre_distance", "form-shafts-apart", (51.0, 50.0), (139.0, 50.0), UP);
+            s.name(s.at(40.0, 86.0), "teeth_1", "form-teeth-first", NONE);
+            s.name(s.at(142.0, 66.0), "teeth_2", "form-teeth-second", NONE);
+        }
+        "add-knob" => {
+            s.outline((0..84).map(|i| {
+                let a = TAU * i as f32 / 84.0;
+                let r = 33.0 + 4.0 * (a * 7.0).cos();
+                (58.0 + r * a.cos(), 50.0 + r * a.sin())
+            }));
+            s.name(s.at(58.0, 50.0), "grips", "form-grips", NONE);
+            s.block(116.0, 26.0, 60.0, 46.0);
+            if said("hold") == "shaft" {
+                clear(138.0, 40.0, 16.0, 32.0);
+                line(&[(138.0, 40.0), (154.0, 40.0)], s.pen());
+                s.name(s.at(146.0, 84.0), "bore", "form-on-shaft", NONE);
+            } else {
+                clear(140.0, 26.0 + 12.0, 12.0, 34.0);
+                clear(134.0, 56.0, 24.0, 16.0);
+                s.name(s.at(146.0, 84.0), "screw", "form-screw", NONE);
+            }
+            s.size("height", "label-height", (182.0, 26.0), (182.0, 72.0), NONE);
+            s.size("diameter", "label-diameter", (116.0, 18.0), (176.0, 18.0), UP * 0.0);
+        }
+        "add-collar" => {
+            if said("kind") == "clamp" {
+                s.block(66.0, 6.0, 12.0, 24.0);
+                s.block(86.0, 6.0, 12.0, 24.0);
+            }
+            s.disc(82.0, 56.0, 34.0);
+            s.hole(82.0, 56.0, 16.0);
+            if said("kind") == "clamp" {
+                s.painter.rect_filled(Rect::from_two_pos(s.at(79.0, 5.0), s.at(85.0, 44.0)), 0.0, s.skin.background);
+                line(&[(56.0, 16.0), (108.0, 16.0)], Stroke::new(3.0, s.skin.muted));
+                s.name(s.at(116.0, 16.0), "screw", "form-screw", RIGHT);
+            } else {
+                line(&[(82.0, 18.0), (82.0, 39.0)], Stroke::new(4.0, s.skin.muted));
+                s.name(s.at(90.0, 12.0), "screw", "form-screw", RIGHT);
+            }
+            s.size("bore", "form-on-shaft", (66.0, 56.0), (98.0, 56.0), DOWN * 0.0);
+            s.size("outer", "form-outer", (124.0, 22.0), (124.0, 90.0), RIGHT);
+        }
+        "add-coupler" => {
+            s.block(56.0, 14.0, 60.0, 74.0);
+            clear(76.0, 50.0, 20.0, 38.0);
+            clear(70.0, 14.0, 32.0, 36.0);
+            line(&[(70.0, 50.0), (102.0, 50.0)], s.pen());
+            if said("kind") == "flexible" {
+                for (i, y) in [44.0, 51.0, 58.0].into_iter().enumerate() {
+                    let x = if i % 2 == 0 { 55.0 } else { 70.0 };
+                    s.painter.rect_filled(Rect::from_two_pos(s.at(x, y), s.at(x + 47.0, y + 3.0)), 0.0, s.skin.accent);
+                }
+            }
+            for y in [24.0, 78.0] {
+                line(&[(116.0, y), (100.0, y)], Stroke::new(4.0, s.skin.muted));
+            }
+            s.name(s.at(48.0, 28.0), "bore_2", "form-shaft-second", LEFT);
+            s.name(s.at(48.0, 74.0), "bore_1", "form-shaft-first", LEFT);
+            s.size("length", "label-length", (126.0, 14.0), (126.0, 88.0), RIGHT);
+        }
+        "add-hub" => {
+            s.block(30.0, 66.0, 110.0, 14.0);
+            s.block(60.0, 26.0, 50.0, 40.0);
+            clear(74.0, 26.0, 22.0, 54.0);
+            for x in [40.0, 122.0] {
+                clear(x, 66.0, 8.0, 14.0);
+            }
+            s.size("flange", "form-flange", (30.0, 90.0), (140.0, 90.0), UP * 0.0);
+            s.size("hub", "form-neck", (60.0, 18.0), (110.0, 18.0), UP * 0.0);
+            s.size("height", "label-height", (150.0, 26.0), (150.0, 80.0), RIGHT);
+            s.name(s.at(24.0, 50.0), "screws", "form-screws", RIGHT);
+        }
+        "add-foot" => {
+            s.shape(&[(50.0, 76.0), (150.0, 76.0), (138.0, 32.0), (62.0, 32.0)]);
+            clear(92.0, 32.0, 16.0, 44.0);
+            clear(84.0, 50.0, 32.0, 26.0);
+            s.size("diameter", "form-sole", (50.0, 86.0), (150.0, 86.0), UP * 0.0);
+            s.size("height", "label-height", (160.0, 32.0), (160.0, 76.0), RIGHT);
+            s.name(s.at(100.0, 20.0), "screw", "form-screw", NONE);
+        }
+        "add-handle" => {
+            s.block(14.0, 78.0, 160.0, 6.0);
+            line(&[(40.0, 78.0), (40.0, 48.0), (52.0, 34.0), (136.0, 34.0), (148.0, 48.0), (148.0, 78.0)], Stroke::new(14.0 * s.scale(), s.skin.text));
+            line(&[(40.0, 77.0), (40.0, 48.0), (52.0, 34.0), (136.0, 34.0), (148.0, 48.0), (148.0, 77.0)], Stroke::new(14.0 * s.scale() - 2.8, s.fill()));
+            for x in [40.0, 148.0] {
+                line(&[(x, 58.0), (x, 90.0)], Stroke::new(3.0, s.skin.muted));
+            }
+            s.size("span", "form-screw-gap", (40.0, 66.0), (148.0, 66.0), UP);
+            s.size("height", "form-stands-out", (166.0, 27.0), (166.0, 78.0), LEFT * 0.0);
+            s.name(s.at(94.0, 16.0), "thickness", "form-bow-thick", NONE);
+        }
+        "add-cable-clip" => {
+            s.block(14.0, 78.0, 160.0, 6.0);
+            s.disc(68.0, 48.0, 30.0);
+            s.hole(68.0, 48.0, 22.0);
+            s.block(88.0, 68.0, 60.0, 10.0);
+            s.painter.rect_filled(Rect::from_two_pos(s.at(58.0, 14.0), s.at(78.0, 32.0)), 0.0, s.skin.background);
+            line(&[(120.0, 58.0), (120.0, 92.0)], Stroke::new(4.0, s.skin.muted));
+            s.size("cable", "form-cable", (46.0, 48.0), (90.0, 48.0), DOWN);
+            s.name(s.at(128.0, 54.0), "screw", "form-screw", RIGHT);
+            s.name(s.at(32.0, 24.0), "wall", "label-wall", NONE);
+        }
+        "add-beam" => {
+            let (x, y, w, h, t) = (62.0, 18.0, 56.0, 64.0, 10.0);
+            match said("section") {
+                "l" => { s.block(x, y, t, h); s.block(x, y + h - t, w, t) }
+                "t" => { s.block(x + w / 2.0 - t / 2.0, y, t, h); s.block(x, y, w, t) }
+                "u" => { s.block(x, y, t, h); s.block(x + w - t, y, t, h); s.block(x, y + h - t, w, t) }
+                "round_tube" => { s.disc(x + w / 2.0, 50.0, w / 2.0 + 3.0); s.hole(x + w / 2.0, 50.0, w / 2.0 - t + 2.0) }
+                "box" => { s.block(x, y, w, h); s.painter.rect(Rect::from_two_pos(s.at(x + t, y + t), s.at(x + w - t, y + h - t)), 0.0, s.skin.background, s.pen(), egui::StrokeKind::Middle); }
+                "solid" => s.block(x, y, w, h),
+                _ => { s.block(x + w / 2.0 - t / 2.0, y, t, h); s.block(x, y, w, t); s.block(x, y + h - t, w, t) }
+            }
+            if said("section") == "round_tube" {
+                s.size("width", "form-width-or-tube", (59.0, 90.0), (121.0, 90.0), NONE);
+            } else {
+                s.size("width", "form-width-or-tube", (x, 90.0), (x + w, 90.0), NONE);
+                s.size("height", "label-height", (x - 10.0, y), (x - 10.0, y + h), LEFT);
+            }
+            if said("section") != "solid" {
+                s.name(s.at(126.0, 28.0), "wall", "label-wall", RIGHT);
+            }
+        }
+        "add-corner-bracket" => {
+            s.block(22.0, 14.0, 24.0, 76.0);
+            s.block(46.0, 66.0, 130.0, 24.0);
+            s.block(46.0, 14.0, 8.0, 52.0);
+            s.block(46.0, 58.0, 60.0, 8.0);
+            s.shape(&[(54.0, 58.0), (54.0, 20.0), (60.0, 20.0), (100.0, 54.0), (100.0, 58.0)]);
+            s.name(s.at(150.0, 78.0), "profile", "form-profile", NONE);
+            s.size("leg", "form-bracket-leg", (46.0, 8.0), (106.0, 8.0), RIGHT * 7.0);
+            s.name(s.at(112.0, 50.0), "thickness", "gear-thickness", RIGHT);
+        }
+        "add-gusset" => {
+            s.block(76.0, 8.0, 12.0, 66.0);
+            s.block(76.0, 74.0, 110.0, 12.0);
+            if said("kind") == "curved" {
+                let mut points: Vec<(f32, f32)> = (0..=16).map(|i| PI / 2.0 * i as f32 / 16.0).map(|a| (142.0 - 54.0 * a.sin(), 20.0 + 54.0 * a.cos())).collect();
+                points.push((88.0, 74.0));
+                s.outline(points.into_iter());
+            } else {
+                s.shape(&[(88.0, 74.0), (142.0, 74.0), (88.0, 20.0)]);
+            }
+            s.size("length", "form-along-first", (88.0, 93.0), (142.0, 93.0), LEFT * 6.0);
+            s.size("height", "form-along-second", (68.0, 20.0), (68.0, 74.0), LEFT);
+            s.name(s.at(170.0, 64.0), "first", "form-face-first", NONE);
+            s.name(s.at(122.0, 14.0), "second", "form-face-second", NONE);
+        }
+        "add-truss" => {
+            s.block(20.0, 22.0, 150.0, 7.0);
+            s.block(20.0, 73.0, 150.0, 7.0);
+            for i in 0..4 {
+                let x = 23.0 + 36.0 * i as f32;
+                line(&[(x, 74.0), (x + 18.0, 28.0), (x + 36.0, 74.0)], Stroke::new(6.0 * s.scale(), s.skin.muted));
+            }
+            s.block(20.0, 22.0, 6.0, 58.0);
+            s.block(164.0, 22.0, 6.0, 58.0);
+            s.size("length", "label-length", (20.0, 90.0), (170.0, 90.0), NONE);
+            s.size("height", "label-height", (180.0, 22.0), (180.0, 80.0), LEFT * 0.0);
+            s.name(s.at(95.0, 12.0), "bar", "form-truss-bar", NONE);
+        }
+        "add-pattern" => {
+            s.block(8.0, 14.0, 110.0, 72.0);
+            let hexagon = said("pattern") == "hexagon";
+            let cell = |x: f32, y: f32, n: usize, r: f32, turn: f32| {
+                let points = (0..n).map(|i| turn + TAU * i as f32 / n as f32).map(|a| s.at(x + r * a.cos(), y + r * a.sin())).collect();
+                s.painter.add(Shape::convex_polygon(points, s.skin.background, Stroke::new(1.0, s.skin.text)));
+            };
+            for row in 0..3 {
+                for col in 0..if hexagon { 5 } else { 8 } {
+                    if hexagon {
+                        let x = 25.0 + 18.0 * col as f32 + if row % 2 == 1 { 9.0 } else { 0.0 };
+                        if x < 108.0 {
+                            cell(x, 34.0 + 16.0 * row as f32, 6, 8.6, PI / 6.0);
+                        }
+                    } else {
+                        let up = (row + col) % 2 == 0;
+                        cell(21.0 + 12.0 * col as f32, 32.0 + 19.0 * row as f32 + if up { 1.6 } else { -1.6 }, 3, 8.2, if up { -PI / 2.0 } else { PI / 2.0 });
+                    }
+                }
+            }
+            s.name(s.at(124.0, 28.0), "cell", "form-cell", RIGHT);
+            s.name(s.at(124.0, 50.0), "rib", "form-rib", RIGHT);
+            s.name(s.at(124.0, 72.0), "edge", "form-edge", RIGHT);
+        }
+        _ => {}
+    }
+}
+/// A coil lying down, with flat rings or hooks at its ends.
+fn coil(s: &Sheet, hooks: bool) {
+    let turns = if hooks { 9.0 } else { 6.0 };
+    let points = (0..=200).map(|i| {
+        let t = i as f32 / 200.0;
+        s.at(40.0 + 100.0 * t, 46.0 - 22.5 * (TAU * turns * t).cos())
+    });
+    s.painter.add(Shape::line(points.collect(), Stroke::new(3.4, s.skin.text)));
+    for (x, way) in [(40.0, -1.0), (140.0, 1.0)] {
+        let end: Vec<Pos2> = if hooks {
+            // From the edge of the coil to its middle and round.
+            (0..=24).map(|i| {
+                let a = -PI / 2.0 + PI * 1.45 * i as f32 / 24.0;
+                s.at(x + way * 11.0 * (a.cos() + 0.1), 46.0 + 11.0 * a.sin())
+            }).collect()
+        } else {
+            vec![s.at(x, 22.0), s.at(x, 70.0)]
+        };
+        s.painter.add(Shape::line(end, Stroke::new(3.4, s.skin.text)));
+    }
+}
+
+/// A strip in a block, and how far it is bent.
+fn leaf(s: &Sheet) {
+    s.block(20.0, 20.0, 20.0, 44.0);
+    s.block(40.0, 38.0, 110.0, 7.0);
+    let bent = (0..=20).map(|i| {
+        let t = i as f32 / 20.0;
+        s.at(40.0 + 110.0 * t, 42.0 + 26.0 * t * t)
+    });
+    s.painter.add(Shape::line(bent.collect(), Stroke::new(1.4, s.skin.muted)));
+}
+
+/// A strip that goes to and fro between two pads.
+fn zigzag(s: &Sheet) {
+    s.block(28.0, 22.0, 6.0, 48.0);
+    s.block(144.0, 22.0, 6.0, 48.0);
+    let (first, pitch, folds) = (55.0, 17.0, 4);
+    let mut points = vec![(34.0, 46.0), (first, 46.0)];
+    for i in 0..=folds {
+        let x = first + pitch * i as f32;
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        points.push((x, 46.0 + if i == folds { 0.0 } else { side * 14.0 }));
+        if i < folds {
+            points.extend((1..8).map(|k| {
+                let a = PI * k as f32 / 8.0;
+                (x + pitch / 2.0 * (1.0 - a.cos()), 46.0 + side * (14.0 + pitch / 2.0 * a.sin()))
+            }));
+            points.push((x + pitch, 46.0 + side * 14.0));
+        }
+    }
+    points.push((144.0, 46.0));
+    s.painter.add(Shape::line(points.iter().map(|p| s.at(p.0, p.1)).collect(), Stroke::new(3.4, s.skin.text)));
 }

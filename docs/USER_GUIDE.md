@@ -183,7 +183,7 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Position | Where it stands, and under it how it is turned |
 | Copies | A row of copies: the step, the turn of each, and how many |
 | Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
-| Material and strength | What it will be printed in, and the strength estimate |
+| Material and strength | What it will be printed in, and the way to the [strength check](#strength) |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
 
 Click a section's name to close or open it. Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start.
@@ -317,7 +317,10 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Snap together | Puts the first selected part on top of, under or beside the second |
 | Cut by a plane | Cuts one part in two, to print it in pieces |
 | Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
+| Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
+| Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
+| Load on gears | What a motor does to the teeth of a train. See [Will the teeth hold?](#will-the-teeth-hold) |
 | Check for collisions | Tints material that two parts share |
 
 Items ending in "…" open a [form](#forms) at the right. What is selected is filled in already.
@@ -331,9 +334,11 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Check and print (Ctrl+P) | Opens the [Print panel](#ready-to-print) |
 | Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate. Locked parts stay where they are. |
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
-| Weight, time and parts list | Plastic and hours for each part and for all of them |
+| Check strength | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
+| Weight, time and parts list | Plastic, hours and [cost](#what-it-costs) for each part and for all of them, and [what to buy](#what-to-buy) |
 | Recommend a material | The best materials for heat, sun, bending and cost |
 | Space for a fit | How much room to leave for a tight, sliding or loose fit |
+| Will it add up | Whether sizes in a row always leave a gap. See [Tolerance stack](#tolerance-stack). |
 | Gap between two parts | The smallest distance between the two selected parts |
 | Open in slicer | Every slicer found on this computer |
 | Drawing sheet, Record turntable | See [Pictures, drawings and imports](#pictures-drawings-and-imports) |
@@ -365,7 +370,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 |---|---|
 | General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again |
 | Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
-| Printer | The plate, the nozzle, and the thinnest wall and smallest gap the Print checks accept |
+| Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, and [your own correction of the fits](#the-fit-test-piece) |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
 | Files | Saving automatically, and where settings and plugins are kept |
 | Other apps | Whether other programs may send files here, and where Blender and Meshwright are |
@@ -683,22 +688,26 @@ The whole story is in [Ready to print](#ready-to-print).
 
 Everything ready-made is in one window. Open it with the **Library** button, the G key, or the Add menu.
 
-1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and the boards by name.
+1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and finds boards and bought parts by what people call them: `608`, `skate bearing`, `nema 17`, `bearing 8 mm`.
 2. Click what you need. The window closes and a [form](#forms) opens at the right, with sizes that already work.
 3. Change what you like and press the button at the bottom of the form, for example **Add cam**. **Library** at the top of the form brings you back.
 
 | Group | What is in it |
 |---|---|
-| Gears | [Gear or meshed pair](#gears), rack, worm, bevel gear, planetary gears |
+| Gears | [Gear or meshed pair](#gears), ring gear, rack, worm, worm wheel, bevel gear, planetary gears |
 | Fasteners | [Bolt, nut, washer, standoff](#bolts-nuts-and-threads), screw post, heat-set insert post |
 | Boards and displays | [The boards](#boards-displays-and-sensors), and board outlines from KiCad |
 | Openings | [Connector openings and fan mounts](#electronics-and-enclosures) |
-| Hinges and slides | Pin hinge, dovetail slide |
+| Hinges and slides | Pin hinge, dovetail slide, [snap hook, snap clip and living hinge](#snap-fits-and-living-hinges) |
 | Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
-| Springs and bars | Spring calculator, bar along a path |
+| Belts and reducers | [Belt and chain drives, cycloidal and strain-wave reducers, gearbox](#belts-chains-and-reducers) |
+| Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
 | Containers | [Box with a lid](#box-with-a-lid) |
+| Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers and more |
+| Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
+| Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece) |
 
-Openings are cut into a part you already have: select it before you open them.
+Openings are cut into a part you already have: select it before you open them. Hollowing out a plate works the same way.
 
 ### Box with a lid
 
@@ -708,8 +717,8 @@ Library → Containers → **Box with a lid**, or the first card of the [start s
 |---|---|
 | Width, Depth, Height | The outside of the box, without the lid |
 | Wall | The thickness of the walls, the floor and the lid |
+| Gap around the rim | Between the rim and the walls. Choose a [kind of fit](#fits), or type the number; give more for a lid that comes off easily |
 | Rim of the lid (under More) | How far the rim reaches into the box |
-| Gap around the rim (under More) | Between the rim and the walls. 0.2 mm fits snugly; give more for a lid that comes off easily |
 | Lid on the box (under More) | Shows the lid in its place on the box. Leave it off for printing |
 
 A wall too thick for the box, or a rim deeper than the box, is refused at its field with the largest number that works.
@@ -729,7 +738,7 @@ Everything from the Library, and every menu item ending in "…", is set up in a
 |---|---|
 | A number | Drag it left or right, or click it and type |
 | A part | Choose it from the list, or press the crosshair and click the part in a view |
-| A place (X, Y, Z) | Type it, or press the crosshair and click the place in a view. On a wall, a connector opening and a fan mount also take the part and the way through it. |
+| A place (X, Y, Z) | Type it, or press the crosshair and click the place in a view. On a wall, a connector opening, a fan mount and a bought component also take the part and the way into it. |
 | Automatic | The program works this number out. Tick the box to set it yourself. |
 | More | Numbers that are rarely changed |
 | The drawing | Names the sizes of a mechanism. Rest the pointer on a size below, and it lights up in the drawing. |
@@ -746,22 +755,86 @@ Some forms change nothing. They answer, and the answer follows what you choose:
 | Form | Where | It tells you |
 |---|---|---|
 | Recommend a material | Print menu | The best materials for heat, sun, bending, food and cost, best first |
-| Weight, time and parts list | Print menu | Grams and hours for each part and for all |
+| Weight, time and parts list | Print menu | Grams, hours and cost for each part and for all, and what to buy |
+| Belt length | Library → Components | Which belt to buy for two pulleys, and where the shafts then stand |
 | Space for a fit | Print menu | The space to leave for a press, snug, sliding or loose fit |
+| Will it add up | Print menu | The gap that is left when each size is a little off |
 | Gap between two parts | Print menu | The smallest distance between them |
-| Spring calculator | Library → Springs and bars | The force, the stiffness, and how far the spring can move before it breaks |
 
 **Copy the table** puts a table on the clipboard, for a spreadsheet or a message.
 
 ## Gears
 
-![The form of a gear](images/manual/gear.png)
+![The form of a gear with the kinds as pictures](images/manual/gear-kinds.png)
 
-Library → Gears. Choose the kind (spur, helical, herringbone, rack, worm, bevel), the module (tooth size) and the number of teeth. The pressure angle, the backlash and the fineness of the teeth are under More.
+Library → Gears. One form makes every kind; the pictures at its top choose which. Then set the module (tooth size) and the number of teeth.
+
+| Kind | What it is for |
+|---|---|
+| Spur | Straight teeth, shafts side by side. The easiest to print and the first choice for most things. |
+| Helical | Leaning teeth run quieter, and push their shaft sideways |
+| Herringbone | Leaning in both directions: quiet, and it stays centred by itself |
+| Ring | Teeth on the inside, for a small gear that turns within it, the same way round |
+| Rack | A straight row of teeth, to turn a rotation into a push |
+| Bevel | For two shafts that meet at 90°. It fits one mating gear only. |
+| Worm | A screw that turns a wheel slowly and with force. With one start the wheel cannot turn it back. |
+| Worm wheel | The wheel for a worm, with hollow teeth |
 
 For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The form shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
 
-Gears with few teeth get an automatic profile shift so the teeth are not undercut. The default backlash of 0.1 mm suits most printers.
+Gears with few teeth get an automatic profile shift so the teeth are not undercut. A new gear starts with the backlash your printer and material need for teeth that turn with little play. The list **Fit of the teeth** gives them another [fit](#fits).
+
+**The shaft.** Beside the size of the shaft hole choose its shape: round, D with one flat, two flats, hex, square, or with a key. For hex and square type the size from flat to flat. A shaft that is not round gets room to go in by hand; **Fit on the shaft** makes it tighter or looser. A round hole stays as wide as you type it until you choose a fit.
+
+**More** holds the hub (a collar for a longer grip, with a hole for a set screw), holes or spokes in the body of the wheel, the pressure angle, the backlash and the fineness of the teeth.
+
+### Matching gears
+
+Gears you made one by one, with different teeth, can be made to fit each other. Put them roughly where they belong, almost touching. Click the one that must not change, hold Ctrl and click the others in the order the motion goes through them. Then choose Modify → Match gears, or **Match gears** in Properties.
+
+![Five gears in the form Match gears, each with its number](images/manual/gear-match.png)
+
+The form lists the gears in that order, and each shows its number in the view. The first is the main gear and stays as it is. Under every other one stands what it will be: its new teeth, how far it moves, and how fast and which way it turns. The view shows the result see-through. Nothing changes until you press **Match gears**, and one undo takes it all back.
+
+- While the form is open, Ctrl and a click add another gear. The star makes a gear the main one, the cross leaves it out.
+- A gear keeps about its size. For two gears you can tick **Ratio** and type how many turns of the first make one turn of the second.
+- Where a gear stands says how it is to run:
+
+| It stands | It becomes |
+|---|---|
+| Beside the gear before it | Its mate, with the same teeth |
+| Inside a ring | A gear that runs in the ring |
+| Above or below another, on the same axis | A second gear on that shaft: both turn together and keep their own teeth |
+| Across a worm | Its worm wheel |
+| Square to a bevel gear | The other gear of the corner |
+| Along a rack | A gear that rolls on it, or a rack that it pushes |
+
+![A worm and the gear at its side, about to become its wheel](images/manual/gear-worm.png)
+
+A gear that cannot be matched is left out, and the form says why. It also says when two gears that are not neighbours in the list touch and would stop each other.
+
+Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in "Motion and fit" to watch the train turn. A rack has no end stops of its own; set limits on its joint.
+
+### When a gear in a train is changed
+
+Select a gear and Properties says what it runs with and how fast. Another module, number of teeth or kind breaks the mesh, and Properties says so at once. **Match again** opens the form with the whole train in its order and the change kept where it can be.
+
+![A changed gear says that it no longer fits, with the button Match again](images/manual/gear-again.png)
+
+### Will the teeth hold?
+
+Modify → Load on gears works out what a motor does to a train. Choose the gear on the motor, its turns per minute and its torque.
+
+![Speed, torque, force on the teeth and safety of five gears](images/manual/gear-load.png)
+
+The answer lists the speed, the torque, the force on the teeth and the safety of every gear, and names the weakest. Below 1 the teeth break. From 2 the train is fine for occasional use, from 4 for hours of work.
+
+It is an estimate, made on the safe side where it could be:
+
+- Teeth are reckoned as short beams, with one pair carrying the whole load at the tips.
+- The gears are solid and printed lying flat. A worm bends across its layers and gets less strength.
+- The strength is that of the fresh plastic at room temperature. PLA softens near 55 °C, and plastic under a steady load gives way slowly.
+- Wear, knocks and the bearings are not counted. Where the motion splits, each branch is reckoned as if it carried everything.
 
 ## Boards, displays and sensors
 
@@ -828,7 +901,7 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
 | Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
-Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. The spring calculator (Library → Springs and bars) works out a coil, spiral or leaf spring: its stiffness, the stress at a given movement, and how far it can go before the material gives.
+Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
@@ -844,7 +917,188 @@ The first two are in Library → Openings, the bar in Springs and bars, the outl
 - **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
 - **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
 
-For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, slide, loose, printed in place).
+For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
+
+## Belts, chains and reducers
+
+Library → Belts and reducers has five drives. Each opens a [form](#forms), is put together with every wheel on its own joint, and turns when you press Play in Motion and fit.
+
+### Belt and chain drives
+
+![A belt drive being put on two rods: the form says which belt to buy](images/manual/drives.png)
+
+A **belt drive** makes two pulleys with the true tooth form of the belt: GT2 (2 mm teeth, for motion that must be exact), HTD 5M (5 mm teeth, for more force), or a V groove for a round belt that slips when overloaded. A **chain drive** makes two sprockets for ANSI 25 or 35 roller chain. The belt or chain itself is something to buy. It is shown so that you can design around it, but it is left out of prints, exports and weights, and it stands still while the wheels turn.
+
+Belts and chains come only in whole teeth and links, a chain in an even number. So you say about how far apart the shafts should be, and the form answers with the exact distance and what to buy: "closed GT2 belt with 90 teeth (180 mm), 6 mm wide". It also says how many teeth hold on the smaller wheel, and warns when that is too few: 6 teeth for a belt, 120° for a chain. Move the shafts apart or use more teeth.
+
+**On shafts that are there.** Select the parts that are the shafts, the driving one first, and open the form. Cylinders and any parts with a hinge will do, as long as they point the same way. The wheels go on them, with holes that suit, and the shafts turn together from then on. "Move the second shaft" puts it, with what is attached to it, where the belt fits exactly. If the shafts must stay where they are, switch that off and tick **Idler** under More: one more wheel that presses on the slack side takes up what is left. Three shafts or more can share one belt; they always need the idler.
+
+Leave a way to tighten the belt in your design, such as slots for the motor's screws. A chain should hang through by 1 to 2 % of the distance between the shafts.
+
+The teeth of a GT2 pulley are only half a millimetre thick at the tip, so the Print panel warns about thin walls. That is how the belt is made. Print them with a 0.4 mm nozzle or finer and slowly, or take HTD 5M, whose teeth are thicker.
+
+**Belt to print**, under More, also makes the toothed belt as a loop for TPU. It has no cord inside, so it stretches: good for light loads and trying things out.
+
+### Cycloidal reducer and strain-wave drive
+
+![A cycloidal reducer and a strain-wave drive with their upper parts see-through](images/manual/reducers.png)
+
+A **cycloidal reducer** turns fast into slow and strong in one flat step. An eccentric shaft presses lobed discs round inside a ring of pins, and pins through holes in the discs turn the output, the other way. Choose the reduction (5 to 60) and the diameter; pins, lobes and eccentric follow. Two discs balance each other; one is flatter, but shakes at speed. The answer tells how much the output can turn freely: that is the play, added up. Grease the pins.
+
+A **strain-wave drive** has an oval plug that bends a thin toothed cup into a ring with two teeth more. It is a demonstration. The bending is shown as a ring would bend, and the teeth keep clear of each other all the way round, but the force it can carry and how long the cup lasts are not worked out. The plug rubs in the cup; a real drive has a ball bearing there.
+
+Put together, these parts cannot be printed. Switch off **Put together** to get every part beside the other on the plate, the right side down and the cup round.
+
+### Gearbox from speeds
+
+![The gearbox form with its three plans](images/manual/gearbox.png)
+
+Give the speed of the motor, the speed you want and the torque at the end. Three plans are worked out: with the fewest gears, the smallest, and the one closest to the wanted speed. For each you see the teeth of every pair, the module (m), the size and how much of the power arrives. Choose one under **Build**.
+
+The teeth are sized with the Lewis formula for bending, at a third of the material's strength. The power that arrives is an estimate for greased printed gears, 96 % for each pair. Wear, heat and shocks are not in it. Shafts, bearings and the case are yours to add.
+
+The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive` and `add_gearbox`.
+
+## Springs
+
+![Nine kinds of spring on one plate](images/manual/springs.png)
+
+Library → Springs and bars. There are two ways in.
+
+**Spring for a job** when you know what it must do. Choose the kind, the material, the force it has to give, how far it moves then, and the room there is. The program chooses the wire, the turns and the diameter that strain the material least, and says what it chose. When nothing fits it says what would: a longer or wider room, less movement, or spring steel instead of plastic.
+
+**A spring by its sizes** when you have one in mind. The answer below the fields follows every number.
+
+![A spring for a job: the force and the room go in, the sizes come out](images/manual/spring-form.png)
+
+| Spring | What it is good for | How it prints |
+|---|---|---|
+| Coil spring, pushed | Pushes back along its length. A flat ring at each end to stand on; another diameter at the top makes a cone | Standing, with supports between the turns |
+| Coil spring, pulled | Pulls back, with a hook at each end | Standing, with supports under the hooks |
+| Torsion spring | Turns back, with two straight legs, as in a clothes peg | Standing, with supports under the leg |
+| Clock spring | Turns back over a long way. A strip around a hub with a square hole, and an eye outside | Flat, without supports |
+| Leaf spring | A strip held at one end, or a bow that is pushed in the middle | On its side, without supports |
+| Disc spring | A large force over a very short way (a Belleville washer) | Flat, with supports under the cone |
+| Wave spring | Little height. Wavy rings joined at their crests | Flat, with supports under the waves |
+| Zigzag spring | Pushed or pulled. The best one to print | Flat, without supports |
+
+**What the answer says**
+
+- **Gives … at …**: the force at the movement in the form. For a spring that is turned it is a turning force in N·mm: 100 N·mm is 10 N at the end of a lever of 10 mm.
+- **How often it holds**: many times, now and then, or once or a few times.
+- **It is closed after …**, or **Stop it after …** when it would break or stay bent before its turns touch. In that case give it a stop.
+- **It bends out sideways**: a long thin coil needs a pin inside or a tube around it.
+- **Stiffness**, how much of the strength is used, the height when closed, and for a torsion spring the thickest pin it still turns on.
+
+**Moves by** is a question, not a size: the shape stays the same. To see a pushed coil in its place, set **Drawn pushed to** under More, and set it back to Automatic before you print. A spring does not follow a joint that moves; it keeps its shape.
+
+**Printed or bought.** The list of materials ends with spring steel and stainless spring wire. Springs of these are for designing around: they are drawn and counted like a board, and left out of the print and of the files for it. Printed wire and strips have to be at least two lines of your nozzle wide.
+
+**Changing one later.** Select the spring: its sizes are in Properties, with the same answer. A number that goes too far stops at the last one that works, and the reason stands below.
+
+**How far to trust it.** The formulas are those of the engineering handbooks (Shigley, DIN 2092 for discs, Smalley for waves) for an even material. A printed part is not even: expect the real force to be a third more or less, and try one before you print ten. Two things matter more than any number:
+
+- **Plastic gives way.** Kept pressed for days, a printed spring loses force and stays shorter. Where a spring is always under load, use metal.
+- **Layers.** A coil is twisted, which pulls on the bond between its layers. The answer reckons with that. The flat ones, zigzag, leaf and clock, bend along their layers and last longer.
+
+The commands are `design_spring`, `add_coil_spring`, `add_pull_spring`, `add_torsion_spring`, `add_clock_spring`, `add_leaf_spring`, `add_disc_spring`, `add_wave_spring` and `add_zigzag_spring`.
+
+## Snap fits and living hinges
+
+![The form of a snap hook, with the edge it grips](images/manual/snap-hook.png)
+
+Library → Hinges and slides. All three print without supports. The form says how far the material is stretched when they are used, how much it takes once, and how often it will hold.
+
+- **Snap hook**: an arm on a small block. Join the block to your part with Combine. A **Holding slope** of 90° does not come off by pulling; at 45° it does. A longer arm, or a thinner one, is strained less. **Edge it grips, too** (under More) adds the other side as a second part, with a gap that follows the [kind of fit](#fits).
+- **Snap clip**: snaps over a round bar, a pipe or a cable. A narrower mouth holds tighter and strains it more.
+- **Living hinge**: two leaves and a thin strip, in one piece. Print it flat, with the lines of the thin strip running across the fold, and fold it a few times while it is new. It lasts in polypropylene and in flexible plastics. In PLA it breaks after a few folds.
+
+Print hooks and clips lying on their side, as they are added. Standing up, the layers would part when the arm bends.
+
+The forces to push in and to pull off are rough: they depend on how the plastics slide on each other. The commands are `add_snap_hook`, `add_snap_clip` and `add_living_hinge`.
+
+## Components
+
+![A 608 bearing going into the front of a housing, with its seat](images/manual/components.png)
+
+Library → Components holds parts you buy: they stand in the design at their true size, so that you can build around them. They are not printed, not exported for printing and not weighed; the parts list names them as [things to buy](#what-to-buy).
+
+| Component | Sizes |
+|---|---|
+| Ball bearing | 623 to 626, 608, 688, MR105, MR115, 6000 to 6002, 6200 to 6202, and seven with a flange |
+| Linear bearing | LM3UU to LM12UU |
+| Stepper motor | NEMA 14, 17 and 23, in the usual lengths |
+| Gear motor | N20, and the yellow TT motor of toy cars |
+| Servo | SG90, MG90S, MG996R |
+| Smooth shaft | 3 to 12 mm round, and 3, 5 and 6.35 mm with a flat; any length |
+| Lead screw and nut | T8, 2 mm pitch, 8 mm per turn; any length. The thread is not drawn |
+| Magnet | Discs from 5 to 20 mm, and four blocks |
+| Aluminium profile | 2020, 2040, 3030, 4040; any length |
+
+**To put one into a part:** open its form and click the wall it goes into. It lands there facing the right way, and its seat is cut in the same step. When the part is selected first, the component goes into the middle of its top. With nothing to click, it stands on the plate.
+
+Select a component later and [Properties](#the-properties-panel) shows its sizes, where they come from, and the length of a shaft, screw or profile to change.
+
+**How far to trust the sizes.** Bearings, most motors, shafts and profiles follow the maker's drawing or the standard. The servos, the TT motor and some motor lengths do not: copies from different makers differ by several tenths of a millimetre, and the holes of a servo by more. The form and Properties say so. Measure the one you have before you print a seat for it.
+
+The load rating of a bearing is the maker's figure for the bearing alone. The plastic around it gives way much sooner. A magnet holds what is written only against thick steel, touching it; a layer of plastic in between takes most of it away.
+
+### Seats for components
+
+A seat is everything a component needs in the part that holds it:
+
+| Component | What is cut |
+|---|---|
+| Ball bearing | A pocket for the outer ring, and a smaller opening behind it, so that the bearing rests on a shoulder and the inner ring turns freely |
+| Linear bearing | A bore as long as the bearing, and a smaller opening behind it. **Slit to clamp it**, in Modify → Cut a seat for a component, opens the housing on one side |
+| Stepper motor | An opening for the round boss, and the four screw holes |
+| Gear motor, servo | The opening for the body or its shaft, and the screw holes |
+| Shaft, lead screw, magnet, profile | A hole or a pocket of its outline |
+| Lead screw nut | The hole for the nut and its screw holes |
+| Nut from Fasteners | A six-sided trap |
+
+The space all round follows the [fit](#fits) in the form (under More), your printer and the material of the part. A ball bearing starts with a press fit; a linear bearing, a magnet and a nut with a snug one; motors, shafts and the rest with a sliding one. A press fit still shows a small gap, because printed holes come out smaller than drawn.
+
+For a component that is already in place, move it where it belongs, select it and the part, and choose Modify → **Cut a seat for a component**, or press the same button in Properties. Only the walls that meet the component are cut. The seat does not follow the component: when you move it, undo the seat and cut it again. If a seat breaks out at the side of the part, [Print](#the-print-panel) marks the thin wall that is left.
+
+### Printed parts for shafts and belts
+
+| Part | Good to know |
+|---|---|
+| Belt pulley | For a toothed GT2 belt, a V-belt or a round belt, with a set screw in its hub. **Room in the grooves** (under More) lets the belt sit down into printed teeth. For two pulleys that turn together, take a [belt drive](#belt-and-chain-drives) instead; what is said there about thin teeth is true here too |
+| Belt length | Type the teeth of both pulleys and the distance between the shafts. It answers with the belt to buy, and how far apart the shafts must be for that belt |
+| Knob | Holds a nut pressed in from below, or sits on a shaft. No grips makes it round |
+| Shaft collar | Closed with a slit and a screw, or held by a set screw |
+| Shaft coupler | Joins two shafts, also of different thickness. The one that bends has slits; it takes up a small error between the shafts, not a large force |
+| Hub with a flange | Holds a wheel or an arm with a ring of screws |
+| Foot, handle, cable clip | Held with metric screws of the size you choose |
+
+Give the shaft as you bought it, in millimetres. The hole is made larger by the fit. The shape of the shaft is under More: round, with one or two flats, hexagonal, square or with a key. The set screw presses on the flat.
+
+### What to buy
+
+![The parts list, with the bought parts in a table of their own](images/manual/to-buy.png)
+
+Print → **Weight, time and parts list** keeps two tables: what you print, with its weight, and what you buy, counted by kind and size. Boards, belts, chains and metal springs are in it as well. **Copy the table** copies both.
+
+## Structure
+
+![An I-beam with the load it carries](images/manual/beam.png)
+
+Library → Structure holds shapes that are stiff for little plastic.
+
+**Beam** has the sections I, L, T and U, round tube, box and solid. Type the length and the load, and the answer says whether it holds, how much it could carry, how far it bends, and the numbers of its section for your own sums: area, second moments and weight per metre. The load stands in the middle of a beam that rests on both ends; under More it can hang on the free end of a beam held at the other, and the material can be changed.
+
+The answer is a rule-of-thumb check, not a proof. It counts a beam printed solid and lying down. It leaves out the weight of the beam itself, screw holes, knocks, warmth, and the slow sagging of plastic under a load that stays for weeks. Where someone could be hurt, test the printed part with far more than it will carry.
+
+![A gusset between two faces of a bracket](images/manual/gusset.png)
+
+| Shape | What it does |
+|---|---|
+| Profile bracket | A corner for two aluminium profiles of the same size, with holes for the screws that fit their slots |
+| Gusset or rib | Stiffens an inner corner. Click one face of the corner, then the other. Several can stand in a row; under More the edge can be curved |
+| Truss plate | A flat frame filled with triangles |
+| Hollow out a plate | Cuts triangles (isogrid) or hexagons into a flat plate. The edges, the holes and everything that stands on the plate keep their material. The answer says how much lighter it is |
 
 ## Measuring
 
@@ -856,11 +1110,66 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 In Properties, open **Material and strength** and pick the material a part will be printed in. With several parts selected, the material is set for all of them. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
 
-"Strength estimate" answers a simple question: will this part carry this load? Choose how it is loaded (pulled, pressed, or bent as a beam), the force, the direction, and how it will be printed (wall thickness, infill, which way is up on the printer). Estimate shows the safety factor, the peak stress against the material's limit, how far the part bends, and its mass and material cost. If the part is too weak, it lists what would fix it: more infill, thicker walls, a thicker section, another orientation, or another material.
+**Check strength…** below it opens the check described next.
 
-Directions are the part's own X, Y and Z, before any rotation.
+### Strength
 
-This is an estimate from classical beam formulas on the part's real cross-sections. It is good for comparing options and for spotting parts that are clearly too weak. It is not a simulation: it does not see stress around holes and sharp corners, fatigue, or slow sagging under a constant load, and printed strength varies a lot between printers. Do not rely on it for anything where a failure could hurt someone.
+![A bracket held at its back and pushed at its end, coloured by how much of its strength is used](images/manual/strength.png)
+
+Print → Check strength… answers one question: does this part hold? It calculates on the real shape, so it works for brackets, hooks and housings as well as for plain bars.
+
+1. Choose the part. The selected one is filled in.
+2. **Held**: press the crosshair and click the faces that cannot move, where the part is screwed, glued or clamped. Click a face again to let it go, and press Esc when done. The button beside it chooses the outermost face on one side without a click in the view.
+3. **Load**: a force in newtons (10 N is about the weight of 1 kg), a pressure, or the part's own weight.
+4. **Pushed**: click the faces the load lies on. The force is shared by all of them and goes straight into the face, unless you choose a **Direction**.
+5. **Material** is the part's own, or the one in the Print panel. Under More are the walls, the infill, and which way is up on the printer.
+6. Press **Check**. A second or two is usual. A longer one shows how far it is and can be cancelled, and you can go on working meanwhile.
+
+The answer says how many times this load the part takes (two or more counts as strong enough), how far it bends, and whether the plastic or the bond between its layers gives way first. It says what to do about it: turn the part on the printer, make it thicker at the weakest place, or fill it more. **Show** changes the colours in the views:
+
+| Show | The colours |
+|---|---|
+| Load | How much of the strength is used, from blue to red. The ring marks the weakest place. |
+| Bending | How far each place moves. The shape is drawn bent, many times larger than it really is; the legend says how many. |
+| Idle | Blue where the plastic carries next to nothing. That is where a part can be made lighter. The app never takes material away by itself. |
+
+![The same bracket with its bending drawn larger](images/manual/strength-bend.png)
+
+When you change the part or the load, the colours go and the old numbers stay, marked as old, so that you can compare. The faces are found again on the changed part: press **Check again**. If the part no longer has one of them, the card says which.
+
+Things to know:
+
+- It is an estimate for comparing designs. Compared with textbook formulas for beams and bars it bends within about 1.5 % of them, and the stress away from the ends is within 1 %. That holds for walls along the part's own axes. In a wall that is modelled at an angle the bricks make steps, and with usual detail the stress shown can be about 10 % too low. A print differs more than that from its neighbour: count on a margin.
+- **Sharp inner corners** are weaker than shown. The real peak there grows the sharper the corner is, and the small bricks of the calculation cannot show it. Round them.
+- Right at the edge of a held face the stress depends on how the part is really fastened. It is left out of the weakest place, and the card says so.
+- **Looks strong enough, but this cannot be relied on** appears when the bricks are too large for the shape. It names the reason: narrow gaps, whose two sides the bricks join into one; a thin wall or arm that carries load; or an answer that still changes with the size of the bricks. Choose fine detail under More. If that does not help, check the arm of a clip as a part of its own, or use the quick estimate.
+- Pieces that hang together with nothing that is held are left out, and the card says how many.
+- It does not know heat, knocks, wear, or loads that stay for weeks, under which plastic slowly gives way. It does not see thin parts buckle.
+
+Do not rely on it for anything where a failure could hurt someone.
+
+**Quick estimate**, at the top of the card, uses beam formulas instead of faces. It is instant, and right for long, plain parts: choose how the part is loaded (pulled, pressed, or bent as a beam), the force and the direction. It also says when a pressed bar would buckle, and by how much more infill, thicker walls or another material would help. Directions are the part's own X, Y and Z, before any rotation.
+
+### Tolerance stack
+
+![Sizes that follow each other, and the gap that is left at worst](images/manual/stack.png)
+
+A gear, a bearing and a washer sit between two walls. Each comes out a little too large or too small. Is there always a gap left? Print → Will it add up… tells you.
+
+Give each size a line. **Room** makes the space; everything that goes into it **Fills** it. The two smaller numbers say how much larger and how much smaller that size can come out. Until you type them, they are what your nozzle usually manages, half the width of a line and a little more for sizes over 100 mm. That is an estimate from common practice: measure a few of your own prints and type what you find. For bought parts, type what the maker says.
+
+The crosshair measures a size in the views: click one face, then the other. The two must be parallel.
+
+- **At worst** is the gap when every size is off the wrong way. If that is above 0, it always fits.
+- **As a rule** is the gap for about 997 of 1000 sets, if the sizes are off independently of each other. When more sets than that miss the gap you want, the answer says about how many in a thousand. A printer is often off the same way every time, so do not lean on it too much for parts from one machine.
+
+The answer also names the size that adds most to the uncertainty. That is the one worth printing more exactly, or measuring.
+
+### What it costs
+
+Print → Weight, time and parts list also adds up the price: the plastic, the electricity and what has to be bought. Materials start with typical prices in US dollars. Open **Prices** under More to type your own price for a kilogram, another currency, the price of a kilowatt hour, and what bought parts cost. What has no price is named and not counted. The app remembers your prices.
+
+**Save as table…** writes the whole list as a CSV file that spreadsheets open. What has no price stands in the last row. With the app in Russian, numbers are written with a comma and semicolons separate the columns, as spreadsheets set to Russian expect.
 
 ## Ready to print
 
@@ -881,9 +1190,9 @@ Click the button, or press Ctrl+P. Click it again to close the panel. Like every
 
 ![The Print panel with three things to fix](images/manual/print.png)
 
-**Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. The app remembers both.
+**Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. **Material** and **Layer** decide, with the nozzle, how much room the [fits](#fits) in the design need; a part that has a material of its own keeps it. The app remembers all of them.
 
-The panel then shows the estimated weight and time, the button that opens your slicer, and the five checks:
+The panel then shows the estimated weight and time, the button that opens your slicer, and the six checks:
 
 | Check | What it looks for | What you can do |
 |---|---|---|
@@ -891,6 +1200,7 @@ The panel then shows the estimated weight and time, the button that opens your s
 | Nothing starts in mid-air | Places that would begin printing with nothing under them | Put the part on the plate, or print with supports |
 | Walls are at least 0.8 mm | Walls thinner than two lines of the nozzle | Make the wall thicker (for hollow parts), or print it anyway |
 | Moving parts have room | Parts on a joint that touch, and any two parts so close that they would fuse | Move them apart, or let them join |
+| Fits suit this printer and material | [Fits](#fits) with too little or too much room for the printer, layer and material chosen above | Adjust them, or keep them as they are |
 | Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or cut in two |
 
 Every problem has a **Show** button. It selects the part, moves the view to it, and rings the places in red.
@@ -901,11 +1211,63 @@ Accepted problems stay in the list, in grey, and no longer count. **Count it aga
 
 Things to know:
 
+- Two gears that mesh are close enough to fuse if you print them where they stand. "Print them apart" says so. Printed apart and put together afterwards they are right: choose **I print them apart**. Large teeth, from about module 2.5 with a 0.4 mm nozzle, can also be given enough play to come off the plate already meshed: **Print in place: more backlash**.
 - Hidden parts and stand-in boards are not printed, so they are not checked.
 - Two parts that touch and do not move are taken for one piece in two colours. That is not a problem.
 - A locked part is not moved or changed. Its buttons are grey until you unlock it.
 - Steep overhangs are mentioned, but not counted: many print well enough.
 - Weight and time come from the parts' volume, with 15 % infill. The slicer's own figures are better.
+
+### Fits
+
+A fit is how tightly one thing sits in another: a lid in its box, a pin in its hinge, a bolt in its hole, a tooth between two teeth. The gap it needs depends on the printer and on the material, so you choose the fit by name and the app works out the number.
+
+| Fit | What it is for | Gap on each side* |
+|---|---|---|
+| Press | Pushed in with force, stays | 0.05 mm |
+| Snug | Goes in by hand, does not rattle; gear teeth | 0.10 mm |
+| Sliding | Moves freely with little play | 0.20 mm |
+| Loose | Drops in, with visible play | 0.30 mm |
+| Printed together | Two parts printed one inside the other that must come free | 0.30 mm |
+
+\* With a 0.4 mm nozzle, 0.2 mm layers and PLA. A wider nozzle, a thicker layer, or PETG, ABS and nylon need more. These numbers are good starting points, not promises: printers differ. The [test piece](#the-fit-test-piece) tells you about yours.
+
+**While you design.** Every form that asks for a gap has a list of fits with the number beside it. Choose a fit and the number follows the printer set in the Print panel. Type a number and the list says **Own number**: the app keeps exactly that.
+
+![A form with a kind of fit and its number](images/manual/fit-form.png)
+
+**Afterwards.** The design remembers which fit each place has. Select a part and Properties lists its **Fits**, where you can choose another or type a number. For the hole of a gear, type the diameter of the shaft you have: the hole is then drawn that much larger, with a little extra for small holes, which always come out too small.
+
+**Another printer or material.** Changing the printer, nozzle, layer or material never changes your parts. It runs the checks again, and **Fits suit this printer and material** lists every gap that should be different. **Show** goes to the part. **Adjust** sets the gap, and one Ctrl+Z takes it back. A number you typed is marked as yours and is never changed by **Adjust** for all of them, only by its own button.
+
+![The Print panel after changing to a wider nozzle: gaps that are now too small, each with Adjust](images/manual/fits.png)
+
+What the app cannot adjust, and says so:
+
+- A part that you changed after it was made, for example in Edit mode. Making it anew would undo your changes.
+- Imported parts and other plain solids. Nobody wrote down what gaps they have, so the check counts them as not known instead of calling them good.
+- Cases, ratchets and cams made from the Library. Make them again with another number.
+
+**Shrinkage.** ABS, nylon and polypropylene get clearly smaller as they cool. The design keeps its true sizes. When such a material is used, the Print panel says by how much to scale up in the slicer. Do it in one place only: many slicers already correct it in the settings of the filament.
+
+### The fit test piece
+
+Half an hour of printing tells you more than any table. Library → Test pieces → Fit test piece adds a plate with pins standing in holes, slots along the edge, and a loose tongue. The gaps go from 0.10 to 0.50 mm. The number beside each is its gap in hundredths of a millimetre: 25 means 0.25 mm on each side.
+
+![The fit test piece](images/manual/fit-test.png)
+
+1. Set nozzle, layer height and material in the Print panel to what you will use.
+2. Print all three parts as they lie, without supports. The checks warn that the narrowest pins may fuse. That is what the piece is for: press **They may join**.
+3. Turn each pin by its flat head with your fingers. Those with the smallest gaps will be stuck; break none by force.
+4. Slide the tongue into the slots, from 50 downwards, until it no longer moves freely.
+5. Find the smallest number where both the pin turns and the tongue slides.
+6. In Settings → Printer, under **Your printer**, press that number at **Smallest that moves**.
+
+![Your own correction in Settings, Printer](images/manual/fit-settings.png)
+
+The app works out your **Own correction** from it and adds it to every fit from then on. It is minus for a printer that is more exact than most. You can also type it. Print the piece again when you change to a material that behaves differently: there is one correction, not one for each material.
+
+The holes are a little wider at the very bottom, so that a first layer pressed wide does not hold the pins. If your own parts stick only at the first layer, cure that in the slicer (elephant foot compensation) and not with a larger gap everywhere.
 
 ### Opening the slicer
 
@@ -943,6 +1305,7 @@ One file for each colour is for printers with one nozzle. The files are all in t
 | OBJ | Modelling programs | Keeps part names. Millimetres, Z up. |
 | GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
 | PLY | Scanning and mesh tools | One merged mesh. |
+| STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Curved surfaces become the narrow flat faces they are made of; only parts that are still a plain cylinder, cone or sphere, with nothing cut or joined, stay truly round. A gear or a thread makes a large file. |
 
 ### A project for Bambu Studio
 

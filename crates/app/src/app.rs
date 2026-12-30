@@ -211,6 +211,8 @@ pub struct Settings {
     pub dock: crate::dock::Layout,
     /// The printer, its nozzle and the slicer.
     pub print: crate::print::Settings,
+    /// What plastic, electricity and bought parts cost.
+    pub prices: gp_kernel::prices::Prices,
     /// What was exported last, and how.
     pub export: crate::exporting::Choice,
     pub float_parts: bool,
@@ -267,6 +269,7 @@ impl Default for Settings {
             views_out: [false; 4],
             dock: crate::dock::Layout::default(),
             print: Default::default(),
+            prices: Default::default(),
             export: Default::default(),
             float_parts: false,
             float_properties: false,
@@ -409,6 +412,10 @@ pub struct GearDialog {
     pub spec: GearSpec,
     pub mate_teeth: u32,
     pub pair: bool,
+    /// How its teeth meet others; none when the play was typed.
+    pub teeth_fit: Option<gp_kernel::fits::Fit>,
+    /// How it sits on its shaft; none when the hole is as drawn.
+    pub shaft_fit: Option<gp_kernel::fits::Fit>,
 }
 
 impl GearDialog {
@@ -493,6 +500,9 @@ pub struct App {
     pub marks: Vec<DVec3>,
     /// What the checks before printing found.
     pub print: crate::print::State,
+    /// The fits of the part in Properties.
+    pub fits: crate::fit_fields::Cache,
+    pub gears: crate::gear_match::Cache,
     /// The Export window, while it is open.
     pub export_form: Option<crate::exporting::Choice>,
     /// Where this project was exported to, for doing it again.
@@ -518,6 +528,7 @@ pub struct App {
     pub toasts: Vec<Toast>,
     /// The form that is open in the side panel.
     pub form: Option<crate::forms::Form>,
+    pub stress: crate::strength::State,
     pub library: crate::library::State,
     pub edit: crate::edit::State,
     /// What the Parts and Properties panels keep between frames.
@@ -752,6 +763,8 @@ impl App {
             view_woke: None,
             changes: 0,
             marks: Vec::new(),
+            fits: Default::default(),
+            gears: Default::default(),
             print: Default::default(),
             export_form: None,
             exported_to: None,
@@ -774,6 +787,7 @@ impl App {
             check_clashes: true,
             toasts: Vec::new(),
             form: None,
+            stress: Default::default(),
             library: Default::default(),
             edit: Default::default(),
             panels: Default::default(),
@@ -1034,6 +1048,7 @@ impl App {
     fn reset(&mut self, doc: Document, path: Option<PathBuf>) {
         self.marks.clear();
         self.panels.stop_typing();
+        crate::strength::forget(self);
         self.doc = doc.clone();
         self.committed = doc;
         self.undo.clear();
@@ -1041,6 +1056,8 @@ impl App {
         self.path = path;
         self.dirty = false;
         self.selection.clear();
+        // A form is about the parts of the project it was opened in.
+        self.form = None;
         self.draft = Draft::None;
         self.playing = false;
         self.mode = Mode::Object;
@@ -1241,6 +1258,7 @@ impl App {
         let names = fonts.names().map(str::to_owned).collect();
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
         session.doc = self.doc.clone();
+        session.printer = self.settings.print.conditions();
         match session.call(tool, &args) {
             Ok(done) => {
                 self.doc = session.doc;
@@ -1401,7 +1419,7 @@ impl App {
     pub fn build_parts(&mut self) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -1558,6 +1576,7 @@ impl App {
         let names = fonts.names().map(str::to_owned).collect();
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
         session.doc = self.doc.clone();
+        session.printer = self.settings.print.conditions();
         // Locked parts stay where they are.
         let ids: Vec<Id> = if self.selection.is_empty() { self.doc.parts.iter().filter(|p| !p.locked).map(|p| p.id).collect() } else { self.selection.clone() };
         if ids.is_empty() {
@@ -1611,6 +1630,9 @@ impl App {
         self.print.accepted = tab.accepted;
         self.print.forget();
         self.exported_to = tab.exported_to;
+        // The same numbers are other parts here.
+        self.form = None;
+        crate::strength::forget(self);
         self.draft = Draft::None;
         self.drag = None;
         self.playing = false;
@@ -1976,7 +1998,8 @@ impl App {
             return Err(tr("toast-nothing-to-export"));
         }
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-        export::export_colored(path, &refs, &finishes).map_err(|e| e.to_string())?;
+        let exacts = crate::exporting::exacts(self, !self.selection.is_empty());
+        export::bytes_exact(export::Format::from_path(path), &refs, &finishes, &exacts).and_then(|b| export::write_atomic(path, &b)).map_err(|e| e.to_string())?;
         Ok(meshes.into_iter().map(|m| m.0).collect())
     }
 
@@ -2292,6 +2315,7 @@ impl App {
         let names = fonts.names().map(str::to_owned).collect();
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
         session.doc = self.doc.clone();
+        session.printer = self.settings.print.conditions();
         match session.call("run_script", &serde_json::json!({ "path": path })) {
             Ok(_) => {
                 self.doc = session.doc;
@@ -2331,16 +2355,65 @@ impl App {
                 value = value.clamp(lo, hi);
             }
         } else if joint.kind == JointKind::Hinge {
-            value = value.rem_euclid(360.0);
+            // Back to nothing only where all that follows has come round too:
+            // a wheel on a belt or a slow output would jump otherwise.
+            value = value.rem_euclid(360.0 * turns_to_repeat(&self.doc, joint.id));
         }
         self.doc.drive(joint.id, value);
     }
+}
+
+/// After how many turns of a hinge everything that follows it stands as at
+/// first. Up to a few thousand; more look like never.
+fn turns_to_repeat(doc: &Document, joint: Id) -> f64 {
+    let mut ratios = vec![(joint, 1.0)];
+    let mut i = 0;
+    while let Some((lead, ratio)) = ratios.get(i).copied() {
+        i += 1;
+        for l in doc.links.iter().filter(|l| l.driver == lead) {
+            if !ratios.iter().any(|r| r.0 == l.driven) {
+                ratios.push((l.driven, ratio * l.ratio));
+            }
+        }
+    }
+    let whole = |v: f64| (v - v.round()).abs() < 1e-4;
+    let mut turns = 1.0f64;
+    for (id, ratio) in ratios {
+        if !doc.joints.iter().any(|j| j.id == id && j.kind == JointKind::Hinge) || whole(ratio * turns) {
+            continue;
+        }
+        let Some(more) = (2..=5000).map(f64::from).find(|n| whole(ratio * turns * n)) else { return 10_000.0 };
+        turns *= more;
+        if turns > 10_000.0 {
+            return 10_000.0;
+        }
+    }
+    turns
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui::{Key, Modifiers};
+
+    #[test]
+    fn a_turning_drive_starts_again_only_where_all_wheels_have_come_round() {
+        use gp_kernel::scene::Link;
+        let mut doc = Document::default();
+        let mut joint = || {
+            let part = doc.add(Shape::Box { size: [1.0; 3] }, gp_kernel::shape::Fill::Solid, Transform::default());
+            doc.add_joint(part, JointKind::Hinge, [0.0; 3], [0.0, 0.0, 1.0])
+        };
+        let (a, b, c) = (joint(), joint(), joint());
+        assert_eq!(turns_to_repeat(&doc, a), 1.0);
+        doc.links.push(Link::plain(a, b, -20.0 / 45.0));
+        assert_eq!(turns_to_repeat(&doc, a), 9.0);
+        doc.links.push(Link::plain(b, c, 0.5));
+        assert_eq!(turns_to_repeat(&doc, a), 9.0);
+        doc.links.push(Link::plain(a, c, 1.0));
+        assert_eq!(turns_to_repeat(&doc, b), 2.0);
+    }
+
 
     /// An app in a folder of its own, and the folder.
     fn app(name: &str) -> (App, egui::Context, PathBuf) {
@@ -2523,7 +2596,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

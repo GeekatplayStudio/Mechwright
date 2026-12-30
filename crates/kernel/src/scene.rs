@@ -38,6 +38,13 @@ pub struct Part {
     /// The group it is listed under (see `PartGroup`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<Id>,
+    /// What kind of fit its places have (see `fits`). Files from before
+    /// fits have none: their gaps are only numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<crate::fits::FitNote>,
+    /// How a plain solid was made, so that its gaps can be set again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<crate::fits::Made>,
 }
 
 /// Parts that belong together in the parts list: a gear set, a case and
@@ -261,6 +268,8 @@ impl Document {
             material: None,
             parent: None,
             group: None,
+            fits: Vec::new(),
+            made: None,
         });
         id
     }
@@ -364,6 +373,8 @@ impl Document {
                 shape: p.shape.clone(),
                 fill: p.fill,
                 transform: to_transform(&(inv * p.transform.matrix())),
+                fits: p.fits.clone(),
+                made: p.made.clone(),
             })
             .collect();
         let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
@@ -566,6 +577,11 @@ impl Document {
             let id = self.add(Shape::from_solid(&part.solid), Fill::Solid, t);
             if let Some(p) = self.part_mut(id) {
                 p.name = format!("{} {}", device.name, part.name);
+                // Only noted: a case is one solid and is made again as a whole.
+                if ids.is_empty() {
+                    let by = if options.clearance == crate::devices::EnclosureOptions::default().clearance { crate::fits::By::Usual } else { crate::fits::By::Typed };
+                    p.fits.push(crate::fits::FitNote { place: "case".into(), fit: crate::fits::Fit::Loose, gap: options.clearance, by, inside: None });
+                }
             }
             ids.push(id);
         }
@@ -696,7 +712,13 @@ impl Document {
         let base = part.transform.matrix();
         let out: Vec<Id> = children
             .into_iter()
-            .map(|c| self.add(c.shape, c.fill, to_transform(&(base * c.transform.matrix()))))
+            .map(|c| {
+                let id = self.add(c.shape, c.fill, to_transform(&(base * c.transform.matrix())));
+                if let Some(p) = self.part_mut(id) {
+                    (p.fits, p.made) = (c.fits, c.made);
+                }
+                id
+            })
             .collect();
         // What was listed under a group stays there when taken apart.
         if let Some(g) = group {
@@ -778,6 +800,18 @@ impl Document {
             if !changed {
                 break;
             }
+        }
+        self.bend_cups();
+    }
+
+    /// The cup of a strain-wave drive is bent where its plug points: as far
+    /// as the plug has turned past the cup itself.
+    fn bend_cups(&mut self) {
+        for part in &mut self.parts {
+            let Shape::FlexCup(cup) = &mut part.shape else { continue };
+            let Some(own) = self.joints.iter().find(|j| j.part == part.id) else { continue };
+            let Some(plug) = self.links.iter().find(|l| l.driven == own.id).and_then(|l| self.joints.iter().find(|j| j.id == l.driver)) else { continue };
+            cup.wave_deg = (plug.value - own.value).rem_euclid(360.0);
         }
     }
 

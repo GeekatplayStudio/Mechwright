@@ -1,0 +1,281 @@
+//! Gears in the command API: the inputs of every kind of gear, matching a
+//! train, and what a motor does to it.
+
+use serde_json::{Value, json};
+
+use super::{Field, GearArgs, Session, ToolSpec, arg, bad, need, round, schema};
+use crate::gear_loads::{self, Drive};
+use crate::gear_train::{MatchOptions, MatchReport, Teeth};
+use crate::gears::{GearKind, GearSpec};
+use crate::mesh::Solid;
+use crate::scene::{Document, Id, find_clashes};
+use crate::shaft_bore::{BoreShape, Hub, Shaft, Web};
+use crate::shape::Shape;
+use crate::{KernelError, Result};
+
+pub(super) const KINDS: &str = "spur helical herringbone rack worm bevel ring worm_wheel";
+
+pub(super) const GEAR: [Field; 24] = [
+    ("teeth", "integer", "Number of teeth (number of starts for a worm).", true),
+    ("module", "number", "Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2.", false),
+    ("kind", "string", "spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm).", false),
+    ("thickness", "number", "Face width along the axis, mm. Default 8.", false),
+    ("bore", "number", "Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none.", false),
+    ("pressure_angle", "number", "Degrees. Default 20.", false),
+    ("backlash", "number", "Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material.", false),
+    ("helix_angle", "number", "For helical and herringbone gears, degrees. Default 20. Positive is left-handed.", false),
+    ("length", "number", "For a worm: length along the axis, mm. Default 30.", false),
+    ("diameter_factor", "number", "For a worm or worm wheel: pitch diameter of the worm / module. Default 10.", false),
+    ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`.", false),
+    ("flank_points", "integer", "Points per tooth flank. Default 4; more is smoother and heavier.", false),
+    ("shaft", "string", "Outline of the shaft hole. Default round.", false),
+    ("shaft_flat", "number", "For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter.", false),
+    ("shaft_clearance", "number", "Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft.", false),
+    ("hub_diameter", "number", "Collar round the shaft: its diameter, mm. Default: no collar.", false),
+    ("hub_height", "number", "How far the collar stands out, mm. Default 8.", false),
+    ("hub_screw", "number", "Set screw through the collar: 3 for M3. Default 0, none.", false),
+    ("web", "string", "What is between the shaft and the teeth. Default solid.", false),
+    ("web_count", "integer", "Number of holes or spokes. Default 6.", false),
+    ("rim", "number", "For a ring: material outside its teeth, mm. Default 4.", false),
+    ("smallest_mate", "integer", "For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings.", false),
+    ("starts", "integer", "For a worm wheel: threads of its worm. Default 1.", false),
+    ("left_hand", "boolean", "For a worm or worm wheel: the thread runs the other way. Default false.", false),
+];
+
+pub(super) fn tools() -> Vec<ToolSpec> {
+    let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
+    vec![
+        t("match_gears", "Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears meeting at a right angle, a rack. Gears that cannot be matched are left alone and the reason is given.", schema(&[
+            ("ids", "ids", "The gears in order, the main one first. Two or more.", true),
+            ("ratio", "number", "For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size.", false),
+            ("keep_pairs", "boolean", "Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false.", false),
+            ("dry_run", "boolean", "Only report what would be done. Default false.", false),
+        ]), false),
+        t("gear_train_info", "What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part. An estimate that leans to the safe side; its assumptions are listed. Changes nothing.", schema(&[
+            ("gear", "integer", "The gear on the motor's shaft. For a rack that drives, the rack.", true),
+            ("speed", "number", "Turns per minute of the motor. For a rack, mm per second.", true),
+            ("torque", "number", "Torque of the motor, N·mm (a NEMA 17 stepper has about 400). For a rack, its push in N.", true),
+            ("material", "string", "Material of the gears that have none of their own. Default: the material set in the program.", false),
+        ]), true),
+    ]
+}
+
+pub(super) fn choices(tool: &str, field: &str) -> Vec<String> {
+    let gear = matches!(tool, "add_gear" | "add_gear_pair" | "gear_info");
+    match field {
+        "kind" if gear => KINDS.split(' ').map(str::to_owned).collect(),
+        "shaft" if gear => BoreShape::ALL.map(|b| b.name().to_owned()).to_vec(),
+        "web" if gear => ["solid", "holes", "spokes"].map(str::to_owned).to_vec(),
+        "material" if tool == "gear_train_info" => crate::materials::library().iter().map(|m| m.id.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(super) fn gear_spec(g: &GearArgs) -> Result<GearSpec> {
+    let d = GearSpec::default();
+    let helix = g.helix_angle.unwrap_or(20.0);
+    let factor = g.diameter_factor.unwrap_or(10.0);
+    let kind = match g.kind.as_deref().unwrap_or("spur") {
+        "spur" => GearKind::Spur,
+        "helical" => GearKind::Helical { helix_deg: helix },
+        "herringbone" => GearKind::Herringbone { helix_deg: helix },
+        "rack" => GearKind::Rack,
+        "worm" => GearKind::Worm { diameter_factor: factor, length: g.length.unwrap_or(30.0) },
+        "bevel" => GearKind::Bevel { mate_teeth: g.bevel_mate_teeth.unwrap_or(g.teeth) },
+        "ring" => GearKind::Ring { rim: g.rim.unwrap_or(4.0), smallest_mate: g.smallest_mate.unwrap_or_else(|| 12.min(g.teeth.saturating_sub(12)).max(6)) },
+        "worm_wheel" => GearKind::WormWheel { starts: g.starts.unwrap_or(1), diameter_factor: factor },
+        other => return Err(bad(format!("unknown gear kind `{other}`; use {}", KINDS.replace(' ', ", ")))),
+    };
+    let shape = match g.shaft.as_deref() {
+        None => BoreShape::Round,
+        Some(s) => BoreShape::parse(s).ok_or_else(|| bad(format!("`{s}` is not a shaft; use {}", BoreShape::ALL.map(|b| b.name()).join(", "))))?,
+    };
+    let count = g.web_count.unwrap_or(6);
+    let web = match g.web.as_deref() {
+        None | Some("solid") => Web::Solid,
+        Some("holes") => Web::Holes(count),
+        Some("spokes") => Web::Spokes(count),
+        Some(other) => return Err(bad(format!("`{other}` is not a web; use solid, holes or spokes"))),
+    };
+    if g.hub_diameter.is_none() && (g.hub_height.is_some() || g.hub_screw.is_some_and(|s| s > 0.0)) {
+        return Err(bad("`hub_diameter` is needed for a collar"));
+    }
+    let mut spec = GearSpec {
+        kind,
+        module: g.module.unwrap_or(d.module),
+        teeth: g.teeth,
+        pressure_angle_deg: g.pressure_angle.unwrap_or(d.pressure_angle_deg),
+        thickness: g.thickness.unwrap_or(d.thickness),
+        bore: g.bore.unwrap_or(d.bore),
+        backlash: g.backlash.unwrap_or(d.backlash),
+        flank_points: g.flank_points.unwrap_or(d.flank_points),
+        shaft: Shaft { shape, flat: g.shaft_flat, clearance: g.shaft_clearance.unwrap_or(0.0) },
+        hub: g.hub_diameter.map(|diameter| Hub { diameter, height: g.hub_height.unwrap_or(8.0), screw: g.hub_screw.unwrap_or(0.0) }),
+        web,
+        left_hand: g.left_hand.unwrap_or(false),
+        ..d
+    };
+    // A hole nobody asked for is as wide as there is room.
+    if g.bore.is_none() {
+        spec.bore = spec.bore.min((spec.widest_hole() * 10.0).floor() / 10.0);
+    }
+    spec.check_hole()?;
+    Ok(spec)
+}
+
+fn teeth(t: &Teeth) -> Value {
+    let mut v = json!({"kind": t.kind, "teeth": t.teeth, "module": round(t.module), "pitch_diameter": round(t.pitch_diameter)});
+    if let Some(h) = t.hand {
+        v["hand"] = json!(h);
+    }
+    v
+}
+
+/// A gear that would now be inside another part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Collision {
+    pub gear: Id,
+    pub other: Id,
+    pub volume: f64,
+}
+
+/// Where matched gears now reach into other parts and did not before.
+/// `solid` builds a part in its own axes.
+pub fn new_collisions(before: &Document, after: &Document, report: &MatchReport, solid: &dyn Fn(&crate::scene::Part) -> Option<Solid>) -> Vec<Collision> {
+    let changed: Vec<Id> = report.gears.iter().filter(|g| g.status == "matched").map(|g| g.id).collect();
+    if changed.is_empty() {
+        return Vec::new();
+    }
+    let place = |doc: &Document, id: Id| {
+        let p = doc.part(id).filter(|p| p.visible)?;
+        Some(solid(p)?.transformed(&doc.pose(p)))
+    };
+    let solids: Vec<(Id, Solid)> = after.parts.iter().filter(|p| p.visible).filter_map(|p| Some((p.id, place(after, p.id)?))).collect();
+    let related = |a: Id, b: Id| after.descendants(a).contains(&b) || after.descendants(b).contains(&a);
+    let mut out: Vec<Collision> = Vec::new();
+    for (i, (id, own)) in solids.iter().enumerate().filter(|(_, s)| changed.contains(&s.0)) {
+        let (lo, hi) = own.bounds();
+        for (j, (other, s)) in solids.iter().enumerate() {
+            let (a, b) = s.bounds();
+            // Two changed gears are looked at once.
+            if i == j || changed.contains(other) && j < i || related(*id, *other) || lo.cmpgt(b).any() || a.cmpgt(hi).any() {
+                continue;
+            }
+            let hit = find_clashes(&[(*id, own.clone()), (*other, s.clone())], 0.05);
+            let Some(hit) = hit.first() else { continue };
+            // It may have been inside the other part all along.
+            let was = place(before, *id).zip(place(before, *other)).and_then(|(a, b)| find_clashes(&[(*id, a), (*other, b)], 0.05).first().map(|c| c.volume));
+            if was.is_none_or(|w| hit.volume > w * 1.05) || changed.contains(other) {
+                out.push(Collision { gear: *id, other: *other, volume: hit.volume });
+            }
+        }
+    }
+    out
+}
+
+impl Session {
+    pub(super) fn dispatch_gears(&mut self, tool: &str, args: &Value) -> Option<Result<Value>> {
+        Some(match tool {
+            "match_gears" => self.match_gears(args),
+            "gear_train_info" => self.gear_train_info(args),
+            _ => return None,
+        })
+    }
+
+    fn match_gears(&mut self, args: &Value) -> Result<Value> {
+        let ids: Vec<Id> = need(args, "ids")?;
+        let options = MatchOptions { ratio: arg(args, "ratio")?, as_linked: arg::<bool>(args, "keep_pairs")?.unwrap_or(false) };
+        let dry = arg::<bool>(args, "dry_run")?.unwrap_or(false);
+        let mut doc = self.doc.clone();
+        let report = doc.match_gears(&ids, &options)?;
+        // What cannot be built is not left behind.
+        for g in report.gears.iter().filter(|g| g.status == "matched") {
+            self.solid(doc.part(g.id).ok_or(KernelError::Empty)?)?;
+        }
+        let hits = new_collisions(&self.doc, &doc, &report, &|p| self.solid(p).ok());
+        let name = |id: Id| self.doc.part(id).map_or(String::new(), |p| p.name.clone());
+        let gears: Vec<Value> = report
+            .gears
+            .iter()
+            .map(|g| {
+                let mut v = json!({"id": g.id, "name": g.name, "status": g.status, "notes": g.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>()});
+                if let Some(t) = &g.old {
+                    v["was"] = teeth(t);
+                }
+                if g.status == "skipped" {
+                    return v;
+                }
+                if let Some(t) = &g.new {
+                    v["is"] = teeth(t);
+                }
+                v["joint"] = json!(g.joint);
+                if let (Some(driver), Some(how)) = (g.driver, g.situation) {
+                    v["driver"] = json!(driver);
+                    v["mesh"] = json!(how);
+                    v["moved_mm"] = json!(round(g.moved_mm));
+                    v["center_distance"] = json!(round(g.center_distance));
+                    v["turns_per_turn_of_driver"] = json!(round(g.ratio));
+                    v["turns_per_turn_of_main"] = json!(round(g.ratio_to_main));
+                    v["direction"] = json!(g.turns);
+                }
+                v
+            })
+            .collect();
+        let out = json!({
+            "matched": report.matched(), "skipped": report.gears.iter().filter(|g| g.status == "skipped").count(), "dry_run": dry,
+            "driving_joint": report.gears[0].joint, "gears": gears,
+            "loops_that_cannot_turn": report.trouble.iter().filter(|t| t.kind == "locked").map(|t| [t.a, t.b]).collect::<Vec<_>>(),
+            "touching": report.trouble.iter().filter(|t| t.kind != "locked").map(|t| [t.a, t.b]).collect::<Vec<_>>(),
+            "collisions": hits.iter().map(|c| json!({"gear": c.gear, "with": c.other, "name": name(c.other), "overlap_mm3": round(c.volume)})).collect::<Vec<_>>(),
+            "note": "Turn the train with set_joint on driving_joint.",
+        });
+        if !dry {
+            self.doc = doc;
+        }
+        Ok(out)
+    }
+
+    fn gear_train_info(&self, args: &Value) -> Result<Value> {
+        let drive = Drive {
+            gear: need(args, "gear")?,
+            speed: need(args, "speed")?,
+            torque: need(args, "torque")?,
+            material: arg::<String>(args, "material")?.map_or_else(|| self.printer.material.clone(), |m| m.trim().to_owned()),
+        };
+        self.part(drive.gear)?;
+        let (loads, unknown) = gear_loads::survey(&self.doc, &drive)?;
+        let weakest = loads.iter().filter_map(|l| Some((l.id, l.safety?))).min_by(|a, b| a.1.total_cmp(&b.1));
+        let rack = |id: Id| self.doc.part(id).is_some_and(|p| matches!(&p.shape, Shape::Gear(g) if g.kind == GearKind::Rack));
+        let rows: Vec<Value> = loads
+            .iter()
+            .map(|l| {
+                let mut v = json!({
+                    "id": l.id, "name": l.name, "teeth": l.teeth, "one_of_several": l.one_of_several, "driver": l.driver, "mesh": l.situation,
+                    "tooth_force_n": round(l.tooth_force), "material": l.material, "stress_mpa": round(l.stress),
+                    "strength_mpa": round(l.strength), "safety": l.safety.map(round), "efficiency": round(l.efficiency),
+                });
+                if rack(l.id) {
+                    (v["speed_mm_s"], v["force_n"]) = (json!(round(l.speed)), json!(round(l.torque)));
+                } else {
+                    (v["speed_rpm"], v["torque_nmm"]) = (json!(round(l.speed)), json!(round(l.torque)));
+                }
+                // Only the teeth are worked out, not what holds them.
+                if l.open_body {
+                    v["body_not_counted"] = json!(true);
+                }
+                if l.self_locking {
+                    v["self_locking"] = json!(true);
+                }
+                v
+            })
+            .collect();
+        Ok(json!({
+            "gears": rows,
+            "weakest": weakest.map(|w| w.0),
+            "lowest_safety": weakest.map(|w| round(w.1)),
+            "verdict": weakest.map(|w| if unknown.is_empty() { gear_loads::verdict(w.1).to_owned() } else { format!("Not everything could be checked: see `not_checked`. Of the gears in the list: {}", gear_loads::verdict(w.1)) }),
+            "not_checked": unknown.iter().filter_map(|id| self.doc.part(*id)).map(|p| json!({"id": p.id, "name": p.name})).collect::<Vec<_>>(),
+            "assumptions": gear_loads::ASSUMPTIONS,
+        }))
+    }
+}

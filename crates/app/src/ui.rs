@@ -3,7 +3,6 @@
 
 use eframe::egui::{self, Align, Key, KeyboardShortcut, Layout, Modifiers, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
-use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 
@@ -1227,106 +1226,6 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             crate::settings::open_at(app, "keys");
         }
     }
-}
-
-/// The form of a gear or a pair of them.
-pub fn gear_form(ui: &mut Ui, skin: &crate::skin::Skin, d: &mut crate::app::GearDialog) {
-    gear_fields(ui, &mut d.spec);
-    let meshable = d.can_pair();
-    ui.add_space(6.0);
-    ui.add_enabled_ui(meshable, |ui| checkbox(ui, &mut d.pair, tr("gear-pair"))).inner.on_disabled_hover_text(tr("why-no-pair"));
-    if d.pairs() {
-        egui::Grid::new("gear_pair").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-            ui.label(tr("gear-mate-teeth"));
-            ui.add(crate::number::plain(&mut d.mate_teeth).range(4..=400));
-            ui.end_row();
-            ui.label(tr("gear-ratio"));
-            ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), skin.sized(13.0)));
-            ui.end_row();
-            ui.label(tr("gear-distance"));
-            let distance = gp_kernel::gears::mesh_pair(&d.spec, &d.mate()).map(|m| m.center_distance).unwrap_or(0.0);
-            ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
-            ui.end_row();
-        });
-    }
-    if d.spec.teeth < d.spec.min_teeth_without_undercut() && meshable {
-        ui.add(egui::Label::new(RichText::new(tr("gear-shift-note")).weak().small()).wrap());
-    }
-}
-
-/// The numbers of a gear, shared by its form and the Properties panel.
-pub fn gear_fields(ui: &mut Ui, spec: &mut GearSpec) {
-    let kinds: [(&str, GearKind); 6] = [
-        ("gear-spur", GearKind::Spur),
-        ("gear-helical", GearKind::Helical { helix_deg: 20.0 }),
-        ("gear-herringbone", GearKind::Herringbone { helix_deg: 25.0 }),
-        ("gear-rack", GearKind::Rack),
-        ("gear-worm", GearKind::Worm { diameter_factor: 10.0, length: 30.0 }),
-        ("gear-bevel", GearKind::Bevel { mate_teeth: 20 }),
-    ];
-    let same = |a: &GearKind, b: &GearKind| std::mem::discriminant(a) == std::mem::discriminant(b);
-    egui::Grid::new("gear").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-        ui.label(tr("gear-kind"));
-        let current = kinds.iter().find(|k| same(&k.1, &spec.kind)).map_or("gear-spur", |k| k.0);
-        egui::ComboBox::from_id_salt("gear_kind").selected_text(tr(current)).show_ui(ui, |ui| {
-            for (key, kind) in kinds {
-                if ui.selectable_label(same(&kind, &spec.kind), tr(key)).clicked() {
-                    spec.kind = kind;
-                    if matches!(kind, GearKind::Worm { .. }) {
-                        spec.teeth = spec.teeth.min(4);
-                    } else {
-                        spec.teeth = spec.teeth.max(8);
-                    }
-                }
-            }
-        });
-        ui.end_row();
-        ui.label(tr("gear-module")).on_hover_text(tr("gear-module-hint"));
-        ui.add(crate::number::mm(&mut spec.module).speed(0.05).range(0.3..=50.0).max_decimals(2).suffix(" mm"));
-        ui.end_row();
-        let worm = matches!(spec.kind, GearKind::Worm { .. });
-        ui.label(tr(if worm { "gear-starts" } else { "gear-teeth" }));
-        ui.add(crate::number::plain(&mut spec.teeth).range(if worm { 1..=8 } else { 4..=400 }));
-        ui.end_row();
-        match &mut spec.kind {
-            GearKind::Helical { helix_deg } | GearKind::Herringbone { helix_deg } => {
-                ui.label(tr("gear-helix"));
-                ui.add(crate::number::plain(helix_deg).speed(0.5).range(-45.0..=45.0).suffix("°"));
-                ui.end_row();
-            }
-            GearKind::Worm { diameter_factor, length } => {
-                ui.label(tr("gear-worm-q"));
-                ui.add(crate::number::plain(diameter_factor).speed(0.1).range(5.0..=20.0));
-                ui.end_row();
-                ui.label(tr("label-length"));
-                mm(ui, length);
-                ui.end_row();
-            }
-            GearKind::Bevel { mate_teeth } => {
-                ui.label(tr("gear-mate-teeth"));
-                ui.add(crate::number::plain(mate_teeth).range(4..=400));
-                ui.end_row();
-            }
-            _ => {}
-        }
-        ui.label(tr("gear-thickness"));
-        mm(ui, &mut spec.thickness);
-        ui.end_row();
-        ui.label(tr("gear-bore"));
-        mm(ui, &mut spec.bore);
-        ui.end_row();
-    });
-    egui::CollapsingHeader::new(tr("form-more")).id_salt("gear-more").show(ui, |ui| egui::Grid::new("gear-fine").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-        ui.label(tr("gear-pressure"));
-        ui.add(crate::number::plain(&mut spec.pressure_angle_deg).speed(0.5).range(14.5..=30.0).suffix("°"));
-        ui.end_row();
-        ui.label(tr("gear-backlash")).on_hover_text(tr("gear-backlash-hint"));
-        ui.add(crate::number::mm(&mut spec.backlash).speed(0.01).range(0.0..=1.0).max_decimals(2).suffix(" mm"));
-        ui.end_row();
-        ui.label(tr("gear-flank")).on_hover_text(tr("gear-flank-hint"));
-        ui.add(crate::number::plain(&mut spec.flank_points).range(2..=16));
-        ui.end_row();
-    }));
 }
 
 /// A box to tick, with an edge that is seen when it is empty.

@@ -80,7 +80,7 @@ pub(crate) fn buttons_in(many: bool, active: bool, over: bool, over_other: bool,
 /// in mm: on the middle of what is selected, a fixed size on screen.
 fn handle_frame(app: &App, index: usize, rect: Rect) -> Option<(DVec3, f64)> {
     let cam = &app.views[index];
-    if !marks_in(app, index) || !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() {
+    if !marks_in(app, index) || !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() || crate::gear_match::is_open(app) {
         return None;
     }
     let pivot = match &app.handle_drag {
@@ -712,7 +712,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
             let face = app.scene.pick_face(&app.doc, o, d, true);
             match face.zip(locate(app, rect, index, at, true)) {
                 Some(((id, hit, normal), (corner, _))) => {
-                    let p = if crate::forms::wants_wall(app) { app.snap_on_wall(hit, normal, free) } else { corner };
+                    let p = if crate::forms::wants_face(app) { hit } else if crate::forms::wants_wall(app) { app.snap_on_wall(hit, normal, free) } else { corner };
                     crate::forms::picked(app, p, Some(id), Some(normal));
                 }
                 None => {
@@ -1129,7 +1129,7 @@ fn padlocks(app: &mut App, ui: &Ui, rect: Rect, index: usize) -> Vec<Rect> {
 }
 
 /// A label's text on its plate.
-fn label_box(painter: &egui::Painter, skin: &crate::skin::Skin, r: Rect, text: std::sync::Arc<egui::Galley>) {
+pub(crate) fn label_box(painter: &egui::Painter, skin: &crate::skin::Skin, r: Rect, text: std::sync::Arc<egui::Galley>) {
     painter.rect_filled(r, 4.0, faded(skin.panel, 0.92));
     painter.rect_stroke(r, 4.0, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
     painter.galley(r.min + Vec2::new(5.0, 2.0), text, skin.text);
@@ -1191,7 +1191,9 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     };
 
     // Overlapping material between parts, tinted so it cannot be missed.
-    for clash in &app.scene.clashes {
+    // While gears are being matched, their overlap is what goes away.
+    let clashes: &[_] = if crate::gear_match::is_open(app) { &[] } else { &app.scene.clashes };
+    for clash in clashes {
         let mut mesh = egui::Mesh::default();
         let color = faded(skin.danger, 0.55);
         for t in clash.region.tris.iter().take(4000) {
@@ -1214,6 +1216,8 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
             painter.circle_filled(p, 2.5, skin.danger);
         }
     }
+
+    crate::strength::overlay(app, painter, rect, index);
 
     // Move and turn handles on what is selected.
     if let Some((pivot, len)) = handle_frame(app, index, rect) {
@@ -1335,7 +1339,9 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     let still = app.handle_drag.is_none() && !(app.mode == Mode::Edit && crate::edit::dragging(app));
     if marks && app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still {
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
-            size_labels(app, painter, rect, index, lo, hi, pads);
+            if !crate::gear_match::is_open(app) {
+                size_labels(app, painter, rect, index, lo, hi, pads);
+            }
         }
     }
 
@@ -1350,6 +1356,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
             painter.text(centre + v * 1.3, Align2::CENTER_CENTER, name, skin.font(11.0), color);
         }
     }
+    crate::gear_match::marks(app, painter, cam, rect);
     crate::typing::card(app, painter, rect, index);
 }
 

@@ -22,7 +22,7 @@ fn cube() -> EditMesh {
 }
 
 fn child(shape: Shape, pos: [f64; 3]) -> Child {
-    Child { shape, fill: Fill::Solid, transform: Transform::at(pos) }
+    Child::new(shape, Fill::Solid, Transform::at(pos))
 }
 
 fn assert_printable(s: &Solid, what: &str) {

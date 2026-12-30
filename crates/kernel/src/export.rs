@@ -1,13 +1,14 @@
 //! Writing meshes for slicers and other programs. 3MF is preferred for
 //! printing: it records millimetres and keeps parts separate. STL is the
 //! universal fallback. OBJ and PLY go to modelling programs, GLB to
-//! viewers, game engines and the web. A pack is a ZIP with one file a part.
+//! viewers, game engines and the web. STEP is in `step`. A pack is a ZIP with one file a part.
 
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::Path;
 
 use crate::mesh::TriMesh;
+use crate::step::Exact;
 use crate::{KernelError, Result};
 
 fn io(e: impl std::fmt::Display) -> KernelError {
@@ -396,21 +397,24 @@ pub enum Format {
     Obj,
     Glb,
     Ply,
+    Step,
 }
 
 /// Every mesh format, with its file extension and what it is for.
-pub const FORMATS: [(Format, &str, &str); 5] = [
+pub const FORMATS: [(Format, &str, &str); 6] = [
     (Format::ThreeMf, "3mf", "3MF: for slicers; keeps millimetres, separate parts, and each part's colour and material"),
     (Format::Stl, "stl", "STL: read by everything; one merged mesh"),
     (Format::Obj, "obj", "OBJ: for modelling programs; keeps part names"),
     (Format::Glb, "glb", "GLB (binary glTF): for viewers, the web and game engines; keeps colours"),
     (Format::Ply, "ply", "PLY: for scanning and mesh tools; one merged mesh"),
+    (Format::Step, "step", "STEP (AP214): for other CAD programs; solids with part names and colours. Flat faces are exact; curved surfaces are written as the narrow flat faces they are made of, except parts that are still a plain cylinder, cone or sphere"),
 ];
 
 impl Format {
     /// The format an extension names, without the dot, in any case.
     pub fn from_extension(ext: &str) -> Option<Format> {
         let ext = ext.to_ascii_lowercase();
+        let ext = if ext == "stp" { "step" } else { &ext };
         FORMATS.iter().find(|f| f.1 == ext).map(|f| f.0)
     }
 
@@ -426,6 +430,12 @@ impl Format {
 /// The parts as one file of the given format. `finishes`, one a part, are
 /// used by the formats that keep them; it may be shorter than `parts`.
 pub fn bytes(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
+    bytes_exact(format, parts, finishes, &[])
+}
+
+/// The same for parts of which some are plain round shapes: STEP writes
+/// those with true round faces. `exacts` has one entry a part, or none.
+pub fn bytes_exact(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option<Exact>]) -> Result<Vec<u8>> {
     let merged = || parts.iter().map(|(_, m)| *m).collect::<Vec<_>>();
     match format {
         Format::Stl => stl_bytes(&merged()),
@@ -433,6 +443,7 @@ pub fn bytes(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) 
         Format::Obj => obj_bytes(parts),
         Format::Glb => glb_bytes(parts, &finishes.iter().map(|f| f.color).collect::<Vec<_>>()),
         Format::Ply => ply_bytes(&merged()),
+        Format::Step => crate::step::bytes(parts, finishes, exacts),
     }
 }
 
@@ -446,11 +457,12 @@ pub fn safe_name(name: &str) -> String {
 pub type NamedFile = (String, Vec<u8>);
 
 /// One file a part, in the given format.
-pub fn part_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<NamedFile>> {
+pub fn part_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option<Exact>]) -> Result<Vec<NamedFile>> {
     let mut files = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         let finish = finishes.get(i).map(std::slice::from_ref).unwrap_or_default();
-        let data = bytes(format, std::slice::from_ref(part), finish)?;
+        let exact = exacts.get(i).map(std::slice::from_ref).unwrap_or_default();
+        let data = bytes_exact(format, std::slice::from_ref(part), finish, exact)?;
         files.push((format!("{:02}_{}.{}", i + 1, safe_name(&part.0), format.extension()), data));
     }
     Ok(files)
@@ -458,7 +470,7 @@ pub fn part_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Fini
 
 /// One file a part, in the given format, as a ZIP pack.
 pub fn pack(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
-    pack_bytes(&part_files(format, parts, finishes)?)
+    pack_bytes(&part_files(format, parts, finishes, &[])?)
 }
 
 /// The parts of one colour and material.
@@ -490,7 +502,7 @@ pub fn colour_groups(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<C
 /// One file a colour, all in the same position so that they line up in the
 /// slicer, and last a text that says which is which. The files are in the
 /// order of `groups`.
-pub fn colour_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], groups: &[ColourGroup]) -> Result<Vec<NamedFile>> {
+pub fn colour_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], groups: &[ColourGroup], exacts: &[Option<Exact>]) -> Result<Vec<NamedFile>> {
     let mut notes = format!("One {} per colour. Load them all into the slicer together, as one object with parts, so they keep their places.\n\n", format.extension().to_uppercase());
     let mut files = Vec::new();
     for (n, g) in groups.iter().enumerate() {
@@ -502,7 +514,8 @@ pub fn colour_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Fi
         let file = format!("{:02}_{}_{colour}.{}", n + 1, safe_name(&material), format.extension());
         let names: Vec<&str> = own.iter().map(|p| p.0.as_str()).collect();
         notes.push_str(&format!("{file}\n  colour #{colour}, {material}\n  used from Z {:.2} to {:.2} mm\n  parts: {}\n\n", g.from_z, g.to_z, names.join(", ")));
-        files.push((file, bytes(format, &own, &finishes)?));
+        let exacts: Vec<Option<Exact>> = g.members.iter().map(|i| exacts.get(*i).copied().flatten()).collect();
+        files.push((file, bytes_exact(format, &own, &finishes, &exacts)?));
     }
     notes.push_str("With one nozzle and no filament changer, colours can only be swapped by height: pause at the height where the next colour starts. Colours whose heights overlap need a changer or separate prints.\n");
     files.push(("colours.txt".into(), notes.into_bytes()));

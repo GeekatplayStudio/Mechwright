@@ -62,7 +62,7 @@ pub fn card(inbox: Option<(u16, &str)>) -> Value {
         "mcp": ["--mcp"],
         "opens": ["gpb"],
         "accepts": ["stl", "obj", "3mf", "mws", "kicad_pcb"],
-        "exports": ["3mf", "stl", "obj", "glb", "ply"],
+        "exports": ["3mf", "stl", "obj", "glb", "ply", "step"],
     });
     if let Some((port, token)) = inbox {
         card["inbox"] = json!({"port": port, "token": token, "pid": std::process::id()});

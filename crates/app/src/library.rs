@@ -3,10 +3,11 @@
 
 use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
+use gp_kernel::components;
 use gp_kernel::devices::{self, Accuracy, EnclosureOptions, Family, LidStyle, PostStyle};
 use gp_kernel::gears::GearKind;
 use gp_kernel::fasteners::{FastenerKind, FastenerSpec, Head, MetricSize};
-use gp_kernel::materials::{self, Axis, FixedEnd, LoadCase, PrintSettings, StrengthReport, Verdict};
+use gp_kernel::materials::{self, Axis, FixedEnd, LoadCase, Material, PrintSettings, StrengthReport, Verdict};
 use gp_kernel::scene::{Document, Id};
 use gp_kernel::shape::{Shape, Transform};
 
@@ -49,25 +50,31 @@ pub struct Thing {
     pub make: Make,
 }
 
-pub const GROUPS: [(&str, &str); 8] = [
+pub const GROUPS: [(&str, &str); 12] = [
     (icon::GEAR, "library-gears"),
     (icon::NUT, "library-fasteners"),
     (icon::CPU, "library-boards"),
     (icon::USB, "library-openings"),
     (icon::DOOR_OPEN, "library-slides"),
     (icon::ENGINE, "library-mechanisms"),
+    (icon::BICYCLE, "library-drives"),
     (icon::WAVE_SINE, "library-springs"),
     (icon::ARCHIVE, "library-containers"),
+    (icon::TOOLBOX, "library-components"),
+    (icon::BRIDGE, "library-structure"),
+    (icon::TEST_TUBE, "library-tests"),
 ];
 
 const fn thing(group: &'static str, key: &'static str, icon: &'static str, make: Make) -> Thing {
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 27] = [
+pub const THINGS: [Thing; 69] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
+    thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
     thing("library-gears", "add-worm", icon::SCREWDRIVER, Make::Gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 })),
+    thing("library-gears", "add-worm-wheel", icon::STEERING_WHEEL, Make::Gear(GearKind::WormWheel { starts: 1, diameter_factor: 10.0 })),
     thing("library-gears", "add-bevel", icon::GEAR_FINE, Make::Gear(GearKind::Bevel { mate_teeth: 20 })),
     thing("library-gears", "add-planetary", icon::PLANET, Make::Form("add_planetary_gears")),
     thing("library-fasteners", "add-bolt", icon::PUSH_PIN, Make::Fastener(0)),
@@ -82,6 +89,9 @@ pub const THINGS: [Thing; 27] = [
     thing("library-openings", "add-fan", icon::FAN, Make::Form("cut_fan_mount")),
     thing("library-slides", "add-pin-hinge", icon::DOOR_OPEN, Make::Form("add_pin_hinge")),
     thing("library-slides", "add-dovetail", icon::BIRD, Make::Form("add_dovetail")),
+    thing("library-slides", "add-snap-hook", icon::COAT_HANGER, Make::Form("add_snap_hook")),
+    thing("library-slides", "add-snap-clip", icon::HAND_GRABBING, Make::Form("add_snap_clip")),
+    thing("library-slides", "add-living-hinge", icon::NOTEBOOK, Make::Form("add_living_hinge")),
     thing("library-mechanisms", "add-cam", icon::DROP, Make::Form("add_cam")),
     thing("library-mechanisms", "add-cam-follower", icon::ARROWS_DOWN_UP, Make::Form("add_cam_follower")),
     thing("library-mechanisms", "add-ratchet", icon::GEAR_SIX, Make::Form("add_ratchet")),
@@ -89,9 +99,46 @@ pub const THINGS: [Thing; 27] = [
     thing("library-mechanisms", "add-escapement", icon::ANCHOR, Make::Form("add_escapement")),
     thing("library-mechanisms", "add-four-bar", icon::PARALLELOGRAM, Make::Form("add_four_bar")),
     thing("library-mechanisms", "add-crank-slider", icon::ENGINE, Make::Form("add_crank_slider")),
-    thing("library-springs", "add-spring", icon::WAVE_SINE, Make::Form("spring_info")),
+    thing("library-drives", "add-belt-drive", icon::PILL, Make::Form("add_belt_drive")),
+    thing("library-drives", "add-chain-drive", icon::LINK_SIMPLE, Make::Form("add_chain_drive")),
+    thing("library-drives", "add-cycloidal", icon::COOKIE, Make::Form("add_cycloidal_drive")),
+    thing("library-drives", "add-strain-wave", icon::COIN_VERTICAL, Make::Form("add_strain_wave_drive")),
+    thing("library-drives", "add-gearbox", icon::CIRCLES_THREE_PLUS, Make::Form("add_gearbox")),
+    thing("library-springs", "add-spring", icon::WAVE_SINE, Make::Form("design_spring")),
+    thing("library-springs", "add-coil-spring", icon::ARROWS_IN_LINE_VERTICAL, Make::Form("add_coil_spring")),
+    thing("library-springs", "add-pull-spring", icon::ARROWS_OUT_LINE_VERTICAL, Make::Form("add_pull_spring")),
+    thing("library-springs", "add-torsion-spring", icon::COMPASS_TOOL, Make::Form("add_torsion_spring")),
+    thing("library-springs", "add-clock-spring", icon::SPIRAL, Make::Form("add_clock_spring")),
+    thing("library-springs", "add-leaf-spring", icon::RAINBOW, Make::Form("add_leaf_spring")),
+    thing("library-springs", "add-disc-spring", icon::VINYL_RECORD, Make::Form("add_disc_spring")),
+    thing("library-springs", "add-wave-spring", icon::WAVES, Make::Form("add_wave_spring")),
+    thing("library-springs", "add-zigzag-spring", icon::WAVE_TRIANGLE, Make::Form("add_zigzag_spring")),
     thing("library-springs", "add-path-bar", icon::PATH, Make::Form("add_path_bar")),
     thing("library-containers", "add-box-lid", icon::ARCHIVE, Make::Form("add_box_with_lid")),
+    thing("library-components", "add-bearing", icon::RADIO_BUTTON, Make::Form("add_component")),
+    thing("library-components", "add-linear-bearing", icon::PIPE, Make::Form("add_component")),
+    thing("library-components", "add-stepper", icon::STEPS, Make::Form("add_component")),
+    thing("library-components", "add-gear-motor", icon::SPEEDOMETER, Make::Form("add_component")),
+    thing("library-components", "add-servo", icon::ROBOT, Make::Form("add_component")),
+    thing("library-components", "add-shaft", icon::LINE_VERTICAL, Make::Form("add_component")),
+    thing("library-components", "add-lead-screw", icon::TORNADO, Make::Form("add_component")),
+    thing("library-components", "add-magnet", icon::MAGNET_STRAIGHT, Make::Form("add_component")),
+    thing("library-components", "add-profile", icon::HASH_STRAIGHT, Make::Form("add_component")),
+    thing("library-components", "add-pulley", icon::FILM_REEL, Make::Form("add_pulley")),
+    thing("library-components", "add-belt", icon::BELT, Make::Form("belt_length")),
+    thing("library-components", "add-knob", icon::SEAL, Make::Form("add_knob")),
+    thing("library-components", "add-collar", icon::LIFEBUOY, Make::Form("add_shaft_collar")),
+    thing("library-components", "add-coupler", icon::PLUGS, Make::Form("add_coupler")),
+    thing("library-components", "add-hub", icon::POKER_CHIP, Make::Form("add_hub")),
+    thing("library-components", "add-foot", icon::FOOTPRINTS, Make::Form("add_foot")),
+    thing("library-components", "add-handle", icon::HANDBAG_SIMPLE, Make::Form("add_handle")),
+    thing("library-components", "add-cable-clip", icon::PAPERCLIP_HORIZONTAL, Make::Form("add_cable_clip")),
+    thing("library-structure", "add-beam", icon::CRANE, Make::Form("add_beam")),
+    thing("library-structure", "add-corner-bracket", icon::ANGLE, Make::Form("add_corner_bracket")),
+    thing("library-structure", "add-gusset", icon::NOTCHES, Make::Form("add_gusset")),
+    thing("library-structure", "add-truss", icon::CRANE_TOWER, Make::Form("add_truss_plate")),
+    thing("library-structure", "add-pattern", icon::CHECKERBOARD, Make::Form("cut_pattern")),
+    thing("library-tests", "add-fit-test", icon::TEST_TUBE, Make::Form("add_fit_test")),
 ];
 
 pub fn group_of(key: &str) -> Option<&'static str> {
@@ -226,7 +273,7 @@ const FAMILIES: [(Family, &str); 9] = [
     (Family::Other, "family-other"),
 ];
 
-fn accuracy_key(a: Accuracy) -> &'static str {
+pub fn accuracy_key(a: Accuracy) -> &'static str {
     match a {
         Accuracy::OfficialDrawing => "device-official",
         Accuracy::MeasuredByThirdParty => "device-measured",
@@ -236,6 +283,11 @@ fn accuracy_key(a: Accuracy) -> &'static str {
 
 /// What is known about a device, for the properties panel and the browser.
 pub fn device_facts(ui: &mut Ui, id: &str) {
+    if let Some(belt) = gp_kernel::drives::Strand::from_id(id) {
+        ui.label(RichText::new(crate::forms_answers::belt_to_buy(&belt)).strong());
+        ui.label(RichText::new(tr("belt-stand-in")).weak().small());
+        return;
+    }
     let Some(d) = devices::find(id) else {
         ui.label(RichText::new(format!("{}  {id}", icon::WARNING)).weak());
         return;
@@ -257,20 +309,20 @@ pub struct Strength {
     axis: usize,
     load_dir: usize,
     fixed_max: bool,
-    settings: PrintSettings,
-    report: Option<(Id, Result<StrengthReport, String>)>,
+    /// What it is about: the part, its shape, its material and how it is printed.
+    report: Option<((Id, u64, &'static str, PrintSettings), Result<StrengthReport, String>)>,
 }
 
 impl Default for Strength {
     fn default() -> Self {
-        Strength { load: 2, force_n: 50.0, axis: 0, load_dir: 2, fixed_max: false, settings: PrintSettings::default(), report: None }
+        Strength { load: 2, force_n: 50.0, axis: 0, load_dir: 2, fixed_max: false, report: None }
     }
 }
 
-const AXES: [(Axis, &str); 3] = [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")];
+pub const AXES: [(Axis, &str); 3] = [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")];
 const LOADS: [&str; 4] = ["load-tension", "load-compression", "load-cantilever", "load-supported"];
 
-fn axis_combo(ui: &mut Ui, salt: &str, value: &mut usize) -> bool {
+pub fn axis_combo(ui: &mut Ui, salt: &str, value: &mut usize) -> bool {
     let before = *value;
     egui::ComboBox::from_id_salt(salt).width(48.0).selected_text(AXES[*value].1).show_ui(ui, |ui| {
         for (i, (_, name)) in AXES.iter().enumerate() {
@@ -351,6 +403,12 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
     }
 }
 
+/// Two stand-ins from before there were components: old projects have them,
+/// new ones take the motor or the servo with its true sizes.
+fn is_board(d: &devices::Device) -> bool {
+    !["nema17-face", "sg90-servo"].contains(&d.id.as_str())
+}
+
 /// The boards that match the search, to pick one from.
 fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
     ui.add(egui::TextEdit::singleline(&mut d.query).hint_text(tr("device-search")).desired_width(ui.available_width() - 8.0));
@@ -362,7 +420,8 @@ fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
         }
     });
     family.response.accessible_name(tr("device-family"));
-    let found: Vec<&devices::Device> = if d.query.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&d.query) };
+    let mut found: Vec<&devices::Device> = if d.query.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&d.query) };
+    found.retain(|x| is_board(x));
     egui::ScrollArea::vertical().id_salt("device-list").max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
         let mut none = true;
         for dev in found.iter().filter(|x| d.family.is_none_or(|f| x.family == f)) {
@@ -500,7 +559,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let mut choose = None;
     let room = ctx.content_rect();
     // At a large interface size the window is small: fewer tiles in a row.
-    let height = (room.height() - 200.0).clamp(200.0, 340.0);
+    let height = (room.height() - 170.0).clamp(200.0, 370.0);
     let wide = (room.width() - 270.0).clamp(210.0, 424.0);
     let columns = ((wide + 6.0) / 104.0).floor().max(2.0) as usize;
     egui::Window::new(format!("{}  {}", icon::BOOKS, tr("library-title")))
@@ -519,24 +578,35 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
             let searching = !app.library.query.trim().is_empty();
             ui.horizontal_top(|ui| {
                 ui.set_height(height);
-                ui.vertical(|ui| {
-                    ui.set_width(168.0);
+                egui::ScrollArea::vertical().id_salt("library-groups").max_height(height).auto_shrink([true, false]).show(ui, |ui| ui.vertical(|ui| {
+                    ui.set_width(174.0);
+                    // All groups are in sight at once, where there is room.
+                    let seen = egui::Id::unique("library-group-seen");
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     for (glyph, group) in GROUPS {
                         let on = !searching && app.library.group == group;
                         let row = egui::Button::selectable(on, format!("{glyph}   {}", tr(group))).truncate().min_size(egui::Vec2::new(164.0, 28.0));
-                        if ui.add(row).clicked() {
+                        let row = ui.add(row);
+                        if on && ui.data(|d| d.get_temp::<&'static str>(seen)) != Some(group) {
+                            row.scroll_to_me(None);
+                            ui.data_mut(|d| d.insert_temp(seen, group));
+                        }
+                        if row.clicked() {
                             app.library.query.clear();
                             app.library.group = group;
                         }
                     }
-                });
+                    crate::access::follow(ui);
+                }));
                 ui.separator();
                 ui.vertical(|ui| {
                     ui.set_width(wide);
                     let query = app.library.query.clone();
                     let shown: Vec<&'static Thing> = THINGS.iter().filter(|t| if searching { matches(t, &query) } else { t.group == app.library.group }).collect();
                     // A board is searched for by its own name as well.
-                    let boards = if searching { devices::search(&query) } else { Vec::new() };
+                    let boards: Vec<_> = if searching { devices::search(&query).into_iter().filter(|d| is_board(d)).collect() } else { Vec::new() };
+                    // And so is something bought: 608, nema 17.
+                    let parts = if searching { components::search(&query) } else { Vec::new() };
                     egui::ScrollArea::vertical().id_salt("library-things").max_height(height).show(ui, |ui| {
                         egui::Grid::new("library-tiles").num_columns(columns).spacing([6.0, 6.0]).show(ui, |ui| {
                             for (i, thing) in shown.iter().enumerate() {
@@ -548,12 +618,19 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                                 }
                             }
                         });
+                        for c in parts.iter().take(12) {
+                            let (key, name) = (crate::components::form_of(c), crate::components::title(c, 100.0));
+                            let glyph = THINGS.iter().find(|t| t.key == key).map_or("", |t| t.icon);
+                            if ui.add(egui::Button::new(format!("{glyph}   {name}   {} mm", c.size_text())).frame(false).truncate()).clicked() {
+                                choose = Some((key, Some(c.id.clone())));
+                            }
+                        }
                         for board in boards.iter().take(12) {
                             if ui.add(egui::Button::new(format!("{}   {}", icon::CPU, board.name)).frame(false).truncate()).clicked() {
                                 choose = Some(("add-device", Some(board.id.clone())));
                             }
                         }
-                        if shown.is_empty() && boards.is_empty() {
+                        if shown.is_empty() && boards.is_empty() && parts.is_empty() {
                             ui.label(RichText::new(tr("cmd-none")).weak());
                         }
                         crate::access::follow(ui);
@@ -561,16 +638,21 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                 });
             });
         }));
-    if let Some((key, board)) = choose {
+    if let Some((key, exact)) = choose {
         app.library.picked = key;
         // The menus grey these; here the reason is said when they are picked.
         if let Some(why) = crate::command::why_not(app, key) {
             app.toast(why, ToastKind::Info);
             return;
         }
-        crate::forms::open(app, key);
-        if let (Some(board), Some(crate::forms::Form { body: crate::forms::Body::Board(d), .. })) = (board, app.form.as_mut()) {
-            d.picked = Some(board);
+        match exact {
+            Some(id) if key != "add-device" => crate::forms::open_with(app, key, &serde_json::json!({ "component": id })),
+            exact => {
+                crate::forms::open(app, key);
+                if let (Some(board), Some(crate::forms::Form { body: crate::forms::Body::Board(d), .. })) = (exact, app.form.as_mut()) {
+                    d.picked = Some(board);
+                }
+            }
         }
     } else if !open {
         close(app);
@@ -636,7 +718,6 @@ pub fn cut_fastener_holes(app: &mut App, thread: bool) {
 /// material and the strength estimate. The hole buttons of a bolt are with
 /// its sizes, in `panels`.
 pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
-    let skin = app.skin.clone();
     let current = app.doc.part(id).and_then(|p| p.material.clone());
     let name = current.as_deref().and_then(materials::find).map_or_else(|| tr("material-none"), |m| m.name.clone());
     let mut pick: Option<Option<String>> = None;
@@ -655,7 +736,6 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
         if let Some(p) = app.doc.part_mut(id) {
             p.material = choice;
         }
-        app.library.strength.report = None;
     }
     let Some(material) = app.doc.part(id).and_then(|p| p.material.as_deref()).and_then(materials::find) else {
         ui.label(RichText::new(tr("material-hint")).weak().small());
@@ -670,81 +750,82 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
         ui.label(RichText::new(&material.notes).weak().small());
     }
 
-    egui::CollapsingHeader::new(tr("strength-title")).id_salt("strength").show(ui, |ui| {
-        let s = &mut app.library.strength;
-        let mut changed = false;
-        egui::Grid::new("strength_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(tr("strength-load"));
-            egui::ComboBox::from_id_salt("strength_load").selected_text(tr(LOADS[s.load])).show_ui(ui, |ui| {
-                for (i, key) in LOADS.iter().enumerate() {
-                    changed |= ui.selectable_value(&mut s.load, i, tr(key)).changed();
-                }
-            });
-            ui.end_row();
-            ui.label(tr("strength-force"));
-            ui.horizontal(|ui| {
-                changed |= ui.add(crate::number::plain(&mut s.force_n).speed(1.0).range(0.0..=1.0e6).suffix(" N")).changed();
-                ui.label(RichText::new(format!("≈ {:.1} kg", s.force_n / 9.81)).weak().small());
-            });
-            ui.end_row();
-            ui.label(tr(if s.load < 2 { "strength-axis" } else { "strength-along" }));
-            changed |= axis_combo(ui, "strength_axis", &mut s.axis);
-            ui.end_row();
-            if s.load >= 2 {
-                if s.load_dir == s.axis {
-                    s.load_dir = (s.axis + 1) % 3;
-                }
-                ui.label(tr("strength-push"));
-                changed |= axis_combo(ui, "strength_dir", &mut s.load_dir);
-                ui.end_row();
+    let printed = app.doc.part(id).is_some_and(|p| !p.shape.is_bought());
+    let button = egui::Button::new(format!("{}  {}", icon::SCALES, tr("print-strength")));
+    if ui.add_enabled(printed, button).on_hover_text(tr("print-strength-about")).on_disabled_hover_text(tr("stress-not-printed")).clicked() {
+        app.selection = vec![id];
+        crate::forms::open(app, "print-strength");
+    }
+}
+
+/// The quick estimate by hand formulas, in the Strength card.
+pub fn quick(app: &mut App, ui: &mut Ui, id: Id, material: &'static Material) {
+    let skin = app.skin.clone();
+    let shape = app.scene.built(id).map_or(0, |b| b.key());
+    let about = (id, shape, material.id.as_str(), app.stress.settings);
+    let mut settings = app.stress.settings;
+    let s = &mut app.library.strength;
+    let mut changed = false;
+    egui::Grid::new("strength_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label(tr("strength-load"));
+        egui::ComboBox::from_id_salt("strength_load").selected_text(tr(LOADS[s.load])).show_ui(ui, |ui| {
+            for (i, key) in LOADS.iter().enumerate() {
+                changed |= ui.selectable_value(&mut s.load, i, tr(key)).changed();
             }
-            if s.load == 2 {
-                ui.label(tr("strength-fixed"));
-                ui.horizontal(|ui| {
-                    changed |= ui.selectable_value(&mut s.fixed_max, false, "−").changed();
-                    changed |= ui.selectable_value(&mut s.fixed_max, true, "+").changed();
-                });
-                ui.end_row();
-            }
-            ui.label(tr("strength-walls"));
-            changed |= mm(ui, &mut s.settings.walls_mm).changed();
-            ui.end_row();
-            ui.label(tr("label-infill"));
-            changed |= ui.add(egui::Slider::new(&mut s.settings.infill_percent, 0.0..=100.0).custom_parser(crate::number::number).suffix(" %").max_decimals(0)).changed();
-            ui.end_row();
-            ui.label(tr("strength-layers")).on_hover_text(tr("strength-layers-hint"));
-            let mut layers = s.settings.layer_direction.index();
-            if axis_combo(ui, "strength_layers", &mut layers) {
-                s.settings.layer_direction = AXES[layers].0;
-                changed = true;
-            }
-            ui.end_row();
         });
-        if changed || s.report.as_ref().is_some_and(|r| r.0 != id) {
-            s.report = None;
+        ui.end_row();
+        ui.label(tr("strength-force"));
+        ui.horizontal(|ui| {
+            changed |= ui.add(crate::number::plain(&mut s.force_n).speed(1.0).range(0.0..=1.0e6).suffix(format!(" {}", tr("unit-force")))).changed();
+            ui.label(RichText::new(format!("≈ {:.1} kg", s.force_n / 9.81)).weak().small());
+        });
+        ui.end_row();
+        ui.label(tr(if s.load < 2 { "strength-axis" } else { "strength-along" }));
+        changed |= axis_combo(ui, "strength_axis", &mut s.axis);
+        ui.end_row();
+        if s.load >= 2 {
+            if s.load_dir == s.axis {
+                s.load_dir = (s.axis + 1) % 3;
+            }
+            ui.label(tr("strength-push"));
+            changed |= axis_combo(ui, "strength_dir", &mut s.load_dir);
+            ui.end_row();
         }
-        if ui.button(format!("{}  {}", icon::SCALES, tr("strength-run"))).clicked() {
-            let (axis, dir) = (AXES[s.axis].0, AXES[s.load_dir].0);
-            let load = match s.load {
-                0 => LoadCase::Tension { force_n: s.force_n, axis },
-                1 => LoadCase::Compression { force_n: s.force_n, axis },
-                2 => LoadCase::Cantilever { force_n: s.force_n, along: axis, load_dir: dir, fixed_end: if s.fixed_max { FixedEnd::Max } else { FixedEnd::Min } },
-                _ => LoadCase::SimplySupported { force_n: s.force_n, along: axis, load_dir: dir },
-            };
-            let result = match app.scene.built(id).map(|b| &b.solid) {
-                Some(Ok(solid)) => materials::analyse(solid, material, &s.settings, &load, None).map_err(|e| e.to_string()),
-                Some(Err(e)) => Err(e.clone()),
-                None => Err(tr("strength-not-built")),
-            };
-            s.report = Some((id, result));
+        if s.load == 2 {
+            ui.label(tr("strength-fixed"));
+            ui.horizontal(|ui| {
+                changed |= ui.selectable_value(&mut s.fixed_max, false, "−").changed();
+                changed |= ui.selectable_value(&mut s.fixed_max, true, "+").changed();
+            });
+            ui.end_row();
         }
-        match &s.report {
-            Some((_, Ok(r))) => report(ui, &skin, r),
-            Some((_, Err(e))) => drop(ui.label(RichText::new(format!("{}  {e}", icon::WARNING)).color(skin.danger))),
-            None => {}
-        }
-        ui.label(RichText::new(tr("strength-disclaimer")).weak().small());
     });
+    crate::strength::printed(ui, &mut settings);
+    if changed || s.report.as_ref().is_some_and(|r| r.0 != about) {
+        s.report = None;
+    }
+    if ui.button(format!("{}  {}", icon::SCALES, tr("strength-run"))).clicked() {
+        let (axis, dir) = (AXES[s.axis].0, AXES[s.load_dir].0);
+        let load = match s.load {
+            0 => LoadCase::Tension { force_n: s.force_n, axis },
+            1 => LoadCase::Compression { force_n: s.force_n, axis },
+            2 => LoadCase::Cantilever { force_n: s.force_n, along: axis, load_dir: dir, fixed_end: if s.fixed_max { FixedEnd::Max } else { FixedEnd::Min } },
+            _ => LoadCase::SimplySupported { force_n: s.force_n, along: axis, load_dir: dir },
+        };
+        let result = match app.scene.built(id).map(|b| &b.solid) {
+            Some(Ok(solid)) => materials::analyse(solid, material, &settings, &load, None).map_err(|e| e.to_string()),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err(tr("strength-not-built")),
+        };
+        s.report = Some((about, result));
+    }
+    match &s.report {
+        Some((_, Ok(r))) => report(ui, &skin, r),
+        Some((_, Err(e))) => drop(ui.label(RichText::new(format!("{}  {e}", icon::WARNING)).color(skin.danger))),
+        None => {}
+    }
+    ui.add(egui::Label::new(RichText::new(tr("strength-disclaimer")).weak().small()).wrap());
+    app.stress.settings = settings;
 }
 
 fn report(ui: &mut Ui, skin: &crate::skin::Skin, r: &StrengthReport) {
@@ -814,6 +895,19 @@ mod tests {
         assert!(found("insert").contains(&"add-insert"));
         assert!(found("гайка").contains(&"add-nut"));
         assert!(found("mechanisms").len() == 7);
+        assert!(found("no such thing").is_empty());
+    }
+
+    #[test]
+    fn bought_parts_are_found_by_what_people_type() {
+        let found = |q: &str| components::search(q).into_iter().map(|c| c.id.as_str()).collect::<Vec<_>>();
+        for q in ["608", "skate", "skate bearing", "подшипник 608", "bearing 8 mm", "подшипник 8мм"] {
+            assert!(found(q).contains(&"bearing-608"), "{q}: {:?}", found(q));
+        }
+        for q in ["nema 17", "nema17", "шаговый двигатель nema 17"] {
+            assert!(found(q).iter().any(|id| id.starts_with("stepper-nema17")), "{q}: {:?}", found(q));
+        }
+        assert!(!found("bearing 8 mm").contains(&"bearing-626"));
         assert!(found("no such thing").is_empty());
     }
 }

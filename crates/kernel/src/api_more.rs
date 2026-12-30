@@ -41,10 +41,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
         t("check_clearance", "For a model printed in one go with moving parts: every pair of parts closer together than the printer can keep apart, so that they would fuse. Changes nothing.", schema(&[
             ("nozzle", "number", "Nozzle diameter, mm. Default 0.4.", false),
             ("min_gap", "number", "Smallest gap that stays open, mm. Default: 0.75 of the nozzle.", false),
-            ("ids", "ids", "Parts to check. Default: every visible part.", false),
-        ]), true),
-        t("fit_clearance", "How much space to leave between two printed parts for each kind of fit: press, snug, slide, loose and printed-in-place, per side, for a nozzle size.", schema(&[
-            ("nozzle", "number", "Nozzle diameter, mm. Default 0.4.", false),
+            ("ids", "ids", "Parts to check. Default: every visible part except stand-ins that are not printed.", false),
         ]), true),
         t("cut_with_clearance", "Cut pockets for other parts into a body, with space left around them so the printed parts fit: the body loses the shape of each tool part made larger by `clearance` all round. The body becomes a plain mesh.", schema(&[
             ("body", "integer", "Part to cut into.", true),
@@ -65,10 +62,12 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("isolate", "boolean", "Hide every part except `ids`.", false),
             ("show_all", "boolean", "Show every part.", false),
         ]), false),
-        t("parts_list", "A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model. Weights assume the given walls and infill; they are estimates.", schema(&[
+        t("parts_list", "A parts list for printing or for a shop listing: each part's size, volume, material, colour, estimated filament weight and length, and totals per colour and for the whole model. With what it costs: plastic, electricity and what is bought. Weights assume the given walls and infill; they are estimates.", schema(&[
             ("infill", "number", "Percent of the inside filled. Default 15.", false),
             ("wall", "number", "Total thickness of the outer walls, mm. Default 0.8.", false),
             ("flow", "number", "Plastic laid down per second, mm3. Default 10. Used for the time estimate.", false),
+            ("material", "string", "Material of the parts that have none of their own. Default: the one set for the printer.", false),
+            super::analysis::PRICES,
         ]), true),
         t("export_by_colour", "For printers with one nozzle: write one STL per colour into a folder, all in the same position so they line up in the slicer, with a text file listing which colour is which and between which heights each colour is used.", schema(&[
             ("folder", "string", "Absolute path of the folder to write. It is created if missing.", true),
@@ -138,6 +137,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("thickness", "number", "Thickness, mm. Default 8.", false),
             ("bore", "number", "Shaft hole diameter, mm. Default 3.", false),
             ("rim", "number", "Material outside the ring's teeth, mm. Default 4.", false),
+            ("backlash", "number", "Play between meshing teeth, mm. Default 0.1. For a set printed already together give `fit` print_in_place instead.", false),
         ]), false),
         t("spring_info", "Work out a printed or metal spring: its stiffness, the load and stress at a given movement, and how far it can move before the material gives. `coil` is round wire pushed or pulled, `spiral` a flat strip wound in a plane and twisted, `leaf` a flat strip held at one end and pushed at the other. Printed plastic also creeps under steady load: keep well below the limit.", schema(&[
             ("kind", "string", "coil, spiral or leaf.", true),
@@ -224,7 +224,7 @@ impl Session {
     fn printable_ids(&self, args: &Value) -> Result<Vec<Id>> {
         Ok(match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
         })
     }
 
@@ -295,20 +295,6 @@ impl Session {
             "import_mesh" => self.import_mesh(args),
             "check_overhangs" => self.check_overhangs(args),
             "check_clearance" => self.check_clearance(args),
-            "fit_clearance" => {
-                let nozzle = arg::<f64>(args, "nozzle").map(|n| n.unwrap_or(0.4));
-                nozzle.map(|n| {
-                    let k = n / 0.4;
-                    let row = |name: &str, gap: f64, what: &str| json!({"fit": name, "clearance_per_side_mm": round(gap), "use": what});
-                    json!({"nozzle": n, "fits": [
-                        row("press", 0.05 * k, "Pushed together with force and stays: pins, bearings in their seats. Expect to tune it by a test print."),
-                        row("snug", 0.1 * k, "Goes together by hand and does not rattle: lids, alignment pegs."),
-                        row("slide", 0.2 * k, "Moves freely without play: drawers, sliders, shafts in holes."),
-                        row("loose", 0.3 * k, "Drops in with visible play: covers, parts that must never bind."),
-                        row("print_in_place", (0.3 * k).max(0.75 * n), "Parts printed already assembled that must come free: hinges, chains, gears on their shafts."),
-                    ], "note": "Per side: a 10 mm peg with a slide fit goes in a hole of 10 + 2 x clearance. Printers differ; print one test pair before a long print."})
-                })
-            }
             "cut_with_clearance" => self.cut_with_clearance(args),
             "snap_parts" => self.snap_parts(args),
             "set_visibility" => (|| {
@@ -334,7 +320,7 @@ impl Session {
                 let hidden: Vec<Id> = self.doc.parts.iter().filter(|p| !p.visible).map(|p| p.id).collect();
                 Ok(json!({"visible": self.doc.parts.len() - hidden.len(), "hidden": hidden}))
             })(),
-            "parts_list" => self.parts_list(args),
+            "parts_list" => self.parts_list(args).and_then(|list| self.with_prices(list, args)),
             "export_by_colour" => self.export_by_colour(args),
             "animate" => self.animate(args),
             "add_cam" => (|| {
@@ -387,8 +373,23 @@ impl Session {
             })(),
             "add_planetary_gears" => (|| {
                 let (sun, planet): (u32, u32) = (need(args, "sun_teeth")?, need(args, "planet_teeth")?);
-                let pieces = mechanisms::planetary(need(args, "module")?, sun, planet, arg(args, "planets")?.unwrap_or(3), arg(args, "thickness")?.unwrap_or(8.0), arg(args, "bore")?.unwrap_or(3.0), arg(args, "rim")?.unwrap_or(4.0))?;
+                let (pieces, gears) = mechanisms::planetary(need(args, "module")?, sun, planet, arg(args, "planets")?.unwrap_or(3), arg(args, "thickness")?.unwrap_or(8.0), arg(args, "bore")?.unwrap_or(3.0), arg(args, "rim")?.unwrap_or(4.0), arg(args, "backlash")?.unwrap_or(0.1))?;
                 let mut out = self.add_pieces(pieces, args)?;
+                // They stay gears, so that they can be changed and matched.
+                let ids: Vec<Id> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
+                for (id, gear) in ids.into_iter().zip(gears) {
+                    if let Some(part) = self.doc.part_mut(id) {
+                        part.shape = Shape::Gear(gear);
+                    }
+                }
+                // The ring is turned by a planet, not by the sun: said so,
+                // the two are known to be a pair.
+                let joints: Vec<Id> = out["joints"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+                if let [_, first, .., last] = joints[..] {
+                    if let Some(l) = self.doc.links.iter_mut().find(|l| l.driven == last) {
+                        (l.driver, l.ratio) = (first, f64::from(planet) / f64::from(sun + 2 * planet));
+                    }
+                }
                 let ring = sun + 2 * planet;
                 out["ring_teeth"] = json!(ring);
                 out["ring_turns_per_sun_turn"] = json!(round(-f64::from(sun) / f64::from(ring)));
@@ -402,7 +403,7 @@ impl Session {
                 let strength = arg::<f64>(args, "strength")?.or(material.map(|m| m.tensile_strength_mpa)).ok_or_else(|| bad("give a `material`, or `modulus` and `strength`"))?;
                 let n = |name: &str| arg::<f64>(args, name).map(|v| v.unwrap_or(0.0));
                 let movement = arg::<f64>(args, "movement")?.unwrap_or(1.0);
-                let a = mechanisms::spring(&kind, modulus, strength, need(args, "thickness")?, n("width")?, n("length")?, n("coil_diameter")?, n("turns")?, movement)?;
+                let a = crate::springs::spring(&kind, modulus, strength, need(args, "thickness")?, n("width")?, n("length")?, n("coil_diameter")?, n("turns")?, movement)?;
                 let (rate_unit, load_unit, move_unit) = if kind == "spiral" { ("N·mm per degree", "N·mm", "degrees") } else { ("N per mm", "N", "mm") };
                 let safety = if a.stress > 0.0 { strength * if kind == "coil" { 0.58 } else { 1.0 } / a.stress } else { f64::INFINITY };
                 Ok(json!({
@@ -526,7 +527,7 @@ impl Session {
         let limit = arg::<f64>(args, "min_gap")?.unwrap_or(0.75 * nozzle);
         let ids = match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
         };
         let mut solids = Vec::new();
         for id in &ids {
@@ -621,13 +622,15 @@ impl Session {
         let infill = arg::<f64>(args, "infill")?.unwrap_or(15.0).clamp(0.0, 100.0) / 100.0;
         let wall = arg::<f64>(args, "wall")?.unwrap_or(0.8).max(0.0);
         let flow = arg::<f64>(args, "flow")?.unwrap_or(10.0).max(0.5);
+        let usual = arg::<String>(args, "material")?.unwrap_or_else(|| self.printer.material.clone());
         let mut rows = Vec::new();
         let mut by_colour: Vec<(String, String, f64, f64)> = Vec::new();
         let (mut grams, mut printed_all) = (0.0, 0.0);
-        for part in self.doc.parts.iter().filter(|p| p.visible && !matches!(p.shape, Shape::Device(_))) {
+        for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
             let Ok(solid) = self.solid(part) else { continue };
             let material = part.material.as_deref().and_then(crate::materials::find);
-            let density = material.map_or(1.24, |m| m.density_g_cm3);
+            // Without a material of its own a part is printed with the usual one.
+            let density = material.or_else(|| crate::materials::find(&usual)).map_or(1.24, |m| m.density_g_cm3);
             let volume = solid.volume();
             let shell = (solid.surface_area() * wall).min(volume);
             let printed = shell + (volume - shell) * infill;
@@ -650,16 +653,18 @@ impl Session {
             grams += weight;
             printed_all += printed;
         }
-        if rows.is_empty() {
+        let to_buy = self.to_buy();
+        if rows.is_empty() && to_buy.is_empty() {
             return Err(bad("there are no parts to list"));
         }
         let hours = printed_all / flow / 3600.0 * 1.25;
         Ok(json!({
             "parts": rows,
+            "to_buy": to_buy,
             "per_colour": by_colour.iter().map(|c| json!({"colour": c.0, "material": c.1, "parts": c.3 as u64, "weight_g": (c.2 * 10.0).round() / 10.0})).collect::<Vec<_>>(),
             "total_weight_g": (grams * 10.0).round() / 10.0,
             "print_time_hours": (hours * 10.0).round() / 10.0,
-            "assumed": {"infill_percent": infill * 100.0, "wall_mm": wall, "flow_mm3_per_s": flow, "density_without_material_g_cm3": 1.24},
+            "assumed": {"infill_percent": infill * 100.0, "wall_mm": wall, "flow_mm3_per_s": flow, "material_when_not_set": usual},
             "note": "Estimates from volume and surface area. Colour changes, supports and a purge tower are not counted; the slicer's figures replace these once the model is sliced.",
         }))
     }
@@ -669,7 +674,7 @@ impl Session {
         let (meshes, finishes) = self.print_parts()?;
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
         let groups = export::colour_groups(&refs, &finishes);
-        let written = export::colour_files(export::Format::Stl, &refs, &finishes, &groups)?;
+        let written = export::colour_files(export::Format::Stl, &refs, &finishes, &groups, &[])?;
         std::fs::create_dir_all(&folder).map_err(|e| KernelError::Io(format!("{}: {e}", folder.display())))?;
         for (name, bytes) in &written {
             export::write_atomic(&folder.join(name), bytes)?;

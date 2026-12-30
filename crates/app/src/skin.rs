@@ -59,6 +59,19 @@ pub fn mix(base: Color32, top: Color32, amount: f32) -> Color32 {
 const AXES_ON_DARK: [Color32; 3] = [Color32::from_rgb(0xe5, 0x53, 0x4b), Color32::from_rgb(0x4c, 0xc3, 0x6a), Color32::from_rgb(0x6e, 0xa8, 0xfe)];
 const AXES_ON_LIGHT: [Color32; 3] = [Color32::from_rgb(0xb8, 0x2a, 0x22), Color32::from_rgb(0x1b, 0x7a, 0x3a), Color32::from_rgb(0x1d, 0x5f, 0xc4)];
 
+/// From nothing to the most, for results drawn on a part. The same in every
+/// theme: people read them as numbers, beside a scale. Each step is lighter
+/// than the last until the middle, so they differ without colour too.
+const HEAT: [Color32; 5] = [Color32::from_rgb(0x2b, 0x4c, 0x9b), Color32::from_rgb(0x2a, 0x9d, 0xa6), Color32::from_rgb(0xc9, 0xdb, 0x5a), Color32::from_rgb(0xf0, 0xa2, 0x30), Color32::from_rgb(0xc8, 0x2b, 0x2b)];
+
+/// The colour of a share from 0 to 1 of the most.
+#[must_use]
+pub fn heat(share: f64) -> Color32 {
+    let at = share.clamp(0.0, 1.0) as f32 * (HEAT.len() - 1) as f32;
+    let i = (at as usize).min(HEAT.len() - 2);
+    mix(HEAT[i], HEAT[i + 1], at - i as f32)
+}
+
 /// The text size of a theme that changes nothing; sizes are given for it.
 const NORMAL_TEXT: f32 = 13.0;
 
@@ -143,6 +156,12 @@ impl Skin {
     #[must_use]
     pub fn track(&self) -> Color32 {
         faded(self.text, if self.dark { 0.12 } else { 0.14 })
+    }
+
+    /// A part of which other places matter more.
+    #[must_use]
+    pub fn track_solid(&self) -> Color32 {
+        mix(self.panel, self.text, 0.35)
     }
 
     /// The colours of the X, Y and Z axes.

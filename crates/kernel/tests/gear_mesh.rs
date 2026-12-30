@@ -1,0 +1,385 @@
+//! Matched gears proved with solids: turned through more than a tooth in
+//! small steps they never cut into each other, and never stand further
+//! apart than their play explains.
+
+use gp_kernel::gear_train::{self, MatchOptions, MatchReport, Situation};
+use gp_kernel::gears::{GearKind, GearSpec};
+use gp_kernel::glam::{DMat4, DQuat, DVec3};
+use gp_kernel::mesh::Solid;
+use gp_kernel::scene::{Document, Id, JointKind, to_transform};
+use gp_kernel::shape::{Fill, Shape, Transform};
+
+/// With smooth flanks, so that what is measured is the tooth form and not
+/// the few straight pieces it is printed in.
+fn gear(kind: GearKind, teeth: u32) -> GearSpec {
+    GearSpec { kind, teeth, flank_points: 12, ..Default::default() }
+}
+
+fn put(doc: &mut Document, spec: GearSpec, pos: [f64; 3], rot: [f64; 3]) -> Id {
+    doc.add(Shape::Gear(spec), Fill::Solid, Transform { pos, rot_deg: rot })
+}
+
+fn solid(doc: &Document, id: Id) -> Solid {
+    let Shape::Gear(spec) = &doc.part(id).unwrap().shape else { panic!("not a gear") };
+    spec.build().unwrap_or_else(|e| panic!("{spec:?}: {e}"))
+}
+
+fn spec(doc: &Document, id: Id) -> GearSpec {
+    let Shape::Gear(spec) = &doc.part(id).unwrap().shape else { panic!("not a gear") };
+    spec.clone()
+}
+
+/// Turn everything somewhere in space, joints and all.
+fn tilt(doc: &mut Document, m: DMat4) {
+    for p in &mut doc.parts {
+        p.transform = to_transform(&(m * p.transform.matrix()));
+    }
+    for j in &mut doc.joints {
+        j.origin = m.transform_point3(DVec3::from_array(j.origin)).to_array();
+        j.axis = m.transform_vector3(DVec3::from_array(j.axis)).to_array();
+    }
+}
+
+/// Drive the main gear over a tooth and a bit and look at every pair:
+/// (largest overlap in mm3, largest gap in mm).
+fn run(doc: &mut Document, report: &MatchReport, steps: u32) -> (f64, f64) {
+    let main = report.gears[0].joint.unwrap();
+    let first = spec(doc, report.gears[0].id);
+    let whole = if first.kind == GearKind::Rack { 1.1 * std::f64::consts::PI * first.module } else { 1.1 * 360.0 / f64::from(first.teeth) };
+    let base: Vec<(Id, Solid)> = report.gears.iter().filter(|g| g.status != "skipped").map(|g| (g.id, solid(doc, g.id))).collect();
+    let start = doc.joints.iter().find(|j| j.id == main).unwrap().value;
+    let (mut cut, mut gap) = (0.0f64, 0.0f64);
+    for step in 0..=steps {
+        doc.drive(main, start + whole * f64::from(step) / f64::from(steps));
+        let at = |id: Id| base.iter().find(|b| b.0 == id).unwrap().1.transformed(&doc.pose(doc.part(id).unwrap()));
+        for g in report.gears.iter().filter(|g| g.driver.is_some() && g.situation != Some(Situation::Shaft)) {
+            let (a, b) = (at(g.driver.unwrap()), at(g.id));
+            cut = cut.max(a.intersection_opt(&b).map_or(0.0, |c| c.volume()));
+            gap = gap.max(a.min_gap(&b, 3.0));
+        }
+    }
+    (cut, gap)
+}
+
+/// Match, check that all were matched, and prove it with solids.
+fn proves(name: &str, doc: &mut Document, ids: &[Id], how: &[Situation]) -> MatchReport {
+    let report = doc.match_gears(ids, &MatchOptions::default()).unwrap();
+    let got: Vec<_> = report.gears.iter().skip(1).map(|g| g.situation).collect();
+    assert_eq!(got, how.iter().map(|h| Some(*h)).collect::<Vec<_>>(), "{name}: {report:#?}");
+    let play = ids.iter().map(|id| spec(doc, *id).backlash).fold(0.0, f64::max);
+    let (cut, gap) = run(doc, &report, 14);
+    eprintln!("{name}: overlap {cut:.5} mm3, gap {gap:.4} mm");
+    assert!(cut < 0.002, "{name}: the teeth cut into each other by {cut} mm3");
+    // Teeth in the middle of their gap have half the play on each side.
+    assert!(gap < play / 2.0 + 0.03, "{name}: the teeth stand {gap} mm apart");
+    for p in gear_train::pairs(doc) {
+        assert!(gear_train::fits(doc, &p), "{name}: {p:?} is not seen as a pair that fits");
+    }
+    report
+}
+
+fn tilts() -> [DMat4; 3] {
+    [
+        DMat4::IDENTITY,
+        DMat4::from_rotation_translation(DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2), DVec3::new(10.0, -5.0, 30.0)),
+        DMat4::from_rotation_translation(DQuat::from_euler(gp_kernel::glam::EulerRot::ZYX, 0.7, -0.9, 1.3), DVec3::new(-20.0, 40.0, 15.0)),
+    ]
+}
+
+#[test]
+fn spur_helical_and_herringbone_pairs() {
+    for (kind, a, b, x) in [
+        (GearKind::Spur, 20, 20, 42.0),
+        (GearKind::Spur, 12, 40, 55.0),
+        (GearKind::Spur, 8, 9, 20.0),
+        (GearKind::Spur, 6, 60, 70.0),
+        (GearKind::Spur, 6, 6, 14.0),
+        (GearKind::Helical { helix_deg: 20.0 }, 14, 30, 48.0),
+        (GearKind::Helical { helix_deg: -35.0 }, 20, 20, 50.0),
+        (GearKind::Herringbone { helix_deg: 25.0 }, 16, 24, 45.0),
+    ] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let bore = if a < 9 { 2.0 } else { 5.0 };
+            let p = put(&mut doc, GearSpec { bore, ..gear(kind, a) }, [0.0; 3], [0.0, 0.0, 7.0]);
+            let turned = if i == 1 { [180.0, 0.0, 31.0] } else { [0.0, 0.0, 31.0] };
+            let lift = if i == 1 { 8.0 } else { 1.0 };
+            let q = put(&mut doc, GearSpec { bore, ..gear(GearKind::Spur, b) }, [x * 0.8, x * 0.6, lift], turned);
+            tilt(&mut doc, m);
+            proves(&format!("{kind:?} {a}:{b} placed {i}"), &mut doc, &[p, q], &[Situation::Outside]);
+            assert!(spec(&doc, q).teeth.abs_diff(b) <= 4);
+        }
+    }
+}
+
+#[test]
+fn the_usual_coarse_flanks_only_add_a_little_play() {
+    for (a, b) in [(12, 40), (20, 20), (17, 50)] {
+        let mut doc = Document::default();
+        let p = put(&mut doc, GearSpec { teeth: a, ..Default::default() }, [0.0; 3], [0.0; 3]);
+        let q = put(&mut doc, GearSpec { teeth: b, ..Default::default() }, [f64::from(a + b), 0.0, 0.0], [0.0; 3]);
+        let r = doc.match_gears(&[p, q], &MatchOptions::default()).unwrap();
+        let (cut, gap) = run(&mut doc, &r, 14);
+        // Straight pieces lie inside the curve, by less than 0.05 mm each.
+        assert!(cut < 0.002 && gap < 0.15, "{a}:{b}: {cut} {gap}");
+    }
+}
+
+#[test]
+fn rings_with_a_gear_inside() {
+    for (ring, inner) in [(48, 20), (40, 12), (48, 40), (24, 12), (90, 30), (36, 24)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            for ring_leads in [true, false] {
+                let mut doc = Document::default();
+                let r = put(&mut doc, gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 }, ring), [0.0; 3], [0.0, 0.0, 4.0]);
+                let p = put(&mut doc, gear(GearKind::Spur, inner), [0.0, f64::from(ring - inner) + 1.0, 0.5], [0.0, 0.0, 11.0]);
+                tilt(&mut doc, m);
+                let order = if ring_leads { [r, p] } else { [p, r] };
+                let report = proves(&format!("ring {ring} with {inner}, placed {i}, ring leads {ring_leads}"), &mut doc, &order, &[Situation::Inside]);
+                assert_eq!(report.gears[1].turns, "same");
+                assert_eq!((spec(&doc, r).teeth, spec(&doc, p).teeth), (ring, inner));
+            }
+        }
+    }
+}
+
+#[test]
+fn racks_drive_and_are_driven() {
+    for helix in [0.0, 20.0, -30.0] {
+        for teeth in [10, 17, 30] {
+            for (i, m) in tilts().into_iter().enumerate() {
+                for rack_leads in [true, false] {
+                    let mut doc = Document::default();
+                    let kind = if helix == 0.0 { GearKind::Spur } else { GearKind::Helical { helix_deg: helix } };
+                    let g = put(&mut doc, GearSpec { module: 1.5, bore: 3.0, ..gear(kind, teeth) }, [3.0, 0.75 * f64::from(teeth) + 2.0, 0.0], [0.0, 0.0, 5.0]);
+                    let r = put(&mut doc, GearSpec { module: 1.5, slant_deg: if rack_leads { -helix } else { 0.0 }, ..gear(GearKind::Rack, 20) }, [0.0; 3], [0.0; 3]);
+                    tilt(&mut doc, m);
+                    let order = if rack_leads { [r, g] } else { [g, r] };
+                    proves(&format!("rack with {teeth} teeth at {helix}, placed {i}, rack leads {rack_leads}"), &mut doc, &order, &[Situation::Rack]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn worms_turn_their_wheels() {
+    for (starts, q, teeth, left_hand) in [(1, 10.0, 20, false), (1, 10.0, 40, true), (2, 10.0, 30, false), (4, 8.0, 24, true), (1, 16.0, 30, false)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let worm = GearSpec { left_hand, ..gear(GearKind::Worm { diameter_factor: q, length: 40.0 }, starts) };
+            // The worm lies along X beside a plain gear.
+            let w = put(&mut doc, worm, [-20.0, 0.0, 4.0], [0.0, 90.0, 0.0]);
+            let g = put(&mut doc, gear(GearKind::Spur, teeth), [2.0, -f64::from(teeth) - q - 1.0, 0.0], [0.0, 0.0, 13.0]);
+            tilt(&mut doc, m);
+            let name = format!("worm {starts} q {q} with {teeth}, left {left_hand}, placed {i}");
+            let report = proves(&name, &mut doc, &[w, g], &[Situation::Worm]);
+            assert!((report.gears[1].ratio - f64::from(starts) / f64::from(teeth)).abs() < 1e-9);
+            assert_eq!(report.gears[1].new.as_ref().unwrap().hand, Some(if left_hand { "left" } else { "right" }));
+            // And a fresh worm on that wheel, with the wheel leading.
+            let mut doc2 = Document::default();
+            let g2 = put(&mut doc2, spec(&doc, g), [0.0; 3], [0.0, 0.0, 9.0]);
+            let w2 = put(&mut doc2, gear(GearKind::Worm { diameter_factor: 12.0, length: 40.0 }, 1), [f64::from(teeth) + 11.0, 20.0, 5.0], [90.0, 0.0, 0.0]);
+            tilt(&mut doc2, m);
+            proves(&format!("{name}, wheel first"), &mut doc2, &[g2, w2], &[Situation::Worm]);
+        }
+    }
+}
+
+#[test]
+fn bevel_pairs_share_their_cone_tip() {
+    for (a, b) in [(20, 20), (12, 24), (24, 12), (16, 40), (30, 17)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let p = put(&mut doc, gear(GearKind::Bevel { mate_teeth: b }, a), [0.0; 3], [0.0, 0.0, 3.0]);
+            // A plain gear standing beside it, roughly where it should be.
+            let q = put(&mut doc, gear(GearKind::Spur, 18), [f64::from(a) + 1.0, 2.0, f64::from(b)], [0.0, -90.0, 0.0]);
+            tilt(&mut doc, m);
+            let report = proves(&format!("bevel {a}:{b} placed {i}"), &mut doc, &[p, q], &[Situation::Bevel]);
+            assert_eq!(report.gears[1].turns, "across");
+            assert_eq!(spec(&doc, q).teeth, b);
+        }
+    }
+}
+
+#[test]
+fn a_compound_train_of_five() {
+    // 1 drives 2; 3 stands on the shaft of 2 and drives 4, 4 drives 5.
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 15), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, GearSpec { module: 1.6, ..gear(GearKind::Spur, 50) }, [56.0, 0.0, 0.0], [0.0; 3]);
+    let three = put(&mut doc, GearSpec { module: 3.0, ..gear(GearKind::Spur, 10) }, [55.0, 1.0, 8.5], [0.0; 3]);
+    let four = put(&mut doc, gear(GearKind::Spur, 30), [56.0, 47.0, 8.0], [0.0; 3]);
+    let five = put(&mut doc, GearSpec { module: 1.0, ..gear(GearKind::Spur, 40) }, [10.0, 60.0, 9.0], [0.0; 3]);
+    use Situation::*;
+    let report = proves("five gears", &mut doc, &[one, two, three, four, five], &[Outside, Shaft, Outside, Outside]);
+    assert!(report.trouble.is_empty(), "{:?}", report.trouble);
+    assert_eq!(report.gears[2].driver, Some(two));
+    assert_eq!(report.gears[3].driver, Some(three));
+    let z = |id| f64::from(spec(&doc, id).teeth);
+    let whole = z(one) / z(two) * z(three) / z(four) * z(four) / z(five);
+    assert!((report.gears[4].ratio_to_main - whole).abs() < 1e-9);
+    // 2 turns against 1, 3 with 2, 4 against 3, 5 against 4.
+    assert_eq!(report.gears.iter().map(|g| g.turns).collect::<Vec<_>>(), ["same", "opposite", "opposite", "same", "opposite"]);
+    // Three stays on the shaft of two.
+    assert!((doc.part(three).unwrap().transform.pos[0] - doc.part(two).unwrap().transform.pos[0]).abs() < 1e-9);
+    // Matching once more changes nothing.
+    let before = doc.clone();
+    let again = doc.match_gears(&[one, two, three, four, five], &MatchOptions::default()).unwrap();
+    assert!(again.gears.iter().all(|g| g.moved_mm < 1e-6), "{again:#?}");
+    for (a, b) in before.parts.iter().zip(&doc.parts) {
+        assert_eq!(a.shape, b.shape);
+        for k in 0..3 {
+            assert!((a.transform.rot_deg[k] - b.transform.rot_deg[k]).abs() < 1e-4 && (a.transform.pos[k] - b.transform.pos[k]).abs() < 1e-6);
+        }
+    }
+    assert_eq!(doc.links.len(), 4);
+}
+
+#[test]
+fn gears_with_joints_values_and_attached_parts_stay_whole() {
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, gear(GearKind::Spur, 24), [46.0, 0.0, 3.0], [0.0; 3]);
+    let j1 = doc.add_joint(one, JointKind::Hinge, [0.0; 3], [0.0, 0.0, 1.0]);
+    let j2 = doc.add_joint(two, JointKind::Hinge, [46.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+    // A pointer fixed to the second gear, and a door that swings on it.
+    let pointer = doc.add(Shape::Box { size: [4.0, 4.0, 10.0] }, Fill::Solid, Transform::at([56.0, 0.0, 11.0]));
+    let door = doc.add(Shape::Box { size: [2.0, 9.0, 2.0] }, Fill::Solid, Transform::at([56.0, 5.0, 22.0]));
+    doc.set_parent(pointer, Some(two)).unwrap();
+    doc.set_parent(door, Some(pointer)).unwrap();
+    let j3 = doc.add_joint(door, JointKind::Hinge, [56.0, 0.0, 22.0], [1.0, 0.0, 0.0]);
+    doc.drive(j1, 13.0);
+    doc.drive(j2, -77.0);
+    doc.drive(j3, 30.0);
+    let pose = |doc: &Document, id: Id| doc.pose(doc.part(id).unwrap());
+    let main = pose(&doc, one);
+    let seen = |doc: &Document| [pointer, door].map(|id| pose(doc, two).inverse() * pose(doc, id));
+    let before = seen(&doc);
+    proves("with joints", &mut doc, &[one, two], &[Situation::Outside]);
+    assert_eq!(doc.joints.len(), 3);
+    assert!(doc.joints.iter().any(|j| j.id == j2), "the gear keeps its joint");
+    let _ = main;
+    for (a, b) in before.iter().zip(seen(&doc)) {
+        assert!(a.abs_diff_eq(b, 1e-5), "{a} {b}");
+    }
+}
+
+#[test]
+fn a_gear_on_a_shaft_takes_its_shaft_along() {
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let shaft = doc.add(Shape::Cylinder { radius: 2.4, top_radius: 2.4, height: 40.0, segments: 24 }, Fill::Solid, Transform::at([43.0, 0.0, -10.0]));
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [43.0, 0.0, 0.0], [0.0; 3]);
+    let j = doc.add_joint(shaft, JointKind::Hinge, [43.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    doc.set_parent(two, Some(shaft)).unwrap();
+    let r = proves("on a shaft", &mut doc, &[one, two], &[Situation::Outside]);
+    assert_eq!(r.gears[1].joint, Some(j));
+    assert!((doc.part(shaft).unwrap().transform.pos[0] - 40.0).abs() < 1e-6);
+    assert_eq!(doc.part(two).unwrap().parent, Some(shaft));
+}
+
+#[test]
+fn a_gear_attached_to_its_driver_is_freed() {
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [41.0, 0.0, 0.0], [0.0; 3]);
+    let j = doc.add_joint(one, JointKind::Hinge, [0.0; 3], [0.0, 0.0, 1.0]);
+    doc.set_parent(two, Some(one)).unwrap();
+    doc.drive(j, 40.0);
+    let r = proves("attached", &mut doc, &[one, two], &[Situation::Outside]);
+    assert!(r.gears[1].notes.iter().any(|n| n.code == "detached"));
+    assert_eq!(doc.part(two).unwrap().parent, None);
+}
+
+#[test]
+fn what_cannot_be_matched_is_named_and_the_rest_go_on() {
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let block = doc.add(Shape::Box { size: [10.0; 3] }, Fill::Solid, Transform::at([-40.0, 0.0, 0.0]));
+    let locked = put(&mut doc, gear(GearKind::Spur, 20), [0.0, 41.0, 0.0], [0.0; 3]);
+    doc.part_mut(locked).unwrap().locked = true;
+    let slanted = put(&mut doc, gear(GearKind::Spur, 20), [0.0, -41.0, 0.0], [45.0, 0.0, 0.0]);
+    let worm = put(&mut doc, gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 }, 1), [-30.0, 15.0, 4.0], [90.0, 0.0, 0.0]);
+    let fine = put(&mut doc, gear(GearKind::Spur, 20), [41.0, 0.0, 0.0], [0.0; 3]);
+    let before = doc.clone();
+    let r = doc.match_gears(&[one, block, locked, slanted, worm, fine], &MatchOptions::default()).unwrap();
+    let codes: Vec<&str> = r.gears.iter().map(|g| g.notes.first().map_or("", |n| n.code)).collect();
+    assert_eq!(codes, ["", "not-gear", "locked", "angle", "worm-main", ""]);
+    assert_eq!(r.matched(), 1);
+    for id in [one, block, locked, slanted, worm] {
+        assert_eq!(before.part(id), doc.part(id), "left as it was");
+    }
+    // Nothing happens at all without a gear to start from.
+    let whole = doc.clone();
+    assert!(doc.match_gears(&[block, one], &MatchOptions::default()).is_err());
+    assert!(doc.match_gears(&[one], &MatchOptions::default()).is_err());
+    assert_eq!(whole, doc);
+}
+
+#[test]
+fn a_ratio_can_be_asked_for() {
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 16), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [37.0, 0.0, 0.0], [0.0; 3]);
+    let r = doc.match_gears(&[one, two], &MatchOptions { ratio: Some(2.5), ..Default::default() }).unwrap();
+    assert_eq!(spec(&doc, two).teeth, 40);
+    assert!((r.gears[1].ratio - 0.4).abs() < 1e-12);
+    assert!((doc.part(two).unwrap().transform.pos[0] - 56.0).abs() < 0.2);
+}
+
+#[test]
+fn a_loop_that_cannot_turn_is_named() {
+    // Three gears, each touching the other two.
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [40.0, 0.0, 0.0], [0.0; 3]);
+    let three = put(&mut doc, gear(GearKind::Spur, 20), [20.0, 34.7, 0.0], [0.0; 3]);
+    let r = doc.match_gears(&[one, two, three], &MatchOptions::default()).unwrap();
+    assert_eq!(r.trouble.len(), 1, "{:?}", r.trouble);
+    assert_eq!(r.trouble[0].kind, "locked");
+    // Four in a square turn freely.
+    let mut doc = Document::default();
+    let ids: Vec<Id> = [[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]].iter().map(|p| put(&mut doc, gear(GearKind::Spur, 20), [p[0], p[1], 0.0], [0.0; 3])).collect();
+    let r = doc.match_gears(&ids, &MatchOptions::default()).unwrap();
+    assert!(r.trouble.is_empty(), "{:?}", r.trouble);
+}
+
+#[test]
+fn forty_gears_in_a_row() {
+    let mut doc = Document::default();
+    let mut ids = Vec::new();
+    let mut x = 0.0;
+    for i in 0..40u32 {
+        let z = 12 + (i * 7) % 23;
+        let r = f64::from(z);
+        x += if i == 0 { 0.0 } else { r + 0.7 };
+        ids.push(put(&mut doc, GearSpec { module: if i % 3 == 0 { 2.0 } else { 1.0 }, ..gear(GearKind::Spur, if i % 3 == 0 { z } else { 2 * z }) }, [x, f64::from(i % 2) * 3.0, f64::from(i % 4)], [0.0, 0.0, f64::from(i) * 11.0]));
+        x += r;
+    }
+    let clock = std::time::Instant::now();
+    let r = doc.match_gears(&ids, &MatchOptions::default()).unwrap();
+    eprintln!("40 gears in {:?}", clock.elapsed());
+    assert_eq!(r.matched(), 39);
+    assert!(r.gears.windows(2).all(|w| w[1].driver == Some(w[0].id)));
+    let (cut, gap) = run(&mut doc, &r, 5);
+    assert!(cut < 0.002 && gap < 0.08, "{cut} {gap}");
+}
+
+#[test]
+fn changed_teeth_are_noticed_and_matched_again() {
+    let mut doc = Document::default();
+    let ids: Vec<Id> = [0.0, 41.0, 81.0].iter().map(|x| put(&mut doc, gear(GearKind::Spur, 20), [*x, 0.0, 0.0], [0.0; 3])).collect();
+    doc.match_gears(&ids, &MatchOptions::default()).unwrap();
+    assert!(gear_train::pairs(&doc).iter().all(|p| gear_train::fits(&doc, p)));
+    assert_eq!(gear_train::train_of(&doc, ids[2]), ids);
+    let Shape::Gear(s) = &mut doc.part_mut(ids[1]).unwrap().shape else { unreachable!() };
+    s.teeth = 30;
+    assert!(gear_train::pairs(&doc).iter().all(|p| !gear_train::fits(&doc, p)));
+    let order = gear_train::train_of(&doc, ids[1]);
+    doc.match_gears(&order, &MatchOptions { as_linked: true, ..Default::default() }).unwrap();
+    assert_eq!(spec(&doc, ids[1]).teeth, 30, "the new teeth stay");
+    assert!(gear_train::pairs(&doc).iter().all(|p| gear_train::fits(&doc, p)));
+    assert_eq!(doc.links.len(), 2);
+    assert!((doc.part(ids[2]).unwrap().transform.pos[0] - 100.0).abs() < 0.01);
+}

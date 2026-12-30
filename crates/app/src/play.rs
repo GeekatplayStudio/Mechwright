@@ -4,6 +4,7 @@
 //!
 //!   tool rect | move X Y | down | up | alt on | alt off | shift on | wait N
 //!   goto NAME [ACROSS DOWN]   (to a thing by its name, wherever it is now)
+//!   turn on | turn off   (play the motion)
 //!   log TEXT   (appends TEXT and the state of the drawing to FILE.log)
 
 use std::sync::Mutex;
@@ -194,6 +195,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Type into the shape being drawn: type 40/2
         "type" => raw.events.extend(words[1..].join(" ").chars().map(|c| Event::Text(c.to_string()))),
         "wait" => play.wait = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1),
+        "turn" => app.playing = on,
         "log" => {
             let draft = match &app.draft {
                 Draft::None => "none".to_string(),
@@ -203,7 +205,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
             let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
-            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | print {:?} | bounds {size} | last {last} | {}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.print.verdict(), crate::start::describe(app));
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | overlaps {}, joints {:.1?} | print {:?} | bounds {size} | last {last} | {}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.scene.clashes.len(), app.doc.joints.iter().map(|j| j.value).collect::<Vec<_>>(), app.print.verdict(), crate::start::describe(app));
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
                 let _ = f.write_all(line.as_bytes());

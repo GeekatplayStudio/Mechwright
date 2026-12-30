@@ -123,6 +123,13 @@ pub struct Material {
     pub uv_resistant: bool,
     #[serde(default)]
     pub flexible: bool,
+    /// How much a print of it gets smaller while cooling, percent.
+    #[serde(default)]
+    pub shrinkage_percent: Option<f64>,
+    /// Room a gap needs beyond what PLA needs, mm per side: it oozes,
+    /// strings or swells into the gap.
+    #[serde(default)]
+    pub gap_extra_mm: Option<f64>,
     /// 1 (cheapest) to 5.
     pub relative_cost: u8,
     #[serde(default)]
@@ -186,6 +193,12 @@ impl Material {
             if !ok(v) {
                 return fail("optional strength, modulus and price values must be greater than 0");
             }
+        }
+        if self.shrinkage_percent.is_some_and(|v| !(0.0..=10.0).contains(&v)) {
+            return fail("the shrinkage must be 0 to 10 percent");
+        }
+        if self.gap_extra_mm.is_some_and(|v| !(-0.2..=1.0).contains(&v)) {
+            return fail("the extra gap must be -0.2 to 1 mm");
         }
         Ok(())
     }

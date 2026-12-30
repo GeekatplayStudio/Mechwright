@@ -192,7 +192,9 @@ const ACTIONS: &[Action] = &[
     act(icon::DOTS_THREE_OUTLINE, "props-copies-make", None, |a, _| a.make_copies()),
     act(icon::ARROWS_CLOCKWISE, "joint-add-hinge", None, |a, _| a.add_joint(JointKind::Hinge)),
     act(icon::ARROWS_HORIZONTAL, "joint-add-slider", None, |a, _| a.add_joint(JointKind::Slider)),
+    act(icon::HANDSHAKE, "modify-match-gears", None, |a, _| crate::gear_match::open(a)),
     toggle_of("clash-check", |a| a.check_clashes, |a, _| a.check_clashes ^= true),
+    act(icon::SCALES, "print-strength", None, |a, _| crate::forms::open(a, "print-strength")),
     act(icon::DOTS_NINE, "print-arrange", None, |a, _| crate::print::arrange(a)),
     act(icon::ARROWS_SPLIT, "tool-split", None, |a, _| a.split_parts()),
     act(icon::ERASER, "tool-clear-marks", None, |a, _| a.marks.clear()),
@@ -217,6 +219,8 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("modify-snap", "snap_parts", icon::STACK_SIMPLE),
     ("modify-cut-plane", "cut_plane", icon::KNIFE),
     ("modify-cut-clearance", "cut_with_clearance", icon::STAMP),
+    ("modify-cut-seat", "cut_seat", icon::SQUARE_HALF_BOTTOM),
+    ("modify-gear-load", "gear_train_info", icon::BARBELL),
     ("joint-ball", "add_ball_joint", icon::BASEBALL),
     ("joint-link", "link_joints", icon::LINK),
     ("joint-unlink", "unlink_joint", icon::LINK_BREAK),
@@ -224,6 +228,7 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("print-parts", "parts_list", icon::LIST_BULLETS),
     ("print-material", "recommend_material", icon::FLASK),
     ("print-fits", "fit_clearance", icon::GAUGE),
+    ("print-stack", "tolerance_stack", icon::PLUS_MINUS),
     ("print-gap-between", "measure_gap", icon::ARROWS_OUT_LINE_HORIZONTAL),
 ];
 
@@ -235,7 +240,12 @@ const COVERED: &[(&str, &str)] = &[
     ("update_part", "window-side-panel"),
     ("set_material", "window-side-panel"),
     ("list_materials", "print-material"),
-    ("estimate_strength", "window-side-panel"),
+    ("fit_report", "file-print"),
+    ("apply_fits", "file-print"),
+    ("estimate_strength", "print-strength"),
+    ("stress_analysis", "print-strength"),
+    ("export_parts_list", "print-parts"),
+    ("spring_info", "add-spring"),
     ("cut_fastener_holes", "window-side-panel"),
     ("add_box", "tool-box"),
     ("add_cylinder", "tool-cylinder"),
@@ -248,6 +258,7 @@ const COVERED: &[(&str, &str)] = &[
     ("add_gear", "add-gear"),
     ("add_gear_pair", "add-gear"),
     ("gear_info", "add-gear"),
+    ("match_gears", "modify-match-gears"),
     ("delete_parts", "edit-delete"),
     ("duplicate_parts", "edit-duplicate"),
     ("list_elements", "mode-edit"),
@@ -263,6 +274,8 @@ const COVERED: &[(&str, &str)] = &[
     ("remove_joint", "window-side-panel"),
     ("list_joints", "window-side-panel"),
     ("list_devices", "add-device"),
+    ("list_components", "add-bearing"),
+    ("component_info", "add-bearing"),
     ("device_info", "add-device"),
     ("add_device", "add-device"),
     ("add_enclosure", "add-device"),
@@ -409,14 +422,17 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         // Only what was combined can be taken apart.
         "bool-separate" => (!app.doc.parts.iter().any(|p| app.selection.contains(&p.id) && matches!(p.shape, Shape::Group { .. })), "why-not-combined"),
         "bool-union" | "bool-subtract" | "bool-intersect" | "modify-snap" | "modify-cut-clearance" | "joint-ball" | "print-gap-between" => (chosen < 2, "why-select-two"),
-        "joint-add-hinge" | "joint-add-slider" | "modify-cut-plane" | "add-connector" | "add-fan" => (chosen != 1, "why-select-one"),
-        "file-record-turntable" | "file-record-video" | "file-drawing" | "file-export" | "file-export-again" | "file-publish" | "tool-split" | "print-arrange" | "print-parts" | "mode-edit" => (app.doc.parts.is_empty(), "why-no-parts"),
+        "joint-add-hinge" | "joint-add-slider" | "modify-cut-plane" | "add-connector" | "add-fan" | "add-pattern" => (chosen != 1, "why-select-one"),
+        "modify-cut-seat" => (!crate::components::can_seat(&app.doc), "why-no-component"),
+        "file-record-turntable" | "file-record-video" | "file-drawing" | "file-export" | "file-export-again" | "file-publish" | "tool-split" | "print-arrange" | "print-parts" | "print-strength" | "mode-edit" => (app.doc.parts.is_empty(), "why-no-parts"),
         "parts-all-hide" | "parts-all-lock" | "parts-all-see-through" => (app.doc.parts.is_empty(), "why-no-parts"),
         "edit-unlock-all" => (!app.doc.parts.iter().any(|p| p.locked), "why-none-locked"),
         "parts-all-solid" => (!app.doc.parts.iter().any(|p| p.see_through), "why-none-see-through"),
         "workspace-remove" => (app.settings.workspaces.len() < 2, "why-last-layout"),
         "joint-link" => (app.doc.joints.len() < 2, "why-two-joints"),
         "joint-unlink" => (app.doc.links.is_empty(), "why-no-links"),
+        "modify-match-gears" => (crate::gear_match::chosen(app).len() < 2, "why-select-gears"),
+        "modify-gear-load" => (gp_kernel::gear_train::pairs(&app.doc).is_empty(), "why-no-train"),
         "add-cam-follower" => (app.doc.joints.is_empty(), "why-no-cam"),
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),
         "file-recent-clear" => (app.settings.recent.is_empty(), "why-no-recent"),
@@ -514,6 +530,9 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
         if let Some(spec) = form.and_then(|tool| specs.iter().find(|s| s.name == tool)) {
             let (name, about) = named(lang, spec.name, spec.description);
             entry = entry.about(about).also(&name).also(&label(spec.name)).also(spec.description);
+        }
+        if key == crate::gear_match::KEY {
+            entry = entry.about(&tr_in(lang, "modify-match-gears-about")).also(&tr_in(lang, "match-words"));
         }
         list.push(entry);
     }

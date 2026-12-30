@@ -107,8 +107,28 @@ impl Preview {
     }
 }
 
+/// A part drawn with colours of its own: a result on its whole surface, or
+/// some of its faces picked out.
+#[derive(Clone)]
+pub struct Paint {
+    /// Changes with what is painted.
+    pub number: u64,
+    pub part: Id,
+    /// Instead of the part's triangles, in its own axes.
+    pub all: Option<Arc<Vec<[(DVec3, Color32); 3]>>>,
+    /// Triangles of its mesh in another colour.
+    pub faces: Arc<HashMap<usize, Color32>>,
+}
+
+impl PartialEq for Paint {
+    fn eq(&self, other: &Self) -> bool {
+        self.number == other.number
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct DrawOptions {
+    pub paint: Option<Paint>,
     /// What the open form is about to make.
     pub preview: Option<Preview>,
     pub selection: Vec<Id>,
@@ -172,6 +192,7 @@ impl Scene {
         opts.lit.hash(&mut h);
         opts.focus.hash(&mut h);
         opts.preview.as_ref().map(|p| p.number).hash(&mut h);
+        opts.paint.as_ref().map(|p| p.number).hash(&mut h);
         (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits)).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
@@ -237,10 +258,20 @@ impl Scene {
                 color[3] = if selected { 0.45 } else { 0.28 };
             }
             let out = if ghost || part.see_through { &mut g.ghosts } else { &mut g.tris };
-            for t in &b.mesh.tris {
-                let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
-                let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-                out.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
+            let paint = opts.paint.as_ref().filter(|p| p.part == part.id && !ghost);
+            if let Some(all) = paint.and_then(|p| p.all.as_ref()) {
+                for t in all.iter() {
+                    let p = t.map(|c| pose.transform_point3(c.0));
+                    let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+                    g.tris.extend([0, 1, 2].map(|k| Vertex { pos: f3(p[k]), normal: n, color: rgba(t[k].1) }));
+                }
+            } else {
+                for (i, t) in b.mesh.tris.iter().enumerate() {
+                    let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
+                    let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+                    let color = paint.and_then(|p| p.faces.get(&i)).map_or(color, |c| rgba(*c));
+                    out.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
+                }
             }
             if ghost {
                 continue;
