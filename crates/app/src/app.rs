@@ -158,9 +158,9 @@ pub enum Draft {
 
 /// A move or turn handle being dragged in a view.
 pub struct HandleDrag {
-    /// 0, 1, 2 for X, Y, Z.
+    /// 0, 1, 2 for X, Y, Z; for a cube see `stretch::cubes`.
     pub axis: usize,
-    pub turn: bool,
+    pub grip: crate::viewport::Grip,
     pub pivot: DVec3,
     /// Where along the axis (mm) or around it (radians) the drag began.
     pub start: f64,
@@ -171,6 +171,8 @@ pub struct HandleDrag {
     pub originals: Vec<(Id, Transform, DMat4)>,
     /// Joints of the parts that move: (joint, origin, axis, motion above).
     pub joints: Vec<(Id, [f64; 3], [f64; 3], DMat4)>,
+    /// For a cube: what is stretched.
+    pub stretch: Option<crate::stretch::Stretch>,
 }
 
 pub struct MoveDrag {
@@ -490,7 +492,7 @@ pub struct App {
     pub copy_turn: [f64; 3],
     pub copy_count: u32,
     /// The handle under the pointer: (axis, true for a turn ring).
-    pub handle_hover: Option<(usize, bool)>,
+    pub handle_hover: Option<(usize, crate::viewport::Grip)>,
     /// Alt-drag on empty space is turning the view.
     pub orbiting: bool,
     /// The press that is held made its view the active one: the handles
@@ -622,6 +624,18 @@ pub fn open_with_system(path: &Path) -> std::io::Result<()> {
         c
     };
     command.spawn().map(|_| ())
+}
+
+/// Open a page in the browser. Only web addresses are taken, so that no text
+/// can start a program.
+pub fn open_page(address: &str) -> std::io::Result<()> {
+    if !address.starts_with("https://") || address.contains(char::is_whitespace) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    #[cfg(target_os = "windows")]
+    return std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(address).spawn().map(|_| ());
+    #[cfg(not(target_os = "windows"))]
+    open_with_system(Path::new(address))
 }
 
 pub fn data_dir() -> PathBuf {
@@ -1451,6 +1465,7 @@ impl App {
                 new.name = part.name;
                 new.color = part.color;
                 new.material = part.material;
+                new.form = part.form;
             }
             if let Some(group) = part.group {
                 listed.push((group, id));

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use eframe::egui::{self, Align, Layout, RichText, Ui};
 use egui_phosphor::regular as icon;
+use gp_kernel::form::Form;
 use gp_kernel::materials;
 use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
@@ -1149,6 +1150,89 @@ fn position(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
 }
 
+const PERCENT: Look = Look { unit: "%", speed: 1.0, low: 1.0, high: 10_000.0, decimals: 2 };
+
+/// One line of the Scale and bend section: its name, the letters before its
+/// fields, how they are typed, and where the numbers are kept.
+struct FormRow {
+    key: &'static str,
+    letters: &'static [&'static str],
+    look: Look,
+    get: fn(&Form) -> Vec<f64>,
+    set: fn(&mut Form, usize, f64),
+}
+
+const XYZ: &[&str] = &["X", "Y", "Z"];
+const FORM_ROWS: [FormRow; 6] = [
+    FormRow { key: "form-scale", letters: XYZ, look: PERCENT, get: |f| f.scale.map(|v| v * 100.0).to_vec(), set: |f, i, v| f.scale[i] = v / 100.0 },
+    FormRow { key: "form-tilt", letters: &["X", "Y"], look: Look { low: -75.0, high: 75.0, decimals: 1, ..TURN }, get: |f| f.tilt.to_vec(), set: |f, i, v| f.tilt[i] = v },
+    FormRow { key: "form-twist-all", letters: XYZ, look: Look { low: -1440.0, high: 1440.0, decimals: 1, ..TURN }, get: |f| f.twist.to_vec(), set: |f, i, v| f.twist[i] = v },
+    FormRow { key: "form-bend", letters: &["X", "Y"], look: Look { low: -340.0, high: 340.0, decimals: 1, ..TURN }, get: |f| f.bend.to_vec(), set: |f, i, v| f.bend[i] = v },
+    FormRow { key: "form-taper", letters: &["X", "Y"], look: Look { high: 1000.0, ..PERCENT }, get: |f| f.taper.map(|v| v * 100.0).to_vec(), set: |f, i, v| f.taper[i] = v / 100.0 },
+    FormRow { key: "form-squeeze", letters: &[""], look: Look { low: -90.0, high: 300.0, ..PERCENT }, get: |f| vec![f.squeeze * 100.0], set: |f, _, v| f.squeeze = v / 100.0 },
+];
+
+/// What is done to a part after its shape is made. It can be changed or
+/// taken away at any time.
+fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+    if !ids.iter().filter_map(|id| app.doc.part(*id)).all(|p| gp_kernel::form::can_be_formed(&p.shape)) {
+        ui.add(egui::Label::new(RichText::new(tr("form-exact")).weak().small()).wrap());
+        return;
+    }
+    let forms: Vec<Form> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.form).collect();
+    let mut changed: Option<(usize, usize, f64)> = None;
+    for (n, line) in FORM_ROWS.iter().enumerate() {
+        ui.label(RichText::new(tr(line.key)).weak().small()).on_hover_text(tr(&format!("{}-hint", line.key)));
+        ui.push_id(line.key, |ui| {
+            side_by_side(ui, line.letters.len(), "", |ui, i, width| {
+                let all: Vec<f64> = forms.iter().map(|f| (line.get)(f)[i]).collect();
+                let tip = format!("{} {}", tr(line.key), line.letters[i]);
+                if let Some(v) = shared(ui, width, &all, line.look, line.letters[i], tip.trim()) {
+                    changed = Some((n, i, v));
+                }
+            });
+        });
+    }
+    let all: Vec<f64> = forms.iter().map(|f| f.scale[0] * 100.0).collect();
+    ui.label(RichText::new(tr("form-scale-all")).weak().small());
+    let every = ui.push_id("form-scale-all", |ui| shared(ui, 110.0, &all, PERCENT, "", &tr("form-scale-all"))).inner;
+    for p in app.doc.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+        if let Some((n, i, v)) = changed {
+            (FORM_ROWS[n].set)(&mut p.form, i, v);
+        }
+        if let Some(v) = every {
+            // Sides that differ keep their proportions.
+            let by = v / 100.0 / p.form.scale[0];
+            p.form.scale = p.form.scale.map(|s| (s * by).clamp(0.01, 100.0));
+        }
+    }
+    if forms.iter().any(|f| !f.is_plain()) {
+        measured_size(app, ui, ids);
+        for id in ids {
+            if let Some(Err(e)) = app.scene.built(*id).map(|b| b.solid.as_ref()) {
+                ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::WARNING, form_refusal(e))).color(app.skin.warning).small()).wrap());
+                break;
+            }
+        }
+        if ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| !p.fits.is_empty() || p.made.is_some()) {
+            ui.add(egui::Label::new(RichText::new(tr("form-fits")).weak().small()).wrap());
+        }
+        if ui.button(format!("{}  {}", icon::ARROW_COUNTER_CLOCKWISE, tr("form-plain"))).clicked() {
+            app.doc.parts.iter_mut().filter(|p| ids.contains(&p.id)).for_each(|p| p.form = Form::default());
+        }
+    }
+}
+
+/// Why a part cannot be bent that far, in the language of the window.
+fn form_refusal(error: &str) -> String {
+    let most = error.split("at most ").nth(1).and_then(|t| t.split(' ').next()).filter(|_| error.contains("the bend is"));
+    match most {
+        Some(n) => trf("err-bend-far", &[&n]),
+        None if error.contains("into itself") => tr("err-form-folds"),
+        None => error.to_owned(),
+    }
+}
+
 /// Copies in a row, by typed step, turn and number.
 fn copies(app: &mut App, ui: &mut Ui) {
     ui.label(RichText::new(tr("props-copies-step")).weak().small());
@@ -1269,6 +1353,10 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
     }
     if section(app, ui, "position", &tr("props-position"), true) {
         position(app, ui, &ids);
+    }
+    let formed = ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| !p.form.is_plain());
+    if section(app, ui, if formed { "form-set" } else { "form" }, &tr("props-form"), formed) {
+        form(app, ui, &ids);
     }
     if section(app, ui, "copies", &tr("props-copies"), false) {
         copies(app, ui);
@@ -1550,6 +1638,33 @@ mod tests {
         assert_eq!(trimmed(2.50, 3), "2.5");
         assert_eq!(trimmed(-0.0001, 2), "0");
         assert_eq!(trimmed(1200.0, 0), "1200");
+    }
+
+    #[test]
+    fn scale_and_bend_can_be_set_shown_and_taken_away() {
+        let (mut app, ctx) = app("form");
+        let ids = boxes(&mut app, 2);
+        app.selection = ids.clone();
+        for line in &FORM_ROWS {
+            for i in 0..line.letters.len() {
+                let mut form = Form::default();
+                let v = (line.get)(&form)[i] + 5.0;
+                (line.set)(&mut form, i, v);
+                assert!(((line.get)(&form)[i] - v).abs() < 1e-9 && !form.is_plain(), "{}", line.key);
+            }
+        }
+        app.doc.parts[0].form.bend = [300.0, 0.0];
+        app.build_parts();
+        app.settings.panels.sections.insert("form-set".into(), true);
+        frame(&mut app, &ctx, [900.0, 900.0]);
+        let error = app.scene.built(ids[0]).unwrap().solid.as_ref().err().unwrap();
+        assert!(!form_refusal(error).contains('`') && form_refusal(error) != *error, "{error}");
+        // A part that bends is copied with its bend.
+        app.doc.parts[0].form.bend = [20.0, 0.0];
+        app.selection = vec![ids[0]];
+        app.copy_selection();
+        app.paste();
+        assert_eq!(app.doc.parts.last().unwrap().form.bend, [20.0, 0.0]);
     }
 
     #[test]

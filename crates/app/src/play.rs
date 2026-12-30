@@ -184,6 +184,15 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 }
             }
         }
+        // Put the pointer on a handle of the selection: handle scale 0. The
+        // cubes are 0 to 2, 3 in the middle, and 4 to 6 on the far sides.
+        "handle" => {
+            let axis = words.get(2).and_then(|w| w.parse().ok()).unwrap_or(0);
+            if let Some(at) = crate::viewport::handle_point(app, words.get(1).copied().unwrap_or("move"), axis) {
+                play.at = at;
+                raw.events.push(Event::PointerMoved(at));
+            }
+        }
         // Lock or see through the part with this place in the list: lock 1
         "lock" | "through" => {
             let flag = if words[0] == "lock" { crate::app::Flag::Locked } else { crate::app::Flag::SeeThrough };
@@ -205,7 +214,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             let last = app.doc.parts.last().map_or_else(String::new, |p| format!("{} {:?} {:?} rot {:?} {}", p.name, p.fill, p.transform.pos, p.transform.rot_deg, format!("{:?}", p.shape).chars().take(110).collect::<String>()));
             let size = app.scene.bounds(&app.doc, None).map_or_else(String::new, |(lo, hi)| format!("{:.2} to {:.2}", lo, hi));
-            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | overlaps {}, joints {:.1?} | print {:?} | bounds {size} | last {last} | {}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", if h.turn { "turn" } else { "move" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.scene.clashes.len(), app.doc.joints.iter().map(|j| j.value).collect::<Vec<_>>(), app.print.verdict(), crate::start::describe(app));
+            let line = format!("{} | tool {:?} | draft {draft} | parts {} locked {} selected {:?} | alt {} handle {} | edit {} picked, gizmo {} | overlaps {}, joints {:.1?} | print {:?} | bounds {size} | last {last} | {}\n", words[1..].join(" "), app.tool, app.doc.parts.len(), app.doc.parts.iter().filter(|p| p.locked).count(), app.selection, ctx.input(|i| i.modifiers.alt), app.handle_drag.as_ref().map_or_else(|| "none".to_string(), |h| format!("{}{} {:.2}", match h.grip { crate::viewport::Grip::Move => "move", crate::viewport::Grip::Turn => "turn", crate::viewport::Grip::Scale => "scale" }, h.axis, h.value)), app.edit.selected.len(), crate::edit::gizmo_state(app), app.scene.clashes.len(), app.doc.joints.iter().map(|j| j.value).collect::<Vec<_>>(), app.print.verdict(), crate::start::describe(app));
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&play.log) {
                 let _ = f.write_all(line.as_bytes());

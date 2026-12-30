@@ -343,7 +343,7 @@ pub fn start(app: &mut App) {
         Push::Weight => Load::Weight { down: asked.force },
     };
     let (held, mesh) = (found.patch(0, &built.mesh), built.mesh.clone());
-    let (shape, fill, wake, want) = (part.shape.clone(), part.fill, app.wake.clone(), asked.clone());
+    let (shape, fill, wake, want) = (part.body().0, part.body().1, app.wake.clone(), asked.clone());
     let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
     let (tell, answer) = channel();
     let (halt, how_far) = (stop.clone(), done.clone());

@@ -50,11 +50,14 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 /// Tools that take a kind of fit, and the input it stands for (per side).
 /// Teeth, threads and bolt holes are not in this list by a number: their
 /// input is not a gap per side, so they are set afterwards.
-const FITTED: [(&str, &str); 17] = [
+const FITTED: [(&str, &str); 20] = [
     ("add_geneva", "clearance"),
     ("add_pin_hinge", "clearance"),
     ("add_dovetail", "clearance"),
     ("add_box_with_lid", "clearance"),
+    ("add_container", "clearance"),
+    ("add_holder", "clearance"),
+    ("add_light_channel", "clearance"),
     ("add_belt_drive", "clearance"),
     ("add_chain_drive", "clearance"),
     ("add_cycloidal_drive", "clearance"),
@@ -183,6 +186,7 @@ impl Session {
             }
             "cut_with_clearance" | "cut_connector" => self.keep_cut(tool, &plain, before.as_ref(), fit, gap, by)?,
             _ if !super::drive::can_be_made_again(&plain) => {}
+            _ if super::storage::without_gap(tool, &plain) => {}
             _ => self.keep_pieces(tool, &plain, &out, fit, gap, by)?,
         }
         Ok(out)
@@ -269,7 +273,8 @@ impl Session {
             let mut around = Vec::new();
             for id in need::<Vec<Id>>(args, "tools")? {
                 let Some(t) = before.part(id) else { continue };
-                around.push(Child::new(t.shape.clone(), t.fill, to_transform(&(inward * before.pose(t)))));
+                let (shape, fill) = t.body();
+                around.push(Child::new(shape, fill, to_transform(&(inward * before.pose(t)))));
             }
             (CutShape::Around(around), Kind::Pocket, (Fit::Slide, 0.2))
         } else {
@@ -300,7 +305,10 @@ impl Session {
                 cuts.push(cut);
                 How::Cuts { body, cuts }
             }
-            _ => How::Cuts { body: Box::new(Child::new(old.shape.clone(), old.fill, Transform::default())), cuts: vec![cut] },
+            _ => {
+                let (shape, fill) = old.body();
+                How::Cuts { body: Box::new(Child::new(shape, fill, Transform::default())), cuts: vec![cut] }
+            }
         };
         let count = if let How::Cuts { cuts, .. } = &how { cuts.len() } else { 1 };
         if let Some(part) = self.doc.part_mut(body) {

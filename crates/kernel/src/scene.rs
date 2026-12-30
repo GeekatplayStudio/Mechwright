@@ -45,6 +45,9 @@ pub struct Part {
     /// How a plain solid was made, so that its gaps can be set again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made: Option<crate::fits::Made>,
+    /// Scaled, tilted, twisted or bent after its shape is made.
+    #[serde(default, skip_serializing_if = "crate::form::Form::is_plain")]
+    pub form: crate::form::Form,
 }
 
 /// Parts that belong together in the parts list: a gear set, a case and
@@ -57,6 +60,27 @@ pub struct PartGroup {
 }
 
 impl Part {
+    /// The part as it is built: its shape with everything done to it.
+    pub fn solid(&self, fonts: &dyn crate::text::FontProvider) -> Result<Solid> {
+        self.form.apply(&crate::shape::build(&self.shape, &self.fill, fonts)?)
+    }
+
+    /// The same as one shape and its fill, to put into a group or a cut.
+    pub fn body(&self) -> (Shape, Fill) {
+        if self.form.is_plain() {
+            return (self.shape.clone(), self.fill);
+        }
+        (Shape::Formed { base: Box::new(self.shape.clone()), fill: self.fill, form: self.form }, Fill::Solid)
+    }
+
+    /// Take a finished solid as the shape. What was done to the old one is
+    /// in it already.
+    pub fn become_solid(&mut self, solid: &Solid) {
+        self.shape = Shape::from_solid(solid);
+        self.fill = Fill::Solid;
+        self.form = crate::form::Form::default();
+    }
+
     /// The part's colour and the name of its material, for export.
     pub fn finish(&self) -> crate::export::Finish {
         let material = self.material.as_ref().map(|id| crate::materials::find(id).map_or_else(|| id.clone(), |m| m.name.clone()));
@@ -270,6 +294,7 @@ impl Document {
             group: None,
             fits: Vec::new(),
             made: None,
+            form: crate::form::Form::default(),
         });
         id
     }
@@ -369,12 +394,17 @@ impl Document {
         let inv = anchor.matrix().inverse();
         let children = members
             .iter()
-            .map(|p| Child {
-                shape: p.shape.clone(),
-                fill: p.fill,
-                transform: to_transform(&(inv * p.transform.matrix())),
-                fits: p.fits.clone(),
-                made: p.made.clone(),
+            .map(|p| {
+                let (shape, fill) = p.body();
+                // Fits are measured on the plain shape: one that was bent has none.
+                let plain = p.form.is_plain();
+                Child {
+                    shape,
+                    fill,
+                    transform: to_transform(&(inv * p.transform.matrix())),
+                    fits: if plain { p.fits.clone() } else { Vec::new() },
+                    made: p.made.clone().filter(|_| plain),
+                }
             })
             .collect();
         let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
@@ -603,6 +633,9 @@ impl Document {
         use crate::devices::{LidStyle, fit_into, posts_and_cutouts};
         let bad = |s: &str| KernelError::InvalidDimension(s.into());
         let mut part = self.part(target).cloned().ok_or_else(|| bad("there is no such part"))?;
+        if !part.form.is_plain() {
+            return Err(bad("the part is scaled or bent: set that back first, so that the board fits inside"));
+        }
         if matches!(part.fill, Fill::Solid) {
             if resize && matches!(part.shape, Shape::Box { .. }) {
                 part.fill = Fill::Shell { wall: options.wall, open_top: true, infill: 0.0 };
@@ -661,6 +694,7 @@ impl Document {
         let part = self.part_mut(id).ok_or_else(|| KernelError::InvalidDimension("there is no such part".into()))?;
         part.shape = Shape::Mesh(mesh);
         part.fill = Fill::Solid;
+        part.form = crate::form::Form::default();
         Ok(())
     }
 
@@ -713,8 +747,13 @@ impl Document {
         let out: Vec<Id> = children
             .into_iter()
             .map(|c| {
-                let id = self.add(c.shape, c.fill, to_transform(&(base * c.transform.matrix())));
+                let (shape, fill, form) = match c.shape {
+                    Shape::Formed { base, fill, form } => (*base, fill, form),
+                    shape => (shape, c.fill, crate::form::Form::default()),
+                };
+                let id = self.add(shape, fill, to_transform(&(base * c.transform.matrix())));
                 if let Some(p) = self.part_mut(id) {
+                    p.form = form;
                     (p.fits, p.made) = (c.fits, c.made);
                 }
                 id

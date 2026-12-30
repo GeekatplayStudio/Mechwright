@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 
 use super::{Field, GearArgs, Session, ToolSpec, arg, bad, need, round, schema};
 use crate::gear_loads::{self, Drive};
-use crate::gear_train::{MatchOptions, MatchReport, Teeth};
+use crate::gear_mount::{MountOptions, Pins};
+use crate::gear_train::{Change, MatchOptions, MatchReport, Teeth};
 use crate::gears::{GearKind, GearSpec};
 use crate::mesh::Solid;
 use crate::scene::{Document, Id, find_clashes};
@@ -15,7 +16,7 @@ use crate::{KernelError, Result};
 
 pub(super) const KINDS: &str = "spur helical herringbone rack worm bevel ring worm_wheel";
 
-pub(super) const GEAR: [Field; 24] = [
+pub(super) const GEAR: [Field; 25] = [
     ("teeth", "integer", "Number of teeth (number of starts for a worm).", true),
     ("module", "number", "Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2.", false),
     ("kind", "string", "spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm).", false),
@@ -26,7 +27,8 @@ pub(super) const GEAR: [Field; 24] = [
     ("helix_angle", "number", "For helical and herringbone gears, degrees. Default 20. Positive is left-handed.", false),
     ("length", "number", "For a worm: length along the axis, mm. Default 30.", false),
     ("diameter_factor", "number", "For a worm or worm wheel: pitch diameter of the worm / module. Default 10.", false),
-    ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`.", false),
+    ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`.", false),
+    ("shaft_angle", "number", "For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90.", false),
     ("flank_points", "integer", "Points per tooth flank. Default 4; more is smoother and heavier.", false),
     ("shaft", "string", "Outline of the shaft hole. Default round.", false),
     ("shaft_flat", "number", "For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter.", false),
@@ -45,11 +47,22 @@ pub(super) const GEAR: [Field; 24] = [
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
-        t("match_gears", "Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears meeting at a right angle, a rack. Gears that cannot be matched are left alone and the reason is given.", schema(&[
+        t("match_gears", "Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears whose axes meet, crossed helical gears, a rack. Gears that cannot be matched are left alone, the reason is given and `could_become` names the changes that would make them run, best first: set `change` to one of them.", schema(&[
             ("ids", "ids", "The gears in order, the main one first. Two or more.", true),
             ("ratio", "number", "For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size.", false),
             ("keep_pairs", "boolean", "Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false.", false),
+            ("change", "string", "What to do with gears whose teeth do not suit the way they stand: change the kind of teeth of both, the main gear's too, or turn the second gear. `bevel`: for axes that meet, at any angle. `crossed`: slanted teeth for axes that pass each other, at any angle; for light loads. `worm`: a worm and its wheel, at a right angle. `parallel`: turn the gear level with the one before. `best`: what suits best. Default: leave such gears alone.", false),
             ("dry_run", "boolean", "Only report what would be done. Default false.", false),
+        ]), false),
+        t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.", schema(&[
+            ("gears", "ids", "The gears. With one gear its whole train is mounted.", true),
+            ("pins", "string", "printed (default), or metal: steel rods.", false),
+            ("board", "integer", "The part the pins stand on: a plate or a wall behind the gears. It becomes a plain mesh. Default: a frame is made.", false),
+            ("pin_diameter", "number", "Diameter of all pins, mm; for metal the nearest rod. Default: what suits each hole, and at least 4 mm where a printed pin has room.", false),
+            ("caps", "boolean", "A cap or a head at the end of each pin, so that no gear comes off. Default true.", false),
+            ("thickness", "number", "Thickness of the bars of the frame, mm. Default 5 to 8, by the pins.", false),
+            ("clearance", "number", "Room round each pin, mm per side. Default: what this printer and material need for a part that turns.", false),
+            ("other_side", "boolean", "The frame goes on the other side of the gears. Default false.", false),
         ]), false),
         t("gear_train_info", "What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part. An estimate that leans to the safe side; its assumptions are listed. Changes nothing.", schema(&[
             ("gear", "integer", "The gear on the motor's shaft. For a rack that drives, the rack.", true),
@@ -63,6 +76,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 pub(super) fn choices(tool: &str, field: &str) -> Vec<String> {
     let gear = matches!(tool, "add_gear" | "add_gear_pair" | "gear_info");
     match field {
+        "pins" if tool == "mount_gears" => ["printed", "metal"].map(str::to_owned).to_vec(),
+        "change" if tool == "match_gears" => std::iter::once("best").chain(Change::ALL.map(Change::name)).map(str::to_owned).collect(),
         "kind" if gear => KINDS.split(' ').map(str::to_owned).collect(),
         "shaft" if gear => BoreShape::ALL.map(|b| b.name().to_owned()).to_vec(),
         "web" if gear => ["solid", "holes", "spokes"].map(str::to_owned).to_vec(),
@@ -113,6 +128,7 @@ pub(super) fn gear_spec(g: &GearArgs) -> Result<GearSpec> {
         hub: g.hub_diameter.map(|diameter| Hub { diameter, height: g.hub_height.unwrap_or(8.0), screw: g.hub_screw.unwrap_or(0.0) }),
         web,
         left_hand: g.left_hand.unwrap_or(false),
+        axes_deg: g.shaft_angle.unwrap_or(d.axes_deg),
         ..d
     };
     // A hole nobody asked for is as wide as there is room.
@@ -142,7 +158,7 @@ pub struct Collision {
 /// Where matched gears now reach into other parts and did not before.
 /// `solid` builds a part in its own axes.
 pub fn new_collisions(before: &Document, after: &Document, report: &MatchReport, solid: &dyn Fn(&crate::scene::Part) -> Option<Solid>) -> Vec<Collision> {
-    let changed: Vec<Id> = report.gears.iter().filter(|g| g.status == "matched").map(|g| g.id).collect();
+    let changed: Vec<Id> = report.gears.iter().filter(|g| g.changed()).map(|g| g.id).collect();
     if changed.is_empty() {
         return Vec::new();
     }
@@ -177,6 +193,7 @@ impl Session {
     pub(super) fn dispatch_gears(&mut self, tool: &str, args: &Value) -> Option<Result<Value>> {
         Some(match tool {
             "match_gears" => self.match_gears(args),
+            "mount_gears" => self.mount_gears(args),
             "gear_train_info" => self.gear_train_info(args),
             _ => return None,
         })
@@ -184,12 +201,17 @@ impl Session {
 
     fn match_gears(&mut self, args: &Value) -> Result<Value> {
         let ids: Vec<Id> = need(args, "ids")?;
-        let options = MatchOptions { ratio: arg(args, "ratio")?, as_linked: arg::<bool>(args, "keep_pairs")?.unwrap_or(false) };
+        let mut options = MatchOptions { ratio: arg(args, "ratio")?, as_linked: arg::<bool>(args, "keep_pairs")?.unwrap_or(false), change: None };
+        options.change = match arg::<String>(args, "change")?.as_deref() {
+            None => None,
+            Some("best") => self.doc.suggest_changes(&ids, &options)?.first().copied(),
+            Some(name) => Some(Change::ALL.into_iter().find(|c| c.name() == name).ok_or_else(|| bad(format!("`{name}` is not a change; use best, {}", Change::ALL.map(Change::name).join(", "))))?),
+        };
         let dry = arg::<bool>(args, "dry_run")?.unwrap_or(false);
         let mut doc = self.doc.clone();
         let report = doc.match_gears(&ids, &options)?;
         // What cannot be built is not left behind.
-        for g in report.gears.iter().filter(|g| g.status == "matched") {
+        for g in report.gears.iter().filter(|g| g.changed()) {
             self.solid(doc.part(g.id).ok_or(KernelError::Empty)?)?;
         }
         let hits = new_collisions(&self.doc, &doc, &report, &|p| self.solid(p).ok());
@@ -203,6 +225,9 @@ impl Session {
                     v["was"] = teeth(t);
                 }
                 if g.status == "skipped" {
+                    if !g.could_become.is_empty() {
+                        v["could_become"] = json!(g.could_become);
+                    }
                     return v;
                 }
                 if let Some(t) = &g.new {
@@ -232,6 +257,46 @@ impl Session {
         if !dry {
             self.doc = doc;
         }
+        Ok(out)
+    }
+
+    fn mount_gears(&mut self, args: &Value) -> Result<Value> {
+        let ids: Vec<Id> = need(args, "gears")?;
+        if ids.is_empty() {
+            return Err(bad("`gears` is empty: name one gear of a train, or all that are to be mounted"));
+        }
+        let flag = |name: &str, usual: bool| arg::<bool>(args, name).map(|v| v.unwrap_or(usual));
+        let options = MountOptions {
+            pins: match arg::<String>(args, "pins")?.as_deref().unwrap_or("printed") {
+                "printed" => Pins::Printed,
+                "metal" => Pins::Metal,
+                other => return Err(bad(format!("`{other}` is not a kind of pin; use printed or metal"))),
+            },
+            board: arg(args, "board")?,
+            pin: arg(args, "pin_diameter")?,
+            caps: flag("caps", true)?,
+            thickness: arg(args, "thickness")?,
+            clearance: arg(args, "clearance")?,
+            other_side: flag("other_side", false)?,
+        };
+        // What fails half way leaves nothing behind.
+        let mut doc = self.doc.clone();
+        let report = doc.mount_gears(&ids, &options, &self.printer, self.fonts.as_ref())?;
+        let name = |id: Id| doc.part(id).map_or(String::new(), |p| p.name.clone());
+        let out = json!({
+            "base": report.base,
+            "mounted": report.gears.iter().filter(|g| g.mounted).count(),
+            "left_out": report.gears.iter().filter(|g| !g.mounted).count(),
+            "gears": report.gears.iter().map(|g| json!({
+                "id": g.id, "name": g.name, "mounted": g.mounted, "pin_diameter": round(g.pin_mm), "hole_diameter": round(g.hole_mm),
+                "notes": g.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
+                "codes": g.notes.iter().map(|n| json!([n.code, n.args])).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "parts": report.parts.iter().map(|id| json!({"id": id, "name": name(*id)})).collect::<Vec<_>>(),
+            "moved": report.moved.map(round),
+            "touching": report.touching.iter().map(|t| json!({"part": t.part, "name": name(t.part), "with": t.with, "with_name": name(t.with), "overlap_mm3": round(t.volume)})).collect::<Vec<_>>(),
+        });
+        self.doc = doc;
         Ok(out)
     }
 

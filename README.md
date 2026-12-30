@@ -34,7 +34,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Hold Alt while dragging a part or a handle to pull a copy off it; in Edit shape, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
 - Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
 - A right-click ring of eight named commands that keep their directions, so they can be picked without looking.
-- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name. Bearings, motors, servos, shafts, magnets and aluminium profiles stand in the design at their true size, cut their own seats and are counted as things to buy.
+- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name. Trays, stackable bins, jars, hooks, tool and battery holders, housings for gauges and displays and channels for light strips are ready to size, and hang on screws, keyholes or openGrid. Bearings, motors, servos, shafts, magnets and aluminium profiles stand in the design at their true size, cut their own seats and are counted as things to buy.
 - Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved like in Blender, Fusion or Bambu Studio.
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
@@ -66,7 +66,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
 - Spur, helical, herringbone, ring, rack, worm and bevel gears, with holes for round, D, hex, square and keyed shafts. Gear pairs are placed already meshed and linked.
 - Fits by name: choose press, snug, sliding or loose, and the gap follows your printer, nozzle and material. After a change of printer or material the Print panel lists what no longer fits and adjusts it, and a small test plate measures your own printer.
-- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. The load on the teeth of a train is worked out from the motor.
+- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle. The load on the teeth of a train is worked out from the motor.
+- Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
 - Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. A printability check runs on every part.
@@ -142,3 +143,5 @@ A test fails if `docs/API.md` no longer matches the program, or if a translation
 Copyright © 2026 Geekatplay Studio. Released under the [MIT License](LICENSE).
 
 The bundled Inter typeface is © The Inter Project Authors, under the SIL Open Font License 1.1 ([crates/app/assets/fonts/OFL.txt](crates/app/assets/fonts/OFL.txt)).
+
+The storage grids follow two open designs: openGrid by David D ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and Gridfinity by Zack Freedman (MIT). The list of proven designs holds facts and links only; the designs belong to their makers.

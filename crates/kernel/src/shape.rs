@@ -124,6 +124,9 @@ pub enum Shape {
     /// A free-form mesh whose points, edges and faces are edited directly.
     /// Any other part becomes one the first time it is edited that way.
     Mesh(crate::edit::EditMesh),
+    /// Another shape scaled, twisted or bent. Only inside a group: a part
+    /// keeps its own form beside its shape (see `form`).
+    Formed { base: Box<Shape>, fill: Fill, form: crate::form::Form },
     /// Several shapes combined. For `Subtract` the first child is the body
     /// and the rest are cut out of it.
     Group { op: BoolOp, children: Vec<Child> },
@@ -175,6 +178,7 @@ impl Shape {
             Shape::Device(_) => "device",
             Shape::FlexCup(_) => "flex-cup",
             Shape::Hull { .. } => "hull",
+            Shape::Formed { base, .. } => base.kind(),
             Shape::Group { .. } => "group",
         }
     }
@@ -260,6 +264,7 @@ impl Shape {
                 let device = crate::devices::find(id).ok_or_else(|| KernelError::InvalidDimension(format!("there is no device called `{id}` in the library")))?;
                 crate::devices::device_solid(device)?.0
             }
+            Shape::Formed { base, fill, form } => form.apply(&build(base, fill, fonts)?)?.0,
             Shape::Group { op, children } => {
                 let mut parts = Vec::with_capacity(children.len());
                 for c in children {
@@ -331,7 +336,7 @@ impl Shape {
 
     /// Whether a wall thickness means anything for this shape.
     pub fn supports_shell(&self) -> bool {
-        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Spring(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::FlexCup(_) | Shape::Group { .. })
+        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Spring(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::FlexCup(_) | Shape::Formed { .. } | Shape::Group { .. })
     }
 }
 

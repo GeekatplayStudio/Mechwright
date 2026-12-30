@@ -24,11 +24,13 @@ pub struct State {
     query: String,
     group: &'static str,
     picked: &'static str,
+    /// The designs that others made and printed.
+    pub proven: crate::proven::State,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { strength: Strength::default(), open: false, query: String::new(), group: GROUPS[0].1, picked: "" }
+        State { strength: Strength::default(), open: false, query: String::new(), group: GROUPS[0].1, picked: "", proven: crate::proven::State::default() }
     }
 }
 
@@ -50,7 +52,7 @@ pub struct Thing {
     pub make: Make,
 }
 
-pub const GROUPS: [(&str, &str); 12] = [
+pub const GROUPS: [(&str, &str); 14] = [
     (icon::GEAR, "library-gears"),
     (icon::NUT, "library-fasteners"),
     (icon::CPU, "library-boards"),
@@ -60,16 +62,21 @@ pub const GROUPS: [(&str, &str); 12] = [
     (icon::BICYCLE, "library-drives"),
     (icon::WAVE_SINE, "library-springs"),
     (icon::ARCHIVE, "library-containers"),
+    (icon::COAT_HANGER, "library-holders"),
+    (icon::WALL, "library-grids"),
     (icon::TOOLBOX, "library-components"),
     (icon::BRIDGE, "library-structure"),
     (icon::TEST_TUBE, "library-tests"),
 ];
 
+/// The part of the Library with real designs, and the command that opens it.
+pub const PROVEN: &str = "library-proven";
+
 const fn thing(group: &'static str, key: &'static str, icon: &'static str, make: Make) -> Thing {
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 69] = [
+pub const THINGS: [Thing; 93] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -115,6 +122,30 @@ pub const THINGS: [Thing; 69] = [
     thing("library-springs", "add-zigzag-spring", icon::WAVE_TRIANGLE, Make::Form("add_zigzag_spring")),
     thing("library-springs", "add-path-bar", icon::PATH, Make::Form("add_path_bar")),
     thing("library-containers", "add-box-lid", icon::ARCHIVE, Make::Form("add_box_with_lid")),
+    thing("library-containers", "add-tray", icon::TRAY, Make::Form("add_container")),
+    thing("library-containers", "add-stack-bin", icon::CARDS_THREE, Make::Form("add_container")),
+    thing("library-containers", "add-wall-bin", icon::BASKET, Make::Form("add_container")),
+    thing("library-containers", "add-slide-box", icon::DRESSER, Make::Form("add_container")),
+    thing("library-containers", "add-jar", icon::JAR, Make::Form("add_container")),
+    thing("library-containers", "add-sorter", icon::CHART_PIE_SLICE, Make::Form("add_container")),
+    thing("library-containers", "add-cup", icon::PINT_GLASS, Make::Form("add_container")),
+    thing("library-holders", "add-hook", icon::ANCHOR_SIMPLE, Make::Form("add_holder")),
+    thing("library-holders", "add-pegs", icon::HEADPHONES, Make::Form("add_holder")),
+    thing("library-holders", "add-tool-rack", icon::WRENCH, Make::Form("add_holder")),
+    thing("library-holders", "add-bit-holder", icon::GRID_NINE, Make::Form("add_holder")),
+    thing("library-holders", "add-battery-holder", icon::BATTERY_FULL, Make::Form("add_holder")),
+    thing("library-holders", "add-ring-holder", icon::FLASHLIGHT, Make::Form("add_holder")),
+    thing("library-holders", "add-tube-clip", icon::PIPE_WRENCH, Make::Form("add_holder")),
+    thing("library-holders", "add-cradle", icon::DEVICE_MOBILE, Make::Form("add_holder")),
+    thing("library-holders", "add-cable-comb", icon::PLUG, Make::Form("add_holder")),
+    thing("library-holders", "add-gauge-housing", icon::THERMOMETER_SIMPLE, Make::Form("add_holder")),
+    thing("library-holders", "add-display-housing", icon::MONITOR, Make::Form("add_holder")),
+    thing("library-holders", "add-spool", icon::YARN, Make::Form("add_holder")),
+    thing("library-holders", "add-light-channel", icon::LIGHTBULB, Make::Form("add_light_channel")),
+    thing("library-grids", "add-opengrid-board", icon::WALL, Make::Form("add_grid_board")),
+    thing("library-grids", "add-opengrid-snap", icon::LEGO, Make::Form("add_grid_snap")),
+    thing("library-grids", "add-gridfinity-plate", icon::TABLE, Make::Form("add_grid_board")),
+    thing("library-grids", "add-gridfinity-bin", icon::CARDHOLDER, Make::Form("add_grid_bin")),
     thing("library-components", "add-bearing", icon::RADIO_BUTTON, Make::Form("add_component")),
     thing("library-components", "add-linear-bearing", icon::PIPE, Make::Form("add_component")),
     thing("library-components", "add-stepper", icon::STEPS, Make::Form("add_component")),
@@ -160,7 +191,7 @@ pub fn open(app: &mut App, key: &'static str) {
     let lib = &mut app.library;
     lib.open = true;
     lib.query.clear();
-    lib.group = group_of(key).unwrap_or(GROUPS[0].1);
+    lib.group = if key == PROVEN { PROVEN } else { group_of(key).unwrap_or(GROUPS[0].1) };
     lib.picked = key;
 }
 
@@ -559,7 +590,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let mut choose = None;
     let room = ctx.content_rect();
     // At a large interface size the window is small: fewer tiles in a row.
-    let height = (room.height() - 170.0).clamp(200.0, 370.0);
+    let height = (room.height() - 170.0).clamp(200.0, 470.0);
     let wide = (room.width() - 270.0).clamp(210.0, 424.0);
     let columns = ((wide + 6.0) / 104.0).floor().max(2.0) as usize;
     egui::Window::new(format!("{}  {}", icon::BOOKS, tr("library-title")))
@@ -583,7 +614,10 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     // All groups are in sight at once, where there is room.
                     let seen = egui::Id::unique("library-group-seen");
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    for (glyph, group) in GROUPS {
+                    for (glyph, group) in GROUPS.into_iter().chain([(icon::SEAL_CHECK, PROVEN)]) {
+                        if group == PROVEN {
+                            ui.separator();
+                        }
                         let on = !searching && app.library.group == group;
                         let row = egui::Button::selectable(on, format!("{glyph}   {}", tr(group))).truncate().min_size(egui::Vec2::new(164.0, 28.0));
                         let row = ui.add(row);
@@ -602,6 +636,10 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                 ui.vertical(|ui| {
                     ui.set_width(wide);
                     let query = app.library.query.clone();
+                    if !searching && app.library.group == PROVEN {
+                        choose = crate::proven::page(app, ui, height).map(|key| (key, None));
+                        return;
+                    }
                     let shown: Vec<&'static Thing> = THINGS.iter().filter(|t| if searching { matches(t, &query) } else { t.group == app.library.group }).collect();
                     // A board is searched for by its own name as well.
                     let boards: Vec<_> = if searching { devices::search(&query).into_iter().filter(|d| is_board(d)).collect() } else { Vec::new() };
@@ -630,7 +668,14 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                                 choose = Some(("add-device", Some(board.id.clone())));
                             }
                         }
-                        if shown.is_empty() && boards.is_empty() && parts.is_empty() {
+                        // Designs of others come last: they are to look at.
+                        let designs = if searching { gp_kernel::examples::search(&query) } else { Vec::new() };
+                        if let Some(name) = crate::proven::found(ui, &skin, &designs) {
+                            app.library.query.clear();
+                            app.library.group = PROVEN;
+                            app.library.proven.show(name);
+                        }
+                        if shown.is_empty() && boards.is_empty() && parts.is_empty() && designs.is_empty() {
                             ui.label(RichText::new(tr("cmd-none")).weak());
                         }
                         crate::access::follow(ui);

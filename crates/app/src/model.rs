@@ -8,7 +8,6 @@ use std::sync::Arc;
 use eframe::egui::Color32;
 use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::scene::{Clash, Document, Id, Part, find_clashes};
-use gp_kernel::shape::build;
 use gp_kernel::text::FontProvider;
 use gp_kernel::{MeshReport, Solid, TriMesh};
 
@@ -73,11 +72,11 @@ impl Preview {
     /// be built.
     pub fn between(before: &Document, after: &Document, fonts: &dyn FontProvider) -> Result<Preview, String> {
         static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let same = |p: &Part| before.part(p.id).is_some_and(|old| old.shape == p.shape && old.fill == p.fill && old.color == p.color && before.pose(old) == after.pose(p));
+        let same = |p: &Part| before.part(p.id).is_some_and(|old| old.shape == p.shape && old.fill == p.fill && old.form == p.form && old.color == p.color && before.pose(old) == after.pose(p));
         let (mut tris, mut edges) = (Vec::new(), Vec::new());
         let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
         for part in after.parts.iter().filter(|p| p.visible && !same(p)) {
-            let mesh = build(&part.shape, &part.fill, fonts).map_err(|e| e.to_string())?.mesh();
+            let mesh = part.solid(fonts).map_err(|e| e.to_string())?.mesh();
             let pose = after.pose(part);
             let mut color = rgba(Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
             color[3] = 0.5;
@@ -172,11 +171,11 @@ impl Scene {
     pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
         self.built.retain(|id, _| doc.part(*id).is_some());
         for part in &doc.parts {
-            let key = hash_of(&(&part.shape, &part.fill));
+            let key = hash_of(&(&part.shape, &part.fill, &part.form));
             if self.built.get(&part.id).is_some_and(|b| b.key == key) {
                 continue;
             }
-            let solid = build(&part.shape, &part.fill, fonts).map_err(|e| e.to_string());
+            let solid = part.solid(fonts).map_err(|e| e.to_string());
             let mesh = solid.as_ref().map(Solid::mesh).unwrap_or_default();
             let edges = mesh.feature_edges(28.0);
             let report = mesh.report();

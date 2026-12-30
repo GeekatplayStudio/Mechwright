@@ -34,7 +34,8 @@ pub enum GearKind {
     /// Screw-like driver; `teeth` is the number of starts, `length` along Z.
     /// Right-handed unless `left_hand` is set.
     Worm { diameter_factor: f64, length: f64 },
-    /// Straight bevel for 90° shafts, meshing with a gear of `mate_teeth`.
+    /// Straight bevel, meshing with a gear of `mate_teeth` on a shaft at
+    /// `axes_deg` to its own, 90° unless set.
     /// The cone tip is above the gear, on its axis.
     Bevel { mate_teeth: u32 },
     /// Teeth on the inside. `rim` is the material outside them. Gears with
@@ -77,6 +78,18 @@ pub struct GearSpec {
     /// Slope of a rack's teeth, to run with a helical gear.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub slant_deg: f64,
+    /// For a bevel gear: the angle between its shaft and that of the gear it
+    /// runs with.
+    #[serde(default = "square", skip_serializing_if = "is_square")]
+    pub axes_deg: f64,
+}
+
+fn square() -> f64 {
+    90.0
+}
+
+fn is_square(v: &f64) -> bool {
+    *v == 90.0
 }
 
 fn is_solid(w: &Web) -> bool {
@@ -104,6 +117,7 @@ impl Default for GearSpec {
             shift: None,
             left_hand: false,
             slant_deg: 0.0,
+            axes_deg: 90.0,
         }
     }
 }
@@ -544,10 +558,16 @@ impl GearSpec {
             }
             GearKind::Bevel { .. } => {
                 let b = self.bevel()?;
-                let cs = self.with_bore(CrossSection::new(vec![ccw(b.outline(self))]), b.height * b.root.tan() * b.shrink());
+                let cs = CrossSection::new(vec![ccw(b.outline(self))]);
                 let s = b.shrink();
                 let top = b.face * b.delta.cos();
-                let body = Manifold::extrude(&cs.to_polygons(), top, 0, 0.0, Vec2::new(s, s));
+                let mut body = Manifold::extrude(&cs.to_polygons(), top, 0, 0.0, Vec2::new(s, s));
+                // The hole does not get smaller with the teeth.
+                if self.bore > 0.0 && !self.is_dressed() {
+                    let hole = CrossSection::square_vec2(Vec2::new(4.0 * b.height, 4.0 * b.height), true);
+                    let hole = hole.difference(&self.with_bore(hole.clone(), b.height * b.root.tan() * s));
+                    body = body.difference(&Manifold::extrude(&hole.to_polygons(), top + 2.0, 0, 0.0, one).translate(Vec3::new(0.0, 0.0, -1.0)));
+                }
                 // The hub is on the wide side, away from the other gear. It
                 // hangs below Z = 0, so that the teeth stay where they were.
                 self.dressed(body, top, b.height * b.root.tan() * s, true)
@@ -668,8 +688,12 @@ impl GearSpec {
         let GearKind::Bevel { mate_teeth } = self.kind else { return bad("this is not a bevel gear") };
         let (z, mate) = (self.teeth as f64, f64::from(mate_teeth.max(4)));
         let m = self.module;
-        let delta = (z / mate).atan();
-        let cone = m * z.hypot(mate) / 2.0;
+        if !(10.0..=170.0).contains(&self.axes_deg) {
+            return bad("the shafts of two bevel gears must stand at 10 to 170 degrees to each other");
+        }
+        let (sin, cos) = self.axes_deg.to_radians().sin_cos();
+        let delta = sin.atan2(mate / z + cos);
+        let cone = m * z / (2.0 * delta.sin());
         let mut b = Bevel {
             delta,
             cone,
@@ -679,7 +703,11 @@ impl GearSpec {
             tip: delta + (m / cone).atan(),
         };
         if b.tip > 80f64.to_radians() {
-            return bad("one of the two bevel gears is far larger than the other: keep the ratio under about 4");
+            return bad(if self.axes_deg > 90.0 {
+                "this bevel gear would be nearly flat: use a smaller angle between the shafts or more equal tooth counts"
+            } else {
+                "one of the two bevel gears is far larger than the other: keep the ratio under about 4"
+            });
         }
         while PI / z - b.space(self, b.tip) < 0.05 * m / cone && b.tip > delta {
             b.tip -= 0.02 * m / cone;

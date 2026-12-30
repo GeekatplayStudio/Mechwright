@@ -177,6 +177,7 @@ const ACTIONS: &[Action] = &[
     toggle_of("window-side-panel", |a| a.settings.show_right_panel, |a, _| a.settings.show_right_panel ^= true),
     toggle_of("window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
     act(icon::BOOKS, "library-open", Some((NONE, Key::G)), |a, _| crate::library::toggle(a)),
+    act(icon::SEAL_CHECK, "library-proven", None, |a, _| crate::library::open(a, crate::library::PROVEN)),
     act(icon::PENCIL_SIMPLE, "mode-edit", Some((NONE, Key::E)), |a, _| a.toggle_mode()),
     act(icon::UNITE, "bool-union", Some((CMD, Key::U)), |a, _| a.combine(BoolOp::Add)),
     act(icon::SUBTRACT, "bool-subtract", Some((CMD_SHIFT, Key::X)), |a, _| a.combine(BoolOp::Subtract)),
@@ -220,6 +221,7 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("modify-cut-plane", "cut_plane", icon::KNIFE),
     ("modify-cut-clearance", "cut_with_clearance", icon::STAMP),
     ("modify-cut-seat", "cut_seat", icon::SQUARE_HALF_BOTTOM),
+    ("modify-mount-gears", "mount_gears", icon::TREE_STRUCTURE),
     ("modify-gear-load", "gear_train_info", icon::BARBELL),
     ("joint-ball", "add_ball_joint", icon::BASEBALL),
     ("joint-link", "link_joints", icon::LINK),
@@ -235,9 +237,11 @@ const FORMS: &[(&str, &str, &str)] = &[
 /// Commands of the API that the window does in its own way: the command and
 /// the home of what does it here. Their raw forms are marked Advanced.
 const COVERED: &[(&str, &str)] = &[
+    ("list_examples", "library-proven"),
     ("list_parts", "window-side-panel"),
     ("get_part", "window-side-panel"),
     ("update_part", "window-side-panel"),
+    ("form_part", "window-side-panel"),
     ("set_material", "window-side-panel"),
     ("list_materials", "print-material"),
     ("fit_report", "file-print"),
@@ -432,6 +436,7 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "joint-link" => (app.doc.joints.len() < 2, "why-two-joints"),
         "joint-unlink" => (app.doc.links.is_empty(), "why-no-links"),
         "modify-match-gears" => (crate::gear_match::chosen(app).len() < 2, "why-select-gears"),
+        "modify-mount-gears" => (!app.doc.parts.iter().any(|p| matches!(p.shape, Shape::Gear(_))), "why-no-gear"),
         "modify-gear-load" => (gp_kernel::gear_train::pairs(&app.doc).is_empty(), "why-no-train"),
         "add-cam-follower" => (app.doc.joints.is_empty(), "why-no-cam"),
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),

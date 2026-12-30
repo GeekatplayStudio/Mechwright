@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use egui_phosphor::regular as icon;
-use gp_kernel::gear_train::{self, MatchOptions};
+use gp_kernel::gear_train::{self, Change, MatchOptions};
 use gp_kernel::gears::GearKind;
 use gp_kernel::glam::DVec3;
 use gp_kernel::scene::{Document, Id};
@@ -21,15 +21,30 @@ use crate::skin::Skin;
 pub const KEY: &str = "modify-match-gears";
 /// The command that works out what a motor does to a train.
 pub const LOAD: &str = "modify-gear-load";
+/// The command that puts gears on pins.
+pub const MOUNT: &str = "modify-mount-gears";
 
 /// What is chosen in the form. The gears themselves are those selected, in
 /// the order they were clicked, so Ctrl and a click add one.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct Match {
     /// For two gears: turns of the first for one of the second.
     pub ratio: Option<f64>,
     /// A train that ran before keeps who drives whom.
     pub again: bool,
+    /// What becomes of gears whose teeth do not suit the way they stand.
+    pub change: Option<Change>,
+    /// The question what to do with such gears, while it is on the screen.
+    ask: Option<Question>,
+    /// It has been put: a no stays a no while the form is open.
+    asked: bool,
+}
+
+#[derive(Clone)]
+struct Question {
+    /// The gears that cannot run, and why, as sentences.
+    why: Vec<String>,
+    ways: Vec<Change>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -37,6 +52,7 @@ pub struct Order {
     pub ids: Vec<Id>,
     pub ratio: Option<f64>,
     pub again: bool,
+    pub change: Option<Change>,
 }
 
 fn is_gear(shape: &Shape) -> bool {
@@ -74,7 +90,7 @@ fn order_again(doc: &Document, id: Id) -> Vec<Id> {
     let usual = gear_train::train_of(doc, id);
     let spec = |doc: &Document| doc.part(id).map(|p| p.shape.clone());
     let mut copy = doc.clone();
-    let kept = copy.match_gears(&usual, &MatchOptions { ratio: None, as_linked: true }).is_ok_and(|r| r.gears.iter().all(|g| g.id != id || g.status != "skipped")) && spec(&copy) == spec(doc);
+    let kept = copy.match_gears(&usual, &MatchOptions { as_linked: true, ..Default::default() }).is_ok_and(|r| r.gears.iter().all(|g| g.id != id || g.status != "skipped")) && spec(&copy) == spec(doc);
     if kept {
         return usual;
     }
@@ -110,18 +126,20 @@ pub fn wrong(app: &App, answer: Option<&Value>) -> Option<(&'static str, String)
 
 pub fn order(app: &App, m: &Match) -> Order {
     let ids = chosen(app);
-    Order { ratio: m.ratio.filter(|_| ids.len() == 2), again: m.again, ids }
+    Order { ratio: m.ratio.filter(|_| ids.len() == 2), again: m.again, change: m.change, ids }
 }
 
 /// Do it on a project, and tell what was done.
 pub fn perform(o: &Order, doc: &mut Document, fonts: &dyn gp_kernel::text::FontProvider) -> Result<Value, String> {
     let before = doc.clone();
-    let report = doc.match_gears(&o.ids, &MatchOptions { ratio: o.ratio, as_linked: o.again }).map_err(|e| e.to_string())?;
-    let build = |p: &gp_kernel::scene::Part| gp_kernel::shape::build(&p.shape, &p.fill, fonts).ok();
+    let report = doc.match_gears(&o.ids, &MatchOptions { ratio: o.ratio, as_linked: o.again, change: o.change }).map_err(|e| e.to_string())?;
+    let build = |p: &gp_kernel::scene::Part| p.solid(fonts).ok();
     let hits = gp_kernel::api::new_collisions(&before, doc, &report, &build);
     let at: Vec<Value> = o.ids.iter().map(|id| json!(middle(doc, *id).map(|p| p.to_array()))).collect();
     let hits: Vec<Value> = hits.iter().map(|h| json!([h.gear, h.other])).collect();
-    Ok(json!({"report": report, "hits": hits, "at": at}))
+    let options = MatchOptions { ratio: o.ratio, as_linked: o.again, change: None };
+    let ways = if o.change.is_none() { before.suggest_changes(&o.ids, &options).unwrap_or_default() } else { Vec::new() };
+    Ok(json!({"report": report, "hits": hits, "at": at, "ids": o.ids, "ways": ways.iter().map(|w| w.name()).collect::<Vec<_>>()}))
 }
 
 /// The middle of a gear's teeth, on its axis.
@@ -151,7 +169,7 @@ fn say(g: &Value, main_is_rack: bool, number: &dyn Fn(u64) -> usize) -> (Vec<Str
     let (old, new) = (&g["old"], &g["new"]);
     let status = g["status"].as_str().unwrap_or("");
     if status == "main" {
-        plain.push(format!("{}. {}", of(old), tr("match-stays")));
+        plain.push(if old == new { format!("{}. {}", of(old), tr("match-stays")) } else { format!("{} → {}", of(old), of(new)) });
     } else if status == "matched" {
         plain.push(if old == new { trf("match-same-teeth", &[&of(old)]) } else { format!("{} → {}", of(old), of(new)) });
         let how = if new["kind"] == "ring" { "around" } else { g["situation"].as_str().unwrap_or("outside") };
@@ -216,8 +234,60 @@ pub fn marks(app: &App, painter: &egui::Painter, cam: &crate::camera::Camera, re
     }
 }
 
+/// The changes an answer says would let the gears run that are left out,
+/// and why they cannot as they are.
+fn question(answer: &Value, number: &dyn Fn(u64) -> usize) -> Option<Question> {
+    let named = answer["ways"].as_array()?.iter().filter_map(Value::as_str);
+    let ways: Vec<Change> = named.filter_map(|w| Change::ALL.into_iter().find(|c| c.name() == w)).collect();
+    let left = answer["report"]["gears"].as_array()?.iter().filter(|g| g["could_become"].as_array().is_some_and(|w| !w.is_empty()));
+    let why: Vec<String> = left.filter_map(|g| Some(trf("match-gear-why", &[&number(g["id"].as_u64()?), &say(g, false, number).1.first()?]))).collect();
+    (!ways.is_empty()).then_some(Question { why, ways })
+}
+
+/// Asks whether the teeth may be changed to suit how the gears stand. The
+/// views show the choice that is ticked. True when it is to be done.
+fn ask(app: &App, ctx: &egui::Context, m: &mut Match, answer: Option<&Value>) -> bool {
+    let Some(q) = m.ask.clone() else { return false };
+    let skin = &app.skin;
+    let (mut yes, mut no) = (false, false);
+    // At the side: the gears in the middle of the view stay in sight.
+    let id = egui::Id::unique("gear-change");
+    let area = egui::Modal::default_area(id).anchor(Align2::LEFT_CENTER, Vec2::new(skin.sized(96.0), 0.0));
+    let shown = egui::Modal::new(id).area(area).backdrop_color(egui::Color32::TRANSPARENT).frame(skin.window()).show(ctx, |ui| {
+        ui.set_width(330.0f32.min(ui.ctx().content_rect().width() - 60.0));
+        ui.label(crate::fonts::strong(tr("match-ask"), skin.sized(15.0)));
+        ui.add_space(4.0);
+        for line in q.why.iter().take(4) {
+            ui.add(egui::Label::new(RichText::new(format!("{}  {line}", icon::WARNING)).color(skin.warning)).wrap());
+        }
+        ui.add_space(8.0);
+        ui.label(tr("match-ask-how"));
+        ui.add_space(4.0);
+        for (i, way) in q.ways.iter().enumerate() {
+            let name = tr(&format!("match-to-{}", way.name()));
+            let name = if i == 0 && q.ways.len() > 1 { format!("{name}  ({})", tr("match-best")) } else { name };
+            ui.radio_value(&mut m.change, Some(*way), RichText::new(name).strong());
+            ui.indent(("about", i), |ui| ui.add(egui::Label::new(RichText::new(tr(&format!("match-to-{}-about", way.name()))).small().color(skin.muted)).wrap()));
+            ui.add_space(3.0);
+        }
+        ui.add_space(12.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            yes = ui.add_enabled_ui(answer.is_some(), |ui| crate::ui::primary_button(ui, skin, &tr("match-ask-yes"))).inner.clicked();
+            no = ui.button(tr("match-ask-no")).clicked();
+        });
+    });
+    if yes {
+        m.ask = None;
+    } else if no || shown.should_close() {
+        (m.ask, m.change) = (None, None);
+    }
+    yes
+}
+
 /// The form: the gears in order, what each will become, and what is wrong.
-pub fn show(app: &mut App, ui: &mut Ui, m: &mut Match, answer: Option<&Value>) {
+/// True when the question about other teeth has been answered with yes: then
+/// it is to be done at once.
+pub fn show(app: &mut App, ui: &mut Ui, m: &mut Match, answer: Option<&Value>) -> bool {
     let skin = app.skin.clone();
     let ids = chosen(app);
     ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CURSOR_CLICK, tr("match-how"))).weak().small()).wrap());
@@ -240,6 +310,11 @@ pub fn show(app: &mut App, ui: &mut Ui, m: &mut Match, answer: Option<&Value>) {
     let gears = answer.map(|a| &a["report"]["gears"]);
     let main_is_rack = ids.first().and_then(|id| app.doc.part(*id)).is_some_and(|p| matches!(&p.shape, Shape::Gear(g) if g.kind == GearKind::Rack));
     let number = |id: u64| ids.iter().position(|i| *i == id).map_or(0, |i| i + 1);
+    // The answer shown may still be that to other gears.
+    let fresh = answer.filter(|a| serde_json::from_value::<Vec<Id>>(a["ids"].clone()).is_ok_and(|was| was == ids));
+    let could = fresh.filter(|_| m.ask.is_none() && m.change.is_none()).and_then(|a| question(a, &number));
+    let mut put = could.is_some() && !m.asked;
+    let yes = ask(app, ui.ctx(), m, fresh);
     let mut lead = None;
     let mut out = None;
     for (i, id) in ids.iter().enumerate() {
@@ -292,6 +367,13 @@ pub fn show(app: &mut App, ui: &mut Ui, m: &mut Match, answer: Option<&Value>) {
             warn(trf("match-hits", &[&number(h[0].as_u64().unwrap_or(0)), &name]));
         }
     }
+    if could.is_some() && ui.button(format!("{}  {}", icon::GEAR_FINE, tr("match-change"))).on_hover_text(tr("match-change-hint")).clicked() {
+        put = true;
+    }
+    if let (true, Some(q)) = (put, could) {
+        m.change = q.ways.first().copied();
+        (m.ask, m.asked) = (Some(q), true);
+    }
     if let Some(id) = lead {
         let i = app.selection.iter().position(|s| *s == id).unwrap_or(0);
         app.selection.remove(i);
@@ -300,6 +382,7 @@ pub fn show(app: &mut App, ui: &mut Ui, m: &mut Match, answer: Option<&Value>) {
     if let Some(id) = out {
         app.selection.retain(|s| *s != id);
     }
+    yes
 }
 
 /// What was said about the selected gear, kept until the project changes.
@@ -365,6 +448,15 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
     } else if ui.button(format!("{}  {}", icon::BARBELL, tr(LOAD))).on_hover_text(tr("modify-gear-load-about")).clicked() {
         crate::forms::open(app, LOAD);
     }
+    if !app.gears.broken {
+        mount_button(app, ui);
+    }
+}
+
+fn mount_button(app: &mut App, ui: &mut Ui) {
+    if !app.form.as_ref().is_some_and(|f| f.key == MOUNT) && ui.button(format!("{}  {}", icon::TREE_STRUCTURE, tr(MOUNT))).on_hover_text(tr("modify-mount-gears-about")).clicked() {
+        crate::forms::open(app, MOUNT);
+    }
 }
 
 /// With only gears selected: the way to match them.
@@ -376,6 +468,7 @@ pub fn button(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     if ui.button(format!("{}  {}", icon::HANDSHAKE, tr(KEY))).on_hover_text(tr("modify-match-gears-about")).clicked() {
         open(app);
     }
+    mount_button(app, ui);
 }
 
 #[cfg(test)]
@@ -473,14 +566,50 @@ mod tests {
     }
 
     #[test]
+    fn a_tilted_gear_is_asked_about_and_changed_on_a_yes() {
+        let (mut app, ctx) = crate::command::tests::app("tilted");
+        let a = gear(&mut app, json!({"module": 2, "teeth": 30, "thickness": 8, "rotation": [55, 0, 0]}));
+        let b = gear(&mut app, json!({"module": 2, "teeth": 20, "thickness": 8, "position": [50.5, 0, 0]}));
+        app.end_frame(&ctx);
+        let before = app.doc.clone();
+        app.selection = vec![a, b];
+        open(&mut app);
+        settle(&mut app);
+        let answer = app.form.as_ref().unwrap().answer(&app).unwrap().clone();
+        let q = question(&answer, &|id| if id == a { 1 } else { 2 }).unwrap();
+        assert_eq!(q.ways[0], Change::Crossed);
+        assert!(q.why[0].contains("55") && q.why[0].contains('2'), "{:?}", q.why);
+        assert!(wrong(&app, Some(&answer)).is_some(), "without a change there is nothing to do");
+        crate::forms::set(&mut app, "change", "crossed");
+        settle(&mut app);
+        crate::forms::apply(&mut app);
+        assert_eq!((spec(&app, a).kind_name(), spec(&app, b).kind_name()), ("helical", "helical"));
+        assert!(!look(&app.doc, b).1);
+        app.end_frame(&ctx);
+        app.undo();
+        assert_eq!(app.doc, before, "one step back");
+        // Gears that suit each other raise no question.
+        let c = gear(&mut app, json!({"module": 1, "teeth": 40, "thickness": 8, "position": [91, 0, 0]}));
+        app.selection = vec![b, c];
+        open(&mut app);
+        settle(&mut app);
+        assert!(question(app.form.as_ref().unwrap().answer(&app).unwrap(), &|_| 1).is_none());
+    }
+
+    #[test]
     fn every_note_and_place_has_words() {
         for lang in ["en", "ru"] {
-            for key in gear_train::note_codes().map(|n| format!("match-note-{}", n.0)).chain(["outside", "inside", "around", "shaft", "worm", "bevel", "rack"].map(|k| format!("match-{k}"))) {
+            for key in gear_train::note_codes().map(|n| format!("match-note-{}", n.0)).chain(["outside", "inside", "around", "shaft", "worm", "bevel", "rack", "crossed"].map(|k| format!("match-{k}"))).chain(Change::ALL.iter().flat_map(|c| [format!("match-to-{}", c.name()), format!("match-to-{}-about", c.name())])) {
                 assert_ne!(crate::i18n::tr_in(lang, &key), key);
             }
         }
         for (code, text) in gear_train::note_codes() {
             assert_eq!(crate::i18n::tr_in("en", &format!("match-note-{code}")), text);
+        }
+        for (code, text) in gp_kernel::gear_mount::note_codes() {
+            let key = format!("mount-note-{code}");
+            assert_eq!(crate::i18n::tr_in("en", &key), text);
+            assert_ne!(crate::i18n::tr_in("ru", &key), key);
         }
     }
 }

@@ -139,8 +139,7 @@ impl Session {
         }
         let local = after.transformed(&pose.inverse());
         if let Some(part) = self.doc.part_mut(body) {
-            part.shape = Shape::from_solid(&local);
-            part.fill = Fill::Solid;
+            part.become_solid(&local);
         }
         Ok(removed)
     }
@@ -347,8 +346,7 @@ impl Session {
         let back = pose.inverse();
         let (a, b) = (front.transformed(&back), behind.transformed(&back));
         if let Some(part) = self.doc.part_mut(id) {
-            part.shape = Shape::from_solid(&b);
-            part.fill = Fill::Solid;
+            part.become_solid(&b);
         }
         let new = self.doc.add(Shape::from_solid(&a), Fill::Solid, source.transform);
         let jointed = self.doc.joints.iter().any(|j| j.part == id);

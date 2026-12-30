@@ -416,8 +416,7 @@ impl Session {
         let (after, cells) = structure::pattern(&before, &p)?;
         let lighter = 100.0 * (1.0 - after.volume() / before.volume());
         if let Some(part) = self.doc.part_mut(body) {
-            part.shape = Shape::from_solid(&after);
-            part.fill = Fill::Solid;
+            part.become_solid(&after);
         }
         Ok(json!({"body": body, "openings": cells, "lighter_percent": round(lighter)}))
     }
@@ -594,8 +593,7 @@ impl Session {
         }
         let local = after.transformed(&pose.inverse());
         if let Some(part) = self.doc.part_mut(body) {
-            part.shape = Shape::from_solid(&local);
-            part.fill = Fill::Solid;
+            part.become_solid(&local);
         }
         Ok(json!({"body": body, "added_mm3": round(after.volume() - before.volume())}))
     }

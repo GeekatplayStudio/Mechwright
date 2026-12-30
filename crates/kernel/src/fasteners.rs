@@ -416,6 +416,21 @@ fn internal_thread(
     Helix { pitch: p, r_minor, r_major, z0, z1, segments, internal: true, limit: &limit }.build()
 }
 
+/// A coarse thread with 45 degree flanks for the necks of jars, between z0
+/// and z1, with a lead-in at the top of the thread and at both mouths of the
+/// cutter. It is `pitch` * 0.3125 deep.
+pub(crate) fn jar_thread(pitch: f64, r_major: f64, z0: f64, z1: f64, internal: bool) -> Result<Solid> {
+    let r_minor = r_major - 0.3125 * pitch;
+    let segments = 96;
+    if internal {
+        let limit = |z: f64| (r_major + 0.3 - (z - z0)).max(r_minor);
+        Helix { pitch, r_minor, r_major, z0, z1, segments, internal, limit: &limit }.build()
+    } else {
+        let limit = |z: f64| r_minor - 0.3 + (z1 - z);
+        Helix { pitch, r_minor, r_major, z0, z1, segments, internal, limit: &limit }.build()
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Small building blocks
 // ---------------------------------------------------------------------------

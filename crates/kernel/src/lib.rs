@@ -7,19 +7,25 @@
 
 pub mod api;
 pub mod components;
+pub mod containers;
 pub mod devices;
 pub mod drives;
 pub mod edit;
+pub mod examples;
 pub mod export;
 pub mod extras;
 pub mod linkage;
 pub mod fasteners;
 pub mod fea;
 pub mod gear_loads;
+pub mod gear_mount;
 pub mod gear_train;
+pub mod form;
 pub mod fits;
 pub mod gears;
 pub mod gif;
+pub mod grids;
+pub mod holders;
 pub mod import;
 pub mod materials;
 pub mod mechanisms;

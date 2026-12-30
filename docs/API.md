@@ -122,6 +122,14 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_gusset`](#add_gusset) | yes | Add gussets that stiffen the inner corner where two faces meet |
 | [`add_truss_plate`](#add_truss_plate) | yes | Add a flat frame filled with triangles: stiff in its plane for little material |
 | [`cut_pattern`](#cut_pattern) | yes | Hollow out a flat plate with a pattern of openings to save weight |
+| [`add_container`](#add_container) | yes | Add a container to print: a tray, bin, jar or box, with compartments, a lid, and a back that hangs on a wall |
+| [`add_holder`](#add_holder) | yes | Add something that holds tools, cables, lamps, batteries, gauges or devices, on a wall or on a table |
+| [`add_light_channel`](#add_light_channel) | yes | Add a channel for a stick-on light strip, with a cover that slides in and spreads the light |
+| [`add_grid_board`](#add_grid_board) | yes | Add a board of an open storage grid: an openGrid wall board (28 mm tiles; full 6.8 mm or lite 4 mm thick), or a Gridfinity base plate (42 mm cells) |
+| [`add_grid_snap`](#add_grid_snap) | yes | Add snaps for an openGrid board, full or lite |
+| [`add_grid_bin`](#add_grid_bin) | yes | Add a Gridfinity bin that stands in a 42 mm base plate and on other bins |
+| [`list_examples`](#list_examples) | no | Search real designs that have been printed and work: clocks, watches, cars, engines, robots, gearboxes, tools, locks, instruments and storage systems |
+| [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
 | [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
 | [`add_cycloidal_drive`](#add_cycloidal_drive) | yes | Add a cycloidal reducer: an eccentric shaft presses one or two lobed discs round inside a ring of pins, and pins through holes in the discs turn the output, slowly and the other way |
@@ -147,6 +155,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`tolerance_stack`](#tolerance_stack) | no | Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square) |
 | [`export_parts_list`](#export_parts_list) | yes | Write the parts list with its costs as a table for spreadsheets (CSV) |
 | [`match_gears`](#match_gears) | yes | Make gears work together |
+| [`mount_gears`](#mount_gears) | yes | Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on |
 | [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
@@ -373,7 +382,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
-| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
+| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
@@ -393,6 +402,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -409,7 +419,7 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
-| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
+| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
@@ -427,6 +437,7 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 | `pressure_angle` | number |  | Degrees. Default 20. |
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -443,7 +454,7 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
-| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with at 90 degrees. Default: same as `teeth`. |
+| `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
@@ -459,6 +470,7 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 | `pressure_angle` | number |  | Degrees. Default 20. |
 | `rim` | number |  | For a ring: material outside its teeth, mm. Default 4. |
 | `shaft` | string |  | Outline of the shaft hole. Default round. |
+| `shaft_angle` | number |  | For a bevel gear: degrees between its shaft and that of the gear it meshes with, 10 to 170. Default 90. |
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
@@ -1674,6 +1686,157 @@ Hollow out a flat plate with a pattern of openings to save weight. Its edges, it
 | `pattern` | string |  | isogrid (default): triangles, the stiffest. hexagon: honeycomb. |
 | `rib` | number |  | Material left between two openings, mm. Default 2. |
 
+## `add_container`
+
+Add a container to print: a tray, bin, jar or box, with compartments, a lid, and a back that hangs on a wall. The lid lies beside it as it prints.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space around the lid or the foot, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `columns` | integer |  | Compartments side by side; slices of a round one. Default 1. |
+| `depth` | number |  | Rectangle: outside depth without a wall mount, mm. Default 60. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `front` | number |  | Rectangle: height of a lowered front, mm; 0 for a full one. Default 0. |
+| `height` | number |  | Outside height without the lid, mm. Default 40. |
+| `label` | boolean |  | Rectangle: a tab at the back for a label. Default false. |
+| `lid` | string |  | none (default), cap (a rim inside the walls), screw (round ones) or slide (rectangular ones). |
+| `mount` | string |  | How it is held: none (default), screws (two countersunk holes), keyhole (hangs on screw heads), or opengrid (Multiconnect slots 28 mm apart; they slide onto the snaps of add_grid_snap). |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `radius` | number |  | Rectangle: rounding of the corners, mm. Default 3, or what a narrow one has room for. |
+| `rows` | integer |  | Rectangle: compartments one behind the other. Default 1. |
+| `scoop` | boolean |  | Rectangle: a slope inside the front, to sweep small things out. Default false. |
+| `shape` | string |  | rectangle (default), round or hexagon. |
+| `stack` | boolean |  | A foot that stands in the top of the same container below. Default false. |
+| `wall` | number |  | Thickness of walls and floor, mm. Default 1.6. |
+| `width` | number |  | Outside width; the diameter of a round one, flat to flat of a hexagon, mm. Default 80. |
+
+## `add_holder`
+
+Add something that holds tools, cables, lamps, batteries, gauges or devices, on a wall or on a table. The inputs that count depend on `kind`: hook (size, width, thickness), pegs (count, gap, reach, width, thickness, lip), rack: a shelf with holes (size, count, rows, thickness, slot, spacing), pockets: a block with holes that have a floor (size or cell, pocket, depth, count, rows, spacing), ring (size, height, wall, ledge, mouth), cradle: a pocket open at the top for a device (width, depth, height, wall, border, cable), housing: a box with an opening in its face for a gauge or display (size, or width and height; frame, depth, wall), spool: a bar with a rim for a roll (size, length, lip, bore).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `border` | number |  | Cradle: width of the frame around a window in the front, mm; 0 for a closed front. Default 0. |
+| `bore` | number |  | Spool: hole along the bar, mm; 0 for none. Default 8. |
+| `cable` | number |  | Cradle: width of an opening in the floor for a plug, mm; 0 for none. Default 0. |
+| `cell` | string |  | Pockets for batteries: aa, aaa, c, d or 18650, instead of `size` and `depth`. |
+| `clearance` | number |  | Space around what is held, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `count` | integer |  | How many side by side. Default 1; racks and pockets 5. |
+| `depth` | number |  | Depth of the pockets, of the device, or of the housing, mm. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `frame` | number |  | Housing: width of the face around the opening, mm. Default 6. |
+| `gap` | number |  | Pegs: space between them, mm. Default 20. |
+| `height` | number |  | Height of a ring, of the device, or of the opening, mm. |
+| `kind` | string | yes | hook, pegs, rack, pockets, ring, cradle, housing or spool. |
+| `ledge` | number |  | Ring: how far a ledge at the bottom reaches in, mm; 0 for an open ring. Default 0. |
+| `length` | number |  | Spool: length of the bar, mm. Default 70. |
+| `lip` | number |  | Raised tip of a peg, or the rim of a spool, mm. Default 6. |
+| `mount` | string |  | How it is held: none (default), screws (two countersunk holes), keyhole (hangs on screw heads), or opengrid (Multiconnect slots 28 mm apart; they slide onto the snaps of add_grid_snap). |
+| `mouth` | number |  | Ring: width of an opening at the front, mm; 0 for none. Default 0. |
+| `name` | string |  | Name shown in the parts list. |
+| `pocket` | string |  | Pockets: round (default) or hex, measured from flat to flat. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `reach` | number |  | Pegs: how far they stand out, mm. Default 40. |
+| `rows` | integer |  | How many rows. Default 1. |
+| `size` | number |  | Diameter of what is held, or the room inside a hook, mm. Default 20. |
+| `slot` | number |  | Rack: width of an opening from each hole to the front, mm; 0 for none. Default 0. |
+| `spacing` | number |  | Material between two holes, mm. Default 4; pockets 2. |
+| `thickness` | number |  | Of a hook, a peg or a shelf, mm. Default 6. |
+| `wall` | number |  | Walls of a ring, cradle or housing, mm. Default 2.4. |
+| `width` | number |  | Width of a hook, of each peg, of the device, or of the opening, mm. |
+
+## `add_light_channel`
+
+Add a channel for a stick-on light strip, with a cover that slides in and spreads the light. Print the cover in white or clear material.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space around the cover, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `kind` | string |  | flat (default), or corner: the light goes out at 45 degrees. |
+| `length` | number |  | Length of the piece, mm. Default 180. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screws` | boolean |  | Flat ones: countersunk holes for M3 screws in the floor. Default false. |
+| `strip` | number |  | Width of the strip, mm. Default 10. |
+
+## `add_grid_board`
+
+Add a board of an open storage grid: an openGrid wall board (28 mm tiles; full 6.8 mm or lite 4 mm thick), or a Gridfinity base plate (42 mm cells). openGrid is a design by David D, CC BY 4.0. Gridfinity is a design by Zack Freedman, MIT licence.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `columns` | integer |  | Tiles along X, 1 to 20. Default 6. |
+| `joiner` | boolean |  | openGrid: also the piece that joins two boards. Default false. |
+| `magnets` | boolean |  | Gridfinity: a floor with holes for magnets of 6 x 2 mm. Default false. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rows` | integer |  | Tiles along Y, 1 to 20. Default 6. |
+| `screws` | boolean |  | openGrid: holes for wall screws where tiles meet. Default true. |
+| `system` | string |  | opengrid (default), opengrid_lite or gridfinity. |
+
+## `add_grid_snap`
+
+Add snaps for an openGrid board, full or lite. With a head they carry the Multiconnect rail head that holders and containers with mount = opengrid slide onto.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `count` | integer |  | How many, 1 to 50. Default 1. |
+| `head` | boolean |  | With the head. Without it the snap is a plain plug. Default true. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+
+## `add_grid_bin`
+
+Add a Gridfinity bin that stands in a 42 mm base plate and on other bins. A design by Zack Freedman, MIT licence.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `across` | integer |  | Compartments along X. Default 1. |
+| `along` | integer |  | Compartments along Y. Default 1. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `columns` | integer |  | Cells along X. Default 2. |
+| `label` | boolean |  | A tab at the back for a label. Default false. |
+| `lip` | boolean |  | The edge the next bin stands in. Default true. |
+| `magnets` | boolean |  | Holes in the foot for magnets of 6 x 2 mm. Default false. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rows` | integer |  | Cells along Y. Default 1. |
+| `scoop` | boolean |  | A slope inside the front. Default false. |
+| `units` | integer |  | Height in units of 7 mm, without the lip. Default 6. |
+| `wall` | number |  | Thickness of the walls, mm. Default 1.2. |
+
+## `list_examples`
+
+Search real designs that have been printed and work: clocks, watches, cars, engines, robots, gearboxes, tools, locks, instruments and storage systems. Each has a link, its mechanisms, and what shows that it was printed. Look here before designing a machine. They are other people's designs: use them for ideas and keep to their licences. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `category` | string |  | Only this category, as given in the answer. |
+| `proof` | string |  | others: printed by somebody else than its maker. maker: the maker shows a working print. Default: both. |
+| `search` | string |  | Words to look for: clock, planetary, vise. |
+
+## `form_part`
+
+Scale, tilt, twist, bend, taper or squeeze a part, in its own axes. Only the inputs given are changed, each is the whole amount and not added to the last one, and all of it can be changed or taken away later: the shape keeps its own sizes. Twist, bend, taper, squeeze and tilt run from the bottom of the part to its top. Not for gears, screws, springs and bought parts.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bend` | [number, …] |  | Degrees it curls over towards X and towards Y, -340 to 340. |
+| `id` | integer | yes | Part id. |
+| `reset` | boolean |  | First take everything away that was done before. Default false. |
+| `scale` | [number, …] |  | Times larger along X, Y and Z, 0.01 to 100. [1, 1, 1] is the shape's own size. |
+| `squeeze` | number |  | How much wider the middle is, percent, -90 to 300: below 0 a waist, above 0 a bulge. |
+| `taper` | [number, …] |  | Size of the top against the bottom, across X and across Y, in percent: 100 is straight. |
+| `tilt` | [number, …] |  | Degrees it leans over towards X and towards Y, -75 to 75. The layers stay flat. |
+| `twist` | [number, …] |  | Degrees one end is turned against the other about X, Y and Z, -1440 to 1440. |
+
 ## `add_belt_drive`
 
 Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed. Works out the length of the belt in whole teeth, the exact distance of the shafts for it and how many teeth hold. The answer says which belt to buy.
@@ -2090,14 +2253,30 @@ Write the parts list with its costs as a table for spreadsheets (CSV).
 
 ## `match_gears`
 
-Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears meeting at a right angle, a rack. Gears that cannot be matched are left alone and the reason is given.
+Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears whose axes meet, crossed helical gears, a rack. Gears that cannot be matched are left alone, the reason is given and `could_become` names the changes that would make them run, best first: set `change` to one of them.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `change` | string |  | What to do with gears whose teeth do not suit the way they stand: change the kind of teeth of both, the main gear's too, or turn the second gear. `bevel`: for axes that meet, at any angle. `crossed`: slanted teeth for axes that pass each other, at any angle; for light loads. `worm`: a worm and its wheel, at a right angle. `parallel`: turn the gear level with the one before. `best`: what suits best. Default: leave such gears alone. |
 | `dry_run` | boolean |  | Only report what would be done. Default false. |
 | `ids` | [integer, …] | yes | The gears in order, the main one first. Two or more. |
 | `keep_pairs` | boolean |  | Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false. |
 | `ratio` | number |  | For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size. |
+
+## `mount_gears`
+
+Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `board` | integer |  | The part the pins stand on: a plate or a wall behind the gears. It becomes a plain mesh. Default: a frame is made. |
+| `caps` | boolean |  | A cap or a head at the end of each pin, so that no gear comes off. Default true. |
+| `clearance` | number |  | Room round each pin, mm per side. Default: what this printer and material need for a part that turns. |
+| `gears` | [integer, …] | yes | The gears. With one gear its whole train is mounted. |
+| `other_side` | boolean |  | The frame goes on the other side of the gears. Default false. |
+| `pin_diameter` | number |  | Diameter of all pins, mm; for metal the nearest rod. Default: what suits each hole, and at least 4 mm where a printed pin has room. |
+| `pins` | string |  | printed (default), or metal: steel rods. |
+| `thickness` | number |  | Thickness of the bars of the frame, mm. Default 5 to 8, by the pins. |
 
 ## `gear_train_info`
 

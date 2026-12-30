@@ -181,16 +181,34 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Size | The part's own sizes in one row: W, D and H for width, depth and height, ⌀ for a diameter. Under them what only this kind of part has: a corner radius, the words of a text, the teeth of a gear. |
 | Inside | Solid or Hollow, the wall, an open top |
 | Position | Where it stands, and under it how it is turned |
+| Scale and bend | Stretching, leaning, twisting and bending the whole part. See [Scale and bend](#scale-and-bend). |
 | Copies | A row of copies: the step, the turn of each, and how many |
 | Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
 | Material and strength | What it will be printed in, and the way to the [strength check](#strength) |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
 
-Click a section's name to close or open it. Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start.
+Click a section's name to close or open it. Scale and bend, Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start.
 
 **More** inside a section holds the numbers that are seldom needed: the segments of a round part, the taper and twist of a drawn shape, the bevel, roundness and bending of a text, the infill of a hollow part.
 
 A part without sizes of its own, such as a combined or a free-form part, shows its measured size instead.
+
+### Scale and bend
+
+![A box twisted and made narrower at its top, and a box bent in an arc](images/manual/scale-bend.png)
+
+The section **Scale and bend** in Properties changes a finished shape as a whole, by numbers:
+
+| Row | What it does |
+|---|---|
+| Scale | The size along X, Y and Z in percent, or all three together |
+| Tilt | Leans the part over: its top slides sideways, its layers stay level |
+| Twist | Turns one end against the other, about any axis |
+| Bend | Curves the part upwards in an arc to one side or to the front |
+| Taper | The size of the top against the bottom. 100 % is straight, 50 % half as wide. |
+| Squeeze or bulge | Below 0 the middle gets a waist, above 0 it bulges |
+
+The part keeps its own sizes, and every row can be changed again later. The button at the end of the section takes everything away. A bend so tight that the part would fold into itself is refused. Holes in a bent part bend with it, so cut a hole for a screw after bending.
 
 ### Several parts at once
 
@@ -320,6 +338,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
 | Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
+| Mount gears | Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
 | Load on gears | What a motor does to the teeth of a train. See [Will the teeth hold?](#will-the-teeth-hold) |
 | Check for collisions | Tints material that two parts share |
 
@@ -535,7 +554,18 @@ The size of what is selected is shown beside it. A size you are looking straight
 
 ### Move and turn handles
 
-A selected part shows three arrows and up to three rings at its middle. Drag an arrow to move the selection along that axis; drag a ring to turn it about that axis. The amount is shown while you drag. Moves snap to the grid step and turns to 5°; hold Ctrl for free movement. Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
+A selected part shows three arrows, up to three rings and small cubes around its middle:
+
+| Handle | What dragging it does |
+|---|---|
+| Arrow | Moves the selection along that axis |
+| Ring | Turns it about that axis |
+| Cube on a side | Pulls that side out or in. The opposite side stays where it is. |
+| White cube in the middle | Scales everything alike. The selection keeps standing where it stands. |
+
+The amount is shown while you drag. Moves and pulled sides snap to the grid step and turns to 5°; hold Ctrl for free movement. Where a part has sizes of its own, a cube changes those: a box stays a box, and its walls keep their thickness. Other parts are stretched, and [Scale and bend](#scale-and-bend) shows by how much. Gears, bolts, springs and boards have no cubes: stretched, they would no longer fit. Set their sizes in Properties.
+
+ Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
 
 ### The ring
 
@@ -702,12 +732,16 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 | Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
 | Belts and reducers | [Belt and chain drives, cycloidal and strain-wave reducers, gearbox](#belts-chains-and-reducers) |
 | Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
-| Containers | [Box with a lid](#box-with-a-lid) |
+| Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
+| Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
+| Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
 | Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
 | Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece) |
 
 Openings are cut into a part you already have: select it before you open them. Hollowing out a plate works the same way.
+
+Under the groups stands **Proven designs**: things other people have really printed. See [Proven designs](#proven-designs).
 
 ### Box with a lid
 
@@ -722,6 +756,74 @@ Library → Containers → **Box with a lid**, or the first card of the [start s
 | Lid on the box (under More) | Shows the lid in its place on the box. Leave it off for printing |
 
 A wall too thick for the box, or a rim deeper than the box, is refused at its field with the largest number that works.
+
+### Containers
+
+![Six containers: a tray, two bins, a jar with its lid, a round sorter and a cup](images/manual/containers.png)
+
+| Thing | What it is for |
+|---|---|
+| Tray with compartments | An open tray, divided into columns and rows |
+| Stackable bin | Its foot stands in the top of the same bin below |
+| Wall bin | A low front to reach in, and a back that hangs |
+| Box with a sliding lid | The lid runs in two grooves |
+| Jar with a screw lid | Round, with a coarse thread that prints without supports |
+| Round sorter | Slices around the middle |
+| Cup or pen holder | Round or with six sides |
+
+**Held by** decides how a container hangs: not at all, by screws through its back, on screw heads (keyholes), or on an [openGrid](#storage-grids) board. A tab for a label and a slope to sweep small things out are under More. The gap around a lid or foot follows the [fits](#fits) of your printer.
+
+### Hooks and holders
+
+![A hook, pegs, a tool rack, a bit holder, a ring, a cradle, a housing and a light channel](images/manual/holders.png)
+
+| Thing | What it holds |
+|---|---|
+| Hook | Bags, cables, headphones. It prints on its side, so that the load does not pull its layers apart. |
+| Pegs or fork | Tools with a head, rolls, headphones |
+| Tool rack | Screwdrivers and pliers in a row of holes, open at the front if you like |
+| Bit holder | Hexagon bits in rows of pockets |
+| Battery holder | AA, AAA, C, D or 18650 cells |
+| Ring for a bottle or lamp | A bottle, can, torch or lamp |
+| Clip for a tube or handle | Springs open and holds a round thing |
+| Cradle for electronics | A phone, a remote control or a power supply, with an opening for its cable |
+| Cable comb | Cables side by side |
+| Housing for a round gauge | A thermometer or hygrometer that is pushed in from the front |
+| Housing for a display | A small panel display. Boards with known sizes are better served by [a case](#boards-displays-and-sensors). |
+| Holder for a roll | Wire, tape or ribbon |
+| LED strip channel | A stick-on light strip, flat or in a corner, with a cover that slides in and spreads the light. Print the cover white or clear. |
+
+Measure what goes in and type that size: the space around it is added by the form. They hang the same way as containers, on screws, on keyholes or on openGrid. Printed holders creep under a steady load, and more so when they are warm. Try a heavy load on a test print first.
+
+### Storage grids
+
+![An openGrid board with four snaps, and a Gridfinity base plate with two bins](images/manual/storage-grids.png)
+
+Two open systems are built in, by the sizes their makers have published. Parts from here fit parts of the same system made by others.
+
+| System | Pieces here |
+|---|---|
+| openGrid, for walls and the undersides of tables, 28 mm tiles | Board, full or lite. Snap with a head, which clicks into a tile. Anything held by **openGrid** slides onto such a head. |
+| Gridfinity, for drawers and tables, 42 mm cells | Base plate, with or without magnets. Bin in steps of 7 mm height, with compartments, a tab for a label and a slope inside. |
+
+To hang a holder on openGrid: print a board, press a snap with a head into the tiles behind the holder, and slide the holder down onto the heads.
+
+openGrid is a design by David D, licensed CC BY 4.0. Gridfinity is a design by Zack Freedman, under the MIT licence. Name them when you share what you make with it.
+
+The containers, holders and grid pieces are worked out from their sizes and checked as closed solids. They have not been test-printed for this version: print one bin, one snap or one clip first, before you print twenty.
+
+### Proven designs
+
+![A clock opened in the list of proven designs, with who has shown it working](images/manual/proven.png)
+
+Before you build a clock, a car or a gearbox it helps to see one that works. **Proven designs**, in the Library and in the Add menu, lists designs that somebody has printed and shown: clocks, watches and tourbillons, cars, engines, robots, tools, containers and more. Each entry names its maker and says what proves it:
+
+- **Printed by others**: somebody other than its maker has printed it and reported how it went.
+- **Shown working by its maker**: only the maker has shown it.
+
+Designs without such a proof are not in the list. Choose a kind or a mechanism, or tick **Only those printed by somebody else than the maker**. **Open its page** and **Proof of printing** open in your browser. **Make such a part here** leads to the forms for the mechanisms it uses. The forms of gears, springs and mechanisms link back to the designs that use them.
+
+The list holds facts and links, no files. The designs belong to their makers: look at the licence on their page before you use their files. Where the licence is not known the entry says so. Pages can move or change after the list was made.
 
 ## Forms
 
@@ -776,7 +878,7 @@ Library → Gears. One form makes every kind; the pictures at its top choose whi
 | Herringbone | Leaning in both directions: quiet, and it stays centred by itself |
 | Ring | Teeth on the inside, for a small gear that turns within it, the same way round |
 | Rack | A straight row of teeth, to turn a rotation into a push |
-| Bevel | For two shafts that meet at 90°. It fits one mating gear only. |
+| Bevel | For two shafts that meet at an angle, most often 90°. It fits one mating gear only. |
 | Worm | A screw that turns a wheel slowly and with force. With one start the wheel cannot turn it back. |
 | Worm wheel | The wheel for a worm, with hollow teeth |
 
@@ -794,7 +896,7 @@ Gears you made one by one, with different teeth, can be made to fit each other. 
 
 ![Five gears in the form Match gears, each with its number](images/manual/gear-match.png)
 
-The form lists the gears in that order, and each shows its number in the view. The first is the main gear and stays as it is. Under every other one stands what it will be: its new teeth, how far it moves, and how fast and which way it turns. The view shows the result see-through. Nothing changes until you press **Match gears**, and one undo takes it all back.
+The form lists the gears in that order, and each shows its number in the view. The first is the main gear and stays as it is, unless you [ask for other teeth](#gears-at-an-angle). Under every other one stands what it will be: its new teeth, how far it moves, and how fast and which way it turns. The view shows the result see-through. Nothing changes until you press **Match gears**, and one undo takes it all back.
 
 - While the form is open, Ctrl and a click add another gear. The star makes a gear the main one, the cross leaves it out.
 - A gear keeps about its size. For two gears you can tick **Ratio** and type how many turns of the first make one turn of the second.
@@ -806,7 +908,7 @@ The form lists the gears in that order, and each shows its number in the view. T
 | Inside a ring | A gear that runs in the ring |
 | Above or below another, on the same axis | A second gear on that shaft: both turn together and keep their own teeth |
 | Across a worm | Its worm wheel |
-| Square to a bevel gear | The other gear of the corner |
+| At the corner of a bevel gear | The other gear of the corner |
 | Along a rack | A gear that rolls on it, or a rack that it pushes |
 
 ![A worm and the gear at its side, about to become its wheel](images/manual/gear-worm.png)
@@ -814,6 +916,52 @@ The form lists the gears in that order, and each shows its number in the view. T
 A gear that cannot be matched is left out, and the form says why. It also says when two gears that are not neighbours in the list touch and would stop each other.
 
 Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in "Motion and fit" to watch the train turn. A rack has no end stops of its own; set limits on its joint.
+
+### Gears at an angle
+
+Straight teeth only run on parallel shafts. When you turn a gear and match it, a question comes up that says which gears cannot run and why, and offers teeth that suit how they stand. The best choice for these gears is ticked already.
+
+![Three gears, the first one tilted, and the question what to do](images/manual/gear-change.png)
+
+| Choice | When it suits |
+|---|---|
+| Bevel gears | The two shafts meet, at any angle. The gears are cut for just this angle. |
+| Crossed helical gears | The shafts pass each other, at any angle. The slanted teeth touch in one point only: for light loads. |
+| Worm and worm wheel | The shafts are square to each other. Slow and strong: the smaller gear becomes the worm, and only the worm can drive. |
+| Turn it level | The angle was not meant: the gear stands parallel again and gets the teeth of its neighbour. |
+
+Click a choice and the views show it. **Change and match** does it, for the main gear too when it needs other teeth, and one undo takes it back. **Leave as they are** changes nothing. **Change the teeth…** in the form brings the question back. A main gear that already runs with another one keeps its teeth, so fewer choices are offered then.
+
+### Gears on pins
+
+Matched gears turn on the screen, but in your hand they would fall apart. Modify → Mount gears gives every gear a pin to turn on, and joins the pins.
+
+![The form Mount gears, with the frame shown see-through under four gears](images/manual/gear-mount.png)
+
+1. Match the gears first, so that they stand at the right distance.
+2. Select one of them and choose **Mount gears**, in the Modify menu or in Properties. One gear stands for its whole train.
+3. Choose the **Pins**, look at the result in the views, and press **Mount gears**. One undo takes it all back.
+
+| What the gears look like | What is built |
+|---|---|
+| They lie flat | A frame under them: a pin through every gear, and bars that join the pins |
+| They stand against a plate or a wall | Select that part together with the gears, or choose it under **On a board**. The pins grow out of it, and it becomes a plain mesh. |
+| A shaft lies across, as with a worm or a bevel gear | The frame gets posts that hold that shaft |
+
+**Pins** decides the sizes:
+
+- **Printed**: the pin is a little thinner than the hole in the gear, by the room your printer and material need for parts that turn. A pin under 4 mm is made thicker, with a wider hole, where the gear has room.
+- **Steel rods**: round rods of a standard size, pressed into the frame. The holes in the gears are made to match, and the rods stand in the parts list with their length, as things to buy.
+
+Every gear runs on a small shoulder, so it does not rub on the frame. **Caps on the pins** keeps it from sliding off; caps are pushed on. Gears high above each other on one pin get a ring between them. Under **More** you can set the thickness of the pins, the room round them and the thickness of the bars, and put the frame on the other side.
+
+![The frame with two of the four gears hidden](images/manual/gear-frame.png)
+
+The form says how thick each pin and how wide each hole will be, and names what would be in the way in a full turn. When the gears stand on the plate they are lifted so that the frame fits under them; when they touch the board they are moved away from it by a millimetre at most.
+
+Some gears are left out, and the form says why: a ring or a rack has no shaft in its middle, and a gear with a flat in its hole or a set screw belongs on the shaft of a motor. Two gears on one pin turn each other only when they are fixed together.
+
+To print it, save the project, then use [Split and lay out for printing](#laying-parts-out-for-printing): the frame, the gears and the caps come to lie side by side. Steel rods are not printed and stay where they were; hide them if they are in the way. Try one gear on one pin before you print a large train.
 
 ### When a gear in a train is changed
 

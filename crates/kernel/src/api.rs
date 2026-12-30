@@ -24,6 +24,11 @@ mod more;
 mod extra;
 #[path = "api_parts.rs"]
 mod parts;
+#[path = "api_form.rs"]
+mod formed;
+#[path = "api_storage.rs"]
+mod storage;
+pub use storage::{container, holder};
 #[path = "api_drives.rs"]
 mod drive;
 #[path = "api_springs.rs"]
@@ -56,6 +61,7 @@ fn schema(fields: &[Field]) -> Value {
     for (name, ty, desc, _) in fields {
         let v = match *ty {
             "vec3" => json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": desc}),
+            "vec2" => json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": desc}),
             "ids" => json!({"type": "array", "items": {"type": "integer"}, "description": desc}),
             "strings" => json!({"type": "array", "items": {"type": "string"}, "description": desc}),
             "points3" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "description": desc}),
@@ -498,6 +504,8 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(more::tools());
     all.extend(extra::tools());
     all.extend(parts::tools());
+    all.extend(storage::tools());
+    all.extend(formed::tools());
     all.extend(drive::tools());
     all.extend(spring::tools());
     all.extend(fitted::tools());
@@ -544,7 +552,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
         ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
         ("set_material", "material") => std::iter::once(String::new()).chain(materials()).collect(),
-        _ => match [parts::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
+        _ => match [parts::choices(tool, field), storage::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
             "" => spring::choices(tool, field).unwrap_or_else(|| [fitted::choices(tool, field), geared::choices(tool, field)].concat()),
             own => list(own),
         },
@@ -579,6 +587,7 @@ struct GearArgs {
     length: Option<f64>,
     diameter_factor: Option<f64>,
     bevel_mate_teeth: Option<u32>,
+    shaft_angle: Option<f64>,
     flank_points: Option<u32>,
     mate_teeth: Option<u32>,
     shaft: Option<String>,
@@ -776,7 +785,7 @@ impl Session {
     }
 
     fn solid(&self, part: &Part) -> Result<Solid> {
-        build(&part.shape, &part.fill, self.fonts.as_ref())
+        part.solid(self.fonts.as_ref())
     }
 
     fn posed(&self) -> Vec<(Id, Solid)> {
@@ -847,6 +856,9 @@ impl Session {
         if full {
             v["shape"] = serde_json::to_value(&part.shape).unwrap_or(Value::Null);
             v["fill"] = serde_json::to_value(part.fill).unwrap_or(Value::Null);
+            if !part.form.is_plain() {
+                v["form"] = serde_json::to_value(part.form).unwrap_or(Value::Null);
+            }
             v["color"] = json!(format!("#{:02x}{:02x}{:02x}", part.color[0], part.color[1], part.color[2]));
             if let Some(j) = self.doc.joint_of(part.id) {
                 v["joint"] = json!(j.id);
@@ -1232,7 +1244,7 @@ impl Session {
                         Fill::Solid
                     };
                 }
-                build(&part.shape, &part.fill, fonts)?;
+                part.solid(fonts)?;
                 if let Some(p) = position {
                     part.transform.pos = p;
                 }
@@ -2095,6 +2107,8 @@ impl Session {
                 None => self
                     .dispatch_extra(other, args)
                     .or_else(|| self.dispatch_parts(other, args))
+                    .or_else(|| self.dispatch_storage(other, args))
+                    .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))
                     .or_else(|| self.dispatch_gears(other, args))
                     .or_else(|| self.dispatch_springs(other, args))

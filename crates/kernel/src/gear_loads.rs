@@ -24,6 +24,8 @@ use crate::{KernelError, Result, positive};
 pub const OUTSIDE: f64 = 0.96;
 const INSIDE: f64 = 0.97;
 const BEVEL: f64 = 0.95;
+/// Crossed teeth slide along each other as they turn.
+const CROSSED: f64 = 0.7;
 const RACK: f64 = 0.95;
 /// Friction of plastic on plastic, dry, for worms.
 const FRICTION: f64 = 0.2;
@@ -116,10 +118,7 @@ pub fn form_factor(spec: &GearSpec) -> f64 {
         GearKind::Rack | GearKind::Worm { .. } => return rack_form(alpha),
         // The leaning tooth of a gear is that of a larger straight one.
         GearKind::Helical { helix_deg } | GearKind::Herringbone { helix_deg } => f64::from(spec.teeth) / helix_deg.to_radians().cos().powi(3),
-        GearKind::Bevel { mate_teeth } => {
-            let z = f64::from(spec.teeth);
-            z * z.hypot(f64::from(mate_teeth)) / f64::from(mate_teeth)
-        }
+        GearKind::Bevel { .. } => f64::from(spec.teeth) / spec.bevel().map_or(1.0, |b| b.delta.cos()),
         _ => f64::from(spec.teeth),
     };
     let straight = match spec.kind {
@@ -281,6 +280,7 @@ pub fn survey(doc: &Document, drive: &Drive) -> Result<(Vec<Load>, Vec<Id>)> {
                 Situation::Outside => (OUTSIDE, false),
                 Situation::Inside => (INSIDE, false),
                 Situation::Bevel => (BEVEL, false),
+                Situation::Crossed => (CROSSED, false),
                 Situation::Rack => (RACK, false),
                 Situation::Worm => {
                     let wheel_drives = matches!(b.kind, GearKind::Worm { .. });

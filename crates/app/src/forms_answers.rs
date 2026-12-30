@@ -237,6 +237,34 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("stack-note");
         }
+        "mount_gears" => {
+            let touching = v["touching"].as_array().map_or(&[][..], Vec::as_slice);
+            for t in touching.iter().take(4) {
+                a.judge(Tone::Warn, trf("answer-mount-touches", &[&t["name"].as_str().unwrap_or(""), &t["with_name"].as_str().unwrap_or("")]));
+            }
+            if touching.is_empty() {
+                a.judge(Tone::Good, trf("answer-mounted", &[&v["mounted"]]));
+            }
+            let far = v["moved"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(|x| x * x).sum::<f64>().sqrt();
+            if far > 0.005 {
+                a.say(trf("answer-mount-moved", &[&short(far)]));
+            }
+            a.head = vec![tr("answer-gear"), tr("mount-pin"), tr("mount-hole")];
+            for g in v["gears"].as_array().into_iter().flatten() {
+                let name = g["name"].as_str().unwrap_or("").to_owned();
+                for note in g["codes"].as_array().into_iter().flatten() {
+                    let args: Vec<&str> = note[1].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                    let shown: Vec<&dyn std::fmt::Display> = args.iter().map(|x| x as &dyn std::fmt::Display).collect();
+                    let code = note[0].as_str().unwrap_or("");
+                    // Another hole is in the table already.
+                    if code != "hole" {
+                        a.judge(Tone::Warn, format!("{name}: {}", trf(&format!("mount-note-{code}"), &shown)));
+                    }
+                }
+                let size = |key: &str| if g["mounted"] == true { format!("{} mm", short(n(g, key))) } else { "—".to_owned() };
+                a.rows.push(vec![name, size("pin_diameter"), size("hole_diameter")]);
+            }
+        }
         "gear_train_info" => {
             let safety = v["lowest_safety"].as_f64().unwrap_or(0.0);
             // A double gear is two rows: said which of its gears is meant.

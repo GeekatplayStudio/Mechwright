@@ -577,8 +577,7 @@ impl Session {
         let removed = before - result.volume();
         let local = result.transformed(&pose.inverse());
         if let Some(part) = self.doc.part_mut(body) {
-            part.shape = Shape::from_solid(&local);
-            part.fill = Fill::Solid;
+            part.become_solid(&local);
         }
         if !arg::<bool>(args, "keep_tools")?.unwrap_or(true) {
             self.doc.remove(&tools);

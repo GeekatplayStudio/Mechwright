@@ -115,6 +115,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("tool-text"),
         Line,
         Do("library-open"),
+        Do("library-proven"),
         Row::List(List::Library),
     ]),
     ("menu-modify", &[
@@ -142,6 +143,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Sub(icon::LINK, "modify-joint", &[Do("joint-add-hinge"), Do("joint-add-slider"), Do("joint-ball"), Line, Do("joint-link"), Do("joint-unlink"), Do("joint-attach")]),
         Do("modify-match-gears"),
+        Do("modify-mount-gears"),
         Do("modify-gear-load"),
         Do("clash-check"),
     ]),

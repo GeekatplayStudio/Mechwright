@@ -51,13 +51,7 @@ struct MoveDrag {
     grown: f64,
 }
 
-/// What a handle of the gizmo does.
-#[derive(Clone, Copy, PartialEq)]
-enum Grip {
-    Move,
-    Turn,
-    Scale,
-}
+use crate::viewport::Grip;
 
 /// A drag on the gizmo of the selected elements.
 struct GizmoDrag {
@@ -1021,7 +1015,7 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
             (s.gizmo.is_none() || lit, Stroke::new(if lit { 3.5 } else { 2.0 }, color))
         };
         let square = |p: Pos2, half: f32, stroke: Stroke| {
-            painter.rect_filled(Rect::from_center_size(p, egui::Vec2::splat(half * 2.0)), 1.0, stroke.color);
+            crate::viewport::cube(&painter, skin, p, half, stroke.color);
         };
         for axis in 0..3 {
             let (shown, stroke) = look(Grip::Move, axis);

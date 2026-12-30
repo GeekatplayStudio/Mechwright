@@ -2,7 +2,7 @@
 //! small steps they never cut into each other, and never stand further
 //! apart than their play explains.
 
-use gp_kernel::gear_train::{self, MatchOptions, MatchReport, Situation};
+use gp_kernel::gear_train::{self, Change, MatchOptions, MatchReport, Situation};
 use gp_kernel::gears::{GearKind, GearSpec};
 use gp_kernel::glam::{DMat4, DQuat, DVec3};
 use gp_kernel::mesh::Solid;
@@ -382,4 +382,112 @@ fn changed_teeth_are_noticed_and_matched_again() {
     assert!(gear_train::pairs(&doc).iter().all(|p| gear_train::fits(&doc, p)));
     assert_eq!(doc.links.len(), 2);
     assert!((doc.part(ids[2]).unwrap().transform.pos[0] - 100.0).abs() < 0.01);
+}
+
+/// Match with a change of teeth, and prove the pair with solids.
+fn changes(name: &str, doc: &mut Document, ids: &[Id], change: Change, how: &[Situation]) -> MatchReport {
+    let plain = doc.clone().match_gears(ids, &MatchOptions::default()).unwrap();
+    assert!(plain.gears.iter().any(|g| g.could_become.contains(&change)), "{name}: {change:?} is not offered: {plain:#?}");
+    let report = doc.match_gears(ids, &MatchOptions { change: Some(change), ..Default::default() }).unwrap();
+    let got: Vec<_> = report.gears.iter().skip(1).map(|g| g.situation).collect();
+    assert_eq!(got, how.iter().map(|h| Some(*h)).collect::<Vec<_>>(), "{name}: {report:#?}");
+    let (cut, gap) = run(doc, &report, 14);
+    eprintln!("{name}: overlap {cut:.5} mm3, gap {gap:.4} mm, moved {:.2}", report.gears[1].moved_mm);
+    assert!(cut < 0.002, "{name}: the teeth cut into each other by {cut} mm3");
+    assert!(gap < 0.08, "{name}: the teeth stand {gap} mm apart");
+    for p in gear_train::pairs(doc) {
+        assert!(gear_train::fits(doc, &p), "{name}: {p:?} is not seen as a pair that fits");
+    }
+    report
+}
+
+/// The angle between two axes as lines.
+fn between(doc: &Document, a: Id, b: Id) -> f64 {
+    let axis = |id: Id| doc.pose(doc.part(id).unwrap()).z_axis.truncate().normalize();
+    axis(a).dot(axis(b)).abs().min(1.0).acos().to_degrees()
+}
+
+#[test]
+fn a_tilted_gear_becomes_a_bevel_gear_for_its_angle() {
+    // The second gear leans towards the first or away from it.
+    for (lean, a, b) in [(40.0, 20, 30), (-40.0, 20, 20), (60.0, 16, 24), (90.0, 20, 20), (-75.0, 30, 18), (25.0, 24, 24)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let p = put(&mut doc, gear(GearKind::Spur, a), [0.0; 3], [0.0, 0.0, 5.0]);
+            let r = f64::from(b) * f64::to_radians(lean).cos();
+            let q = put(&mut doc, gear(GearKind::Spur, b), [f64::from(a) + r + 1.0, 0.0, 3.0], [0.0, lean, 0.0]);
+            tilt(&mut doc, m);
+            let place = doc.pose(doc.part(p).unwrap());
+            let report = changes(&format!("bevel at {lean} with {a}:{b} placed {i}"), &mut doc, &[p, q], Change::Bevel, &[Situation::Bevel]);
+            assert!((between(&doc, p, q) - lean.abs()).abs() < 1e-6, "it leans as it did");
+            assert_eq!(report.gears[0].new.as_ref().unwrap().kind, "bevel");
+            assert_eq!(spec(&doc, p).teeth, a);
+            // The main gear stays where it is, and may be turned over.
+            let now = doc.pose(doc.part(p).unwrap());
+            assert!(now.z_axis.truncate().dot(place.z_axis.truncate()).abs() > 1.0 - 1e-9);
+        }
+    }
+}
+
+#[test]
+fn a_gear_turned_about_the_line_between_them_gets_slanted_teeth() {
+    for (turn, a, b, free) in [(30.0, 20, 30, true), (-28.0, 20, 20, false), (-40.0, 20, 40, true), (70.0, 18, 24, true), (90.0, 20, 20, true), (-90.0, 24, 16, true)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let p = put(&mut doc, gear(GearKind::Spur, a), [0.0, 0.0, -4.0], [0.0, 0.0, 5.0]);
+            let q = put(&mut doc, gear(GearKind::Spur, b), [f64::from(a + b) + 0.5, 0.0, 0.0], [turn, 0.0, 0.0]);
+            doc.part_mut(p).unwrap().locked = !free;
+            tilt(&mut doc, m);
+            let name = format!("crossed at {turn} with {a}:{b} placed {i}");
+            let report = changes(&name, &mut doc, &[p, q], Change::Crossed, &[Situation::Crossed]);
+            assert!((between(&doc, p, q) - f64::abs(turn)).abs() < 1e-6, "it stays turned");
+            assert!((report.gears[1].ratio - f64::from(spec(&doc, p).teeth) / f64::from(spec(&doc, q).teeth)).abs() < 1e-9);
+            // A slant of up to 30 degrees leaves the main gear as it was.
+            assert_eq!(spec(&doc, p).kind == GearKind::Spur, f64::abs(turn) <= 30.0);
+        }
+    }
+}
+
+#[test]
+fn gears_square_to_each_other_become_a_worm_drive() {
+    for (a, b) in [(20, 40), (40, 20), (20, 20)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let p = put(&mut doc, gear(GearKind::Spur, a), [0.0; 3], [0.0; 3]);
+            let q = put(&mut doc, gear(GearKind::Spur, b), [f64::from(a + b), 0.0, 4.0], [85.0, 0.0, 0.0]);
+            tilt(&mut doc, m);
+            let r = changes(&format!("worm from {a}:{b} placed {i}"), &mut doc, &[p, q], Change::Worm, &[Situation::Worm]);
+            // The smaller one is the worm.
+            assert_eq!(matches!(spec(&doc, q).kind, GearKind::Worm { .. }), b < a);
+            assert_eq!(r.gears[1].could_become, []);
+        }
+    }
+}
+
+#[test]
+fn the_best_change_is_the_one_that_brings_the_most_gears_together() {
+    // A tilted main gear and two more in line, as in a train that was drawn
+    // flat before the first was turned.
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 30), [0.0; 3], [50.0, 0.0, 0.0]);
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [50.5, 0.0, 0.0], [0.0; 3]);
+    let three = put(&mut doc, gear(GearKind::Spur, 20), [91.0, 0.0, 0.0], [0.0; 3]);
+    let ids = [one, two, three];
+    let ways = doc.suggest_changes(&ids, &MatchOptions::default()).unwrap();
+    assert_eq!(ways[0], Change::Crossed, "{ways:?}");
+    let r = doc.match_gears(&ids, &MatchOptions { change: Some(ways[0]), ..Default::default() }).unwrap();
+    assert_eq!(r.matched(), 2);
+    assert_eq!(r.gears[2].situation, Some(Situation::Outside));
+    // Turned level again, everything runs with straight teeth.
+    let mut doc = Document::default();
+    let one = put(&mut doc, gear(GearKind::Spur, 30), [0.0; 3], [0.0; 3]);
+    let two = put(&mut doc, gear(GearKind::Spur, 20), [50.5, 0.0, 0.0], [0.0, 35.0, 0.0]);
+    changes("level again", &mut doc, &[one, two], Change::Parallel, &[Situation::Outside]);
+    assert_eq!(spec(&doc, two).kind, GearKind::Spur);
+    // Nothing is offered for gears that fit, and the main gear of another
+    // pair keeps its teeth.
+    assert!(doc.suggest_changes(&[one, two], &MatchOptions::default()).unwrap().is_empty());
+    let four = put(&mut doc, gear(GearKind::Spur, 20), [-50.0, 0.0, 0.0], [0.0, 80.0, 0.0]);
+    let ways = doc.suggest_changes(&[one, two, four], &MatchOptions::default()).unwrap();
+    assert_eq!(ways, [Change::Parallel]);
 }

@@ -71,6 +71,8 @@ pub enum Ctl {
     Folder,
     /// A file with this ending.
     File(&'static str),
+    /// What makes it this thing and not another. Sent, but not shown.
+    Fixed,
 }
 
 impl Ctl {
@@ -98,6 +100,8 @@ pub struct Field {
 
 const NONE: &[&str] = &["(none)"];
 const SOME: &[&str] = &["(some)"];
+/// While no part is chosen in another field.
+const UNSET: &[&str] = &["(unset)"];
 
 const fn f(name: &'static str, label: &'static str, ctl: Ctl) -> Field {
     Field { name, label, ctl, more: false, auto: false, when: None }
@@ -119,6 +123,7 @@ impl Field {
             match values {
                 NONE => empty,
                 SOME => !empty,
+                UNSET => v.get(name).is_none_or(Value::is_null),
                 _ => v.get(name).and_then(|now| if now == &Value::Bool(true) { Some("true") } else { now.as_str() }).is_some_and(|now| values.contains(&now)),
             }
         })
@@ -227,6 +232,34 @@ const SCREW: Field = f("screw", "form-screw", Ctl::Thread);
 const fn bought(key: &'static str, button: &'static str, fields: &'static [Field]) -> Spec {
     spec(key, "add_component", Does::Adds, button, fields, held)
 }
+
+// Storage: containers, holders and grids.
+const BOX_WIDTH: Field = f("width", "label-width", Ctl::Mm(10.0, 1000.0));
+const BOX_DEPTH: Field = f("depth", "label-depth", Ctl::Mm(10.0, 1000.0));
+const BOX_HEIGHT: Field = f("height", "label-height", Ctl::Mm(5.0, 1000.0));
+const BOX_WALL: Field = f("wall", "label-wall", Ctl::Mm(0.8, 10.0)).more();
+const ACROSS: Field = f("columns", "form-side-by-side", Ctl::Count(1, 30));
+const ALONG: Field = f("rows", "form-rows-deep", Ctl::Count(1, 30));
+const SCOOP: Field = f("scoop", "form-scoop", Ctl::Flag).more();
+const TAB: Field = f("label", "form-label-tab", Ctl::Flag);
+const HANG: Field = f("mount", "form-hangs-by", Ctl::Choice(&[("none", "hang-none"), ("screws", "hang-screws"), ("keyhole", "hang-keyhole"), ("opengrid", "hang-opengrid")]));
+const HELD: Field = f("clearance", "form-room", Ctl::Gap(0.0, 2.0));
+const KIND: Field = f("kind", "fastener-kind", Ctl::Fixed).more();
+const FRAME: Field = f("frame", "form-face-frame", Ctl::Mm(2.0, 100.0));
+const HOUSE_WALL: Field = f("wall", "label-wall", Ctl::Mm(1.0, 10.0)).more();
+const TILES: Field = f("columns", "form-tiles-across", Ctl::Count(1, 20));
+const TILE_ROWS: Field = f("rows", "form-tiles-along", Ctl::Count(1, 20));
+const RACK: &[Field] = &[
+    KIND,
+    f("size", "form-hole-size", Ctl::Mm(2.0, 120.0)),
+    f("count", "form-side-by-side", Ctl::Count(1, 30)),
+    f("slot", "form-slot-front", Ctl::Mm(0.0, 120.0)),
+    HANG,
+    HELD,
+    f("spacing", "form-between", Ctl::Mm(1.6, 60.0)).more(),
+    f("thickness", "form-shelf-thick", Ctl::Mm(3.0, 40.0)).more(),
+    COLOR,
+];
 
 pub const SPECS: &[Spec] = &[
     spec("add-planetary", "add_planetary_gears", Does::Adds, "do-add-gears", &[
@@ -810,6 +843,156 @@ pub const SPECS: &[Spec] = &[
         f("torque", "load-torque", Ctl::Num(0.1, 1_000_000.0, "")),
         f("material", "form-material", Ctl::Material),
     ], gear_load),
+    spec("add-tray", "add_container", Does::Adds, "do-add-container", &[
+        BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS, ALONG,
+        f("lid", "form-lid", Ctl::Choice(&[("none", "lid-none"), ("cap", "lid-cap")])),
+        f("clearance", "form-lid-gap", Ctl::Gap(0.0, 1.0)).when("lid", &["cap"]).more(),
+        BOX_WALL, f("radius", "form-rounding", Ctl::Mm(0.0, 100.0)).more(), SCOOP, TAB.more(), COLOR,
+    ], fine),
+    spec("add-stack-bin", "add_container", Does::Adds, "do-add-container", &[
+        BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS,
+        f("clearance", "form-foot-gap", Ctl::Gap(0.0, 1.0)),
+        TAB, ALONG.more(), SCOOP, BOX_WALL, f("stack", "fastener-kind", Ctl::Fixed).more(), COLOR,
+    ], fine),
+    spec("add-wall-bin", "add_container", Does::Adds, "do-add-container", &[
+        BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT,
+        f("front", "form-front", Ctl::Mm(0.0, 500.0)),
+        HANG, ACROSS, SCOOP, BOX_WALL, COLOR,
+    ], hung_box),
+    spec("add-slide-box", "add_container", Does::Adds, "do-add-container", &[
+        BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS, ALONG,
+        f("clearance", "form-slide-gap", Ctl::Gap(0.0, 1.0)),
+        f("wall", "label-wall", Ctl::Mm(1.6, 10.0)).more(), f("lid", "fastener-kind", Ctl::Fixed).more(), COLOR,
+    ], fine),
+    spec("add-jar", "add_container", Does::Adds, "do-add-container", &[
+        f("width", "label-diameter", Ctl::Mm(24.0, 300.0)),
+        f("height", "label-height", Ctl::Mm(22.0, 500.0)),
+        f("wall", "label-wall", Ctl::Mm(1.2, 10.0)),
+        f("clearance", "form-thread-gap", Ctl::Gap(0.0, 1.0)),
+        f("shape", "fastener-kind", Ctl::Fixed).more(), f("lid", "fastener-kind", Ctl::Fixed).more(), COLOR,
+    ], fine),
+    spec("add-sorter", "add_container", Does::Adds, "do-add-container", &[
+        f("width", "label-diameter", Ctl::Mm(20.0, 500.0)),
+        f("height", "label-height", Ctl::Mm(8.0, 300.0)),
+        f("columns", "form-slices", Ctl::Count(1, 16)),
+        f("clearance", "form-lid-gap", Ctl::Gap(0.0, 1.0)),
+        BOX_WALL, f("shape", "fastener-kind", Ctl::Fixed).more(), f("lid", "fastener-kind", Ctl::Fixed).more(), COLOR,
+    ], fine),
+    spec("add-cup", "add_container", Does::Adds, "do-add-container", &[
+        f("shape", "props-shape", Ctl::Choice(&[("round", "shape-round"), ("hexagon", "shape-hexagon")])),
+        f("width", "form-width-across", Ctl::Mm(10.0, 500.0)),
+        f("height", "label-height", Ctl::Mm(5.0, 500.0)),
+        f("wall", "label-wall", Ctl::Mm(0.8, 10.0)),
+        f("stack", "form-stacks", Ctl::Flag).more(),
+        f("clearance", "form-foot-gap", Ctl::Gap(0.0, 1.0)).when("stack", &["true"]).more(),
+        COLOR,
+    ], fine),
+    spec("add-hook", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("size", "form-hook-room", Ctl::Mm(4.0, 200.0)),
+        f("width", "label-width", Ctl::Mm(4.0, 200.0)),
+        f("thickness", "form-arm-thick", Ctl::Mm(3.0, 40.0)),
+        HANG, COLOR,
+    ], fine),
+    spec("add-pegs", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("count", "form-pegs", Ctl::Count(1, 12)),
+        f("gap", "form-between", Ctl::Mm(2.0, 300.0)),
+        f("reach", "form-reach", Ctl::Mm(8.0, 250.0)),
+        HANG,
+        f("width", "form-peg-wide", Ctl::Mm(3.0, 60.0)).more(),
+        f("thickness", "form-arm-thick", Ctl::Mm(3.0, 40.0)).more(),
+        f("lip", "form-tip", Ctl::Mm(0.0, 40.0)).more(), COLOR,
+    ], fine),
+    spec("add-tool-rack", "add_holder", Does::Adds, "do-add-holder", RACK, fine),
+    spec("add-cable-comb", "add_holder", Does::Adds, "do-add-holder", RACK, fine),
+    spec("add-bit-holder", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("pocket", "props-shape", Ctl::Choice(&[("hex", "shape-hexagon"), ("round", "shape-round")])),
+        f("size", "form-pocket-size", Ctl::Mm(2.0, 120.0)),
+        f("depth", "label-depth", Ctl::Mm(2.0, 200.0)),
+        f("count", "form-side-by-side", Ctl::Count(1, 30)),
+        f("rows", "form-rows-deep", Ctl::Count(1, 20)),
+        HANG, HELD.more(), f("spacing", "form-between", Ctl::Mm(0.8, 60.0)).more(), COLOR,
+    ], fine),
+    spec("add-battery-holder", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("cell", "form-battery", Ctl::Choice(&[("aa", "cell-aa"), ("aaa", "cell-aaa"), ("c", "cell-c"), ("d", "cell-d"), ("18650", "cell-18650")])),
+        f("count", "form-side-by-side", Ctl::Count(1, 30)),
+        f("rows", "form-rows-deep", Ctl::Count(1, 20)),
+        HANG, HELD, f("spacing", "form-between", Ctl::Mm(0.8, 60.0)).more(), COLOR,
+    ], fine),
+    spec("add-ring-holder", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("size", "form-held-size", Ctl::Mm(5.0, 300.0)),
+        f("height", "label-height", Ctl::Mm(4.0, 200.0)),
+        f("ledge", "form-ledge", Ctl::Mm(0.0, 149.0)),
+        HANG, HELD, f("wall", "label-wall", Ctl::Mm(1.2, 15.0)).more(), COLOR,
+    ], fine),
+    spec("add-tube-clip", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("size", "form-held-size", Ctl::Mm(5.0, 300.0)),
+        f("mouth", "form-clip-open", Ctl::Mm(0.0, 285.0)),
+        f("height", "label-height", Ctl::Mm(4.0, 200.0)),
+        HANG, HELD, f("wall", "label-wall", Ctl::Mm(1.2, 15.0)).more(), COLOR,
+    ], fine),
+    spec("add-cradle", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("width", "form-device-width", Ctl::Mm(8.0, 500.0)),
+        f("depth", "form-device-depth", Ctl::Mm(3.0, 300.0)),
+        f("height", "form-device-height", Ctl::Mm(10.0, 500.0)),
+        f("cable", "form-plug-gap", Ctl::Mm(0.0, 498.0)),
+        HANG, HELD, f("border", "form-window-frame", Ctl::Mm(0.0, 200.0)).more(), f("wall", "label-wall", Ctl::Mm(1.2, 10.0)).more(), COLOR,
+    ], fine),
+    spec("add-gauge-housing", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("size", "form-gauge-hole", Ctl::Mm(5.0, 200.0)),
+        f("depth", "label-depth", Ctl::Mm(3.0, 300.0)),
+        FRAME, HELD, HOUSE_WALL, COLOR,
+    ], fine),
+    spec("add-display-housing", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("width", "form-open-width", Ctl::Mm(5.0, 400.0)),
+        f("height", "form-open-height", Ctl::Mm(5.0, 400.0)),
+        f("depth", "label-depth", Ctl::Mm(3.0, 300.0)),
+        FRAME, HELD, HOUSE_WALL, COLOR,
+    ], fine),
+    spec("add-spool", "add_holder", Does::Adds, "do-add-holder", &[
+        KIND, f("size", "form-spool-bar", Ctl::Mm(6.0, 150.0)),
+        f("length", "label-length", Ctl::Mm(10.0, 300.0)),
+        f("lip", "form-spool-rim", Ctl::Mm(0.0, 40.0)),
+        f("bore", "form-spool-bore", Ctl::Mm(0.0, 100.0)), COLOR,
+    ], fine),
+    spec("add-light-channel", "add_light_channel", Does::Adds, "do-add-channel", &[
+        f("strip", "form-light-strip", Ctl::Mm(5.0, 30.0)),
+        f("length", "label-length", Ctl::Mm(20.0, 1000.0)),
+        f("kind", "props-shape", Ctl::Choice(&[("flat", "channel-flat"), ("corner", "channel-corner")])),
+        f("screws", "form-screw-holes", Ctl::Flag).when("kind", &["flat"]),
+        f("clearance", "form-cover-gap", Ctl::Gap(0.0, 1.0)), COLOR,
+    ], fine),
+    spec("add-opengrid-board", "add_grid_board", Does::Adds, "do-add-grid", &[
+        f("system", "form-board-thick", Ctl::Choice(&[("opengrid", "opengrid-full"), ("opengrid_lite", "opengrid-lite")])),
+        TILES, TILE_ROWS,
+        f("screws", "form-screw-holes", Ctl::Flag),
+        f("joiner", "form-joiner", Ctl::Flag).more(), COLOR,
+    ], fine),
+    spec("add-opengrid-snap", "add_grid_snap", Does::Adds, "do-add-snaps", &[
+        f("count", "form-how-many", Ctl::Count(1, 50)),
+        f("head", "form-snap-head", Ctl::Flag), COLOR,
+    ], fine),
+    spec("add-gridfinity-plate", "add_grid_board", Does::Adds, "do-add-grid", &[
+        f("system", "fastener-kind", Ctl::Fixed).more(), TILES, TILE_ROWS,
+        f("magnets", "form-magnets", Ctl::Flag), COLOR,
+    ], fine),
+    spec("add-gridfinity-bin", "add_grid_bin", Does::Adds, "do-add-container", &[
+        TILES, TILE_ROWS,
+        f("units", "form-bin-units", Ctl::Count(2, 30)),
+        f("across", "form-side-by-side", Ctl::Count(1, 20)),
+        f("along", "form-rows-deep", Ctl::Count(1, 20)),
+        TAB, SCOOP, f("lip", "form-bin-lip", Ctl::Flag).more(), f("magnets", "form-magnets", Ctl::Flag).more(),
+        f("wall", "label-wall", Ctl::Mm(0.8, 2.6)).more(), COLOR,
+    ], fine),
+    spec("modify-mount-gears", "mount_gears", Does::Changes, "do-mount-gears", &[
+        f("gears", "form-gears", Ctl::Parts),
+        f("pins", "form-pins", Ctl::Choice(&[("printed", "pins-printed"), ("metal", "pins-metal")])),
+        f("board", "form-board", Ctl::Part).auto(),
+        f("caps", "form-caps", Ctl::Flag),
+        f("pin_diameter", "form-pin", Ctl::Mm(2.0, 50.0)).more().auto(),
+        f("clearance", "form-pin-room", Ctl::Mm(0.0, 2.0)).more().auto(),
+        f("thickness", "form-bars", Ctl::Mm(2.0, 50.0)).when("board", UNSET).more().auto(),
+        f("other_side", "form-other-side", Ctl::Flag).when("board", UNSET).more(),
+    ], mount),
 ];
 
 pub fn find(key: &str) -> Option<&'static Spec> {
@@ -851,6 +1034,30 @@ pub fn usual(key: &str) -> Value {
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
         "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
+        "add-tray" => json!({"width": 120, "depth": 80, "height": 25, "columns": 3, "rows": 2, "lid": "none", "clearance": 0.2, "fit": "slide", "wall": 1.6, "radius": 3, "scoop": false, "label": false}),
+        "add-stack-bin" => json!({"width": 100, "depth": 70, "height": 50, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 1.6, "scoop": false, "label": true, "stack": true}),
+        "add-wall-bin" => json!({"width": 110, "depth": 70, "height": 60, "front": 30, "mount": "keyhole", "columns": 1, "wall": 1.6, "scoop": false}),
+        "add-slide-box" => json!({"width": 90, "depth": 60, "height": 30, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 2, "lid": "slide"}),
+        "add-jar" => json!({"shape": "round", "width": 60, "height": 60, "wall": 2, "clearance": 0.2, "fit": "slide", "lid": "screw"}),
+        "add-sorter" => json!({"shape": "round", "width": 90, "height": 18, "columns": 7, "clearance": 0.2, "fit": "slide", "wall": 1.6, "lid": "cap"}),
+        "add-cup" => json!({"shape": "round", "width": 75, "height": 100, "wall": 2, "stack": false, "clearance": 0.2, "fit": "slide"}),
+        "add-hook" => json!({"kind": "hook", "size": 25, "width": 16, "thickness": 6, "mount": "screws"}),
+        "add-pegs" => json!({"kind": "pegs", "count": 2, "gap": 30, "reach": 60, "width": 8, "thickness": 8, "lip": 6, "mount": "screws"}),
+        "add-tool-rack" => json!({"kind": "rack", "size": 12, "count": 8, "slot": 7, "spacing": 10, "thickness": 8, "mount": "screws", "clearance": 0.2, "fit": "slide"}),
+        "add-cable-comb" => json!({"kind": "rack", "size": 6, "count": 6, "slot": 4, "spacing": 5, "thickness": 5, "mount": "screws", "clearance": 0.2, "fit": "slide"}),
+        "add-bit-holder" => json!({"kind": "pockets", "pocket": "hex", "size": 6.35, "depth": 12, "count": 8, "rows": 2, "spacing": 3, "mount": "none", "clearance": 0.2, "fit": "slide"}),
+        "add-battery-holder" => json!({"kind": "pockets", "cell": "aa", "count": 6, "rows": 2, "spacing": 1.6, "mount": "none", "clearance": 0.3, "fit": "loose"}),
+        "add-ring-holder" => json!({"kind": "ring", "size": 66, "height": 30, "ledge": 5, "wall": 2.4, "mount": "screws", "clearance": 0.3, "fit": "loose"}),
+        "add-tube-clip" => json!({"kind": "ring", "size": 25, "height": 20, "mouth": 20, "wall": 2.4, "mount": "screws", "clearance": 0.2, "fit": "slide"}),
+        "add-cradle" => json!({"kind": "cradle", "width": 75, "depth": 12, "height": 60, "cable": 14, "border": 8, "wall": 2.4, "mount": "screws", "clearance": 0.3, "fit": "loose"}),
+        "add-gauge-housing" => json!({"kind": "housing", "size": 45, "depth": 20, "frame": 8, "wall": 2.4, "clearance": 0.2, "fit": "slide"}),
+        "add-display-housing" => json!({"kind": "housing", "width": 46, "height": 27, "depth": 20, "frame": 8, "wall": 2.4, "clearance": 0.2, "fit": "slide"}),
+        "add-spool" => json!({"kind": "spool", "size": 28, "length": 70, "lip": 8, "bore": 8}),
+        "add-light-channel" => json!({"strip": 10, "length": 180, "kind": "flat", "screws": false, "clearance": 0.2, "fit": "slide"}),
+        "add-opengrid-board" => json!({"system": "opengrid", "columns": 6, "rows": 6, "screws": true, "joiner": false}),
+        "add-opengrid-snap" => json!({"count": 4, "head": true}),
+        "add-gridfinity-plate" => json!({"system": "gridfinity", "columns": 4, "rows": 3, "magnets": false}),
+        "add-gridfinity-bin" => json!({"columns": 2, "rows": 1, "units": 6, "across": 2, "along": 1, "label": true, "scoop": false, "lip": true, "magnets": false, "wall": 1.2}),
         "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360}),
         "modify-snap" => json!({"side": "top", "gap": 0, "center": true}),
         "modify-cut-plane" => json!({"normal": [0, 0, 1], "offset": 10}),
@@ -891,6 +1098,7 @@ pub fn usual(key: &str) -> Value {
         "add-cycloidal" => json!({"ratio": 11, "diameter": 70, "discs": 2, "thickness": 6, "clearance": 0.2, "fit": "slide", "assembled": true, "bore": 5}),
         "add-strain-wave" => json!({"ratio": 30, "diameter": 70, "width": 8, "wall": 0.8, "clearance": 0.1, "fit": "snug", "assembled": true, "bore": 5}),
         "add-gearbox" => json!({"motor_rpm": 3000, "output_rpm": 100, "torque": 0.5, "material": "petg", "plan": "small", "bore": 5}),
+        "modify-mount-gears" => json!({"pins": "printed", "caps": true, "other_side": false}),
         "modify-gear-load" => json!({"speed": 300, "torque": 400, "material": "pla"}),
         _ => json!({}),
     }
@@ -966,6 +1174,12 @@ fn flange(_: &Document, v: &Values) -> Wrong {
     at_least(v, "height", "form-at-least", num(v, "thickness") + 5.0).or_else(|| at_least(v, "flange", "form-at-least", (num(v, "hub") + 2.0 * head + 2.0).ceil()))
 }
 
+/// A wall mount needs a back that is large enough for it.
+fn hung_box(_: &Document, v: &Values) -> Wrong {
+    let (width, height) = gp_kernel::containers::Mount::parse(v.get("mount")?.as_str()?).ok()?.least();
+    at_least(v, "width", "form-at-least", width).or_else(|| at_least(v, "height", "form-at-least", height))
+}
+
 /// Refusals with numbers in them: a piece of the kernel's sentence, the
 /// fields it can be about, and what is said instead with those numbers.
 const LIMITS: &[(&str, &[&str], &str)] = &[
@@ -1001,6 +1215,12 @@ const LIMITS: &[(&str, &[&str], &str)] = &[
     ("the cut does not touch", &["target", "body"], "err-seat-outside"),
     ("so a slit cannot open it", &["slit"], "err-slit-thick"),
     ("no wall beside the bearing", &["slit"], "err-slit-none"),
+    ("mount it needs a back at least", &["mount"], "err-back-small"),
+    ("compartments would be narrower", &["columns", "across"], "err-rooms-narrow"),
+    ("slices would be too narrow", &["columns"], "err-rooms-narrow"),
+    ("too low for its floor and lid", &["height"], "err-box-low"),
+    ("`frame` is at least", &["frame"], "form-at-least"),
+    ("too narrow for screws", &["screws"], "err-channel-screws"),
 ];
 
 /// The numbers in a sentence, without those that belong to a name like M3.
@@ -1028,6 +1248,7 @@ fn limits(spec: Option<&Spec>, error: &str) -> Option<(&'static str, String)> {
 /// Refusals of the kernel that only its own work can find: a piece of the
 /// sentence, the fields it can be about, and what is said instead.
 const REFUSALS: &[(&str, &[&str], &str)] = &[
+    ("none of these gears can be mounted", &["gears"], "err-mount-none"),
     ("each other's pivots", &["ground"], "err-bars-meet"),
     ("would make a loop", &["driven"], "err-loop"),
     ("attached to itself", &["parent"], "err-loop"),
@@ -1160,6 +1381,20 @@ fn planetary(_: &Document, v: &Values) -> Wrong {
 }
 
 /// The motor sits on a gear that turns others.
+/// At least one gear, and a board that is none.
+fn mount(doc: &Document, v: &Values) -> Wrong {
+    let gear = |id: Id| doc.part(id).is_some_and(|p| matches!(p.shape, Shape::Gear(_)));
+    if !v.get("gears")?.as_array()?.iter().filter_map(Value::as_u64).any(gear) {
+        return Some(("gears", tr("err-mount-gears")));
+    }
+    let board = v.get("board").and_then(Value::as_u64)?;
+    let part = doc.part(board)?;
+    if gear(board) || part.shape.is_bought() {
+        return Some(("board", tr("err-mount-board")));
+    }
+    part.locked.then(|| ("board", tr("err-mount-locked")))
+}
+
 fn gear_load(doc: &Document, v: &Values) -> Wrong {
     let id = v.get("gear").and_then(Value::as_u64)?;
     let runs = gp_kernel::gear_loads::drives(doc, id);

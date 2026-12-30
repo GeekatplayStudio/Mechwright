@@ -275,6 +275,22 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             Some(("material", json!(app.settings.print.conditions().material)))
         }
         "modify-gear-load" => Some(("material", json!(app.settings.print.conditions().material))),
+        "modify-mount-gears" => {
+            // Gears are mounted, and something else that is selected with
+            // them is the board. One gear, or none, stands for its train.
+            let (mut gears, other): (Vec<Id>, Vec<Id>) = app.selection.iter().partition(|id| parts_for(&app.doc, Ctl::Gear).contains(id));
+            if let ([], [board]) | ([_, ..], [board]) = (&gears[..], &other[..]) {
+                v.insert("board".into(), json!(board));
+            }
+            if gears.is_empty() {
+                let first = gp_kernel::gear_train::pairs(&app.doc).first().map(|p| p.driver).or(parts_for(&app.doc, Ctl::Gear).first().copied());
+                gears.extend(first);
+            }
+            if let [one] = gears[..] {
+                gears = gp_kernel::gear_train::train_of(&app.doc, one);
+            }
+            Some(("gears", json!(gears)))
+        }
         _ if crate::forms_table::wants_nozzle(spec.tool) => Some(("nozzle", json!(app.settings.print.nozzle))),
         "print-fits" => {
             let c = app.settings.print.conditions();
@@ -781,6 +797,9 @@ fn help(key: &str) -> &'static str {
         "print-stack" => return "tolerance-stack",
         _ => {}
     }
+    if key == crate::gear_match::MOUNT {
+        return "gears-on-pins";
+    }
     if [crate::gear_match::KEY, crate::gear_match::LOAD].contains(&key) {
         return "gears";
     }
@@ -792,6 +811,10 @@ fn help(key: &str) -> &'static str {
         Some("library-drives") => "belts-chains-and-reducers",
         Some("library-components") => "components",
         Some("library-structure") => "structure",
+        Some("library-containers") if key != "add-box-lid" => "containers",
+        Some("library-containers") => "box-with-a-lid",
+        Some("library-holders") => "hooks-and-holders",
+        Some("library-grids") => "storage-grids",
         _ if key == "modify-cut-seat" => "seats-for-components",
         _ if ["add-snap-hook", "add-snap-clip", "add-living-hinge"].contains(&key) => "snap-fits-and-living-hinges",
         Some("library-springs") if key != "add-path-bar" => "springs",
@@ -811,6 +834,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let back = from_library && ui.button(format!("{}  {}", icon::BOOKS, tr("tools-library"))).on_hover_text(tr("form-back")).clicked();
     let mut act = false;
     ui.add(egui::Label::new(RichText::new(tr(&format!("{}-about", form.key))).weak()).wrap());
+    let look = crate::proven::line(ui, &skin, form.key);
     ui.add_space(4.0);
 
     let wrong = form.wrong(app);
@@ -838,7 +862,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             Body::Fields(spec, v) => {
                 crate::forms_pictures::show(ui, &skin, spec.key, v, hot);
                 let mut rows = |ui: &mut Ui, v: &mut Values, more: bool| {
-                    for f in spec.fields.iter().filter(|f| f.more == more) {
+                    for f in spec.fields.iter().filter(|f| f.more == more && f.ctl != Ctl::Fixed) {
                         if !spec.shows(f, v) {
                             continue;
                         }
@@ -853,7 +877,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 if spec.fields.iter().any(|f| f.more && problem.as_ref().is_some_and(|p| p.0 == f.name)) {
                     more = true;
                 }
-                if spec.fields.iter().any(|f| f.more && spec.shows(f, v)) {
+                if spec.fields.iter().any(|f| f.more && f.ctl != Ctl::Fixed && spec.shows(f, v)) {
                     let arrow = if more { icon::CARET_DOWN } else { icon::CARET_RIGHT };
                     if ui.add(egui::Button::new(RichText::new(format!("{arrow}  {}", tr("form-more"))).color(skin.muted)).frame(false)).clicked() {
                         more = !more;
@@ -869,7 +893,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             Body::Fastener(s) => crate::library::fastener_form(ui, s),
             Body::Board(d) => crate::library::board_form(app, ui, d),
             Body::Strength => {}
-            Body::Match(m) => crate::gear_match::show(app, ui, m, said.as_ref()),
+            Body::Match(m) => act |= crate::gear_match::show(app, ui, m, said.as_ref()),
         }
         form.more = more;
         form.hot = now_hot;
@@ -918,7 +942,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                     Some((_, why)) => button.on_disabled_hover_text(why),
                     None => button.on_hover_text(tr("form-enter")),
                 };
-                act = button.clicked();
+                act |= button.clicked();
             }
             // Working for longer than a moment is worth saying.
             if form.running.is_some() {
@@ -931,6 +955,10 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         apply(app);
     } else if back {
         close_to_library(app);
+    } else if let Some(word) = look {
+        app.form = None;
+        crate::library::open(app, crate::library::PROVEN);
+        app.library.proven.about(word);
     }
 }
 
@@ -1051,6 +1079,8 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
         }
         let number = value.as_f64().unwrap_or(0.0);
         match f.ctl {
+            // Never drawn: `panel` leaves these out.
+            Ctl::Fixed => {}
             Ctl::Mm(from, to) => {
                 let mut n = number;
                 if ui.add(crate::number::mm(&mut n).speed(0.1).range(from..=to).max_decimals(2).suffix(" mm")).changed() {
@@ -1425,6 +1455,7 @@ pub fn set(app: &mut App, name: &str, value: &str) {
         Some(Body::Fields(_, v)) => drop(v.insert(name.into(), value)),
         Some(Body::Gear(d)) if name == "teeth" => d.spec.teeth = value.as_u64().unwrap_or(20) as u32,
         Some(Body::Match(m)) if name == "ratio" => m.ratio = value.as_f64(),
+        Some(Body::Match(m)) if name == "change" => m.change = gp_kernel::gear_train::Change::ALL.into_iter().find(|c| value == c.name()),
         Some(Body::Board(d)) => d.picked = value.as_str().map(str::to_owned),
         _ => {}
     }
@@ -1500,8 +1531,10 @@ mod tests {
                     assert!(prop.is_object(), "{} has no {}", spec.tool, f.name);
                     if let Ctl::Choice(list) = f.ctl {
                         list.iter().for_each(|c| has(c.1));
+                        // Several things of the Library can share a command; each offers what suits it.
+                        let shared = SPECS.iter().filter(|s| s.tool == spec.tool).count() > 1;
                         for option in prop["enum"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                            assert!(list.iter().any(|c| c.0 == option), "{}: {} cannot be {option}", spec.key, f.name);
+                            assert!(shared || list.iter().any(|c| c.0 == option), "{}: {} cannot be {option}", spec.key, f.name);
                         }
                     }
                 }

@@ -284,11 +284,14 @@ pub fn build_cuts(body: &Child, cuts: &[Cut], fonts: &dyn FontProvider) -> Resul
 /// of its gap (per side) and the fit and number it has when nobody says
 /// otherwise. `None` as place: every part the tool makes belongs to it.
 /// A new mechanism with moving parts only needs a row here.
-pub const PIECE_TOOLS: [(&str, &str, Kind, Fit, f64, Option<usize>); 14] = [
+pub const PIECE_TOOLS: [(&str, &str, Kind, Fit, f64, Option<usize>); 17] = [
     ("add_geneva", "clearance", Kind::Moving, Fit::Slide, 0.2, None),
     ("add_pin_hinge", "clearance", Kind::Moving, Fit::PrintedInPlace, 0.3, None),
     ("add_dovetail", "clearance", Kind::Moving, Fit::Slide, 0.2, None),
     ("add_box_with_lid", "clearance", Kind::Lid, Fit::Slide, 0.2, Some(1)),
+    ("add_container", "clearance", Kind::Lid, Fit::Slide, 0.2, None),
+    ("add_holder", "clearance", Kind::Pocket, Fit::Slide, 0.2, None),
+    ("add_light_channel", "clearance", Kind::Lid, Fit::Slide, 0.2, None),
     // Parts on a bought shaft; their usual gap depends on its diameter.
     ("add_pulley", "clearance", Kind::Bore, Fit::Snug, 0.2, None),
     ("add_knob", "clearance", Kind::Bore, Fit::Snug, 0.2, None),

@@ -76,6 +76,37 @@ pub(crate) fn buttons_in(many: bool, active: bool, over: bool, over_other: bool,
     !many || over || kept || (active && !over_other)
 }
 
+/// What a handle on the selection does.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Grip {
+    Move,
+    Turn,
+    Scale,
+}
+
+/// A small cube, seen a little from above, that is dragged to scale.
+pub(crate) fn cube(painter: &egui::Painter, skin: &crate::skin::Skin, at: Pos2, half: f32, color: Color32) {
+    let deep = Vec2::new(half * 0.7, -half * 0.7);
+    let (lo, hi) = (at - Vec2::splat(half), at + Vec2::splat(half));
+    let (left, right) = (Pos2::new(lo.x, lo.y), Pos2::new(hi.x, lo.y));
+    painter.add(egui::Shape::convex_polygon(vec![left, left + deep, right + deep, right], skin.lit(color, 0.45), Stroke::NONE));
+    painter.add(egui::Shape::convex_polygon(vec![right, right + deep, hi + deep, hi], crate::skin::mix(color, skin.canvas, 0.35), Stroke::NONE));
+    painter.rect_filled(Rect::from_min_max(lo, hi), 0.0, color);
+}
+
+/// Where a handle of the selection is on screen in the first view, for
+/// scripted checks: `grip` is move, turn or scale.
+pub fn handle_point(app: &App, grip: &str, axis: usize) -> Option<Pos2> {
+    let (cam, rect) = (&app.views[0], app.view_rects[0]);
+    let (pivot, len) = handle_frame(app, 0, rect)?;
+    let at = match grip {
+        "turn" => *ring_points(pivot, axis, len).get(5)?,
+        "scale" => crate::stretch::cubes(app, pivot, len).into_iter().find(|c| c.0 == axis)?.1,
+        _ => pivot + *AXES.get(axis)? * len * 0.6,
+    };
+    cam.project(rect, at)
+}
+
 /// Where the move and turn handles sit in a view, and how long they are
 /// in mm: on the middle of what is selected, a fixed size on screen.
 fn handle_frame(app: &App, index: usize, rect: Rect) -> Option<(DVec3, f64)> {
@@ -114,31 +145,38 @@ pub(crate) fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     p.distance(a + ab * t)
 }
 
-/// The handle under a point of the screen: (axis, true for a turn ring).
-fn handle_at(app: &App, index: usize, rect: Rect, at: Pos2) -> Option<(usize, bool)> {
+/// The handle under a point of the screen, and its axis or cube.
+fn handle_at(app: &App, index: usize, rect: Rect, at: Pos2) -> Option<(usize, Grip)> {
     // Handles that came with the press itself were not what was aimed at.
     if app.view_woke.is_some() {
         return None;
     }
     let cam = &app.views[index];
     let (pivot, len) = handle_frame(app, index, rect)?;
-    let mut best: Option<(f32, usize, bool)> = None;
-    let mut offer = |dist: f32, axis: usize, turn: bool| {
+    let mut best: Option<(f32, usize, Grip)> = None;
+    let mut offer = |dist: f32, axis: usize, grip: Grip| {
         if dist < 5.5 && best.is_none_or(|b| dist < b.0) {
-            best = Some((dist, axis, turn));
+            best = Some((dist, axis, grip));
         }
     };
+    if crate::stretch::possible(app) {
+        for (n, place) in crate::stretch::cubes(app, pivot, len) {
+            if let Some(p) = crate::stretch::seen(cam, rect, pivot, n, place) {
+                offer(p.distance(at) - 7.0, n, Grip::Scale);
+            }
+        }
+    }
     for axis in 0..3 {
         if let (Some(a), Some(b)) = (cam.project(rect, pivot + AXES[axis] * len * 0.2), cam.project(rect, pivot + AXES[axis] * len)) {
             if a.distance(b) > 12.0 {
                 // Arrows win over rings where they cross.
-                offer(segment_distance(at, a, b) - 2.0, axis, false);
+                offer(segment_distance(at, a, b) - 2.0, axis, Grip::Move);
             }
         }
         if ring_shown(cam, axis) {
             let pts: Vec<Pos2> = ring_points(pivot, axis, len).into_iter().filter_map(|p| cam.project(rect, p)).collect();
             for w in pts.windows(2) {
-                offer(segment_distance(at, w[0], w[1]), axis, true);
+                offer(segment_distance(at, w[0], w[1]), axis, Grip::Turn);
             }
         }
     }
@@ -148,25 +186,41 @@ fn handle_at(app: &App, index: usize, rect: Rect, at: Pos2) -> Option<(usize, bo
 /// Where the pointer is along a handle: mm along the axis for an arrow,
 /// radians around it for a ring.
 pub(crate) fn handle_value(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, axis: usize, turn: bool) -> Option<f64> {
-    let (o, d) = cam.ray(rect, at);
-    let d = d.normalize_or(DVec3::Z);
     let a = AXES[axis];
     if turn {
+        let (o, d) = cam.ray(rect, at);
+        let d = d.normalize_or(DVec3::Z);
         let hit = ray_plane(o, d, pivot, a)?;
         let v = hit - pivot;
         return Some(v.dot(AXES[(axis + 2) % 3]).atan2(v.dot(AXES[(axis + 1) % 3])));
     }
-    // The point of the axis line nearest to the ray under the pointer.
+    along(cam, rect, at, pivot, a)
+}
+
+/// How far along a line through `pivot` the pointer is, mm.
+fn along(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, a: DVec3) -> Option<f64> {
+    let (o, d) = cam.ray(rect, at);
+    let d = d.normalize_or(DVec3::Z);
+    // The point of the line nearest to the ray under the pointer.
     let w = pivot - o;
     let b = a.dot(d);
     let denom = 1.0 - b * b;
     (denom > 1e-6).then(|| (b * d.dot(w) - a.dot(w)) / denom)
 }
 
-fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, turn: bool) {
+fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, grip: Grip) {
     let cam = app.views[index];
     let Some((pivot, _)) = handle_frame(app, index, rect) else { return };
-    let Some(start) = handle_value(&cam, rect, at, pivot, axis, turn) else { return };
+    let start = match (grip, crate::stretch::way(app, axis)) {
+        (Grip::Scale, Some(way)) => along(&cam, rect, at, pivot, way),
+        (Grip::Scale, None) => Some(0.0),
+        _ => handle_value(&cam, rect, at, pivot, axis, grip == Grip::Turn),
+    };
+    let Some(start) = start else { return };
+    let stretch = if grip == Grip::Scale { crate::stretch::start(app, axis, pivot, at) } else { None };
+    if grip == Grip::Scale && stretch.is_none() {
+        return;
+    }
     // What is attached to a part moves with it.
     let mut ids = app.selection.clone();
     for id in app.selection.clone() {
@@ -190,17 +244,30 @@ fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, 
     };
     let originals = ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform, above(*i)))).collect();
     let joints = app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis, above(j.part))).collect();
-    app.handle_drag = Some(HandleDrag { axis, turn, pivot, start, value: 0.0, originals, joints });
+    app.handle_drag = Some(HandleDrag { axis, grip, pivot, start, value: 0.0, originals, joints, stretch });
 }
 
 /// Move or turn the parts of a handle drag to where the pointer is now.
 fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
+    if app.handle_drag.as_ref().is_some_and(|d| d.grip == Grip::Scale) {
+        let Some(mut drag) = app.handle_drag.take() else { return };
+        let mm = crate::stretch::way(app, drag.axis).map_or(Some(0.0), |way| along(cam, rect, at, drag.pivot, way));
+        let step = (app.settings.snap && !free).then_some(app.settings.grid_step);
+        if let (Some(mm), Some(stretch)) = (mm, &mut drag.stretch) {
+            // The far cubes are pulled the other way.
+            let mm = if drag.axis > crate::stretch::MIDDLE { drag.start - mm } else { mm - drag.start };
+            drag.value = stretch.drag(app, mm, at, step, &drag.originals);
+        }
+        app.handle_drag = Some(drag);
+        return;
+    }
     let Some(drag) = &mut app.handle_drag else { return };
-    let Some(now) = handle_value(cam, rect, at, drag.pivot, drag.axis, drag.turn) else { return };
+    let turns = drag.grip == Grip::Turn;
+    let Some(now) = handle_value(cam, rect, at, drag.pivot, drag.axis, turns) else { return };
     let axis = AXES[drag.axis];
     let snapping = app.settings.snap && !free;
     // What the drag does in the world.
-    let world = if drag.turn {
+    let world = if turns {
         let mut degrees = (now - drag.start).to_degrees();
         degrees = (degrees + 180.0).rem_euclid(360.0) - 180.0;
         if snapping {
@@ -219,7 +286,7 @@ fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
     };
     for (id, original, above) in &drag.originals {
         let Some(p) = app.doc.part_mut(*id) else { continue };
-        if !drag.turn && above.abs_diff_eq(DMat4::IDENTITY, 1e-12) {
+        if !turns && above.abs_diff_eq(DMat4::IDENTITY, 1e-12) {
             // A plain move keeps the typed angles exactly as they were.
             p.transform.pos = (DVec3::from_array(original.pos) + axis * drag.value).to_array();
         } else {
@@ -567,12 +634,12 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
 
     if response.drag_started_by(primary) {
         let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
-        if let Some((axis, turn)) = handle_at(app, index, rect, start) {
+        if let Some((axis, grip)) = handle_at(app, index, rect, start) {
             // With Alt the handle moves a copy and the part stays.
             if alt {
                 app.copy_for_drag();
             }
-            start_handle(app, index, rect, start, axis, turn);
+            start_handle(app, index, rect, start, axis, grip);
             return;
         }
         match picked {
@@ -1003,6 +1070,15 @@ pub(crate) fn handle_rects(cam: &Camera, rect: Rect, pivot: DVec3, len: f64, squ
     out
 }
 
+/// The room the handles on whole parts take, with their cubes.
+fn object_rects(app: &App, cam: &Camera, rect: Rect, pivot: DVec3, len: f64) -> Vec<Rect> {
+    let mut out = handle_rects(cam, rect, pivot, len, None);
+    if crate::stretch::possible(app) {
+        out.extend(crate::stretch::cubes(app, pivot, len).into_iter().filter_map(|c| cam.project(rect, c.1)).map(|p| Rect::from_center_size(p, Vec2::splat(14.0))));
+    }
+    out
+}
+
 /// The part of a view labels may use, and what is already drawn in it: the
 /// axis triad and the scale bar. The buttons take the strip at the top.
 fn label_area(rect: Rect) -> (Rect, [Rect; 2]) {
@@ -1019,7 +1095,7 @@ fn size_labels(app: &App, painter: &egui::Painter, rect: Rect, index: usize, lo:
     let skin = &app.skin;
     let Some((edges, outline)) = box_on_screen(cam, rect, lo, hi) else { return };
     let handles = match handle_frame(app, index, rect) {
-        Some((pivot, len)) => handle_rects(cam, rect, pivot, len, None),
+        Some((pivot, len)) => object_rects(app, cam, rect, pivot, len),
         None if app.mode == Mode::Edit => crate::edit::handle_rects(app, cam, rect),
         None => Vec::new(),
     };
@@ -1090,7 +1166,7 @@ fn padlocks(app: &mut App, ui: &Ui, rect: Rect, index: usize) -> Vec<Rect> {
         // Off the top right corner, clear of the handles.
         let mut around = Rect::from_points(&outline);
         if let Some((pivot, len)) = handle_frame(app, index, rect) {
-            for r in handle_rects(cam, rect, pivot, len, None) {
+            for r in object_rects(app, cam, rect, pivot, len) {
                 around = around.union(r);
             }
         }
@@ -1221,14 +1297,14 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
 
     // Move and turn handles on what is selected.
     if let Some((pivot, len)) = handle_frame(app, index, rect) {
-        let active = app.handle_drag.as_ref().map(|d| (d.axis, d.turn)).or(app.handle_hover);
+        let active = app.handle_drag.as_ref().map(|d| (d.axis, d.grip)).or(app.handle_hover);
         for axis in 0..3 {
-            let look = |turn: bool| {
-                let lit = active == Some((axis, turn));
+            let look = |grip: Grip| {
+                let lit = active == Some((axis, grip));
                 let shown = app.handle_drag.is_none() || lit;
                 (shown, Stroke::new(if lit { 3.5 } else { 2.0 }, if lit { skin.lit(skin.axes()[axis], 0.35) } else { skin.axes()[axis] }))
             };
-            let (shown, stroke) = look(false);
+            let (shown, stroke) = look(Grip::Move);
             if let (true, Some(a), Some(b)) = (shown, cam.project(rect, pivot + AXES[axis] * len * 0.2), cam.project(rect, pivot + AXES[axis] * len)) {
                 if a.distance(b) > 12.0 {
                     let along = (b - a).normalized();
@@ -1237,14 +1313,26 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                     painter.add(egui::Shape::convex_polygon(vec![b, b - along * 11.0 + across * 4.5, b - along * 11.0 - across * 4.5], stroke.color, Stroke::NONE));
                 }
             }
-            let (shown, stroke) = look(true);
+            let (shown, stroke) = look(Grip::Turn);
             if shown && ring_shown(cam, axis) {
                 let pts: Vec<Pos2> = ring_points(pivot, axis, len).into_iter().filter_map(|p| cam.project(rect, p)).collect();
                 painter.add(egui::Shape::line(pts, Stroke::new(stroke.width * 0.75, faded(stroke.color, 0.85))));
             }
         }
+        if crate::stretch::possible(app) {
+            for (n, place) in crate::stretch::cubes(app, pivot, len) {
+                let lit = active == Some((n, Grip::Scale));
+                if app.handle_drag.is_some() && !lit {
+                    continue;
+                }
+                if let Some(p) = crate::stretch::seen(cam, rect, pivot, n, place) {
+                    let base = if n == crate::stretch::MIDDLE { skin.text } else { skin.axes()[n % 4] };
+                    cube(painter, skin, p, if n == crate::stretch::MIDDLE { 5.0 } else { 4.0 } + if lit { 1.5 } else { 0.0 }, if lit { skin.lit(base, 0.35) } else { base });
+                }
+            }
+        }
         if let Some(drag) = &app.handle_drag {
-            let text = if drag.turn { format!("{:+.1}°", drag.value) } else { format!("{}{}", if drag.value >= 0.0 { "+" } else { "" }, fmt_mm(drag.value)) };
+            let text = if let Some(s) = &drag.stretch { s.says.clone() } else if drag.grip == Grip::Turn { format!("{:+.1}°", drag.value) } else { format!("{}{}", if drag.value >= 0.0 { "+" } else { "" }, fmt_mm(drag.value)) };
             label(pivot, text);
         }
     }
@@ -1513,6 +1601,79 @@ mod tests {
         app.view_woke = None;
         app.settings.four_views = false;
         assert!(handle_frame(&app, 0, rect).is_some());
+    }
+
+    /// Drag a cube of the handles from where it is by some points of the
+    /// screen, in the first view.
+    fn pull_cube(app: &mut App, cube: usize, by: Vec2, free: bool) {
+        app.build_parts();
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(600.0));
+        app.view_rects[0] = rect;
+        let from = handle_point(app, "scale", cube).unwrap();
+        assert_eq!(handle_at(app, 0, rect, from), Some((cube, Grip::Scale)));
+        start_handle(app, 0, rect, from, cube, Grip::Scale);
+        let cam = app.views[0];
+        drag_handle(app, &cam, rect, from + by * 0.5, free);
+        drag_handle(app, &cam, rect, from + by, free);
+        app.handle_drag = None;
+        app.build_parts();
+    }
+
+    fn reach(app: &App) -> (DVec3, DVec3) {
+        app.scene.bounds(&app.doc, Some(&app.selection)).unwrap()
+    }
+
+    #[test]
+    fn a_cube_pulls_its_side_and_the_other_side_stays() {
+        let (mut app, _) = crate::command::tests::app("cubes");
+        app.settings.four_views = false;
+        app.settings.grid_step = 1.0;
+        app.run_command("add_box", serde_json::json!({"width": 20, "depth": 20, "height": 20, "wall": 2})).unwrap();
+        app.selection = vec![app.doc.parts[0].id];
+        app.set_tool(Tool::Select);
+        app.build_parts();
+        let sizes = |app: &App| match app.doc.parts[0].shape { gp_kernel::shape::Shape::Box { size } => size, _ => panic!("the box is no box any more") };
+        for cube in [0, 1, 2, 4, 5, 6] {
+            let (lo, hi) = reach(&app);
+            let before = sizes(&app);
+            let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(600.0));
+            app.view_rects[0] = rect;
+            // Away from the middle, along the way the cube goes on screen.
+            let out = handle_point(&app, "scale", cube).unwrap() - handle_point(&app, "scale", 3).unwrap();
+            pull_cube(&mut app, cube, out.normalized() * 40.0, false);
+            let ((a, b), after) = (reach(&app), sizes(&app));
+            let i = cube % 4;
+            assert!(after[i] > before[i] + 0.9 && (after[i] - after[i].round()).abs() < 1e-9, "cube {cube}: {before:?} {after:?}");
+            let still = if cube < 3 { (a - lo).abs().max_element() } else { (b - hi).abs().max_element() };
+            assert!(still < 1e-6, "cube {cube} moved the other side by {still}");
+            assert!((0..3).all(|k| k == i || after[k] == before[k]));
+        }
+        assert!(app.doc.parts[0].form.is_plain());
+        assert!(matches!(app.doc.parts[0].fill, gp_kernel::shape::Fill::Shell { wall: 2.0, .. }), "walls keep their thickness");
+    }
+
+    #[test]
+    fn the_middle_cube_scales_everything_where_it_stands() {
+        let (mut app, _) = crate::command::tests::app("cube-middle");
+        app.settings.four_views = false;
+        app.run_command("add_box", serde_json::json!({"width": 20, "depth": 10, "height": 30, "rotation": [0, 0, 30]})).unwrap();
+        app.run_command("add_cylinder", serde_json::json!({"diameter": 10, "height": 12, "position": [40, 0, 0]})).unwrap();
+        app.selection = app.doc.parts.iter().map(|p| p.id).collect();
+        app.build_parts();
+        let (lo, hi) = reach(&app);
+        pull_cube(&mut app, 3, Vec2::new(60.0, 0.0), true);
+        let (a, b) = reach(&app);
+        let by = (b - a) / (hi - lo);
+        assert!(by.x > 1.4 && (by - DVec3::splat(by.x)).abs().max_element() < 1e-3, "{by}");
+        assert!((a.z - lo.z).abs() < 1e-6 && ((a + b) / 2.0 - (lo + hi) / 2.0).truncate().length() < 1e-3);
+        // A turned box alone grows along its own side and stays a box.
+        app.selection.truncate(1);
+        pull_cube(&mut app, 0, Vec2::new(30.0, 0.0), true);
+        assert!(app.doc.parts[0].form.is_plain() && app.doc.parts[0].transform.rot_deg == [0.0, 0.0, 30.0]);
+        // A gear has no cubes.
+        app.run_command("add_gear", serde_json::json!({"module": 2, "teeth": 20, "thickness": 6})).unwrap();
+        app.selection = vec![app.doc.parts.last().unwrap().id];
+        assert!(!crate::stretch::possible(&app));
     }
 
     /// Draw the names and buttons of two views side by side and say which

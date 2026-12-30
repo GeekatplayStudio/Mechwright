@@ -33,8 +33,10 @@ const REST_CLOSED: f64 = 3.0;
 /// pages. All of them come with a 0.4 nozzle. Of printers with two nozzles
 /// it is the size that one of them reaches: the larger figure in the
 /// adverts is what both reach together.
-const PRINTERS: [([f64; 3], &str); 17] = [
+const PRINTERS: [([f64; 3], &str); 18] = [
     ([256.0, 256.0, 256.0], "Bambu Lab X1, P1, P2S, A1 · Elegoo Centauri Carbon"),
+    ([256.0, 256.0, 260.0], "Bambu Lab P3C"),
+    ([220.0, 220.0, 250.0], "Creality K1, K1C · Ender-3, Ender-3 V3"),
     ([180.0, 180.0, 180.0], "Bambu Lab A1 mini · Prusa MINI+"),
     ([325.0, 320.0, 325.0], "Bambu Lab H2D"),
     ([340.0, 320.0, 340.0], "Bambu Lab H2S"),
@@ -43,7 +45,6 @@ const PRINTERS: [([f64; 3], &str); 17] = [
     ([250.0, 220.0, 270.0], "Prusa CORE One"),
     ([300.0, 300.0, 330.0], "Prusa CORE One L · Creality Ender-3 V3 Plus"),
     ([360.0, 360.0, 360.0], "Prusa XL"),
-    ([220.0, 220.0, 250.0], "Creality Ender-3, Ender-3 V3, K1"),
     ([300.0, 300.0, 300.0], "Creality K1 Max"),
     ([350.0, 350.0, 350.0], "Creality K2 Plus"),
     ([300.0, 300.0, 400.0], "Creality CR-10"),
