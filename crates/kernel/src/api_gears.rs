@@ -52,6 +52,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("ratio", "number", "For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size.", false),
             ("keep_pairs", "boolean", "Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false.", false),
             ("change", "string", "What to do with gears whose teeth do not suit the way they stand: change the kind of teeth of both, the main gear's too, or turn the second gear. `bevel`: for axes that meet, at any angle. `crossed`: slanted teeth for axes that pass each other, at any angle; for light loads. `worm`: a worm and its wheel, at a right angle. `parallel`: turn the gear level with the one before. `best`: what suits best. Default: leave such gears alone.", false),
+            ("keep_direction", "boolean", "A gear that leans by less than 15 degrees keeps its lean when other teeth would let it run so: it is then left alone with the changes it could take in `could_become`, or takes the one in `change`. Default false: such a gear is turned level.", false),
             ("dry_run", "boolean", "Only report what would be done. Default false.", false),
         ]), false),
         t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.", schema(&[
@@ -201,7 +202,7 @@ impl Session {
 
     fn match_gears(&mut self, args: &Value) -> Result<Value> {
         let ids: Vec<Id> = need(args, "ids")?;
-        let mut options = MatchOptions { ratio: arg(args, "ratio")?, as_linked: arg::<bool>(args, "keep_pairs")?.unwrap_or(false), change: None };
+        let mut options = MatchOptions { ratio: arg(args, "ratio")?, as_linked: arg::<bool>(args, "keep_pairs")?.unwrap_or(false), change: None, keep_direction: arg::<bool>(args, "keep_direction")?.unwrap_or(false) };
         options.change = match arg::<String>(args, "change")?.as_deref() {
             None => None,
             Some("best") => self.doc.suggest_changes(&ids, &options)?.first().copied(),

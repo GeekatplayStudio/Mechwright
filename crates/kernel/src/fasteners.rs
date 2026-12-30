@@ -524,6 +524,30 @@ pub struct FastenerSpec {
     pub clearance: f64,
 }
 
+/// Lengths screws are sold in, mm.
+const SOLD: [f64; 24] = [4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 80.0, 90.0, 100.0, 110.0, 120.0, 150.0];
+
+impl FastenerSpec {
+    /// The size that is sold nearest to one `times` as large.
+    pub fn scaled(&self, times: f64) -> FastenerSpec {
+        let nearest = |list: &mut dyn Iterator<Item = f64>, want: f64| list.min_by(|a, b| (a - want).abs().total_cmp(&(b - want).abs())).unwrap_or(want);
+        let mut to = self.clone();
+        let d = nearest(&mut MetricSize::ALL.iter().map(|s| s.diameter()), self.size.diameter() * times);
+        to.size = MetricSize::ALL.into_iter().find(|s| s.diameter() == d).unwrap_or(self.size);
+        if times != 1.0 {
+            match &mut to.kind {
+                FastenerKind::Bolt { length, .. } => *length = nearest(&mut SOLD.into_iter(), *length * times),
+                FastenerKind::Standoff { height, outer } => {
+                    *height *= times;
+                    *outer *= to.size.diameter() / self.size.diameter();
+                }
+                _ => {}
+            }
+        }
+        to
+    }
+}
+
 impl Default for FastenerSpec {
     fn default() -> Self {
         Self {

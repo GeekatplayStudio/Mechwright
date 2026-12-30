@@ -93,6 +93,11 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 let _ = std::fs::OpenOptions::new().create(true).append(true).open(&play.log).and_then(|mut f| std::io::Write::write_all(&mut f, format!("goto {name}: not there\n").as_bytes()));
             }
         }
+        // Turn the wheel by so many notches: wheel 2
+        "wheel" => {
+            let notches = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1.0);
+            raw.events.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::Vec2::new(0.0, notches), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: play.mods });
+        }
         "down" | "up" => raw.events.push(Event::PointerButton { pos: play.at, button: PointerButton::Primary, pressed: words[0] == "down", modifiers: play.mods }),
         "rdown" | "rup" => raw.events.push(Event::PointerButton { pos: play.at, button: PointerButton::Secondary, pressed: words[0] == "rdown", modifiers: play.mods }),
         // Type a move for the edit selection and apply it: typed 0 0 5

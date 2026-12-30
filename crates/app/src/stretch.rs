@@ -3,13 +3,17 @@
 //! or smaller, and what it stands on stays.
 
 use eframe::egui::{Pos2, Rect};
-use gp_kernel::form::{Form, can_be_formed};
+use gp_kernel::fasteners::FastenerKind;
+use gp_kernel::form::{Form, can_be_formed, can_be_scaled};
+use gp_kernel::gears::GearSpec;
 use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::scene::Id;
+use gp_kernel::shaft_bore::Web;
 use gp_kernel::shape::{Shape, Transform};
 
 use crate::app::App;
 use crate::camera::Camera;
+use crate::i18n::trf;
 use crate::viewport::AXES;
 
 /// The cube in the middle, where the sides are 0, 1, 2 for X, Y, Z.
@@ -65,9 +69,35 @@ pub fn seen(cam: &Camera, rect: Rect, pivot: DVec3, cube: usize, at: DVec3) -> O
     (cube == MIDDLE || a.distance(b) > 24.0).then_some(b)
 }
 
-/// Whether everything selected can be scaled.
-pub fn possible(app: &App) -> bool {
-    app.selection.iter().filter_map(|id| app.doc.part(*id)).all(|p| can_be_formed(&p.shape))
+/// Whether everything selected can be scaled by a cube. A gear is made
+/// larger by its teeth, or wider along its shaft; a screw goes from one size
+/// that is sold to the next.
+pub fn possible(app: &App, cube: usize) -> bool {
+    let alone = app.selection.len() == 1;
+    app.selection.iter().filter_map(|id| app.doc.part(*id)).all(|p| match &p.shape {
+        shape if can_be_formed(shape) => true,
+        Shape::Gear(spec) => cube == MIDDLE || alone && cube % FAR == 2 && spec.widened(1.0).is_some(),
+        shape => cube == MIDDLE && alone && can_be_scaled(shape),
+    })
+}
+
+/// Whether a gear that was made smaller still holds its shaft hole, hub and
+/// spokes.
+pub fn small_enough(spec: &GearSpec) -> bool {
+    let plain = spec.hub.is_none() && spec.web == Web::Solid && spec.shaft.is_plain();
+    spec.check_hole().is_ok() && (plain || spec.build().is_ok())
+}
+
+/// What is said of the new size besides the amount.
+fn size_of(shape: &Shape, middle: bool) -> Option<String> {
+    match shape {
+        Shape::Gear(spec) if middle => Some(trf("stretch-module", &[&(((spec.module * 1000.0).round()) / 1000.0)])),
+        Shape::Fastener(spec) => Some(match spec.kind {
+            FastenerKind::Bolt { length, .. } => format!("{} × {length}", spec.size.name()),
+            _ => spec.size.name().to_owned(),
+        }),
+        _ => None,
+    }
 }
 
 /// Where all of it reaches along a direction.
@@ -88,8 +118,18 @@ fn reach(app: &App, way: DVec3) -> Option<(f64, f64)> {
 
 pub fn start(app: &App, cube: usize, pivot: DVec3, from: Pos2) -> Option<Stretch> {
     let parts = app.selection.iter().filter_map(|id| app.doc.part(*id)).map(|p| (p.id, p.shape.clone(), p.form)).collect();
+    // A gear stays on its shaft and a screw in its hole.
+    let own = match app.selection[..] {
+        [id] => app.doc.part(id).filter(|p| !can_be_formed(&p.shape)).map(|p| (matches!(p.shape, Shape::Fastener(_)), app.doc.pose(p).transform_point3(DVec3::ZERO))),
+        _ => None,
+    };
     let (way, anchor, size) = if cube == MIDDLE {
-        (None, pivot + DVec3::Z * (reach(app, DVec3::Z)?.0 - pivot.z), 1.0)
+        let bottom = reach(app, DVec3::Z)?.0;
+        match own {
+            Some((true, at)) => (None, at, 1.0),
+            Some((false, at)) => (None, DVec3::new(at.x, at.y, bottom), 1.0),
+            None => (None, DVec3::new(pivot.x, pivot.y, bottom), 1.0),
+        }
     } else {
         let axis = ways(app)[cube % FAR];
         let way = if cube >= FAR { -axis } else { axis };
@@ -124,7 +164,15 @@ impl Stretch {
                 if step.is_some() {
                     factor = (factor / 0.05).round() * 0.05;
                 }
-                let factor = factor.clamp(0.05, 50.0);
+                let mut factor = factor.clamp(0.05, 50.0);
+                // A gear gets no smaller than its shaft hole allows.
+                let fits = |factor: f64| self.parts.iter().all(|(_, shape, _)| match shape {
+                    Shape::Gear(spec) => factor >= 1.0 || small_enough(&spec.scaled(factor)),
+                    _ => true,
+                });
+                while !fits(factor) {
+                    factor = (((factor + 0.05) / 0.05).round() * 0.05).min(1.0);
+                }
                 self.says = format!("× {factor:.2}");
                 factor
             }
@@ -153,6 +201,9 @@ impl Stretch {
             };
             part.shape = shape.clone();
             let left = part.shape.stretch(by);
+            if let ([_], Some(say)) = (&self.parts[..], size_of(&part.shape, self.way.is_none())) {
+                self.says = format!("{} · {say}", self.says);
+            }
             part.form = Form { scale: std::array::from_fn(|i| form.scale[i] * left[i]), ..*form };
             let moved = world(above.transform_point3(DVec3::from_array(original.pos)));
             part.transform = Transform { pos: above.inverse().transform_point3(moved).to_array(), rot_deg: original.rot_deg };

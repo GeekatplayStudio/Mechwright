@@ -410,6 +410,7 @@ pub fn load_settings() -> Settings {
     std::fs::read_to_string(data_dir().join("settings.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
+#[derive(Clone, PartialEq)]
 pub struct GearDialog {
     pub spec: GearSpec,
     pub mate_teeth: u32,

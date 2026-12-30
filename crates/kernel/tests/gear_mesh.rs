@@ -449,6 +449,45 @@ fn a_gear_turned_about_the_line_between_them_gets_slanted_teeth() {
 }
 
 #[test]
+fn a_gear_that_leans_a_little_keeps_its_direction() {
+    let keep = MatchOptions { keep_direction: true, ..Default::default() };
+    for (rot, change, how) in [([0.0, 4.0, 0.0], Change::Bevel, Situation::Bevel), ([0.0, -12.0, 0.0], Change::Bevel, Situation::Bevel), ([3.0, 0.0, 0.0], Change::Crossed, Situation::Crossed), ([-12.0, 0.0, 0.0], Change::Crossed, Situation::Crossed)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let name = format!("a lean of {rot:?} placed {i}");
+            let mut doc = Document::default();
+            let p = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0, 0.0, 5.0]);
+            let q = put(&mut doc, gear(GearKind::Spur, 30), [50.6, 0.0, 0.0], rot);
+            tilt(&mut doc, m);
+            let was = doc.pose(doc.part(q).unwrap()).z_axis.truncate();
+            // Not asked to keep it, the gear is turned level as before.
+            let level = doc.clone().match_gears(&[p, q], &MatchOptions::default()).unwrap();
+            assert!(level.gears[1].status == "matched" && level.gears[1].turned_deg > 2.9, "{name}: {level:#?}");
+            let plain = doc.clone().match_gears(&[p, q], &keep).unwrap();
+            assert!(plain.gears[1].could_become.first() == Some(&change), "{name}: {plain:#?}");
+            let r = doc.match_gears(&[p, q], &MatchOptions { change: Some(change), ..keep }).unwrap();
+            assert_eq!(r.gears[1].situation, Some(how), "{name}: {r:#?}");
+            let now = doc.pose(doc.part(q).unwrap()).z_axis.truncate();
+            assert!(now.dot(was).abs() > 1.0 - 1e-6 && r.gears[1].turned_deg < 0.1, "{name}: it was turned");
+            let (cut, gap) = run(&mut doc, &r, 14);
+            eprintln!("{name}: overlap {cut:.5}, gap {gap:.4}, moved {:.2}", r.gears[1].moved_mm);
+            assert!(cut < 0.002 && gap < 0.08, "{name}: overlap {cut}, gap {gap}");
+            for pair in gear_train::pairs(&doc) {
+                assert!(gear_train::fits(&doc, &pair), "{name}: not seen as a pair that fits");
+            }
+            // Matched again, nothing changes.
+            let again = doc.match_gears(&[p, q], &keep).unwrap();
+            assert!(again.gears[1].status == "matched" && again.gears[1].moved_mm < 1e-3 && again.gears[1].old == again.gears[1].new, "{name}: {again:#?}");
+        }
+    }
+    // Turned level when that is what was chosen.
+    let mut doc = Document::default();
+    let p = put(&mut doc, gear(GearKind::Spur, 20), [0.0; 3], [0.0; 3]);
+    let q = put(&mut doc, gear(GearKind::Spur, 30), [50.6, 0.0, 0.0], [0.0, 6.0, 0.0]);
+    let r = doc.match_gears(&[p, q], &MatchOptions { change: Some(Change::Parallel), ..keep }).unwrap();
+    assert!(r.gears[1].situation == Some(Situation::Outside) && (r.gears[1].turned_deg - 6.0).abs() < 1e-6);
+}
+
+#[test]
 fn gears_square_to_each_other_become_a_worm_drive() {
     for (a, b) in [(20, 40), (40, 20), (20, 20)] {
         for (i, m) in tilts().into_iter().enumerate() {

@@ -275,6 +275,11 @@ impl Scene {
             if ghost {
                 continue;
             }
+            // In edit mode it is points and faces that are selected.
+            if selected && opts.focus.is_none() {
+                let color = rgba(opts.colors.selected);
+                g.marked.extend(b.mesh.tris.iter().flat_map(|t| t.map(|i| Vertex { pos: f3(pose.transform_point3(b.mesh.p(i))), normal: [0.0; 3], color })));
+            }
             if opts.show_edges || selected || clashing || lit {
                 let edge = rgba(if clashing {
                     opts.colors.clash

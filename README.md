@@ -66,7 +66,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
 - Spur, helical, herringbone, ring, rack, worm and bevel gears, with holes for round, D, hex, square and keyed shafts. Gear pairs are placed already meshed and linked.
 - Fits by name: choose press, snug, sliding or loose, and the gap follows your printer, nozzle and material. After a change of printer or material the Print panel lists what no longer fits and adjusts it, and a small test plate measures your own printer.
-- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle. The load on the teeth of a train is worked out from the motor.
+- Anything new is dragged to its place and scaled at the pointer before it is added. Gears scale by their module, screws by the sizes that are sold, and shaft holes, walls and gaps stay.
+- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle, so they keep the direction you gave them. The load on the teeth of a train is worked out from the motor.
 - Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.

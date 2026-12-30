@@ -79,6 +79,12 @@ pub struct Form {
     seated: Option<(Id, Id)>,
     /// The views have been moved so that the result can be seen.
     framed: bool,
+    /// How much larger it was made than its numbers were at first.
+    pub sized: Option<crate::placing::Sized>,
+    /// What of it the pointer is on in the views, and which view.
+    pub over: Option<(usize, crate::placing::Spot)>,
+    /// It is being dragged.
+    pub hold: Option<crate::placing::Hold>,
 }
 
 /// The name of the field that says where new parts go.
@@ -207,7 +213,7 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
     };
     app.library.open = false;
     let pick = if let (Body::Fields(spec, _), false) = (&body, placed) { crate::components::first_click(app, spec) } else { None };
-    app.form = Some(Form { key, body, at, placed, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false });
+    app.form = Some(Form { key, body, at, placed, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false, sized: None, over: None, hold: None });
     app.settings.show_right_panel = true;
     if app.settings.dock.slot(Module::Form).collapsed {
         app.settings.dock.toggle_fold(Module::Form);
@@ -387,7 +393,7 @@ impl Form {
     }
 
     /// Whether it makes new parts that need a place.
-    fn has_place(&self) -> bool {
+    pub fn has_place(&self) -> bool {
         match &self.body {
             // A follower goes to its cam, a bar follows its points.
             // Wheels go to their shafts.
@@ -410,7 +416,7 @@ impl Form {
     }
 
     /// What is missing or cannot work: the field and what to do.
-    fn wrong(&self, app: &App) -> Option<(&'static str, String)> {
+    pub fn wrong(&self, app: &App) -> Option<(&'static str, String)> {
         match &self.body {
             Body::Fields(s, v) => wrong(s, &app.doc, v).or_else(|| if s.key == "joint-ball" { ball_outside(app, v) } else { None }),
             Body::Board(d) => match d.picked {
@@ -472,6 +478,28 @@ impl Form {
     /// The answer to what is asked now, when it is there.
     pub fn answer(&self, app: &App) -> Option<&Value> {
         self.current(app)?.result.as_ref().ok().map(|r| &r.1)
+    }
+
+    /// Where what is shown reaches now, moved to the place it has been given
+    /// since; and whether it is up to date.
+    pub fn reach(&self, app: &App) -> Option<((DVec3, DVec3), bool)> {
+        if !self.has_place() || !self.placed || self.pick.is_some() || self.wrong(app).is_some() {
+            return None;
+        }
+        let (lo, hi) = self.shown()?.bounds()?;
+        let was = match &self.done.as_ref()?.job {
+            Job::Tool(_, args, _) => serde_json::from_value(args.get(WHERE)?.clone()).ok()?,
+            Job::Gear { at, .. } | Job::Fastener(_, at) | Job::Board(_, at) => *at,
+            Job::Match(_) => return None,
+        };
+        let by = DVec3::from_array(self.at) - DVec3::from_array(was);
+        Some(((lo + by, hi + by), self.current(app).is_some()))
+    }
+
+    /// Why it cannot be made with these numbers.
+    #[cfg(test)]
+    pub fn failed(&self) -> Option<&String> {
+        self.done.as_ref()?.result.as_ref().err()
     }
 
     /// Whether the views should show what will come of it.
@@ -902,6 +930,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             let hint = matches!(form.body, Body::Fastener(_)).then(|| tr("fastener-place-hint"));
             place_row(ui, &tr("form-where"), hint.as_deref(), |ui| point(ui, &skin, &mut form.at, WHERE, &mut pick));
             form.placed |= before != form.at;
+            crate::placing::size_row(app, ui, &mut form);
         }
         if let (None, Some(Done { result: Ok((_, answer, _)), .. }), Body::Fields(spec, v)) = (&problem, &form.done, &form.body) {
             if crate::forms_answers::show(ui, &skin, spec, v, answer) {

@@ -439,6 +439,39 @@ impl GearSpec {
         1.6 * root
     }
 
+    /// The same gear with teeth `times` as large. The shaft hole and the
+    /// play stay: the shaft and the printer are the same. Gears made larger
+    /// together still run together.
+    pub fn scaled(&self, times: f64) -> GearSpec {
+        let mut to = self.clone();
+        to.module *= times;
+        to.thickness *= times;
+        if let Some(hub) = &mut to.hub {
+            hub.diameter *= times;
+            hub.height *= times;
+        }
+        match &mut to.kind {
+            GearKind::Worm { length, .. } => *length *= times,
+            GearKind::Ring { rim, .. } => *rim *= times,
+            _ => {}
+        }
+        to
+    }
+
+    /// The same teeth, with all of it `times` as long on the shaft; `None`
+    /// for a bevel gear, whose teeth run to a point. A hub keeps its height.
+    pub fn widened(&self, times: f64) -> Option<GearSpec> {
+        let mut to = self.clone();
+        let hub = self.hub.map_or(0.0, |h| h.height);
+        let longer = |now: f64| ((now + hub) * times - hub).max(0.5);
+        match &mut to.kind {
+            GearKind::Bevel { .. } => return None,
+            GearKind::Worm { length, .. } => *length = longer(*length),
+            _ => to.thickness = longer(to.thickness),
+        }
+        Some(to)
+    }
+
     /// An error when the shaft hole would come out smaller than asked.
     pub fn check_hole(&self) -> Result<()> {
         let most = self.widest_hole();
@@ -688,8 +721,8 @@ impl GearSpec {
         let GearKind::Bevel { mate_teeth } = self.kind else { return bad("this is not a bevel gear") };
         let (z, mate) = (self.teeth as f64, f64::from(mate_teeth.max(4)));
         let m = self.module;
-        if !(10.0..=170.0).contains(&self.axes_deg) {
-            return bad("the shafts of two bevel gears must stand at 10 to 170 degrees to each other");
+        if !(2.0..=170.0).contains(&self.axes_deg) {
+            return bad("the shafts of two bevel gears must stand at 2 to 170 degrees to each other");
         }
         let (sin, cos) = self.axes_deg.to_radians().sin_cos();
         let delta = sin.atan2(mate / z + cos);

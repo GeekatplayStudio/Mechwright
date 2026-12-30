@@ -2260,6 +2260,7 @@ Make gears work together. The first one is the main gear and stays as it is; eac
 | `change` | string |  | What to do with gears whose teeth do not suit the way they stand: change the kind of teeth of both, the main gear's too, or turn the second gear. `bevel`: for axes that meet, at any angle. `crossed`: slanted teeth for axes that pass each other, at any angle; for light loads. `worm`: a worm and its wheel, at a right angle. `parallel`: turn the gear level with the one before. `best`: what suits best. Default: leave such gears alone. |
 | `dry_run` | boolean |  | Only report what would be done. Default false. |
 | `ids` | [integer, …] | yes | The gears in order, the main one first. Two or more. |
+| `keep_direction` | boolean |  | A gear that leans by less than 15 degrees keeps its lean when other teeth would let it run so: it is then left alone with the changes it could take in `could_become`, or takes the one in `change`. Default false: such a gear is turned level. |
 | `keep_pairs` | boolean |  | Keep who drives whom from the links there are, to fit a train again after a gear was changed. Default false. |
 | `ratio` | number |  | For two gears: turns of the first for one turn of the second. Its size follows. Default: the teeth that keep its size. |
 

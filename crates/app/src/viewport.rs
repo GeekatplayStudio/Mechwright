@@ -46,7 +46,7 @@ fn os_alt() -> bool {
 /// Pixels within which the pointer snaps to a corner or closes an outline.
 const SNAP_PX: f32 = 10.0;
 
-fn fmt_mm(v: f64) -> String {
+pub(crate) fn fmt_mm(v: f64) -> String {
     let s = format!("{v:.2}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     format!("{s} mm")
@@ -159,8 +159,8 @@ fn handle_at(app: &App, index: usize, rect: Rect, at: Pos2) -> Option<(usize, Gr
             best = Some((dist, axis, grip));
         }
     };
-    if crate::stretch::possible(app) {
-        for (n, place) in crate::stretch::cubes(app, pivot, len) {
+    for (n, place) in crate::stretch::cubes(app, pivot, len) {
+        if crate::stretch::possible(app, n) {
             if let Some(p) = crate::stretch::seen(cam, rect, pivot, n, place) {
                 offer(p.distance(at) - 7.0, n, Grip::Scale);
             }
@@ -479,7 +479,9 @@ fn navigate(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::R
             cam.orbit(delta.x, delta.y);
         }
     }
-    if scroll != 0.0 && response.hovered() {
+    // With Shift over something new, the wheel scales that.
+    let scales = shift && app.form.as_ref().is_some_and(|f| f.over.is_some());
+    if scroll != 0.0 && response.hovered() && !scales {
         let anchor = hover.and_then(|p| {
             let (o, d) = cam.ray(rect, p);
             let (point, normal) = if cam.is_flat() { (cam.target, cam.to_eye()) } else { (DVec3::ZERO, DVec3::Z) };
@@ -792,6 +794,13 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         return;
     }
 
+    // What the open form is about to make is moved and scaled right there.
+    if handle_at(app, index, rect, at).is_none() && crate::placing::tools(app, ui, rect, index, response, at) {
+        app.hover = None;
+        app.handle_hover = None;
+        return;
+    }
+
     let drawn = on_drawing(app, &cam, rect, at, free);
     match app.tool {
         Tool::Select | Tool::Lasso => select(app, ui, rect, index, response, at),
@@ -1073,9 +1082,7 @@ pub(crate) fn handle_rects(cam: &Camera, rect: Rect, pivot: DVec3, len: f64, squ
 /// The room the handles on whole parts take, with their cubes.
 fn object_rects(app: &App, cam: &Camera, rect: Rect, pivot: DVec3, len: f64) -> Vec<Rect> {
     let mut out = handle_rects(cam, rect, pivot, len, None);
-    if crate::stretch::possible(app) {
-        out.extend(crate::stretch::cubes(app, pivot, len).into_iter().filter_map(|c| cam.project(rect, c.1)).map(|p| Rect::from_center_size(p, Vec2::splat(14.0))));
-    }
+    out.extend(crate::stretch::cubes(app, pivot, len).into_iter().filter(|c| crate::stretch::possible(app, c.0)).filter_map(|c| cam.project(rect, c.1)).map(|p| Rect::from_center_size(p, Vec2::splat(14.0))));
     out
 }
 
@@ -1294,6 +1301,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     }
 
     crate::strength::overlay(app, painter, rect, index);
+    crate::placing::overlay(app, painter, rect, index);
 
     // Move and turn handles on what is selected.
     if let Some((pivot, len)) = handle_frame(app, index, rect) {
@@ -1319,16 +1327,26 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                 painter.add(egui::Shape::line(pts, Stroke::new(stroke.width * 0.75, faded(stroke.color, 0.85))));
             }
         }
-        if crate::stretch::possible(app) {
-            for (n, place) in crate::stretch::cubes(app, pivot, len) {
-                let lit = active == Some((n, Grip::Scale));
-                if app.handle_drag.is_some() && !lit {
+        for (n, place) in crate::stretch::cubes(app, pivot, len) {
+            let lit = active == Some((n, Grip::Scale));
+            if app.handle_drag.is_some() && !lit {
+                continue;
+            }
+            let can = crate::stretch::possible(app, n);
+            // The cube in the middle never goes away without a word.
+            if !can && n != crate::stretch::MIDDLE {
+                continue;
+            }
+            if let Some(p) = crate::stretch::seen(cam, rect, pivot, n, place) {
+                if !can {
+                    cube(painter, skin, p, 4.0, crate::skin::mix(skin.canvas, skin.text, 0.35));
+                    if app.typing.at.is_some_and(|(view, at)| view == index && at.distance(p) < 10.0) {
+                        label(place, tr("stretch-exact"));
+                    }
                     continue;
                 }
-                if let Some(p) = crate::stretch::seen(cam, rect, pivot, n, place) {
-                    let base = if n == crate::stretch::MIDDLE { skin.text } else { skin.axes()[n % 4] };
-                    cube(painter, skin, p, if n == crate::stretch::MIDDLE { 5.0 } else { 4.0 } + if lit { 1.5 } else { 0.0 }, if lit { skin.lit(base, 0.35) } else { base });
-                }
+                let base = if n == crate::stretch::MIDDLE { skin.text } else { skin.axes()[n % 4] };
+                cube(painter, skin, p, if n == crate::stretch::MIDDLE { 5.0 } else { 4.0 } + if lit { 1.5 } else { 0.0 }, if lit { skin.lit(base, 0.35) } else { base });
             }
         }
         if let Some(drag) = &app.handle_drag {
@@ -1673,7 +1691,32 @@ mod tests {
         // A gear has no cubes.
         app.run_command("add_gear", serde_json::json!({"module": 2, "teeth": 20, "thickness": 6})).unwrap();
         app.selection = vec![app.doc.parts.last().unwrap().id];
-        assert!(!crate::stretch::possible(&app));
+        let gear = app.doc.parts.last().unwrap().id;
+        assert!(crate::stretch::possible(&app, 3) && crate::stretch::possible(&app, 2) && !crate::stretch::possible(&app, 0));
+        app.doc.part_mut(gear).unwrap().transform.pos = [100.0, 0.0, 0.0];
+        let spec = |app: &App| match &app.doc.part(gear).unwrap().shape {
+            gp_kernel::shape::Shape::Gear(s) => s.clone(),
+            _ => unreachable!(),
+        };
+        let was = spec(&app);
+        app.settings.snap = true;
+        pull_cube(&mut app, 3, Vec2::new(27.0, 0.0), false);
+        let now = spec(&app);
+        assert!((now.module - 2.5).abs() < 1e-9 && now.teeth == 20 && now.bore == was.bore && app.doc.part(gear).unwrap().transform.pos == [100.0, 0.0, 0.0], "{now:?}");
+        // As small as the hole for the shaft allows, and no smaller.
+        pull_cube(&mut app, 3, Vec2::new(-400.0, 0.0), false);
+        assert!(spec(&app).check_hole().is_ok() && spec(&app).module < 1.0);
+        // Along the shaft it only gets wider.
+        let was = spec(&app);
+        pull_cube(&mut app, 2, Vec2::new(0.0, -40.0), true);
+        assert!(spec(&app).module == was.module && spec(&app).thickness > was.thickness);
+        // A bolt goes to another size that is sold, and stays in its hole.
+        app.run_command("add_fastener", serde_json::json!({"kind": "bolt", "size": "M4", "length": 16, "position": [0, 80, 16]})).unwrap();
+        app.selection = vec![app.doc.parts.last().unwrap().id];
+        pull_cube(&mut app, 3, Vec2::new(27.0, 0.0), false);
+        let bolt = app.doc.parts.last().unwrap();
+        assert!(matches!(&bolt.shape, gp_kernel::shape::Shape::Fastener(s) if s.size.name() == "M5" && matches!(s.kind, gp_kernel::fasteners::FastenerKind::Bolt { length: 20.0, .. })), "{:?}", bolt.shape);
+        assert!(bolt.transform.pos == [0.0, 80.0, 16.0]);
     }
 
     /// Draw the names and buttons of two views side by side and say which

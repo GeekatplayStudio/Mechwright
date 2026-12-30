@@ -21,6 +21,7 @@ mod forms_chain;
 mod forms_pictures;
 mod forms_table;
 mod i18n;
+mod placing;
 mod play;
 mod plugins;
 mod print;

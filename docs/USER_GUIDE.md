@@ -550,7 +550,7 @@ After you make a part, the Select tool takes over, so you can move it straight a
 | Arrow keys | Move the selection one step of the grid, as the view shows it. With Ctrl, a tenth of a step. In the Perspective view, Shift with up and down moves it straight up and down. |
 | Right-click, or Shift+F10 | The ring of commands |
 
-The size of what is selected is shown beside it. A size you are looking straight along is left out: seen from the top, only width and depth are shown. When the part fills the whole view there is no room for the labels; the sizes are in Properties.
+What is selected has a thick line around it, which is also drawn where other parts hide it. The size is shown beside it. A size you are looking straight along is left out: seen from the top, only width and depth are shown. When the part fills the whole view there is no room for the labels; the sizes are in Properties.
 
 ### Move and turn handles
 
@@ -563,7 +563,15 @@ A selected part shows three arrows, up to three rings and small cubes around its
 | Cube on a side | Pulls that side out or in. The opposite side stays where it is. |
 | White cube in the middle | Scales everything alike. The selection keeps standing where it stands. |
 
-The amount is shown while you drag. Moves and pulled sides snap to the grid step and turns to 5°; hold Ctrl for free movement. Where a part has sizes of its own, a cube changes those: a box stays a box, and its walls keep their thickness. Other parts are stretched, and [Scale and bend](#scale-and-bend) shows by how much. Gears, bolts, springs and boards have no cubes: stretched, they would no longer fit. Set their sizes in Properties.
+The amount is shown while you drag. Moves and pulled sides snap to the grid step and turns to 5°; hold Ctrl for free movement. Where a part has sizes of its own, a cube changes those: a box stays a box, and its walls keep their thickness. Other parts are stretched, and [Scale and bend](#scale-and-bend) shows by how much. 
+
+Some parts are never stretched, because they would no longer fit:
+
+| Part | What its cubes do |
+|---|---|
+| Gear | The middle cube makes its teeth larger or smaller: the module changes, the number of teeth and the shaft hole stay. It stops where the hole would leave too little around it. The cube on its shaft makes it wider. Gears that run together are selected together, so that they still fit. |
+| Screw, nut, washer, spacer | The middle cube goes to the next size that is sold, as M4 × 16 to M5 × 20. |
+| Spring, board, hole | The middle cube is grey. Set the size in Properties. |
 
  Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
 
@@ -846,7 +854,22 @@ Everything from the Library, and every menu item ending in "…", is set up in a
 | The drawing | Names the sizes of a mechanism. Rest the pointer on a size below, and it lights up in the drawing. |
 | Orange text under a value | Why it cannot work, and what would: "At most 9.5 mm, or too little is left around it". The button waits until it is put right. |
 
-New parts are placed beside what is already there. **Where** moves them. You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
+New parts are placed beside what is already there. **Where** moves them, or [drag them in the view](#placing-and-scaling-something-new). You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
+
+### Placing and scaling something new
+
+What a form is about to make can be handled in the views before it is added.
+
+![A new pair of gears in the view, with its frame, its cube and its size at the pointer](images/manual/place-new.png)
+
+| Do this | What happens |
+|---|---|
+| Drag it | It moves over the floor, by steps of the grid. In a view from the side it moves up and down too. Ctrl lets it go anywhere. |
+| Hold Shift and turn the wheel over it | It gets larger or smaller, by 5% a notch |
+| Drag the cube at its corner | The same, as far as you drag |
+| Type **Size, times** in the form | The same, as a number. 1 is the size it had at first. |
+
+The size stands at the pointer. It is the numbers in the form that change, so you see what you get: a gear gets a larger module and keeps its number of teeth and its shaft hole, a screw goes to a size that is sold. Walls, gaps, and holes for shafts stay as they are. Things with one size, such as a board or a Gridfinity bin that is counted in units, can only be moved.
 
 ### Forms that answer a question
 
@@ -919,7 +942,7 @@ Every gear gets a hinge on its axis, a rack a slider, and they are linked: press
 
 ### Gears at an angle
 
-Straight teeth only run on parallel shafts. When you turn a gear and match it, a question comes up that says which gears cannot run and why, and offers teeth that suit how they stand. The best choice for these gears is ticked already.
+Straight teeth only run on parallel shafts. When you turn a gear and match it, a question comes up that says which gears cannot run and why, and offers teeth that suit how they stand. The best choice for these gears is ticked already: one that leaves every gear pointing the way you turned it. That goes for a lean of a few degrees as well.
 
 ![Three gears, the first one tilted, and the question what to do](images/manual/gear-change.png)
 
@@ -929,6 +952,8 @@ Straight teeth only run on parallel shafts. When you turn a gear and match it, a
 | Crossed helical gears | The shafts pass each other, at any angle. The slanted teeth touch in one point only: for light loads. |
 | Worm and worm wheel | The shafts are square to each other. Slow and strong: the smaller gear becomes the worm, and only the worm can drive. |
 | Turn it level | The angle was not meant: the gear stands parallel again and gets the teeth of its neighbour. |
+
+A gear is only turned when no other teeth would do, or when you choose **Turn it level**. The form then says by how many degrees.
 
 Click a choice and the views show it. **Change and match** does it, for the main gear too when it needs other teeth, and one undo takes it back. **Leave as they are** changes nothing. **Change the teeth…** in the form brings the question back. A main gear that already runs with another one keeps its teeth, so fewer choices are offered then.
 

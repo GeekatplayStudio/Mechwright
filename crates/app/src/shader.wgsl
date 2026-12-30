@@ -84,3 +84,49 @@ fn vs_blit(@builtin(vertex_index) i: u32) -> BlitOut {
 fn fs_blit(in: BlitOut) -> @location(0) vec4<f32> {
     return vec4<f32>(textureSample(blit_tex, blit_samp, in.uv).rgb, 1.0);
 }
+
+// Selected parts, flat, for the line around them.
+@fragment
+fn fs_mask(in: MeshOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(in.color.rgb, 1.0);
+}
+
+@group(1) @binding(0) var mask_tex: texture_2d<f32>;
+@group(2) @binding(0) var<uniform> screen: View;
+
+// The picture, with a line around what is selected: its own colour next to
+// the part, then a thin one that stands out from the ground.
+@fragment
+fn fs_outline(in: BlitOut) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(mask_tex));
+    let here = in.uv * size;
+    let picture = textureSampleLevel(blit_tex, blit_samp, in.uv, 0.0).rgb;
+    if (textureSampleLevel(mask_tex, blit_samp, in.uv, 0.0).a > 0.99) {
+        return vec4<f32>(picture, 1.0);
+    }
+    let ppp = max(screen.to_eye.w, 0.5);
+    let wide = 2.8 * ppp;
+    let far = wide + 1.4 * ppp;
+    let reach = i32(ceil(far)) + 1;
+    var near = 1000.0;
+    var color = vec3<f32>(0.0);
+    // The empty mask holds the colour of the rim.
+    let rim = textureLoad(mask_tex, vec2<i32>(floor(here)), 0).rgb;
+    for (var y = -reach; y <= reach; y++) {
+        for (var x = -reach; x <= reach; x++) {
+            let at = vec2<i32>(floor(here)) + vec2<i32>(x, y);
+            if (at.x < 0 || at.y < 0 || at.x >= i32(size.x) || at.y >= i32(size.y)) {
+                continue;
+            }
+            let mark = textureLoad(mask_tex, at, 0);
+            let d = length(vec2<f32>(at) + 0.5 - here);
+            if (mark.a > 0.5 && d < near) {
+                near = d;
+                color = mark.rgb;
+            }
+        }
+    }
+    var out = mix(picture, rim, 0.85 * (1.0 - smoothstep(far - 0.7, far + 0.7, near)));
+    out = mix(out, color, 1.0 - smoothstep(wide - 0.7, wide + 0.7, near));
+    return vec4<f32>(out, 1.0);
+}

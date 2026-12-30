@@ -32,6 +32,7 @@ pub struct LineVertex {
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct ViewUniform {
     pub view_proj: [[f32; 4]; 4],
+    /// The direction to the viewer; then pixels per point.
     pub to_eye: [f32; 4],
 }
 
@@ -44,6 +45,8 @@ pub struct Geometry {
     pub lines: Vec<LineVertex>,
     /// Out-of-focus parts, drawn see-through after everything else.
     pub ghosts: Vec<Vertex>,
+    /// What is selected once more, in the colour of the line around it.
+    pub marked: Vec<Vertex>,
 }
 
 struct Target {
@@ -52,6 +55,9 @@ struct Target {
     depth: wgpu::TextureView,
     resolved: wgpu::TextureView,
     blit_bind: wgpu::BindGroup,
+    /// Where the selected parts are in the picture, hidden or not.
+    mask: wgpu::TextureView,
+    mask_bind: wgpu::BindGroup,
     uniform: wgpu::Buffer,
     uniform_bind: wgpu::BindGroup,
 }
@@ -61,6 +67,9 @@ struct Gpu {
     ghost: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     blit: wgpu::RenderPipeline,
+    mask: wgpu::RenderPipeline,
+    /// The copy to the window, with a line around what is selected.
+    outline: wgpu::RenderPipeline,
     view_layout: wgpu::BindGroupLayout,
     blit_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -68,6 +77,7 @@ struct Gpu {
     tris: Option<(wgpu::Buffer, u32)>,
     lines: Option<(wgpu::Buffer, u32)>,
     ghosts: Option<(wgpu::Buffer, u32)>,
+    marked: Option<(wgpu::Buffer, u32)>,
     version: u64,
     clear: wgpu::Color,
 }
@@ -217,9 +227,39 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         0,
         false,
     );
-    let blit = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("blit"),
-        layout: Some(&blit_pl_layout),
+    let mask = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("mask"),
+        layout: Some(&scene_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_mesh"),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<Vertex>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &mesh_attrs,
+            })],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_mask"),
+            targets: &[Some(COLOR.into())],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let outline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("outline"),
+        bind_group_layouts: &[Some(&blit_layout), Some(&blit_layout), Some(&view_layout)],
+        immediate_size: 0,
+    });
+    let to_window = |label, layout: &wgpu::PipelineLayout, fs| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
         vertex: wgpu::VertexState {
             module: &shader,
             entry_point: Some("vs_blit"),
@@ -228,7 +268,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,
-            entry_point: Some("fs_blit"),
+            entry_point: Some(fs),
             targets: &[Some(rs.target_format.into())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         }),
@@ -238,6 +278,8 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         multiview_mask: None,
         cache: None,
     });
+    let blit = to_window("blit", &blit_pl_layout, "fs_blit");
+    let outline = to_window("outline", &outline_layout, "fs_outline");
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("blit"),
         mag_filter: wgpu::FilterMode::Linear,
@@ -249,6 +291,8 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         ghost,
         line,
         blit,
+        mask,
+        outline,
         view_layout,
         blit_layout,
         sampler,
@@ -256,6 +300,7 @@ pub fn install(cc: &eframe::CreationContext<'_>) -> bool {
         tris: None,
         lines: None,
         ghosts: None,
+        marked: None,
         version: u64::MAX,
         clear: wgpu::Color::BLACK,
     });
@@ -286,14 +331,18 @@ impl Gpu {
         let msaa = texture("view msaa", COLOR, SAMPLES, attach);
         let depth = texture("view depth", DEPTH, SAMPLES, attach);
         let resolved = texture("view", COLOR, 1, attach | wgpu::TextureUsages::TEXTURE_BINDING);
-        let blit_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("blit"),
-            layout: &self.blit_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&resolved) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            ],
-        });
+        let mask = texture("view mask", COLOR, 1, attach | wgpu::TextureUsages::TEXTURE_BINDING);
+        let bind = |view: &wgpu::TextureView| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("blit"),
+                layout: &self.blit_layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                ],
+            })
+        };
+        let (blit_bind, mask_bind) = (bind(&resolved), bind(&mask));
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("view uniform"),
             size: size_of::<ViewUniform>() as u64,
@@ -305,7 +354,7 @@ impl Gpu {
             layout: &self.view_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }],
         });
-        self.targets.insert(id, Target { size, msaa, depth, resolved, blit_bind, uniform, uniform_bind });
+        self.targets.insert(id, Target { size, msaa, depth, resolved, blit_bind, mask, mask_bind, uniform, uniform_bind });
     }
 }
 
@@ -342,12 +391,33 @@ impl egui_wgpu::CallbackTrait for ViewCallback {
             gpu.tris = upload(device, "scene triangles", &self.geometry.tris);
             gpu.lines = upload(device, "scene lines", &self.geometry.lines);
             gpu.ghosts = upload(device, "scene ghosts", &self.geometry.ghosts);
+            gpu.marked = upload(device, "scene marks", &self.geometry.marked);
             gpu.version = self.geometry.version;
         }
         gpu.clear = wgpu::Color { r: self.clear[0].into(), g: self.clear[1].into(), b: self.clear[2].into(), a: 1.0 };
         gpu.target(device, self.id, self.size);
         let Some(target) = gpu.targets.get(&self.id) else { return Vec::new() };
         queue.write_buffer(&target.uniform, 0, bytemuck::bytes_of(&self.uniform));
+        if let Some((buffer, count)) = &gpu.marked {
+            let rim = if self.clear.iter().sum::<f32>() < 1.5 { 1.0 } else { 0.0 };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("mask"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.mask,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: rim, g: rim, b: rim, a: 0.0 }), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &target.uniform_bind, &[]);
+            pass.set_pipeline(&gpu.mask);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..*count, 0..1);
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("view"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -393,8 +463,15 @@ impl egui_wgpu::CallbackTrait for ViewCallback {
         let Some(target) = resources.get::<Gpu>().and_then(|g| g.targets.get(&self.id).map(|t| (g, t))) else {
             return;
         };
-        pass.set_pipeline(&target.0.blit);
-        pass.set_bind_group(0, &target.1.blit_bind, &[]);
+        let (gpu, target) = target;
+        pass.set_bind_group(0, &target.blit_bind, &[]);
+        if gpu.marked.is_some() {
+            pass.set_pipeline(&gpu.outline);
+            pass.set_bind_group(1, &target.mask_bind, &[]);
+            pass.set_bind_group(2, &target.uniform_bind, &[]);
+        } else {
+            pass.set_pipeline(&gpu.blit);
+        }
         pass.draw(0..3, 0..1);
     }
 }
@@ -420,7 +497,7 @@ pub fn paint(
         ViewCallback {
             id,
             size,
-            uniform: ViewUniform { view_proj, to_eye: [to_eye[0], to_eye[1], to_eye[2], 0.0] },
+            uniform: ViewUniform { view_proj, to_eye: [to_eye[0], to_eye[1], to_eye[2], ppp] },
             geometry,
             clear: [f32::from(clear.r()) / 255.0, f32::from(clear.g()) / 255.0, f32::from(clear.b()) / 255.0],
         },

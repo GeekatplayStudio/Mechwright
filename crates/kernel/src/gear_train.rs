@@ -22,6 +22,9 @@ use crate::{KernelError, Result};
 
 /// Axes this far from parallel or square are taken to be meant so.
 const TILT_DEG: f64 = 15.0;
+/// A gear that is asked to keep its direction may be turned this much, for
+/// what a hand on the mouse leaves over.
+const KEPT_DEG: f64 = 0.5;
 /// Two gears whose distances to a third differ by less are equally close.
 const TIE_MM: f64 = 0.05;
 
@@ -34,7 +37,8 @@ pub struct Note {
     pub text: String,
 }
 
-const NOTES: [(&str, &str); 36] = [
+const NOTES: [(&str, &str); 37] = [
+    ("leans", "It leans by {0}° against the gear before it. With these teeth it would have to be turned level."),
     ("not-gear", "This is not a gear."),
     ("combined", "This gear has been joined with other shapes. Separate it first, then its teeth can be changed."),
     ("locked", "This gear is locked. Unlock it to let it be changed."),
@@ -174,6 +178,8 @@ pub struct Matched {
     pub old: Option<Teeth>,
     pub new: Option<Teeth>,
     pub moved_mm: f64,
+    /// How far its shaft points another way than before, degrees.
+    pub turned_deg: f64,
     /// Distance between the two axes; for a rack, from the axis to its pitch
     /// line.
     pub center_distance: f64,
@@ -231,6 +237,10 @@ pub struct MatchOptions {
     /// Where this one is not possible, the best that is. None leaves such
     /// gears alone.
     pub change: Option<Change>,
+    /// A gear that leans a little keeps its lean when other teeth would let
+    /// it run so: that change is then offered. Otherwise a lean of less than
+    /// 15 degrees is taken for a mistake and the gear is turned level.
+    pub keep_direction: bool,
 }
 
 /// A gear where it stands.
@@ -388,12 +398,20 @@ fn axes_apart(a: &Gear, b: &Gear) -> f64 {
     if n.length() < 1e-6 { apart(a, b).length() } else { (b.base() - a.base()).dot(n.normalize()).abs() }
 }
 
+/// The angle between two axes as lines, in degrees.
+fn lean(a: DVec3, b: DVec3) -> f64 {
+    a.cross(b).length().atan2(a.dot(b).abs()).to_degrees()
+}
+
 /// What a gear is to one that has been matched, and how far the two are from
 /// touching where they should.
 fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
     use Situation::*;
     let angle = d.axis().dot(g.axis()).abs().min(1.0).acos().to_degrees();
-    let (parallel, square) = (angle < TILT_DEG, angle > 90.0 - TILT_DEG);
+    // Teeth can be made for a lean of a few degrees too.
+    let conical = d.is_bevel() && !g.is_rack() && !g.is_ring() && d.spec.axes_deg.min(180.0 - d.spec.axes_deg) < TILT_DEG;
+    let slanted = angle > KEPT_DEG / 2.0 && axes_apart(d, g) > 0.5 * d.radius().min(g.radius()) && slants(d, g).is_some_and(|(_, off)| off.abs() < 0.2);
+    let (parallel, square) = (angle < TILT_DEG && !conical && !slanted, angle > 90.0 - TILT_DEG);
     let far = |e: f64| (e - d.radius() - g.radius()).abs();
 
     if d.is_rack() || g.is_rack() {
@@ -1062,7 +1080,7 @@ fn convert(change: Change, d: &Gear, g: &Gear, free: bool, flip: bool, ratio: Op
             b.align(d.axis());
         }
         Change::Crossed => {
-            if !round(d) || !round(g) || d.axis().dot(g.axis()).abs() > TILT_DEG.to_radians().cos() {
+            if !round(d) || !round(g) || lean(d.axis(), g.axis()) < KEPT_DEG {
                 return None;
             }
             let plain = |g: &Gear| matches!(g.spec.kind, GearKind::Spur | GearKind::Helical { .. });
@@ -1144,7 +1162,7 @@ fn convert(change: Change, d: &Gear, g: &Gear, free: bool, flip: bool, ratio: Op
                 }
                 let up = if over { -d.axis() } else { d.axis() };
                 let axes = if stays { d.spec.axes_deg } else { up.dot(look).clamp(-1.0, 1.0).acos().to_degrees() };
-                if !(TILT_DEG + 0.5..=180.0 - TILT_DEG - 0.5).contains(&axes) {
+                if !(KEPT_DEG..=180.0 - KEPT_DEG).contains(&axes) {
                     continue;
                 }
                 let (mut p, mut q) = (d.clone(), g.clone());
@@ -1204,12 +1222,17 @@ fn remedies(d: &Gear, g: &Gear, free: bool, flip: bool, ratio: Option<f64>) -> V
     let order: &[Change] = if d.is_rack() || g.is_rack() || d.is_ring() || g.is_ring() {
         &[Parallel]
     } else if angle < TILT_DEG {
-        if d.is_worm() || g.is_worm() || d.is_wheel() { &[Worm, Parallel] } else { &[Parallel, Worm] }
+        if d.is_worm() || g.is_worm() || d.is_wheel() {
+            &[Worm, Parallel]
+        } else if angle < KEPT_DEG {
+            &[Parallel, Worm]
+        } else if passing {
+            &[Crossed, Bevel, Parallel]
+        } else {
+            &[Bevel, Parallel]
+        }
     } else if d.is_worm() || g.is_worm() || d.is_wheel() {
         &[Worm, Crossed, Bevel, Parallel]
-    } else if angle < 1.5 * TILT_DEG {
-        // Hardly tilted: most likely by mistake.
-        if passing { &[Parallel, Crossed, Bevel] } else { &[Parallel, Bevel] }
     } else {
         match (passing, square) {
             (true, true) => &[Worm, Crossed, Bevel, Parallel],
@@ -1230,7 +1253,10 @@ fn remedies(d: &Gear, g: &Gear, free: bool, flip: bool, ratio: Option<f64>) -> V
         let fit = if right { fit_as(how, &a, &mut b, ratio).ok()? } else { return None };
         Some((change, a, b, how, fit))
     };
-    order.iter().filter_map(|c| made(*c)).collect()
+    let mut ways: Vec<_> = order.iter().filter_map(|c| made(*c)).collect();
+    // First those that leave the gear pointing as it does.
+    ways.sort_by_key(|w| lean(w.2.axis(), g.axis()) > KEPT_DEG);
+    ways
 }
 
 fn fit_as(how: Situation, d: &Gear, g: &mut Gear, ratio: Option<f64>) -> std::result::Result<Fit, Note> {
@@ -1512,6 +1538,7 @@ impl Document {
             old: None,
             new: None,
             moved_mm: 0.0,
+            turned_deg: 0.0,
             center_distance: 0.0,
             ratio: 1.0,
             ratio_to_main: 1.0,
@@ -1601,6 +1628,21 @@ impl Document {
                     best = None;
                 }
             }
+            // Before a gear is turned level, see whether other teeth suit it
+            // as it stands.
+            if let (true, Some((_, i, how))) = (options.keep_direction, &best) {
+                let (lead, how) = (&done[*i], *how);
+                let mut level = before.clone();
+                let turns = how != Situation::Shaft && fit_as(how, &lead.gear, &mut level, options.ratio).is_ok() && lean(level.axis(), before.axis()) > KEPT_DEG;
+                if turns {
+                    let (free, flip) = may_change(&doc, &report, lead);
+                    let kept = remedies(&lead.gear, &before, free, flip, options.ratio).iter().any(|w| lean(w.2.axis(), before.axis()) <= KEPT_DEG);
+                    if kept && options.change != Some(Change::Parallel) {
+                        worst = Some((0.0, note("leans", &[&short(lean(lead.gear.axis(), before.axis()))]), *i));
+                        best = None;
+                    }
+                }
+            }
             let mut made = None;
             if best.is_none() {
                 let Some((_, why, i)) = worst else {
@@ -1610,10 +1652,7 @@ impl Document {
                 // The gear before may get other teeth as long as nothing
                 // else runs with them.
                 let lead = &done[i];
-                let row = &report.gears[i_of(&report, lead.gear.id)];
-                let alone = matches!(row.situation, None | Some(Situation::Shaft)) && !report.gears.iter().any(|m| m.driver == Some(lead.gear.id) && m.situation != Some(Situation::Shaft));
-                let free = alone && !doc.part(lead.gear.id).is_some_and(|p| p.locked);
-                let flip = lead.body == lead.gear.id && doc.descendants(lead.body).is_empty();
+                let (free, flip) = may_change(&doc, &report, lead);
                 let mut ways = remedies(&lead.gear, &before, free, flip, options.ratio);
                 let Some(want) = options.change.filter(|_| !ways.is_empty()) else {
                     let mut m = skip(why, Some(&before));
@@ -1717,6 +1756,7 @@ impl Document {
             (m.driver, m.situation, m.joint) = (Some(lead.gear.id), Some(how), Some(joint));
             (m.old, m.new) = (Some(Teeth::of(&before.spec)), Some(Teeth::of(&g.spec)));
             m.moved_mm = (g.middle() - before.middle()).length();
+            m.turned_deg = lean(g.axis(), before.axis());
             m.center_distance = fit.distance;
             // Per turn for a rack that is driven, and turns for one that drives.
             let unit = |g: &Gear| if g.is_rack() { 1.0 } else { 360.0 };
@@ -1746,6 +1786,14 @@ impl Document {
         rated.sort_by_key(|r| std::cmp::Reverse(r.0));
         Ok(rated.into_iter().map(|r| r.1).collect())
     }
+}
+
+/// Whether a gear that has been matched may still get other teeth, and
+/// whether it may be turned over.
+fn may_change(doc: &Document, report: &MatchReport, lead: &Done) -> (bool, bool) {
+    let row = &report.gears[i_of(report, lead.gear.id)];
+    let alone = matches!(row.situation, None | Some(Situation::Shaft)) && !report.gears.iter().any(|m| m.driver == Some(lead.gear.id) && m.situation != Some(Situation::Shaft));
+    (alone && !doc.part(lead.gear.id).is_some_and(|p| p.locked), lead.body == lead.gear.id && doc.descendants(lead.body).is_empty())
 }
 
 /// Where a gear stands in the report.

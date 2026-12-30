@@ -231,7 +231,28 @@ impl Shape {
                 points.iter_mut().for_each(|p| (0..3).for_each(|i| p[i] *= by[i]));
                 DONE
             }
+            Shape::Gear(spec) if even => {
+                *spec = spec.scaled(by[0]);
+                DONE
+            }
+            Shape::Gear(spec) if round && by[0] == 1.0 => match spec.widened(by[2]) {
+                Some(to) => {
+                    *spec = to;
+                    DONE
+                }
+                None => by,
+            },
+            Shape::Fastener(spec) if even => {
+                *spec = spec.scaled(by[0]);
+                DONE
+            }
             _ => by,
         }
     }
+}
+
+/// Whether a part can be made larger or smaller as a whole. Gears and
+/// screws can, by their own numbers; not what has one size only.
+pub fn can_be_scaled(shape: &Shape) -> bool {
+    can_be_formed(shape) || matches!(shape, Shape::Gear(_) | Shape::Fastener(_))
 }

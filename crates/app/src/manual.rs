@@ -73,6 +73,7 @@ pictures![
     "no-mouse.png",
     "opening.png",
     "parts.png",
+    "place-new.png",
     "print-show.png",
     "print.png",
     "properties.png",

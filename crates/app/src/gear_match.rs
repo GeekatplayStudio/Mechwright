@@ -132,12 +132,12 @@ pub fn order(app: &App, m: &Match) -> Order {
 /// Do it on a project, and tell what was done.
 pub fn perform(o: &Order, doc: &mut Document, fonts: &dyn gp_kernel::text::FontProvider) -> Result<Value, String> {
     let before = doc.clone();
-    let report = doc.match_gears(&o.ids, &MatchOptions { ratio: o.ratio, as_linked: o.again, change: o.change }).map_err(|e| e.to_string())?;
+    let report = doc.match_gears(&o.ids, &MatchOptions { ratio: o.ratio, as_linked: o.again, change: o.change, keep_direction: true }).map_err(|e| e.to_string())?;
     let build = |p: &gp_kernel::scene::Part| p.solid(fonts).ok();
     let hits = gp_kernel::api::new_collisions(&before, doc, &report, &build);
     let at: Vec<Value> = o.ids.iter().map(|id| json!(middle(doc, *id).map(|p| p.to_array()))).collect();
     let hits: Vec<Value> = hits.iter().map(|h| json!([h.gear, h.other])).collect();
-    let options = MatchOptions { ratio: o.ratio, as_linked: o.again, change: None };
+    let options = MatchOptions { ratio: o.ratio, as_linked: o.again, change: None, keep_direction: true };
     let ways = if o.change.is_none() { before.suggest_changes(&o.ids, &options).unwrap_or_default() } else { Vec::new() };
     Ok(json!({"report": report, "hits": hits, "at": at, "ids": o.ids, "ways": ways.iter().map(|w| w.name()).collect::<Vec<_>>()}))
 }
@@ -176,6 +176,10 @@ fn say(g: &Value, main_is_rack: bool, number: &dyn Fn(u64) -> usize) -> (Vec<Str
         let lead = g["driver"].as_u64().map_or(0, number);
         let moved = g["moved_mm"].as_f64().unwrap_or(0.0);
         let place = trf(&format!("match-{how}"), &[&lead]);
+        let turned = g["turned_deg"].as_f64().unwrap_or(0.0);
+        if turned >= 0.05 {
+            mind.push(trf("match-turned", &[&short(turned)]));
+        }
         plain.push(if moved < 0.01 { format!("{place}. {}", tr("match-not-moved")) } else { format!("{place}. {}", trf("match-moved", &[&short(moved)])) });
         let ratio = g["ratio_to_main"].as_f64().unwrap_or(1.0);
         plain.push(if main_is_rack && new["kind"] != "rack" {
