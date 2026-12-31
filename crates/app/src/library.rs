@@ -577,7 +577,7 @@ fn matches(thing: &Thing, query: &str) -> bool {
 
 /// One thing as a tile: its picture over its name.
 fn tile(ui: &mut Ui, skin: &crate::skin::Skin, thing: &Thing, chosen: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(egui::Vec2::new(98.0, 78.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::new(98.0, 100.0), egui::Sense::click());
     let name = tr(thing.key);
     let name = name.trim_end_matches('…');
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
@@ -590,7 +590,10 @@ fn tile(ui: &mut Ui, skin: &crate::skin::Skin, thing: &Thing, chosen: bool) -> b
     };
     let painter = ui.painter_at(rect);
     painter.rect(rect.shrink(1.0), skin.radius, fill, egui::Stroke::new(1.0, if chosen || response.has_focus() { skin.accent } else { skin.border }), egui::StrokeKind::Inside);
-    painter.text(rect.center_top() + egui::Vec2::new(0.0, 24.0), egui::Align2::CENTER_CENTER, thing.icon, skin.font(26.0), if chosen { skin.accent_2 } else { skin.muted });
+    let picture = egui::Rect::from_min_size(rect.min + egui::Vec2::new(5.0, 5.0), egui::Vec2::new(rect.width() - 10.0, 56.0));
+    if !crate::library_pictures::draw(ui, picture, thing.key) {
+        painter.text(picture.center(), egui::Align2::CENTER_CENTER, thing.icon, skin.font(30.0), if chosen { skin.accent_2 } else { skin.muted });
+    }
     let mut job = egui::text::LayoutJob::simple(name.to_owned(), egui::FontId::proportional(skin.small_size()), ink, rect.width() - 8.0);
     job.halign = egui::Align::Center;
     job.wrap.max_rows = 2;
@@ -612,7 +615,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
     let mut choose = None;
     let room = ctx.content_rect();
     // At a large interface size the window is small: fewer tiles in a row.
-    let height = (room.height() - 170.0).clamp(200.0, 470.0);
+    let height = (room.height() - 170.0).clamp(200.0, 520.0);
     let wide = (room.width() - 270.0).clamp(210.0, 424.0);
     let columns = ((wide + 6.0) / 104.0).floor().max(2.0) as usize;
     egui::Window::new(format!("{}  {}", icon::BOOKS, tr("library-title")))

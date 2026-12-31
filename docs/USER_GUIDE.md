@@ -800,6 +800,8 @@ The whole story is in [Ready to print](#ready-to-print).
 
 Everything ready-made is in one window. Open it with the **Library** button, the G key, or the Add menu.
 
+Each thing has a picture of what its form makes before you change anything.
+
 1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and finds boards and bought parts by what people call them: `608`, `skate bearing`, `nema 17`, `bearing 8 mm`.
 2. Click what you need. The window closes and a [form](#forms) opens at the right, with sizes that already work.
 3. Change what you like and press the button at the bottom of the form, for example **Add cam**. **Library** at the top of the form brings you back.

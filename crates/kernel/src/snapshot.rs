@@ -206,10 +206,19 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 
 /// A PNG file from RGB bytes. Any reader opens it.
 pub fn png(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
+    written(rgb, width, height, 3)
+}
+
+/// The same from bytes of RGBA, for a picture that lies on something else.
+pub fn png_with_alpha(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    written(rgba, width, height, 4)
+}
+
+fn written(pixels: &[u8], width: u32, height: u32, channels: usize) -> Vec<u8> {
     let (w, h) = (width as usize, height as usize);
     // Each row starts with a byte saying how it is filtered: 0, not at all.
-    let mut raw = Vec::with_capacity((w * 3 + 1) * h);
-    for row in rgb.chunks(w * 3).take(h) {
+    let mut raw = Vec::with_capacity((w * channels + 1) * h);
+    for row in pixels.chunks(w * channels).take(h) {
         raw.push(0);
         raw.extend_from_slice(row);
     }
@@ -222,8 +231,8 @@ pub fn png(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
     let mut header = Vec::new();
     header.extend_from_slice(&width.to_be_bytes());
     header.extend_from_slice(&height.to_be_bytes());
-    // 8 bits a channel, RGB, the standard compression and filtering, not interlaced.
-    header.extend_from_slice(&[8, 2, 0, 0, 0]);
+    // 8 bits a channel, RGB or RGBA, the standard compression and filtering, not interlaced.
+    header.extend_from_slice(&[8, if channels == 4 { 6 } else { 2 }, 0, 0, 0]);
     chunk(&mut out, b"IHDR", &header);
     chunk(&mut out, b"IDAT", &z);
     chunk(&mut out, b"IEND", &[]);

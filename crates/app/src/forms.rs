@@ -1621,12 +1621,12 @@ pub fn set(app: &mut App, name: &str, value: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::forms_table::SPECS;
 
     /// Two boxes with hinges that are linked, the first selected.
-    fn app(name: &str) -> (App, egui::Context) {
+    pub(crate) fn app(name: &str) -> (App, egui::Context) {
         let (mut app, ctx) = crate::command::tests::app(name);
         for i in 0..2 {
             app.run_command("add_box", json!({"width": 30, "depth": 30, "height": 30, "position": [i * 32, 0, 0]})).unwrap();
@@ -1645,7 +1645,7 @@ mod tests {
     }
 
     /// Let the thread finish and take what it found.
-    fn settle(app: &mut App) {
+    pub(crate) fn settle(app: &mut App) {
         for _ in 0..2000 {
             tick(app);
             let form = app.form.as_ref().unwrap();

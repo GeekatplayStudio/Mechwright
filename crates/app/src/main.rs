@@ -32,6 +32,7 @@ mod plugins;
 mod print;
 mod proven;
 mod library;
+mod library_pictures;
 mod link;
 mod manual;
 mod mcp;
