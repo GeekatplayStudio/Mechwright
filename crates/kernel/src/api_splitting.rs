@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::{Field, Id, Session, ToolSpec, arg, bad, need, round, schema};
 use crate::mechanisms::Piece;
 use crate::mesh::Solid;
-use crate::scene::{Home, to_transform};
+use crate::scene::{to_transform};
 use crate::shape::{Fill, Shape};
 use crate::snapshot::{View, base64, png, render_marked};
 use crate::splitting::{Join, LEAST_ROOM, Split};
@@ -208,9 +208,9 @@ impl Session {
             if let Some(part) = self.doc.part_mut(*i) {
                 part.transform.pos[0] -= middle.x;
                 part.transform.pos[1] -= middle.y;
-                part.home = Some(Home { place, together: false });
+                part.set_home(place, false);
                 if assembled {
-                    change(part);
+                    part.go_home(&DMat4::IDENTITY);
                 }
             }
         }
@@ -248,20 +248,25 @@ impl Session {
                 self.part(*id)?;
             }
         }
-        let all: Vec<_> = self.doc.parts.iter_mut().filter(|p| p.home.is_some() && ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).collect();
+        let all: Vec<_> = self.doc.parts.iter().filter(|p| p.home.is_some() && ids.as_ref().is_none_or(|ids| ids.contains(&p.id))).collect();
         if all.is_empty() {
             return Err(bad("none of these parts knows a second place: only pieces that were laid out to print do"));
         }
         let now = all.iter().filter(|p| p.home.is_some_and(|h| h.together)).count();
         let together = arg::<bool>(args, "together")?.unwrap_or(2 * now < all.len());
-        let mut moved = 0;
-        for p in all {
-            if p.home.is_some_and(|h| h.together != together) {
-                change(p);
-                moved += 1;
+        let go: Vec<Id> = all.iter().filter(|p| p.home.is_some_and(|h| h.together != together)).map(|p| p.id).collect();
+        // Pieces of one thing go together to where that thing is now.
+        let by: Vec<DMat4> = go.iter().map(|id| {
+            let group = self.doc.part(*id).and_then(|p| p.group);
+            let kin: Vec<_> = self.doc.parts.iter().filter(|p| p.group.is_some() && p.group == group && p.home.is_some()).collect();
+            crate::scene::moved_as_one(&kin)
+        }).collect();
+        for (id, by) in go.iter().zip(&by) {
+            if let Some(p) = self.doc.part_mut(*id) {
+                p.go_home(by);
             }
         }
-        Ok(json!({"together": together, "moved": moved}))
+        Ok(json!({"together": together, "moved": go.len()}))
     }
 
     fn assembly_sheet(&mut self, args: &Value) -> Result<Value> {
@@ -363,10 +368,3 @@ fn plain(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// Go to the other place.
-pub(super) fn change(part: &mut crate::scene::Part) {
-    if let Some(h) = &mut part.home {
-        std::mem::swap(&mut h.place, &mut part.transform);
-        h.together = !h.together;
-    }
-}

@@ -393,11 +393,22 @@ impl Session {
                 let made = container(args)?.build()?;
                 let (lo, hi) = made.body.bounds();
                 let mut pieces = vec![piece("Container", made.body, [0.0; 3])];
+                let on = made.lid.as_ref().map(|(_, z, over)| (*z, *over));
                 if let Some((lid, _, _)) = made.lid {
                     let (from, _) = lid.bounds();
                     pieces.push(piece("Lid", lid, [hi.x + 8.0 - from.x, 0.0, 0.0]));
                 }
                 let mut out = self.add_storage(pieces, args)?;
+                let ids: Vec<crate::scene::Id> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
+                if let ([body, lid], Some((z, over))) = (&ids[..], on) {
+                    let mut place = self.part(*body)?.transform;
+                    let name = self.part(*body)?.name.clone();
+                    self.doc.part_mut(*body).into_iter().for_each(|p| p.set_home(place, false));
+                    place.pos[2] += z;
+                    place.rot_deg[0] = if over { 180.0 } else { 0.0 };
+                    self.doc.part_mut(*lid).into_iter().for_each(|p| p.set_home(place, false));
+                    self.doc.group_parts(&ids, &name);
+                }
                 out["size_mm"] = json!([round(hi.x - lo.x), round(hi.y - lo.y), round(hi.z - lo.z)]);
                 out["inside_mm"] = json!(made.inside.map(round));
                 Ok(out)

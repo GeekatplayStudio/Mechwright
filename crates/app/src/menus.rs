@@ -99,7 +99,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Sub(icon::LAYOUT, "workspace", &[Row::List(List::Arrangements), Line, Do("workspace-add"), Do("workspace-remove"), Do("dock-reset")]),
         Sub(icon::COLUMNS, "view-panels", &[Do("window-side-panel"), Line, Row::List(List::Panels)]),
-        Sub(icon::TERMINAL, "panel-terminal", &[Do("terminal-open"), Do("terminal-copy"), Do("terminal-clear")]),
+        Sub(icon::TERMINAL, "panel-terminal", &[Do("terminal-open"), Do("terminal-copy"), Do("terminal-save"), Do("terminal-clear")]),
         Line,
         Do("view-area-next"),
         Do("view-area-previous"),

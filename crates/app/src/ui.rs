@@ -32,8 +32,41 @@ fn shortcut_text(ui: &Ui, mods: Modifiers, key: Key) -> String {
 /// A legal line, the same in every language.
 const COPYRIGHT: &str = "© 2026 Geekatplay Studio. MIT License.";
 
+/// Keys pressed in a window beside the main one go to the main one, which
+/// knows what they mean now. Letters that are typed there stay there.
+pub fn pass_keys(app: &mut App, ctx: &egui::Context) {
+    use egui::Event::{Copy, Cut, Key as Pressed, Paste};
+    let typing = ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
+    let keys: Vec<egui::Event> = ctx.input(|i| i.events.iter().filter(|e| matches!(e, Copy | Cut | Paste(_) | Pressed { pressed: true, .. })).cloned().collect());
+    if !keys.is_empty() {
+        app.passed.0.extend(keys);
+        app.passed.1 |= typing;
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+}
+
+/// Something in the main window waits for the user.
+fn asks(app: &App) -> bool {
+    app.confirm_discard.is_some() || app.command.open || app.command.form.is_some() || app.library.open || app.settings_form.open || app.show_about || app.show_shortcuts || app.export_form.is_some()
+}
+
 /// Keyboard shortcuts. Ignored while a text field has the keyboard.
 pub fn shortcuts(app: &mut App, ui: &mut Ui) {
+    let (keys, typing) = std::mem::take(&mut app.passed);
+    let asked = asks(app);
+    let passed = !keys.is_empty();
+    if passed {
+        // The field that had the keyboard here is not meant by them.
+        ui.ctx().memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
+        ui.ctx().input_mut(|i| i.events.extend(keys));
+    }
+    press_shortcuts(app, ui, typing);
+    if passed && !asked && asks(app) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+}
+
+fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
     let ctx = ui.ctx().clone();
     wall_of_its_own(app, &ctx);
     let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
@@ -47,7 +80,7 @@ pub fn shortcuts(app: &mut App, ui: &mut Ui) {
     if crate::settings::take_key(app, &ctx) {
         return;
     }
-    let edits_text = ctx.egui_wants_keyboard_input() || app.command.open || app.command.form.is_some();
+    let edits_text = typing || ctx.egui_wants_keyboard_input() || app.command.open || app.command.form.is_some();
     if hit(CMD, Key::T) {
         app.guarded(Pending::New, &ctx);
     }

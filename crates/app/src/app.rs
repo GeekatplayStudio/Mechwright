@@ -495,6 +495,9 @@ pub struct App {
     /// The tool each toolbar family showed last.
     pub family_last: std::collections::HashMap<&'static str, Tool>,
     pub draft: Draft,
+    /// Keys pressed in a window of its own, for the main one, and whether
+    /// something is being typed there.
+    pub passed: (Vec<egui::Event>, bool),
     /// How the plane that is drawn on is turned: X and Y of the drawing lie
     /// in it, and Z is the way it is pulled. Plain on the plate.
     pub draft_turn: DQuat,
@@ -811,6 +814,7 @@ impl App {
             flyout: None,
             family_last: std::collections::HashMap::new(),
             draft: Draft::None,
+            passed: (Vec::new(), false),
             draft_turn: DQuat::IDENTITY,
             typing: crate::typing::Typing::default(),
             drag: None,
@@ -2702,6 +2706,33 @@ mod tests {
         let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
         let input = egui::RawInput { events: vec![egui::Event::ModifiersChanged(modifiers), event], ..Default::default() };
         ctx.run_ui(input, |ui| crate::ui::shortcuts(app, ui)).textures_delta.clear();
+    }
+
+    #[test]
+    fn keys_in_a_window_of_its_own_reach_the_design() {
+        let (mut app, ctx, dir) = app("passed");
+        fill(&mut app, 3);
+        app.end_frame(&ctx);
+        app.select_all();
+        let key = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        // The other window has the keyboard; this one gets nothing itself.
+        let there = |app: &mut App, event: egui::Event| {
+            let other = egui::Context::default();
+            other.run_ui(egui::RawInput { events: vec![event], ..Default::default() }, |ui| crate::ui::pass_keys(app, ui.ctx())).textures_delta.clear();
+            ctx.run_ui(egui::RawInput::default(), |ui| crate::ui::shortcuts(app, ui)).textures_delta.clear();
+            app.end_frame(&ctx);
+        };
+        there(&mut app, key(Key::Delete, Modifiers::NONE));
+        assert!(app.doc.parts.is_empty());
+        there(&mut app, key(Key::Z, Modifiers { ctrl: true, command: true, ..Default::default() }));
+        assert_eq!(app.doc.parts.len(), 3);
+        assert!(app.passed.0.is_empty());
+        // While a number is typed there, Delete is meant for the number.
+        app.select_all();
+        app.passed = (vec![key(Key::Delete, Modifiers::NONE)], true);
+        ctx.run_ui(egui::RawInput::default(), |ui| crate::ui::shortcuts(&mut app, ui)).textures_delta.clear();
+        assert_eq!(app.doc.parts.len(), 3);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

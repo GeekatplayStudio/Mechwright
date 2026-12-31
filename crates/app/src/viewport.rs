@@ -397,6 +397,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     ctx.input_mut(|i| i.events = events);
                 }
             }
+            crate::ui::pass_keys(app, ui.ctx());
             view(app, ui, rect, index, false);
             crate::pie::show(app, ui);
             ui.ctx().input(|i| i.viewport().close_requested())

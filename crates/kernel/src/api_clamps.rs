@@ -6,7 +6,7 @@ use super::{Session, ToolSpec, arg, bad, need, round, schema};
 use crate::Result;
 use crate::clamps::{Clamp, Holds};
 use crate::mechanisms::Piece;
-use crate::scene::{Home, Id, to_transform};
+use crate::scene::{Id, to_transform};
 
 /// Fixed values of the inputs of this tool, separated by spaces.
 pub(super) fn choices(tool: &str, field: &str) -> &'static str {
@@ -80,9 +80,9 @@ impl Session {
         let closed = arg::<bool>(args, "assembled")?.unwrap_or(false);
         for (id, half) in ids.iter().zip(&made.halves) {
             let Some(part) = self.doc.part_mut(*id) else { continue };
-            part.home = Some(Home { place: to_transform(&(at * half.place)), together: false });
+            part.set_home(to_transform(&(at * half.place)), false);
             if closed {
-                super::pieces::change(part);
+                part.go_home(&glam::DMat4::IDENTITY);
             }
         }
         self.doc.group_parts(&ids, &name);

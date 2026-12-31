@@ -180,6 +180,7 @@ const ACTIONS: &[Action] = &[
     toggle_of("window-side-panel", |a| a.settings.show_right_panel, |a, _| a.settings.show_right_panel ^= true),
     Action { shortcut: Some((CMD, Key::Backtick)), ..toggle_of("terminal-open", |a| crate::terminal::is_open(a), |a, _| crate::terminal::toggle(a)) },
     act(icon::NOTEPAD, "terminal-copy", None, |a, c| crate::terminal::copy_all(a, c)),
+    act(icon::FILE_TXT, "terminal-save", None, |a, _| crate::terminal::save(a)),
     act(icon::BACKSPACE, "terminal-clear", None, |a, _| a.terminal.clear()),
     toggle_of("window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
     act(icon::BOOKS, "library-open", Some((NONE, Key::G)), |a, _| crate::library::toggle(a)),

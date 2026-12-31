@@ -285,13 +285,17 @@ impl Session {
         let top = self.add_fixed(&lid, [0.0; 3], Some("Lid".into()), color);
         let assembled = arg::<bool>(args, "assembled")?.unwrap_or(false);
         if let Some(part) = self.doc.part_mut(top) {
-            part.transform = if assembled {
-                // Turned over, the rim inside the walls.
-                Transform { pos: (at + DVec3::new(0.0, 0.0, h + wall)).to_array(), rot_deg: [180.0, 0.0, 0.0] }
-            } else {
-                Transform::at((at + DVec3::new(w + 10.0, 0.0, 0.0)).to_array())
-            };
+            // On the box turned over, the rim inside the walls.
+            let on = Transform { pos: (at + DVec3::new(0.0, 0.0, h + wall)).to_array(), rot_deg: [180.0, 0.0, 0.0] };
+            let beside = Transform::at((at + DVec3::new(w + 10.0, 0.0, 0.0)).to_array());
+            let (now, other) = if assembled { (on, beside) } else { (beside, on) };
+            part.transform = now;
+            part.set_home(other, assembled);
         }
+        if let Some(part) = self.doc.part_mut(base) {
+            part.set_home(part.transform, assembled);
+        }
+        self.doc.group_parts(&[base, top], "Box");
         Ok(json!({
             "parts": [{"id": base, "name": "Box"}, {"id": top, "name": "Lid"}],
             "inside_mm": [round(w - 2.0 * wall), round(d - 2.0 * wall), round(h - wall)],

@@ -686,6 +686,7 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                 let builder = egui::ViewportBuilder::default().with_title(format!("{} · Mechwright Studio", module.title())).with_inner_size(size).with_min_inner_size([160.0, 80.0]);
                 let fill = app.skin.panel;
                 let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(("dock-window", module as u8)), builder, |ui, _| {
+                    crate::ui::pass_keys(app, ui.ctx());
                     egui::Frame::new().fill(fill).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
                         // Alone in its window the handle is the way back, and

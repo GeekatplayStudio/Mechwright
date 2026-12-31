@@ -137,8 +137,11 @@ Every message is written here, one line each with its time, so the panels and ba
 | Problems | Only warnings and errors |
 | Find in the text | Leaves only the lines with these words, for example the name of a part |
 | Copy all | Puts every line that is shown on the clipboard, for a message or a note |
+| Save as text… | Writes every line into a text file, also those that are not shown now. Good to send along when something went wrong. |
 | Clear | Empties it |
 | Pause scrolling | Holds the text still. New lines are still added below, and the button says how many. |
+
+In a small window Copy all, Save as text, Clear and Pause scrolling are pictures beside the name of the panel, and the pointer over one says which it is.
 
 **To read while more comes in,** scroll up a little: it stops following at once. Scroll back down to the last line, or press **Follow again**, and it follows again.
 
@@ -286,7 +289,7 @@ A floating piece is docked again by dragging its title to the very edge of the w
 
 ![Four views of one project](images/manual/views.png)
 
-**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
+**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. Shortcuts work there too, and in the windows of panels. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
 
 **Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, Moving parts, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
 
@@ -343,7 +346,7 @@ Undo and redo, copy and paste, duplicate and delete; Select the next part and Se
 | Compare the size with | A coin, a battery or a bank card beside the parts. See [How large is it?](#how-large-is-it) |
 | Grid step | What drawing and moving snap to |
 | Layout, Panels | See [Arranging the window](#arranging-the-window) |
-| Terminal | Shows or hides [the terminal](#the-terminal) (Ctrl+`), copies all of it, or clears it |
+| Terminal | Shows or hides [the terminal](#the-terminal) (Ctrl+`), copies all of it, saves it as text, or clears it |
 | Next area of the window, Area before | F6 and Shift+F6: the keys go to the next part of the window. See [Without a mouse](#without-a-mouse) |
 | Ring of commands | Shift+F10: [the ring](#the-ring) in the middle of the view |
 
@@ -371,7 +374,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Snap together | Puts the first selected part on top of, under or beside the second |
 | Cut by a plane | Cuts one part in two, to print it in pieces |
 | Split for the printer | Splits a part that is too large into pieces that fit, with joints between them. See [Splitting a big part](#splitting-a-big-part). |
-| Put together, or lay out | Moves the pieces of a split part between where they belong and where they print |
+| Put together, or lay out | Moves the pieces of a split part, a lid, a clamp or a case for a board between where they belong and where they print |
 | Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
 | Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
@@ -1948,7 +1951,9 @@ Under **More** you choose how many pieces and joints there are, and can leave th
 
 #### Put together, or lay out
 
-The pieces know two places: where they lie to be printed, and where they belong. Modify → **Put together, or lay out** changes between the two. With one piece selected it moves all of its group, with nothing selected every split part. Pieces of a part that is on a joint stay where they are, and move with it.
+The pieces know two places: where they lie to be printed, and where they belong. Modify → **Put together, or lay out** changes between the two. With one piece selected it moves all of its group, with nothing selected everything that has two places. Pieces of a part that is on a joint stay where they are, and move with it.
+
+The same command closes other things that print in parts: a [box with its lid](#box-with-a-lid), a jar or box with a lid from [Containers](#containers), a case for a board while no board is in it, a [pipe clamp](#pipe-clamps), the bins of a drawer. If you move or turn such a thing as a whole, its other place goes along. Move only the lid, and it still finds the way back to its box.
 
 #### The assembly sheet
 

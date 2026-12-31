@@ -92,6 +92,23 @@ pub struct Line {
     times: u32,
 }
 
+impl Line {
+    /// As it stands in a text file.
+    fn plain(&self) -> String {
+        let again = if self.times > 1 { format!("  (×{})", self.times) } else { String::new() };
+        format!("{}  {}  {}: {}{again}", self.time, tr(self.level.key()), tr(self.source), self.text)
+    }
+}
+
+/// Which of the buttons stand in the heading of the panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Heading {
+    #[default]
+    Nothing,
+    Actions,
+    All,
+}
+
 /// Two parts that run into each other while something moves.
 struct Touch {
     first: f64,
@@ -131,7 +148,7 @@ pub struct State {
     /// The frame it was drawn in last.
     seen: Option<u64>,
     /// The buttons stand in the heading, beside the name.
-    beside: bool,
+    heading: Heading,
     /// Parts that overlap, by project, and parts that are not whole.
     overlaps: HashSet<(u64, Id, Id)>,
     broken: HashMap<(u64, Id), String>,
@@ -159,7 +176,7 @@ impl Default for State {
             shown: LayoutJob::default(),
             made_from: None,
             seen: None,
-            beside: false,
+            heading: Heading::Nothing,
             overlaps: HashSet::new(),
             broken: HashMap::new(),
             built: Vec::new(),
@@ -288,7 +305,6 @@ impl State {
         (self.follow, self.missed, self.unread) = (true, 0, 0);
     }
 
-    #[cfg(test)]
     pub fn lines(&self) -> impl DoubleEndedIterator<Item = &Line> {
         self.lines.iter()
     }
@@ -610,13 +626,17 @@ pub fn checked(app: &mut App, open: Vec<String>) {
 
 /// The buttons, beside the name of the panel when there is room.
 pub fn in_heading(app: &mut App, ui: &mut Ui) {
-    app.terminal.beside = ui.available_width() > 560.0;
-    if app.terminal.beside {
-        controls(app, ui);
+    // With little room only what has a picture goes here.
+    app.terminal.heading = if ui.available_width() > 560.0 { Heading::All } else { Heading::Actions };
+    if app.terminal.heading == Heading::All {
+        choices(app, ui);
+        ui.separator();
     }
+    actions(app, ui);
 }
 
-fn controls(app: &mut App, ui: &mut Ui) {
+/// What is shown, and the search.
+fn choices(app: &mut App, ui: &mut Ui) {
     for (show, key) in Show::ALL {
         if ui.selectable_label(app.settings.terminal == show, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).clicked() {
             app.settings.terminal = show;
@@ -625,11 +645,21 @@ fn controls(app: &mut App, ui: &mut Ui) {
     ui.separator();
     let hint = tr("terminal-find");
     ui.add(egui::TextEdit::singleline(&mut app.terminal.find).id_salt("terminal-find").hint_text(hint.as_str()).desired_width(110.0)).accessible_name(hint);
-    ui.separator();
-    if ui.button(tr("terminal-copy")).on_hover_text(tr("terminal-copy-hint")).clicked() {
+}
+
+fn actions(app: &mut App, ui: &mut Ui) {
+    let short = app.terminal.heading == Heading::Actions;
+    let button = |ui: &mut Ui, glyph: &str, key: &str, hint: &str| {
+        let response = ui.button(if short { glyph.to_owned() } else { tr(key) }).accessible_name(tr(key));
+        response.on_hover_text(if short { format!("{}\n{}", tr(key), tr(hint)) } else { tr(hint) }).clicked()
+    };
+    if button(ui, icon::NOTEPAD, "terminal-copy", "terminal-copy-hint") {
         copy_all(app, ui.ctx());
     }
-    if ui.button(tr("terminal-clear")).clicked() {
+    if button(ui, icon::FILE_TXT, "terminal-save", "terminal-save-hint") {
+        save(app);
+    }
+    if button(ui, icon::BACKSPACE, "terminal-clear", "terminal-clear-hint") {
         app.terminal.clear();
     }
     // Last, because its words change.
@@ -639,8 +669,14 @@ fn controls(app: &mut App, ui: &mut Ui) {
         (false, n) => trf("terminal-resume-new", &[&n]),
     };
     let accent = app.skin.accent_2;
-    let text = if app.terminal.follow { RichText::new(label) } else { RichText::new(format!("{}  {label}", icon::CARET_DOUBLE_DOWN)).color(accent) };
-    if ui.button(text).on_hover_text(tr("terminal-pause-hint")).clicked() {
+    let text = match (app.terminal.follow, short) {
+        (true, true) => RichText::new(icon::PAUSE),
+        (true, false) => RichText::new(&label),
+        (false, true) => RichText::new(icon::CARET_DOUBLE_DOWN).color(accent),
+        (false, false) => RichText::new(format!("{}  {label}", icon::CARET_DOUBLE_DOWN)).color(accent),
+    };
+    let hint = if short { format!("{label}\n{}", tr("terminal-pause-hint")) } else { tr("terminal-pause-hint") };
+    if ui.button(text).accessible_name(label).on_hover_text(hint).clicked() {
         app.terminal.follow ^= true;
         app.terminal.missed = 0;
         ui.ctx().request_repaint();
@@ -652,12 +688,32 @@ pub fn copy_all(app: &mut App, ctx: &egui::Context) {
     ctx.copy_text(all);
 }
 
+/// Everything the terminal knows, whatever is shown of it now.
+pub fn whole(app: &App) -> String {
+    app.terminal.lines().fold(String::new(), |all, l| all + &l.plain() + "\n")
+}
+
+/// Ask for a file and write all of it there.
+pub fn save(app: &mut App) {
+    let Some(path) = rfd::FileDialog::new().add_filter("TXT", &["txt"]).set_file_name("mechwright.txt").save_file() else { return };
+    match gp_kernel::export::write_atomic(&path, whole(app).as_bytes()) {
+        Ok(()) => app.toast(trf("terminal-saved", &[&path.display()]), ToastKind::Good),
+        Err(e) => app.fail(e.to_string()),
+    }
+}
+
 pub fn panel(app: &mut App, ui: &mut Ui) {
-    if !app.terminal.beside {
-        ui.horizontal_wrapped(|ui| controls(app, ui));
+    if app.terminal.heading != Heading::All {
+        ui.horizontal_wrapped(|ui| {
+            choices(app, ui);
+            if app.terminal.heading == Heading::Nothing {
+                ui.separator();
+                actions(app, ui);
+            }
+        });
     }
     // In a window of its own nothing has a heading.
-    app.terminal.beside = false;
+    app.terminal.heading = Heading::Nothing;
     let (show, skin, theme) = (app.settings.terminal, app.skin.clone(), app.settings.theme.clone());
     let state = &mut app.terminal;
     state.seen = Some(ui.ctx().cumulative_pass_nr());
@@ -756,6 +812,11 @@ mod tests {
         assert!(has(Level::Info, "Added tray, 40 × 30 × 20 mm"), "{all:?}");
         assert!(has(Level::Detail, "Built tray in "), "{all:?}");
         assert!(has(Level::Info, "Undo: Removed tray"), "{all:?}");
+        // All of it goes into a file, whatever is shown.
+        app.settings.terminal = Show::ALL[Show::ALL.len() - 1].0;
+        let file = whole(&app);
+        assert_eq!(file.lines().count(), all.iter().map(|l| l.1.lines().count()).sum::<usize>());
+        assert!(file.contains("Undo: Removed tray"), "{file}");
         // What fails is an error, and does not cover the views: the terminal is there.
         app.fail("It broke.");
         frame(&mut app, &ctx, 0.2, vec![]);

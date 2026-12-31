@@ -105,6 +105,62 @@ fn it_is_laid_out_and_put_together() {
     }
 }
 
+/// Move these parts by so much over the plate.
+fn shift(s: &mut Session, ids: &[usize], by: [f64; 2]) {
+    for i in ids {
+        let t = &mut s.doc.parts[*i].transform;
+        (t.pos[0], t.pos[1]) = (t.pos[0] + by[0], t.pos[1] + by[1]);
+    }
+}
+
+fn reach(s: &Session) -> (gp_kernel::glam::DVec3, gp_kernel::glam::DVec3) {
+    s.doc.parts.iter().map(|p| p.solid(&NoFonts).unwrap().transformed(&s.doc.pose(p)).bounds()).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap()
+}
+
+#[test]
+fn what_was_moved_goes_together_where_it_is_now() {
+    let mut s = session();
+    s.call("add_pipe_clamp", &json!({"pipe": 25})).unwrap();
+    shift(&mut s, &[0, 1], [100.0, 40.0]);
+    s.call("put_together", &json!({})).unwrap();
+    let (lo, hi) = reach(&s);
+    assert!(((lo.x + hi.x) / 2.0 - 100.0).abs() < 1e-6 && ((lo.y + hi.y) / 2.0 - 40.0).abs() < 1e-6, "{lo} {hi}");
+    // Moved again while it is closed, and laid out there.
+    shift(&mut s, &[0, 1], [-30.0, 0.0]);
+    s.call("put_together", &json!({})).unwrap();
+    let (lo, hi) = reach(&s);
+    assert!(((lo.x + hi.x) / 2.0 - 70.0).abs() < 1e-6 && ((lo.y + hi.y) / 2.0 - 40.0).abs() < 1e-6, "{lo} {hi}");
+    // Only one of the two was put elsewhere on the plate: that is no move.
+    shift(&mut s, &[1], [0.0, 90.0]);
+    s.call("put_together", &json!({})).unwrap();
+    let (lo, hi) = reach(&s);
+    assert!(((lo.x + hi.x) / 2.0 - 70.0).abs() < 1e-6 && hi.y - lo.y < 16.1, "{lo} {hi}");
+}
+
+#[test]
+fn every_lid_goes_on_its_box() {
+    for (tool, v, high) in [
+        ("add_box_with_lid", json!({"width": 60, "depth": 40, "height": 25}), 27.0),
+        ("add_container", json!({"lid": "cap", "height": 30}), 31.6),
+        ("add_container", json!({"lid": "slide", "height": 30, "wall": 2.4}), 30.0),
+        ("add_container", json!({"lid": "screw", "shape": "round", "height": 50, "width": 50, "wall": 2}), 52.3),
+        ("add_enclosure", json!({"device": "arduino-uno-r3", "lid": "lipped"}), f64::NAN),
+    ] {
+        let mut s = session();
+        s.call(tool, &v).unwrap_or_else(|e| panic!("{tool}: {e}"));
+        assert_eq!(s.doc.parts.len(), 2, "{v}");
+        // The box is moved, the lid is left behind.
+        shift(&mut s, &[0], [15.0, -5.0]);
+        assert_eq!(s.call("put_together", &json!({})).unwrap()["together"], json!(true), "{v}");
+        let at = |i: usize| s.doc.parts[i].solid(&NoFonts).unwrap().transformed(&s.doc.pose(&s.doc.parts[i]));
+        let shared = at(0).intersection_opt(&at(1)).map_or(0.0, |c| c.volume());
+        assert!(shared < 0.05, "{v}: {shared} mm³ in both");
+        let ((a, b), (lo, hi)) = (at(0).bounds(), reach(&s));
+        assert!((hi.x - lo.x - (b.x - a.x)).abs() < 4.0, "{v}: the lid is beside the box");
+        assert!(high.is_nan() || (hi.z - lo.z - high).abs() < 0.05, "{v}: {} high", hi.z - lo.z);
+    }
+}
+
 #[test]
 fn what_cannot_be_made_says_what_would_work() {
     for (v, field) in [

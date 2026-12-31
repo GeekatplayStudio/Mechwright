@@ -62,6 +62,47 @@ pub struct Home {
     pub place: Transform,
     /// The piece stands put together now, and `place` is where it prints.
     pub together: bool,
+    /// Where it was put when it last went from one place to the other. What
+    /// has moved it since moves the other place too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Transform>,
+}
+
+impl Part {
+    /// Give it a second place.
+    pub fn set_home(&mut self, place: Transform, together: bool) {
+        self.home = Some(Home { place, together, from: Some(self.transform) });
+    }
+
+    /// Go to the other place, `moved` on from where that was.
+    pub fn go_home(&mut self, moved: &DMat4) {
+        if let Some(h) = &mut self.home {
+            let to = if *moved == DMat4::IDENTITY { h.place } else { to_transform(&(*moved * h.place.matrix())) };
+            h.place = std::mem::replace(&mut self.transform, to);
+            h.from = Some(to);
+            h.together = !h.together;
+        }
+    }
+
+    /// How it has been moved over the plate since it was put here. Something
+    /// that was tipped over has not only been moved.
+    fn moved(&self) -> Option<DMat4> {
+        let m = self.transform.matrix() * self.home?.from?.matrix().inverse();
+        (m.z_axis.truncate().z > 1.0 - 1e-6).then_some(m)
+    }
+}
+
+/// How pieces that belong together have been moved as one: as the piece that
+/// has the same place in both, or as all of them if they went the same way.
+/// Pieces that were laid out anew one by one still belong where they did.
+pub fn moved_as_one(parts: &[&Part]) -> DMat4 {
+    let near = |a: &DMat4, b: &DMat4| a.abs_diff_eq(*b, 1e-3);
+    let stays = parts.iter().find(|p| p.home.is_some_and(|h| h.from.is_some_and(|f| near(&f.matrix(), &h.place.matrix()))));
+    if let Some(stays) = stays {
+        return stays.moved().unwrap_or(DMat4::IDENTITY);
+    }
+    let all: Option<Vec<DMat4>> = parts.iter().map(|p| p.moved()).collect();
+    all.filter(|all| all.iter().all(|m| near(m, &all[0]))).and_then(|all| all.first().copied()).unwrap_or(DMat4::IDENTITY)
 }
 
 /// Parts that belong together in the parts list: a gear set, a case and
@@ -696,6 +737,21 @@ impl Document {
             }
             self.add_device(device, t)
         });
+        // Without a board in it, it can be closed and laid out again.
+        if board.is_none() && ids.len() > 1 {
+            let mut shift = 0.0;
+            for (id, part) in ids.iter().zip(&case.parts) {
+                let mut other = if assembled { Transform::at([shift, 0.0, 0.0]) } else { part.position_hint };
+                for i in 0..3 {
+                    other.pos[i] += at[i];
+                }
+                shift += case.outer[0] + 10.0;
+                if let Some(p) = self.part_mut(*id) {
+                    p.set_home(other, assembled);
+                }
+            }
+            self.group_parts(&ids, &device.name);
+        }
         Ok((ids, board, case.layout))
     }
 
