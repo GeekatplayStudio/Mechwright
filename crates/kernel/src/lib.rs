@@ -9,6 +9,7 @@ pub mod api;
 pub mod blender;
 pub mod clash;
 pub mod components;
+pub mod cases;
 pub mod containers;
 pub mod devices;
 pub mod drives;

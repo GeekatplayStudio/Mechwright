@@ -31,7 +31,7 @@ mod parts;
 mod formed;
 #[path = "api_storage.rs"]
 mod storage;
-pub use storage::{container, holder};
+pub use storage::{case, container, holder};
 #[path = "api_drives.rs"]
 mod drive;
 #[path = "api_springs.rs"]

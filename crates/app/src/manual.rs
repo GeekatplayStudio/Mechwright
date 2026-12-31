@@ -29,6 +29,8 @@ pictures![
     "beam.png",
     "boards.png",
     "bolts.png",
+    "case-form.png",
+    "case.png",
     "combine.png",
     "components.png",
     "containers.png",

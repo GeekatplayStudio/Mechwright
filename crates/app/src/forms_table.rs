@@ -902,6 +902,28 @@ pub const SPECS: &[Spec] = &[
         f("clearance", "form-lid-gap", Ctl::Gap(0.0, 1.0)).when("lid", &["cap"]).more(),
         BOX_WALL, f("radius", "form-rounding", Ctl::Mm(0.0, 100.0)).more(), SCOOP, TAB.more(), COLOR,
     ], fine),
+    spec("add-case", "add_case", Does::Adds, "do-add-case", &[
+        f("width", "label-width", Ctl::Mm(30.0, 1000.0)),
+        f("depth", "label-depth", Ctl::Mm(30.0, 1000.0)),
+        f("height", "form-height-closed", Ctl::Mm(15.0, 1000.0)),
+        f("lid_height", "form-lid-height", Ctl::Mm(4.0, 500.0)),
+        f("latch", "form-latch", Ctl::Choice(&[("toggle", "latch-toggle"), ("snap", "latch-snap"), ("magnets", "latch-magnets"), ("none", "latch-none")])),
+        f("magnet", "form-magnet-wide", Ctl::Mm(3.0, 20.0)).when("latch", &["magnets"]),
+        f("magnet_height", "form-magnet-high", Ctl::Mm(1.0, 10.0)).when("latch", &["magnets"]),
+        f("handle", "form-case-handle", Ctl::Flag),
+        f("latches", "form-latches", Ctl::Count(0, 2)).when("latch", &["toggle", "snap"]).more(),
+        ACROSS.more(), ALONG.more(),
+        f("seal", "form-seal", Ctl::Mm(0.0, 5.0)).more(),
+        f("padlock", "form-padlock", Ctl::Flag).more(),
+        f("hinge", "form-hinged", Ctl::Flag).more(),
+        f("clearance", "form-play", Ctl::Gap(0.05, 0.6)).more(),
+        f("pins", "form-pins", Ctl::Choice(&[("printed", "pins-printed"), ("metal", "pins-metal")])).more(),
+        f("pin", "form-pin-wide", Ctl::Mm(1.7, 5.0)).more(),
+        f("wall", "label-wall", Ctl::Mm(1.6, 6.0)).more(),
+        f("radius", "form-rounding", Ctl::Mm(0.0, 100.0)).more(),
+        f("assembled", "form-case-closed", Ctl::Flag).more(),
+        COLOR,
+    ], case),
     spec("add-stack-bin", "add_container", Does::Adds, "do-add-container", &[
         BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS,
         f("clearance", "form-foot-gap", Ctl::Gap(0.0, 1.0)),
@@ -1096,6 +1118,7 @@ pub fn usual(key: &str) -> Value {
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
         "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
         "add-tray" => json!({"width": 120, "depth": 80, "height": 25, "columns": 3, "rows": 2, "lid": "none", "clearance": 0.2, "fit": "slide", "wall": 1.6, "radius": 3, "scoop": false, "label": false}),
+        "add-case" => json!({"width": 110, "depth": 80, "height": 60, "lid_height": 20, "latch": "toggle", "latches": 0, "magnet": 6, "magnet_height": 3, "handle": false, "columns": 1, "rows": 1, "seal": 0, "padlock": false, "hinge": true, "clearance": 0.2, "fit": "slide", "pins": "printed", "pin": 3, "wall": 2.4, "radius": 8, "assembled": false}),
         "add-stack-bin" => json!({"width": 100, "depth": 70, "height": 50, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 1.6, "scoop": false, "label": true, "stack": true}),
         "add-wall-bin" => json!({"width": 110, "depth": 70, "height": 60, "front": 30, "mount": "keyhole", "columns": 1, "wall": 1.6, "scoop": false}),
         "add-slide-box" => json!({"width": 90, "depth": 60, "height": 30, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 2, "lid": "slide"}),
@@ -1241,6 +1264,20 @@ fn bow(_: &Document, v: &Values) -> Wrong {
 fn flange(_: &Document, v: &Values) -> Wrong {
     let head = screw_of(v)?.socket_head_diameter + 1.0;
     at_least(v, "height", "form-at-least", num(v, "thickness") + 5.0).or_else(|| at_least(v, "flange", "form-at-least", (num(v, "hub") + 2.0 * head + 2.0).ceil()))
+}
+
+/// Everything on a case needs its room; the kernel knows how much.
+fn case(_: &Document, v: &Values) -> Wrong {
+    let limit = gp_kernel::api::case(&Value::Object(v.clone())).ok()?.limit()?;
+    let counted = ["columns", "rows", "latches"].contains(&limit.field);
+    match limit.why {
+        "hinge" => Some(("latch", tr("err-case-hinge"))),
+        "handle" if limit.field == "latches" => Some(("latches", tr("err-case-two"))),
+        "handle" => say(limit.field, "err-case-handle", limit.number),
+        "base" => say(limit.field, "err-case-low", limit.number),
+        "most" => say(limit.field, if counted { "err-case-many" } else { "err-case-most" }, limit.number),
+        _ => say(limit.field, "form-at-least", limit.number),
+    }
 }
 
 /// A wall mount needs a back that is large enough for it.

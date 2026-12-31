@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, round, schema};
+use crate::cases::{Case, Latch};
 use crate::containers::{Container, Lid, Mount, Outline};
 use crate::grids::{self, Bin};
 use crate::holders::{self, Holder};
@@ -30,6 +31,8 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
         ("add_container", "shape") => "rectangle round hexagon",
         ("add_container", "lid") => "none cap screw slide",
         ("add_container" | "add_holder", "mount") => "none screws keyhole opengrid",
+        ("add_case", "latch") => "none snap toggle magnets",
+        ("add_case", "pins") => "printed metal",
         ("add_holder", "kind") => "hook pegs rack pockets ring cradle housing spool",
         ("add_holder", "pocket") => "round hex",
         ("add_holder", "cell") => "aa aaa c d 18650",
@@ -59,6 +62,28 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("front", "number", "Rectangle: height of a lowered front, mm; 0 for a full one. Default 0.", false),
             MOUNT,
             ("clearance", "number", "Space around the lid or the foot, mm per side. Default 0.2.", false),
+        ]), false),
+        t("add_case", "Add a case that closes: a box and a lid with a rim that fits into the box, a hinge, latches or magnets, and if wanted a seal, holes for a padlock, a folding handle and walls that lift out. Every piece is separate and prints without supports. They are laid out as they print; with `assembled` the case stands closed, and the lid, latches and handle move on joints. What has to be bought is under `buy`.", placed(&[
+            ("width", "number", "Outside of the walls, mm. The rim, hinge, latches and handle stand out further. Default 160.", false),
+            ("depth", "number", "Outside of the walls, mm. Default 110.", false),
+            ("height", "number", "Of the closed case with its lid, mm. Default 70.", false),
+            ("lid_height", "number", "How much of the height is the lid, mm. Default 20.", false),
+            ("wall", "number", "Thickness of walls, floor and top, mm. Default 2.4.", false),
+            ("radius", "number", "Rounding of the corners, mm. Default 8, less on a small case.", false),
+            ("hinge", "boolean", "Hinged at the back. Without it the lid lifts off. Default true.", false),
+            ("latch", "string", "toggle (default; a lever pulls the lid shut and stays past its dead point), snap (one bowed piece that clicks), magnets (in the corners) or none.", false),
+            ("latches", "integer", "How many latches in front, 1 or 2; 0 chooses by the width. Default 0.", false),
+            ("magnet", "number", "Diameter of the disc magnets, mm. Default 6.", false),
+            ("magnet_height", "number", "Thickness of the disc magnets, mm. Default 3.", false),
+            ("seal", "number", "Thickness of a seal in the rim, mm: printed in a soft material, or a cord of this size. 0 for none. Default 0.", false),
+            ("padlock", "boolean", "Tabs with a hole for a padlock with a shackle up to 6 mm. Default false.", false),
+            ("handle", "boolean", "A carrying handle that folds down in front. Default false.", false),
+            ("columns", "integer", "Compartments side by side, parted by walls that lift out. Default 1.", false),
+            ("rows", "integer", "Compartments one behind the other. Default 1.", false),
+            ("pin", "number", "Diameter of the pins of hinge, latches and handle, mm. Default 3.", false),
+            ("pins", "string", "printed (default), or metal: rods that are bought and cut to length.", false),
+            ("assembled", "boolean", "true: closed, with joints. false (default): laid out as it prints.", false),
+            ("clearance", "number", "Space around what moves and in the rim, mm per side. Default 0.2.", false),
         ]), false),
         t("add_holder", "Add something that holds tools, cables, lamps, batteries, gauges or devices, on a wall or on a table. The inputs that count depend on `kind`: hook (size, width, thickness), pegs (count, gap, reach, width, thickness, lip), rack: a shelf with holes (size, count, rows, thickness, slot, spacing), pockets: a block with holes that have a floor (size or cell, pocket, depth, count, rows, spacing), ring (size, height, wall, ledge, mouth), cradle: a pocket open at the top for a device (width, depth, height, wall, border, cable), housing: a box with an opening in its face for a gauge or display (size, or width and height; frame, depth, wall), spool: a bar with a rim for a roll (size, length, lip, bore).", placed(&[
             ("kind", "string", "hook, pegs, rack, pockets, ring, cradle, housing or spool.", true),
@@ -180,6 +205,34 @@ pub fn container(args: &Value) -> Result<Container> {
     })
 }
 
+/// The case that these inputs ask for.
+pub fn case(args: &Value) -> Result<Case> {
+    let mm = |name: &str, usual: f64| arg::<f64>(args, name).map(|v| v.unwrap_or(usual));
+    let on = |name: &str, usual: bool| arg::<bool>(args, name).map(|v| v.unwrap_or(usual));
+    let many = |name: &str, usual: u32| arg::<u32>(args, name).map(|v| v.unwrap_or(usual));
+    let (width, depth, wall) = (mm("width", 160.0)?, mm("depth", 110.0)?, mm("wall", 2.4)?);
+    let usual_radius = 8.0f64.min(width.min(depth) / 2.0 - wall - 1.0).max(0.0);
+    Ok(Case {
+        width,
+        depth,
+        height: mm("height", 70.0)?,
+        lid_height: mm("lid_height", 20.0)?,
+        wall,
+        radius: mm("radius", usual_radius)?,
+        hinge: on("hinge", true)?,
+        latch: Latch::parse(&arg::<String>(args, "latch")?.unwrap_or_else(|| "toggle".into()))?,
+        latches: many("latches", 0)?,
+        magnet: [mm("magnet", 6.0)?, mm("magnet_height", 3.0)?],
+        seal: mm("seal", 0.0)?,
+        padlock: on("padlock", false)?,
+        handle: on("handle", false)?,
+        columns: many("columns", 1)?,
+        rows: many("rows", 1)?,
+        pin: mm("pin", 3.0)?,
+        gap: mm("clearance", 0.2)?,
+    })
+}
+
 /// Build the holder that these inputs ask for.
 pub fn holder(args: &Value) -> Result<(Solid, &'static str)> {
     let mm = |name: &str, usual: f64| arg::<f64>(args, name).map(|v| v.unwrap_or(usual));
@@ -248,6 +301,88 @@ impl Session {
         Ok(out)
     }
 
+    fn add_case(&mut self, args: &Value) -> Result<Value> {
+        let made = case(args)?.build()?;
+        let closed = arg::<bool>(args, "assembled")?.unwrap_or(false);
+        let metal = match arg::<String>(args, "pins")?.as_deref() {
+            None | Some("printed") => false,
+            Some("metal") => true,
+            Some(s) => return Err(bad(format!("`{s}` is not a kind of pin; use printed or metal"))),
+        };
+        // A bought pin is not a part, so what comes after it moves up.
+        let kept: Vec<usize> = (0..made.items.len()).filter(|i| !(metal && made.items[*i].name.ends_with("pin"))).collect();
+        let now = |old: usize| kept.iter().position(|k| *k == old);
+        let (lo, hi) = made.items[0].solid.bounds();
+        let (mut x, mut y, mut row) = (lo.x, lo.y - 8.0, 0.0f64);
+        let mut pieces = Vec::new();
+        for (place, i) in kept.iter().enumerate() {
+            let it = &made.items[*i];
+            if closed && it.in_place {
+                let mut p = piece(&it.name, it.solid.clone(), [0.0; 3]);
+                p.joint = it.turns.map(|(at, _)| ([0.0, at[0], at[1]], [-1.0, 0.0, 0.0], false));
+                p.parent = it.on.and_then(now);
+                pieces.push(p);
+                continue;
+            }
+            let solid = it.laid();
+            let (a, b) = solid.bounds();
+            let (w, d) = (b.x - a.x, b.y - a.y);
+            let pos = match place {
+                0 => [0.0, (lo.y + hi.y) / 2.0, 0.0],
+                1 => [hi.x + 8.0 + w / 2.0, (lo.y + hi.y) / 2.0, 0.0],
+                _ => {
+                    // The small pieces in rows before the box.
+                    if x + w > hi.x + 8.0 + (hi.x - lo.x) && x > lo.x {
+                        (x, y, row) = (lo.x, y - row - 5.0, 0.0);
+                    }
+                    let pos = [x + w / 2.0, y - d / 2.0, 0.0];
+                    x += w + 5.0;
+                    row = row.max(d);
+                    pos
+                }
+            };
+            pieces.push(piece(&it.name, solid, pos));
+        }
+        let mut out = self.add_storage(pieces, args)?;
+        let ids: Vec<crate::scene::Id> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
+        if closed {
+            for (place, i) in kept.iter().enumerate() {
+                let it = &made.items[*i];
+                let Some((_, most)) = it.turns else { continue };
+                let Some(joint) = self.doc.joints.iter_mut().find(|j| Some(&j.part) == ids.get(place)) else { continue };
+                (joint.limited, joint.min, joint.max) = (it.follows.is_empty(), 0.0, most);
+                let driven = joint.id;
+                let lead = it.on.and_then(now).and_then(|p| ids.get(p)).and_then(|id| self.doc.joint_of(*id)).map(|j| j.id);
+                if let (Some(lead), false) = (lead, it.follows.is_empty()) {
+                    let mut link = crate::scene::Link::plain(lead, driven, 0.0);
+                    link.curve = it.follows.iter().map(|v| (v * 1e4).round() / 1e4).collect();
+                    self.doc.links.push(link);
+                }
+            }
+        }
+        let name = self.part(ids[0])?.name.clone();
+        self.doc.group_parts(&ids, &name);
+        let mut buy = Vec::new();
+        if made.magnets > 0 {
+            let c = case(args)?;
+            buy.push(json!({"what": format!("disc magnet {} x {} mm", round(c.magnet[0]), round(c.magnet[1])), "kind": "magnet", "diameter": round(c.magnet[0]), "length": round(c.magnet[1]), "count": made.magnets}));
+        }
+        if metal {
+            let mut pins = made.pins.clone();
+            pins.sort_by(f64::total_cmp);
+            for same in pins.chunk_by(|a, b| (a - b).abs() < 0.05) {
+                buy.push(json!({"what": format!("rod {} mm, {} mm long", round(case(args)?.pin), round(same[0])), "kind": "rod", "diameter": round(case(args)?.pin), "length": round(same[0]), "count": same.len()}));
+            }
+        }
+        out["buy"] = json!(buy);
+        out["inside_mm"] = json!(made.inside.map(round));
+        out["overall_mm"] = json!([round(hi.x - lo.x), round(hi.y - lo.y), round(case(args)?.height)]);
+        if let Some(bend) = made.strain {
+            out["latch_stretch_percent"] = json!(round(bend));
+        }
+        Ok(out)
+    }
+
     /// Tools defined in this file; `None` when the name is not one of them.
     pub(super) fn dispatch_storage(&mut self, tool: &str, args: &Value) -> Option<Result<Value>> {
         let many = |name: &str, usual: u32| arg::<u32>(args, name).map(|v| v.unwrap_or(usual));
@@ -266,6 +401,7 @@ impl Session {
                 out["inside_mm"] = json!(made.inside.map(round));
                 Ok(out)
             })(),
+            "add_case" => self.add_case(args),
             "add_holder" => (|| {
                 let (solid, name) = holder(args)?;
                 self.add_storage(vec![piece(name, solid, [0.0; 3])], args)

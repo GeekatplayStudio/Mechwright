@@ -559,7 +559,7 @@ pub(crate) fn disc(d: f64) -> CrossSection {
 }
 
 /// A circle whose flats, not its corners, are on the diameter: for holes.
-fn hole_disc(d: f64) -> CrossSection {
+pub(crate) fn hole_disc(d: f64) -> CrossSection {
     let k = segments(d);
     CrossSection::circle(d / 2.0 / (TAU / 2.0 / f64::from(k)).cos(), k)
 }

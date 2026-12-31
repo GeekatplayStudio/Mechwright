@@ -824,6 +824,31 @@ A wall too thick for the box, or a rim deeper than the box, is refused at its fi
 
 **Held by** decides how a container hangs: not at all, by screws through its back, on screw heads (keyholes), or on an [openGrid](#storage-grids) board. A tab for a label and a slope to sweep small things out are under More. The gap around a lid or foot follows the [fits](#fits) of your printer.
 
+### Cases that close
+
+![An open case with three compartments, a handle and two lever latches](images/manual/case.png)
+
+Library → Containers → **Case that closes** makes a box and a lid that stay together. A rim on the lid fits into the box, so the walls cannot slide apart.
+
+| Choice | What you get |
+|---|---|
+| Lever latch | A lever and a hook. The lever goes past its dead point and pulls the lid down, so it stays shut by itself. |
+| Snap latch | One bowed piece that clicks over a pin. The form tells how far it stretches. |
+| Magnets | Disc magnets in the box and in the lid: in the two front corners with a hinge, in all four without one. Glue them in, and check which side attracts before you do. |
+| Nothing | The rim alone holds the lid in place. |
+
+![The form of a case, and its pieces laid out the way they print](images/manual/case-form.png)
+
+1. Set the size. **Height, closed** is the whole case, and **Height of the lid** is the part of it that opens.
+2. Choose what holds it shut, and a **Carrying handle** if you want one.
+3. Under **More** are compartments with walls that lift out, a seal, holes for a padlock, steel rods in place of printed pins, and the number of latches.
+4. The form shows the room inside and what you have to buy.
+5. Press **Add case**. The pieces lie apart, each the way it prints best, without supports.
+
+To see it move first, turn on **Put together, with joints** under More. Then the lid, latches and handle turn in the view, and [Ready to print](#ready-to-print) finds nothing in the way but the latch as it springs over. Add it again with this off to print it.
+
+Print the pieces, push the pins through the hinge, the latches and the handle, and lay the seal in the groove. Print latches and pins in PETG or another tough material: PLA gets loose under a steady pull. The seal is made for dust and splashes, not for water under pressure. Print a small case first to try the [fit](#fits) of pins and rim on your printer.
+
 ### Hooks and holders
 
 ![A hook, pegs, a tool rack, a bit holder, a ring, a cradle, a housing and a light channel](images/manual/holders.png)

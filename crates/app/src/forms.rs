@@ -635,6 +635,11 @@ fn free_place(app: &App, form: &Form) -> [f64; 3] {
     let half = [app.settings.print.size[0] / 2.0, app.settings.print.size[1] / 2.0];
     let on_plate = |d: DVec3| lo.x + d.x >= -half[0] && hi.x + d.x <= half[0] && lo.y + d.y >= -half[1] && hi.y + d.y <= half[1];
     let step = 10.0;
+    // Alone, but too large for the plate: over its middle.
+    if taken.is_empty() && (hi.x - lo.x > 2.0 * half[0] || hi.y - lo.y > 2.0 * half[1]) {
+        let d = -((lo + hi) / 2.0).round();
+        return (DVec3::from_array(form.at) + DVec3::new(d.x, d.y, 0.0)).to_array();
+    }
     let mut tries: Vec<DVec3> = (-20..=20).flat_map(|x| (-20..=20).map(move |y| DVec3::new(f64::from(x) * step, f64::from(y) * step, 0.0))).collect();
     tries.sort_by(|a, b| a.length().total_cmp(&b.length()));
     let beside = || DVec3::new((taken.iter().map(|t| t.1.x).fold(0.0, f64::max) + step - lo.x).ceil(), 0.0, 0.0);
@@ -878,6 +883,7 @@ fn help(key: &str) -> &'static str {
         Some("library-drives") => "belts-chains-and-reducers",
         Some("library-components") => "components",
         Some("library-structure") => "structure",
+        _ if key == "add-case" => "cases-that-close",
         Some("library-containers") if key != "add-box-lid" => "containers",
         Some("library-containers") => "box-with-a-lid",
         Some("library-holders") => "hooks-and-holders",
@@ -1934,6 +1940,35 @@ mod tests {
         form.at = [0.0, 80.0, 0.0];
         settle(&mut app);
         assert_eq!(app.form.as_ref().unwrap().at, [0.0, 80.0, 0.0]);
+    }
+
+    #[test]
+    fn what_is_too_large_for_the_plate_stands_over_its_middle() {
+        let (mut app, _) = app("large");
+        app.doc.parts.clear();
+        app.doc.joints.clear();
+        app.doc.links.clear();
+        open(&mut app, "add-case");
+        set(&mut app, "width", "300");
+        settle(&mut app);
+        let (lo, hi) = preview(&app).unwrap().bounds().unwrap();
+        assert!((lo.x + hi.x).abs() < 2.0 && (lo.y + hi.y).abs() < 2.0, "{lo} {hi}");
+    }
+
+    #[test]
+    fn a_case_says_what_it_needs() {
+        let (mut app, _) = app("case");
+        open(&mut app, "add-case");
+        for (name, value, field) in [("width", "45", ""), ("latches", "2", "width"), ("latches", "0", ""), ("handle", "true", "width"), ("width", "220", "height"), ("height", "90", ""), ("latches", "1", "latches"), ("latches", "0", ""), ("columns", "30", "columns"), ("columns", "3", ""), ("hinge", "false", "latch"), ("latch", "magnets", ""), ("lid_height", "5", "lid_height")] {
+            set(&mut app, name, value);
+            let wrong = app.form.as_ref().unwrap().wrong(&app);
+            assert_eq!(wrong.as_ref().map_or("", |w| w.0), field, "{name} = {value}: {wrong:?}");
+        }
+        set(&mut app, "lid_height", "20");
+        settle(&mut app);
+        let Body::Fields(spec, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        let said = crate::forms_answers::answer(spec.tool, v, app.form.as_ref().unwrap().answer(&app).unwrap());
+        assert_eq!(said.more.unwrap().2, [["Disc magnet", "Ø6 × 3 mm", "8"]]);
     }
 
     #[test]

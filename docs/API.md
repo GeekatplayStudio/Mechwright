@@ -124,6 +124,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_truss_plate`](#add_truss_plate) | yes | Add a flat frame filled with triangles: stiff in its plane for little material |
 | [`cut_pattern`](#cut_pattern) | yes | Hollow out a flat plate with a pattern of openings to save weight |
 | [`add_container`](#add_container) | yes | Add a container to print: a tray, bin, jar or box, with compartments, a lid, and a back that hangs on a wall |
+| [`add_case`](#add_case) | yes | Add a case that closes: a box and a lid with a rim that fits into the box, a hinge, latches or magnets, and if wanted a seal, holes for a padlock, a folding handle and walls that lift out |
 | [`add_holder`](#add_holder) | yes | Add something that holds tools, cables, lamps, batteries, gauges or devices, on a wall or on a table |
 | [`add_light_channel`](#add_light_channel) | yes | Add a channel for a stick-on light strip, with a cover that slides in and spreads the light |
 | [`add_grid_board`](#add_grid_board) | yes | Add a board of an open storage grid: an openGrid wall board (28 mm tiles; full 6.8 mm or lite 4 mm thick), or a Gridfinity base plate (42 mm cells) |
@@ -1733,6 +1734,37 @@ Add a container to print: a tray, bin, jar or box, with compartments, a lid, and
 | `stack` | boolean |  | A foot that stands in the top of the same container below. Default false. |
 | `wall` | number |  | Thickness of walls and floor, mm. Default 1.6. |
 | `width` | number |  | Outside width; the diameter of a round one, flat to flat of a hexagon, mm. Default 80. |
+
+## `add_case`
+
+Add a case that closes: a box and a lid with a rim that fits into the box, a hinge, latches or magnets, and if wanted a seal, holes for a padlock, a folding handle and walls that lift out. Every piece is separate and prints without supports. They are laid out as they print; with `assembled` the case stands closed, and the lid, latches and handle move on joints. What has to be bought is under `buy`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true: closed, with joints. false (default): laid out as it prints. |
+| `clearance` | number |  | Space around what moves and in the rim, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `columns` | integer |  | Compartments side by side, parted by walls that lift out. Default 1. |
+| `depth` | number |  | Outside of the walls, mm. Default 110. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `handle` | boolean |  | A carrying handle that folds down in front. Default false. |
+| `height` | number |  | Of the closed case with its lid, mm. Default 70. |
+| `hinge` | boolean |  | Hinged at the back. Without it the lid lifts off. Default true. |
+| `latch` | string |  | toggle (default; a lever pulls the lid shut and stays past its dead point), snap (one bowed piece that clicks), magnets (in the corners) or none. |
+| `latches` | integer |  | How many latches in front, 1 or 2; 0 chooses by the width. Default 0. |
+| `lid_height` | number |  | How much of the height is the lid, mm. Default 20. |
+| `magnet` | number |  | Diameter of the disc magnets, mm. Default 6. |
+| `magnet_height` | number |  | Thickness of the disc magnets, mm. Default 3. |
+| `name` | string |  | Name shown in the parts list. |
+| `padlock` | boolean |  | Tabs with a hole for a padlock with a shackle up to 6 mm. Default false. |
+| `pin` | number |  | Diameter of the pins of hinge, latches and handle, mm. Default 3. |
+| `pins` | string |  | printed (default), or metal: rods that are bought and cut to length. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `radius` | number |  | Rounding of the corners, mm. Default 8, less on a small case. |
+| `rows` | integer |  | Compartments one behind the other. Default 1. |
+| `seal` | number |  | Thickness of a seal in the rim, mm: printed in a soft material, or a cord of this size. 0 for none. Default 0. |
+| `wall` | number |  | Thickness of walls, floor and top, mm. Default 2.4. |
+| `width` | number |  | Outside of the walls, mm. The rim, hinge, latches and handle stand out further. Default 160. |
 
 ## `add_holder`
 

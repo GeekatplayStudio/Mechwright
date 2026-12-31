@@ -76,7 +76,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 96] = [
+pub const THINGS: [Thing; 97] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -122,6 +122,7 @@ pub const THINGS: [Thing; 96] = [
     thing("library-springs", "add-zigzag-spring", icon::WAVE_TRIANGLE, Make::Form("add_zigzag_spring")),
     thing("library-springs", "add-path-bar", icon::PATH, Make::Form("add_path_bar")),
     thing("library-containers", "add-box-lid", icon::ARCHIVE, Make::Form("add_box_with_lid")),
+    thing("library-containers", "add-case", icon::SUITCASE_SIMPLE, Make::Form("add_case")),
     thing("library-containers", "add-tray", icon::TRAY, Make::Form("add_container")),
     thing("library-containers", "add-stack-bin", icon::CARDS_THREE, Make::Form("add_container")),
     thing("library-containers", "add-wall-bin", icon::BASKET, Make::Form("add_container")),

@@ -93,6 +93,19 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("answer-gearbox-note");
         }
+        "add_case" => {
+            let sizes = |name: &str| v[name].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect::<Vec<_>>().join(" × ");
+            a.rows = vec![vec![tr("answer-room"), format!("{} mm", sizes("inside_mm"))], vec![tr("answer-outside"), format!("{} mm", sizes("overall_mm"))]];
+            if v["latch_stretch_percent"].is_number() {
+                a.rows.push(vec![tr("answer-latch"), format!("{} %", short(n(v, "latch_stretch_percent")))]);
+            }
+            let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
+                .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
+                .collect();
+            if !buy.is_empty() {
+                a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
+            }
+        }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.
         "cut_connector" | "cut_fan_mount" if n(v, "removed_mm3") < 0.01 => a.judge(Tone::Warn, tr("answer-misses")),
