@@ -145,12 +145,21 @@ fn cell_ring(size: f64, radius: f64) -> Vec<[f64; 2]> {
 /// A Gridfinity base plate. With `magnets` it gets a floor with holes for
 /// magnets of 6 x 2 mm.
 pub fn gridfinity_plate(columns: u32, rows: u32, magnets: bool) -> Result<Solid> {
+    gridfinity_field(columns, rows, magnets, [0.0; 4])
+}
+
+/// The same with plain strips at the left, right, front and back, mm. The
+/// middle of the cells is the origin.
+pub fn gridfinity_field(columns: u32, rows: u32, magnets: bool, strips: [f64; 4]) -> Result<Solid> {
     cells(columns, rows)?;
     // The top edge between two cells would be sharp as a knife; a quarter
     // of a millimetre is left off.
     let (floor, top) = (if magnets { 3.4 } else { 0.0 }, 4.4);
     let (w, d) = (f64::from(columns) * GRIDFINITY, f64::from(rows) * GRIDFINITY);
-    let plate = pull(&CrossSection::new(vec![round_rect(w, d, 4.0, [8; 4]).iter().map(|p| Vec2::new(p[0], p[1])).collect()]), 0.0, floor + top);
+    let [left, right, front, back] = strips;
+    let middle = Vec3::new((right - left) / 2.0, (back - front) / 2.0, 0.0);
+    let (w, d) = (w + left + right, d + front + back);
+    let plate = pull(&CrossSection::new(vec![round_rect(w, d, 4.0, [8; 4]).iter().map(|p| Vec2::new(p[0], p[1])).collect()]), 0.0, floor + top).translate(middle);
     let at = |up: f64, x: f64| (floor + up, cell_ring(GRIDFINITY - 2.0 * (2.85 - x), 4.0 - (2.85 - x)));
     let mut rings = vec![at(0.0, 0.0), at(0.7, 0.7), at(2.5, 0.7), at(4.5, 2.7)];
     if !magnets {

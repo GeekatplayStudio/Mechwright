@@ -70,6 +70,8 @@ pub enum Ctl {
     Chain,
     /// A motion that repeats every turn: angles, and the value at each.
     Motion,
+    /// The bins of a drawer, seen from above.
+    Drawer,
     /// What materials, electricity and bought parts cost.
     Prices,
     /// A printing material, or a metal that springs are bought in.
@@ -947,6 +949,20 @@ pub const SPECS: &[Spec] = &[
         f("assembled", "form-case-closed", Ctl::Flag).more(),
         COLOR,
     ], case),
+    spec("add-drawer-bins", "add_drawer_bins", Does::Adds, "do-add-drawer-bins", &[
+        f("width", "form-drawer-width", Ctl::Mm(40.0, 2000.0)),
+        f("depth", "form-drawer-depth", Ctl::Mm(40.0, 2000.0)),
+        f("height", "form-bins-height", Ctl::Mm(10.0, 400.0)),
+        f("columns", "form-drawer-columns", Ctl::Count(1, 20)),
+        f("rows", "form-drawer-rows", Ctl::Count(1, 20)),
+        f("bins", "form-drawer-bins", Ctl::Drawer),
+        TAB.more(), SCOOP,
+        f("printer", "form-printer-room", Ctl::Point).more(),
+        f("gap", "form-bins-gap", Ctl::Mm(0.0, 5.0)).more(),
+        BOX_WALL, f("radius", "form-rounding", Ctl::Mm(0.0, 50.0)).more(),
+        f("assembled", "form-in-drawer", Ctl::Flag).more(),
+        COLOR,
+    ], drawer),
     spec("add-stack-bin", "add_container", Does::Adds, "do-add-container", &[
         BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS,
         f("clearance", "form-foot-gap", Ctl::Gap(0.0, 1.0)),
@@ -1073,6 +1089,17 @@ pub const SPECS: &[Spec] = &[
         f("system", "fastener-kind", Ctl::Fixed).more(), TILES, TILE_ROWS,
         f("magnets", "form-magnets", Ctl::Flag), COLOR,
     ], fine),
+    spec("add-drawer-base", "add_drawer_base", Does::Adds, "do-add-grid", &[
+        f("width", "form-drawer-width", Ctl::Mm(43.0, 2000.0)),
+        f("depth", "form-drawer-depth", Ctl::Mm(43.0, 2000.0)),
+        f("printer", "form-printer-room", Ctl::Point),
+        f("strips", "form-strips", Ctl::Flag),
+        f("middle", "form-strips-round", Ctl::Flag).when("strips", &["true"]),
+        f("magnets", "form-magnets", Ctl::Flag),
+        f("gap", "form-drawer-gap", Ctl::Mm(0.0, 5.0)).more(),
+        f("assembled", "form-in-drawer", Ctl::Flag).more(),
+        COLOR,
+    ], drawer_base),
     spec("add-gridfinity-bin", "add_grid_bin", Does::Adds, "do-add-container", &[
         TILES, TILE_ROWS,
         f("units", "form-bin-units", Ctl::Count(2, 30)),
@@ -1142,6 +1169,8 @@ pub fn usual(key: &str) -> Value {
         "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
         "add-tray" => json!({"width": 120, "depth": 80, "height": 25, "columns": 3, "rows": 2, "lid": "none", "clearance": 0.2, "fit": "slide", "wall": 1.6, "radius": 3, "scoop": false, "label": false}),
         "add-case" => json!({"width": 110, "depth": 80, "height": 60, "lid_height": 20, "latch": "toggle", "latches": 0, "magnet": 6, "magnet_height": 3, "handle": false, "columns": 1, "rows": 1, "seal": 0, "padlock": false, "hinge": true, "clearance": 0.2, "fit": "slide", "pins": "printed", "pin": 3, "wall": 2.4, "radius": 8, "assembled": false}),
+        "add-drawer-bins" => json!({"width": 400, "depth": 300, "height": 50, "columns": 3, "rows": 2, "printer": [220, 220, 220], "label": false, "scoop": false, "gap": 0.4, "wall": 1.6, "radius": 4, "assembled": true}),
+        "add-drawer-base" => json!({"width": 400, "depth": 300, "printer": [220, 220, 220], "strips": true, "middle": true, "magnets": false, "gap": 0.5, "assembled": true}),
         "add-stack-bin" => json!({"width": 100, "depth": 70, "height": 50, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 1.6, "scoop": false, "label": true, "stack": true}),
         "add-wall-bin" => json!({"width": 110, "depth": 70, "height": 60, "front": 30, "mount": "keyhole", "columns": 1, "wall": 1.6, "scoop": false}),
         "add-slide-box" => json!({"width": 90, "depth": 60, "height": 30, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 2, "lid": "slide"}),
@@ -1289,6 +1318,27 @@ fn bow(_: &Document, v: &Values) -> Wrong {
 fn flange(_: &Document, v: &Values) -> Wrong {
     let head = screw_of(v)?.socket_head_diameter + 1.0;
     at_least(v, "height", "form-at-least", num(v, "thickness") + 5.0).or_else(|| at_least(v, "flange", "form-at-least", (num(v, "hub") + 2.0 * head + 2.0).ceil()))
+}
+
+/// So many bins must have room side by side.
+fn drawer(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::drawers::LEAST;
+    if v.contains_key("bins") {
+        return None;
+    }
+    [("columns", "width"), ("rows", "depth")].into_iter().find_map(|(n, all)| {
+        let most = (num(v, all) / LEAST).floor();
+        (num(v, n) > most).then(|| say(n, "err-case-many", most)).flatten()
+    })
+}
+
+fn drawer_base(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::drawers::LEAST_ROOM;
+    let least = (gp_kernel::grids::GRIDFINITY + 2.0 * num(v, "gap")).ceil();
+    if v.get("printer").and_then(Value::as_array).is_some_and(|p| p.iter().any(|n| n.as_f64().is_none_or(|n| n < LEAST_ROOM))) {
+        return say("printer", "form-at-least", LEAST_ROOM);
+    }
+    at_least(v, "width", "form-at-least", least).or_else(|| at_least(v, "depth", "form-at-least", least))
 }
 
 /// Each joint comes in its own sizes.

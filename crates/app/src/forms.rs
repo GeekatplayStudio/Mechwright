@@ -279,7 +279,7 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             None
         }
         "modify-cut-plane" => bounds("part").map(|(lo, hi)| ("offset", json!(round((lo + hi) / 2.0)[2]))),
-        "modify-split" => Some(("printer", json!(app.settings.print.size))),
+        "modify-split" | "add-drawer-bins" | "add-drawer-base" => Some(("printer", json!(app.settings.print.size))),
         "print-stack" => Some(("nozzle", json!(app.settings.print.conditions().nozzle))),
         "print-parts" => {
             v.insert("prices".into(), json!(app.settings.prices));
@@ -886,6 +886,7 @@ fn help(key: &str) -> &'static str {
         Some("library-components") => "components",
         Some("library-structure") => "structure",
         _ if key == "add-case" => "cases-that-close",
+        _ if key == "add-drawer-bins" || key == "add-drawer-base" => "drawers",
         Some("library-containers") if key != "add-box-lid" => "containers",
         Some("library-containers") => "box-with-a-lid",
         Some("library-holders") => "hooks-and-holders",
@@ -1439,6 +1440,8 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 let nozzle = crate::forms_table::num(v, "nozzle");
                 crate::forms_chain::chain(ui, skin, &mut value, nozzle, v.contains_key(crate::forms_chain::FROM), f.name, pick);
             }
+            // It changes more than this one value.
+            Ctl::Drawer => return crate::forms_drawer::show(ui, skin, v),
             Ctl::Motion => crate::forms_chain::motion(ui, skin, &mut value, v.get("between").and_then(Value::as_str).unwrap_or("stop")),
             Ctl::Prices => crate::forms_chain::prices(app, ui, &mut value, v),
             Ctl::SpringMaterial => {
@@ -1486,7 +1489,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
     let top = ui.cursor().min;
-    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Drawer | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
     // A bar beside the field; the words are at the button.
     if wrong.is_some() {
         let bar = egui::Rect::from_min_max(top - egui::vec2(5.0, 0.0), egui::pos2(top.x - 2.0, ui.min_rect().bottom()));
@@ -1592,7 +1595,10 @@ pub fn set(app: &mut App, name: &str, value: &str) {
     }
     let value: Value = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
     match app.form.as_mut().map(|f| &mut f.body) {
-        Some(Body::Fields(_, v)) => drop(v.insert(name.into(), value)),
+        Some(Body::Fields(_, v)) => {
+            v.insert(name.into(), value);
+            crate::forms_drawer::follow(v);
+        }
         Some(Body::Gear(d)) if name == "teeth" => d.spec.teeth = value.as_u64().unwrap_or(20) as u32,
         Some(Body::Match(m)) if name == "ratio" => m.ratio = value.as_f64(),
         Some(Body::Match(m)) if name == "change" => m.change = gp_kernel::gear_train::Change::ALL.into_iter().find(|c| value == c.name()),

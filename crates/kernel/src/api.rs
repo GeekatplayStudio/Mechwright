@@ -32,6 +32,9 @@ mod formed;
 #[path = "api_storage.rs"]
 mod storage;
 pub use storage::{case, container, holder};
+#[path = "api_drawers.rs"]
+mod drawer;
+pub use drawer::layout;
 #[path = "api_splitting.rs"]
 mod pieces;
 pub use pieces::split;
@@ -82,6 +85,7 @@ fn schema(fields: &[Field]) -> Value {
             "pairs" => json!({"type": "array", "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             "calls" => json!({"type": "array", "items": {"type": "object", "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}, "required": ["tool"]}, "description": desc}),
             "array" => json!({"type": "array", "items": {"type": "object"}, "description": desc}),
+            "rects" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "description": desc}),
             "points" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             t => json!({"type": t, "description": desc}),
         };
@@ -526,6 +530,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(extra::tools());
     all.extend(parts::tools());
     all.extend(storage::tools());
+    all.extend(drawer::tools());
     all.extend(pieces::tools());
     all.extend(formed::tools());
     all.extend(drive::tools());
@@ -2281,6 +2286,7 @@ impl Session {
                     .dispatch_extra(other, args)
                     .or_else(|| self.dispatch_parts(other, args))
                     .or_else(|| self.dispatch_storage(other, args))
+                    .or_else(|| self.dispatch_drawer(other, args))
                     .or_else(|| self.dispatch_splitting(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))

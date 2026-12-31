@@ -76,7 +76,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 98] = [
+pub const THINGS: [Thing; 100] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -124,6 +124,7 @@ pub const THINGS: [Thing; 98] = [
     thing("library-containers", "add-box-lid", icon::ARCHIVE, Make::Form("add_box_with_lid")),
     thing("library-containers", "add-case", icon::SUITCASE_SIMPLE, Make::Form("add_case")),
     thing("library-containers", "add-tray", icon::TRAY, Make::Form("add_container")),
+    thing("library-containers", "add-drawer-bins", icon::KANBAN, Make::Form("add_drawer_bins")),
     thing("library-containers", "add-stack-bin", icon::CARDS_THREE, Make::Form("add_container")),
     thing("library-containers", "add-wall-bin", icon::BASKET, Make::Form("add_container")),
     thing("library-containers", "add-slide-box", icon::DRESSER, Make::Form("add_container")),
@@ -146,6 +147,7 @@ pub const THINGS: [Thing; 98] = [
     thing("library-grids", "add-opengrid-board", icon::WALL, Make::Form("add_grid_board")),
     thing("library-grids", "add-opengrid-snap", icon::LEGO, Make::Form("add_grid_snap")),
     thing("library-grids", "add-gridfinity-plate", icon::TABLE, Make::Form("add_grid_board")),
+    thing("library-grids", "add-drawer-base", icon::FRAME_CORNERS, Make::Form("add_drawer_base")),
     thing("library-grids", "add-gridfinity-bin", icon::CARDHOLDER, Make::Form("add_grid_bin")),
     thing("library-components", "add-bearing", icon::RADIO_BUTTON, Make::Form("add_component")),
     thing("library-components", "add-linear-bearing", icon::PIPE, Make::Form("add_component")),

@@ -119,6 +119,19 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             buying(&mut a, v);
         }
+        "add_drawer_bins" => {
+            let many = |name: &str| v[name].as_array().map_or(0, Vec::len);
+            a.say(trf("answer-bins", &[&many("bins"), &n(v, "sizes")]));
+            if many("too_large") > 0 {
+                let which = v["too_large"].as_array().into_iter().flatten().map(Value::to_string).collect::<Vec<_>>().join(", ");
+                a.judge(Tone::Warn, trf("answer-bins-large", &[&which]));
+            }
+        }
+        "add_drawer_base" => {
+            let strip = |i: usize| short(v["strips_mm"][i].as_f64().unwrap_or(0.0));
+            a.say(trf("answer-cells", &[&v["cells"][0], &v["cells"][1], &v["plates_mm"].as_array().map_or(0, Vec::len)]));
+            a.rows = vec![vec![tr("answer-strips-side"), format!("{} / {} mm", strip(0), strip(1))], vec![tr("answer-strips-front"), format!("{} / {} mm", strip(2), strip(3))]];
+        }
         "add_join_test" => buying(&mut a, v),
         "add_case" => {
             let sizes = |name: &str| v[name].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect::<Vec<_>>().join(" × ");

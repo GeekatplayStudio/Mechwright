@@ -827,6 +827,32 @@ A wall too thick for the box, or a rim deeper than the box, is refused at its fi
 
 **Held by** decides how a container hangs: not at all, by screws through its back, on screw heads (keyholes), or on an [openGrid](#storage-grids) board. A tab for a label and a slope to sweep small things out are under More. The gap around a lid or foot follows the [fits](#fits) of your printer.
 
+### Drawers
+
+![Seven bins in a drawer, and the form with the drawer seen from above](images/manual/drawer.png)
+
+Library → Containers → **Bins for a drawer** fills a drawer with loose bins that stand side by side, from edge to edge.
+
+1. Measure the drawer **inside**, at its narrowest place, and type width, depth and the height of the bins.
+2. Say how many bins stand side by side and front to back. All are equal at first.
+3. Change them in the picture of the drawer, which shows it from above with its front at the bottom:
+   - **Drag a wall** to make the bins on one side larger and on the other smaller. It moves in whole millimetres and jumps into line with other walls. Hold Ctrl for the places between.
+   - **Click a bin** to choose it. Its width and depth can be typed below the picture.
+   - The two buttons beside **Join** halve the chosen bin: two side by side, or one behind the other.
+   - Click a bin and then others with Ctrl, and press **Join**. Bins that make a rectangle together become one.
+   - **All equal** begins again.
+4. Press **Add bins**.
+
+The drawer stays full whatever you change. If you type another size of the drawer later, your bins grow or shrink with it. A new number of bins side by side or front to back makes all of them equal again. The form names bins that are too large for your printer: halve them.
+
+Under **More** are a tab for a label, a slope to sweep small things out, the gap around each bin, and the wall. The bins appear as they stand in the drawer. To print them, choose Modify → [Put together, or lay out](#put-together-or-lay-out): they lie apart then, and the same command brings them back. Drawers are deep: print them in several goes if they do not all fit on the plate.
+
+**A Gridfinity base for a drawer.** Library → Storage grids → **Base for a drawer** covers the floor with cells of 42 mm for [Gridfinity bins](#storage-grids). It fills what is left over at the edges with plain strips, so that nothing slides, and makes plates that your printer has room for. The strips are equal on both sides, or all at the right and the back.
+
+![A base of four plates for a drawer of 400 by 300 mm](images/manual/drawer-base.png)
+
+For assistants and build scripts the commands are `add_drawer_bins` and `add_drawer_base`.
+
 ### Cases that close
 
 ![An open case with three compartments, a handle and two lever latches](images/manual/case.png)

@@ -2518,7 +2518,9 @@ impl App {
     pub fn zoom_fit(&mut self) {
         // Solids are built during the frame; frame what exists so far.
         let ids = (!self.selection.is_empty()).then_some(self.selection.as_slice());
-        let bounds = self.scene.bounds(&self.doc, ids).or_else(|| self.scene.bounds(&self.doc, None));
+        // What an open form will make is what one wants to see.
+        let coming = crate::forms::preview(self).and_then(|p| p.bounds());
+        let bounds = coming.or_else(|| self.scene.bounds(&self.doc, ids)).or_else(|| self.scene.bounds(&self.doc, None));
         let (lo, hi) = bounds.unwrap_or((DVec3::new(-60.0, -60.0, 0.0), DVec3::new(60.0, 60.0, 40.0)));
         for v in &mut self.views {
             v.fit(lo, hi);

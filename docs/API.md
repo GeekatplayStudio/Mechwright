@@ -131,6 +131,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_grid_snap`](#add_grid_snap) | yes | Add snaps for an openGrid board, full or lite |
 | [`add_grid_bin`](#add_grid_bin) | yes | Add a Gridfinity bin that stands in a 42 mm base plate and on other bins |
 | [`list_examples`](#list_examples) | no | Search real designs that have been printed and work: clocks, watches, cars, engines, robots, gearboxes, tools, locks, instruments and storage systems |
+| [`add_drawer_bins`](#add_drawer_bins) | yes | Fill a drawer with loose bins that touch each other from edge to edge: equal ones in columns and rows, or bins of your own sizes |
+| [`add_drawer_base`](#add_drawer_base) | yes | Fill the floor of a drawer with a Gridfinity base from edge to edge: as many cells of 42 mm as there is room for, plain strips for what is left over, cut into plates that the printer has room for |
 | [`split_model`](#split_model) | yes | Split a part that is too large for the printer into pieces that fit, with something across every cut that brings them together |
 | [`add_join_test`](#add_join_test) | yes | Two small blocks with one joint between them, the same as split_model makes, to try its fit before a big print |
 | [`put_together`](#put_together) | yes | Move pieces that know both places between the two: put together, or laid out to print |
@@ -1879,6 +1881,47 @@ Search real designs that have been printed and work: clocks, watches, cars, engi
 | `category` | string |  | Only this category, as given in the answer. |
 | `proof` | string |  | others: printed by somebody else than its maker. maker: the maker shows a working print. Default: both. |
 | `search` | string |  | Words to look for: clock, planetary, vise. |
+
+## `add_drawer_bins`
+
+Fill a drawer with loose bins that touch each other from edge to edge: equal ones in columns and rows, or bins of your own sizes. Each is a part of its own, numbered, in one group. `too_large` names the bins that the printer has no room for.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): they stand as in the drawer. false: laid out to print. put_together changes between the two. |
+| `bins` | [[x, y], …] |  | Your own bins in place of columns and rows, each [x, y, width, depth] in mm from the front left corner of the drawer. They must not overlap; at least 20 mm wide. Places without a bin stay empty. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `columns` | integer |  | Bins side by side. Default 3. |
+| `depth` | number | yes | Inside depth of the drawer, front to back, mm. |
+| `gap` | number |  | Left free around each bin, mm. Default 0.4. |
+| `height` | number |  | Height of the bins, mm. Leave a few millimetres to the top of the drawer. Default 50. |
+| `label` | boolean |  | A tab at the back of each bin for a label. Default false. |
+| `name` | string |  | Name of the group in the parts list. |
+| `position` | [number, …] |  | Where the middle of the drawer's floor goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `printer` | [number, …] |  | Room of the printer, [x, y, z] in mm. 3 mm at the edges are kept free. Default [220, 220, 220]. |
+| `radius` | number |  | Rounding of the corners, mm. Default 4. |
+| `rows` | integer |  | Bins one behind the other. Default 2. |
+| `scoop` | boolean |  | A slope inside the front of each bin, to sweep small things out. Default false. |
+| `wall` | number |  | Thickness of walls and floor, mm. Default 1.6. |
+| `width` | number | yes | Inside width of the drawer, mm. |
+
+## `add_drawer_base`
+
+Fill the floor of a drawer with a Gridfinity base from edge to edge: as many cells of 42 mm as there is room for, plain strips for what is left over, cut into plates that the printer has room for. Gridfinity is a design by Zack Freedman, MIT licence.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): they stand as in the drawer. false: laid out to print. put_together changes between the two. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `depth` | number | yes | Inside depth of the drawer, front to back, mm. |
+| `gap` | number |  | Left free to each side of the drawer, mm. Default 0.5. |
+| `magnets` | boolean |  | A floor with holes for magnets of 6 x 2 mm. Default false. |
+| `middle` | boolean |  | The cells stand in the middle, with strips all round. false: at the front left, with strips at the right and the back. Default true. |
+| `name` | string |  | Name of the group in the parts list. |
+| `position` | [number, …] |  | Where the middle of the drawer's floor goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `printer` | [number, …] |  | Room of the printer, [x, y, z] in mm. 3 mm at the edges are kept free. Default [220, 220, 220]. |
+| `strips` | boolean |  | Fill what is left over at the edges. Default true. |
+| `width` | number | yes | Inside width of the drawer, mm. |
 
 ## `split_model`
 

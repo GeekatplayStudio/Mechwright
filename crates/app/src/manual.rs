@@ -38,6 +38,8 @@ pictures![
     "docking.png",
     "drawing.png",
     "drives.png",
+    "drawer-base.png",
+    "drawer.png",
     "edit.png",
     "export.png",
     "fit-form.png",

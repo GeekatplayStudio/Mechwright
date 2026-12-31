@@ -49,6 +49,7 @@ pub mod structure;
 pub mod shape;
 pub mod snaps;
 pub mod spring_work;
+pub mod drawers;
 pub mod splitting;
 pub mod springs;
 pub mod text;
