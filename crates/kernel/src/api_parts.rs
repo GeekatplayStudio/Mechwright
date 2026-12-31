@@ -22,7 +22,7 @@ const AT: [Field; 3] = [
     ("name", "string", "Name shown in the parts list.", false),
     ("color", "string", "Display colour as #rrggbb.", false),
 ];
-const BORE_KIND: Field = ("bore_kind", "string", "Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat.", false);
+const BORE_KIND: Field = ("bore_kind", "string", "Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat.", false);
 const BORE_FLAT: Field = ("shaft_flat", "number", "For d: from the flat to the far side, default half a millimetre less than the diameter. For double_d: between the flats, default 0.6 of the diameter. For a coupler: of the first shaft.", false);
 const BORE_GAP: Field = ("clearance", "number", "Space around the shaft, mm per side. Default: what `fit` needs on this printer.", false);
 const BORE_FIT: Field = ("fit", "string", "Kind of fit on the shaft, instead of a number for the gap. Default snug.", false);
@@ -40,7 +40,7 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
         ("add_component", "mount") => "plate face",
         ("add_component" | "cut_seat" | "add_pulley" | "add_knob" | "add_shaft_collar" | "add_coupler" | "add_hub", "fit") => "press snug slide loose print_in_place",
         ("add_pulley", "kind") => "gt2 v round",
-        ("add_pulley" | "add_knob" | "add_shaft_collar" | "add_coupler" | "add_hub", "bore_kind") => "round d double_d hex square keyway",
+        ("add_pulley" | "add_knob" | "add_shaft_collar" | "add_coupler" | "add_hub", "bore_kind") => "round d double_d hex square keyway spline",
         ("add_knob", "hold") => "nut shaft",
         ("add_shaft_collar", "kind") => "clamp set_screw",
         ("add_coupler", "kind") => "rigid flexible",

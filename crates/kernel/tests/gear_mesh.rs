@@ -203,6 +203,71 @@ fn bevel_pairs_share_their_cone_tip() {
 }
 
 #[test]
+fn spiral_bevel_pairs_fit_like_straight_ones() {
+    for (a, b, spiral_deg, axes_deg) in [(20, 20, 35.0, 90.0), (12, 24, -35.0, 90.0), (24, 12, 25.0, 90.0), (16, 40, 45.0, 90.0), (18, 22, 30.0, 60.0), (18, 22, -30.0, 110.0)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let mut doc = Document::default();
+            let p = put(&mut doc, GearSpec { spiral_deg, axes_deg, ..gear(GearKind::Bevel { mate_teeth: b }, a) }, [0.0; 3], [0.0, 0.0, 3.0]);
+            let q = put(&mut doc, gear(GearKind::Spur, 18), [f64::from(a) + 1.0, 2.0, f64::from(b)], [0.0, -axes_deg, 0.0]);
+            tilt(&mut doc, m);
+            proves(&format!("spiral {spiral_deg} bevel {a}:{b} at {axes_deg} placed {i}"), &mut doc, &[p, q], &[Situation::Bevel]);
+            assert_eq!((spec(&doc, q).teeth, spec(&doc, q).spiral_deg), (b, -spiral_deg), "the other hand");
+        }
+    }
+}
+
+#[test]
+fn a_crown_gear_runs_with_the_spur_gear_across_it() {
+    for (pinion, crown, module, pressure_angle_deg) in [(12, 40, 2.0, 20.0), (18, 45, 2.0, 20.0), (8, 40, 1.5, 20.0), (17, 90, 1.0, 20.0), (24, 60, 1.5, 25.0), (12, 120, 1.0, 20.0), (20, 20, 2.0, 20.0)] {
+        for (i, m) in tilts().into_iter().enumerate() {
+            let wheel = GearSpec { module, pressure_angle_deg, bore: 3.0, ..gear(GearKind::Crown { mate_teeth: pinion }, crown) };
+            let small = GearSpec { module, pressure_angle_deg, bore: 3.0, ..gear(GearKind::Spur, pinion) };
+            let (r, high) = (wheel.pitch_radius(), 8.0 + small.pitch_radius());
+            // The crown gear leads, and another gear becomes its pinion.
+            let mut doc = Document::default();
+            let p = put(&mut doc, wheel.clone(), [0.0; 3], [0.0, 0.0, 3.0]);
+            let q = put(&mut doc, GearSpec { bore: 3.0, ..gear(GearKind::Spur, 11) }, [r, 1.0, high + 1.0], [0.0, if i == 1 { -90.0 } else { 90.0 }, 0.0]);
+            tilt(&mut doc, m);
+            let name = format!("crown {crown} with {pinion}, module {module}, placed {i}");
+            let report = proves(&name, &mut doc, &[p, q], &[Situation::Crown]);
+            assert_eq!((spec(&doc, q).teeth, report.gears[1].turns), (pinion, "across"));
+            assert!((report.gears[1].ratio - f64::from(crown) / f64::from(pinion)).abs() < 1e-9);
+            // The spur gear leads, and the crown gear is cut for it.
+            let mut doc = Document::default();
+            let q = put(&mut doc, small, [r, 0.0, high], [0.0, 90.0, 0.0]);
+            let p = put(&mut doc, GearSpec { module: 1.7, ..gear(GearKind::Crown { mate_teeth: 9 }, (2.0 * r / 1.7) as u32) }, [1.0, 0.0, 0.0], [0.0; 3]);
+            tilt(&mut doc, m);
+            proves(&format!("{name}, the pinion leads"), &mut doc, &[q, p], &[Situation::Crown]);
+            assert_eq!(spec(&doc, p).kind, GearKind::Crown { mate_teeth: pinion });
+        }
+    }
+}
+
+#[test]
+fn a_crown_gear_says_what_it_needs() {
+    // Every size named in a refusal works.
+    for (pinion, crown) in [(12, 12), (15, 14), (8, 9), (40, 30)] {
+        let g = gear(GearKind::Crown { mate_teeth: pinion }, crown);
+        let said = g.build().err().map(|e| e.to_string()).unwrap_or_default();
+        let need: u32 = said.rsplit(' ').next().unwrap().parse().unwrap_or_else(|_| panic!("{pinion}:{crown} says {said}"));
+        eprintln!("a pinion of {pinion} needs {need}");
+        assert!(GearSpec { teeth: need, ..g.clone() }.build().is_ok() && GearSpec { teeth: need - 1, ..g }.build().is_err());
+    }
+    let thin = GearSpec { thickness: 3.0, ..gear(GearKind::Crown { mate_teeth: 12 }, 40) };
+    let said = thin.build().err().unwrap().to_string();
+    let least: f64 = said.split(' ').rev().nth(2).unwrap().parse().unwrap();
+    assert!(GearSpec { thickness: least, ..thin }.build().is_ok(), "{said}");
+    // Leaning teeth cannot lead it, and it does not run on a shaft beside.
+    for (kind, rot, code) in [(GearKind::Helical { helix_deg: 20.0 }, [0.0, 90.0, 0.0], "crown-spur"), (GearKind::Spur, [0.0; 3], "")] {
+        let mut doc = Document::default();
+        let q = put(&mut doc, gear(kind, 12), [40.0, 0.0, 20.0], rot);
+        let p = put(&mut doc, gear(GearKind::Crown { mate_teeth: 12 }, 40), [0.0; 3], [0.0; 3]);
+        let r = doc.match_gears(&[q, p], &MatchOptions::default()).unwrap();
+        assert_eq!(r.gears[1].notes.first().map_or("", |n| n.code), code);
+    }
+}
+
+#[test]
 fn a_compound_train_of_five() {
     // 1 drives 2; 3 stands on the shaft of 2 and drives 4, 4 drives 5.
     let mut doc = Document::default();

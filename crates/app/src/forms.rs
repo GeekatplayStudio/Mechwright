@@ -176,7 +176,16 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
             if let GearKind::Ring { .. } = kind {
                 spec.teeth = 48;
             }
-            Body::Gear(GearDialog { spec, mate_teeth: 40, pair: kind == GearKind::Spur, teeth_fit: Some(Fit::Snug), shaft_fit: None })
+            // Teeth that lean, or lie on a face, run with one mate only.
+            if key == "add-spiral-bevel" {
+                spec.spiral_deg = 35.0;
+            }
+            if let GearKind::Crown { .. } = kind {
+                spec.teeth = 40;
+                crate::gear_form::suit_crown(&mut spec);
+            }
+            let pair = kind == GearKind::Spur || matches!(kind, GearKind::Crown { .. }) || spec.spiral_deg != 0.0;
+            Body::Gear(GearDialog { spec, mate_teeth: 40, pair, teeth_fit: Some(Fit::Snug), shaft_fit: None })
         }
         Some(Make::Fastener(kind)) => {
             let mut spec = crate::library::usual_fastener(kind);
@@ -440,6 +449,9 @@ impl Form {
             },
             Body::Match(_) => crate::gear_match::wrong(app, self.answer(app)),
             Body::Gear(d) => {
+                if let Some(wrong) = crate::gear_form::crown_wrong(&d.spec) {
+                    return Some(wrong);
+                }
                 let most = d.spec.widest_hole().min(if d.pairs() { d.mate().widest_hole() } else { f64::INFINITY });
                 (d.spec.bore > most + 1e-6).then(|| ("bore", trf("err-bore", &[&((most * 10.0).floor() / 10.0)])))
             }
@@ -2082,6 +2094,40 @@ mod tests {
         assert_eq!(v["position"], json!([47.0, 3.0, 12.0]));
         settle(&mut app);
         assert!(app.form.as_ref().unwrap().current(&app).unwrap().result.is_ok());
+    }
+
+    /// Gears for shafts that meet come as two, on two linked hinges; and what
+    /// a crown gear is short of is said with a number that then works.
+    #[test]
+    fn gears_across_come_in_pairs() {
+        for key in ["add-crown-gear", "add-spiral-bevel", "add-bevel"] {
+            let (mut app, _) = crate::command::tests::app(key);
+            open(&mut app, key);
+            let Body::Gear(d) = &mut app.form.as_mut().unwrap().body else { panic!() };
+            assert_eq!(d.pairs(), key != "add-bevel");
+            d.pair = true;
+            settle(&mut app);
+            assert_eq!(app.form.as_ref().unwrap().wrong(&app), None, "{key}");
+            assert_eq!(app.form.as_ref().unwrap().failed(), None, "{key}");
+            apply(&mut app);
+            assert_eq!((app.doc.parts.len(), app.doc.joints.len(), app.doc.links.len()), (2, 2, 1), "{key}");
+        }
+        let (mut app, _) = crate::command::tests::app("crown-short");
+        open(&mut app, "add-crown-gear");
+        let mut fixed = Vec::new();
+        for (teeth, mate, module) in [(12, 12, 2.0), (40, 12, 4.0), (14, 60, 1.0), (30, 30, 0.8)] {
+            let Body::Gear(d) = &mut app.form.as_mut().unwrap().body else { panic!() };
+            (d.spec.teeth, d.spec.kind, d.spec.module) = (teeth, GearKind::Crown { mate_teeth: mate }, module);
+            for _ in 0..3 {
+                let Some((field, why)) = app.form.as_ref().unwrap().wrong(&app) else { break };
+                let number: f64 = why.split(' ').find_map(|w| w.parse().ok()).unwrap_or_else(|| panic!("no number in {why}"));
+                let Body::Gear(d) = &mut app.form.as_mut().unwrap().body else { panic!() };
+                if field == "teeth" { d.spec.teeth = number as u32 } else { d.spec.thickness = number }
+                fixed.push(field);
+            }
+            assert_eq!(app.form.as_ref().unwrap().wrong(&app), None);
+        }
+        assert!(fixed.contains(&"teeth") && fixed.contains(&"thickness"), "{fixed:?}");
     }
 
     /// A number from 0 to 1 that is the same in every run.

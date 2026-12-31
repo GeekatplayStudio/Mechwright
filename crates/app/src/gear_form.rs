@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use eframe::egui::{self, Align2, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, Vec2};
 use gp_kernel::fits::Conditions;
-use gp_kernel::gears::{GearKind, GearSpec};
+use gp_kernel::gears::{CrownLimit, GearKind, GearSpec};
 use gp_kernel::shaft_bore::{BoreShape, Hub, Shaft, Web};
 
 use crate::app::{App, GearDialog};
@@ -15,7 +15,7 @@ use crate::fonts::strong;
 use crate::ui::{checkbox, mm};
 
 /// Every kind with the numbers it starts with.
-const KINDS: [(&str, GearKind); 8] = [
+const KINDS: [(&str, GearKind); 9] = [
     ("gear-spur", GearKind::Spur),
     ("gear-helical", GearKind::Helical { helix_deg: 20.0 }),
     ("gear-herringbone", GearKind::Herringbone { helix_deg: 25.0 }),
@@ -24,15 +24,17 @@ const KINDS: [(&str, GearKind); 8] = [
     ("gear-bevel", GearKind::Bevel { mate_teeth: 20 }),
     ("gear-worm", GearKind::Worm { diameter_factor: 10.0, length: 30.0 }),
     ("gear-worm-wheel", GearKind::WormWheel { starts: 1, diameter_factor: 10.0 }),
+    ("gear-crown", GearKind::Crown { mate_teeth: 12 }),
 ];
 
-const SHAFTS: [(BoreShape, &str); 6] = [
+const SHAFTS: [(BoreShape, &str); 7] = [
     (BoreShape::Round, "shaft-round"),
     (BoreShape::D, "shaft-d"),
     (BoreShape::DoubleD, "shaft-double-d"),
     (BoreShape::Hex, "shaft-hex"),
     (BoreShape::Square, "shaft-square"),
     (BoreShape::Keyway, "shaft-keyway"),
+    (BoreShape::Spline, "shaft-spline"),
 ];
 
 fn same(a: &GearKind, b: &GearKind) -> bool {
@@ -64,12 +66,36 @@ fn become_kind(spec: &mut GearSpec, kind: GearKind) {
             spec.teeth = if was_worm { 20 } else { spec.teeth };
             *mate_teeth = spec.teeth;
         }
+        GearKind::Crown { .. } => spec.teeth = spec.teeth.max(40),
         _ if was_worm => spec.teeth = 20,
         _ => {}
     }
     // A shift belongs to the gears it was worked out for.
     spec.shift = None;
     spec.slant_deg = 0.0;
+    spec.spiral_deg = 0.0;
+    suit_crown(spec);
+}
+
+/// Give a crown gear the thickness and the teeth it cannot do without.
+pub fn suit_crown(spec: &mut GearSpec) {
+    for _ in 0..2 {
+        match spec.crown_limit() {
+            Some(CrownLimit::Thickness(t)) => spec.thickness = t.ceil(),
+            Some(CrownLimit::Teeth(z)) => spec.teeth = z,
+            _ => return,
+        }
+    }
+}
+
+/// What a crown gear is short of: the field, and what is said beside it.
+pub fn crown_wrong(spec: &GearSpec) -> Option<(&'static str, String)> {
+    Some(match spec.crown_limit()? {
+        CrownLimit::Pinion => ("mate_teeth", tr("err-crown-pinion")),
+        CrownLimit::Thickness(t) => ("thickness", trf("form-at-least", &[&t])),
+        CrownLimit::Teeth(z) => ("teeth", trf("err-crown-teeth", &[&z])),
+        CrownLimit::Never => ("mate_teeth", tr("err-crown-never")),
+    })
 }
 
 fn picture(painter: &egui::Painter, rect: Rect, kind: &GearKind, pen: Stroke, fill: egui::Color32) {
@@ -136,6 +162,15 @@ fn picture(painter: &egui::Painter, rect: Rect, kind: &GearKind, pen: Stroke, fi
                 let t = i as f32 / 6.0;
                 line((8.0 + 84.0 * t, 72.0), (32.0 + 36.0 * t, 32.0));
             }
+        }
+        // A disc with teeth on its face, and the pinion lying across it.
+        GearKind::Crown { .. } => {
+            block(6.0, 72.0, 94.0, 90.0);
+            for i in 0..6 {
+                let x = 6.0 + 15.4 * i as f32;
+                painter.add(Shape::convex_polygon(vec![at(x, 72.0), at(x + 11.0, 72.0), at(x + 8.0, 58.0), at(x + 3.0, 58.0)], fill, pen));
+            }
+            wheel((50.0, 34.0), 19.0, 27.0, 9);
         }
         GearKind::Worm { .. } => {
             block(4.0, 38.0, 96.0, 62.0);
@@ -211,19 +246,26 @@ pub fn show(app: &App, ui: &mut Ui, d: &mut GearDialog) {
     }
     if d.pairs() {
         egui::Grid::new("gear_pair").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-            ui.label(tr("gear-mate-teeth"));
-            ui.add(crate::number::plain(&mut d.mate_teeth).range(4..=400));
-            ui.end_row();
+            // One that is cut for its mate has asked for its teeth already.
+            let beside = d.spec.is_cylindrical();
+            if beside {
+                ui.label(tr("gear-mate-teeth"));
+                ui.add(crate::number::plain(&mut d.mate_teeth).range(4..=400));
+                ui.end_row();
+            }
+            let mate = d.mate();
             ui.label(tr("gear-ratio"));
-            ui.label(strong(format!("1 : {:.3}", f64::from(d.mate_teeth) / f64::from(d.spec.teeth.max(1))), skin.sized(13.0)));
+            ui.label(strong(format!("1 : {:.3}", f64::from(mate.teeth) / f64::from(d.spec.teeth.max(1))), skin.sized(13.0)));
             ui.end_row();
-            ui.label(tr("gear-distance"));
-            let distance = gp_kernel::gears::mesh_pair(&d.spec, &d.mate()).map(|m| m.center_distance).unwrap_or(0.0);
-            ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
-            ui.end_row();
+            if beside {
+                ui.label(tr("gear-distance"));
+                let distance = gp_kernel::gears::mesh_pair(&d.spec, &mate).map(|m| m.center_distance).unwrap_or(0.0);
+                ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
+                ui.end_row();
+            }
         });
     }
-    if d.spec.teeth < d.spec.min_teeth_without_undercut() && meshable {
+    if d.spec.teeth < d.spec.min_teeth_without_undercut() && d.spec.is_cylindrical() {
         ui.add(egui::Label::new(RichText::new(tr("gear-shift-note")).weak().small()).wrap());
     }
     crate::fit_fields::teeth(app, ui, d);
@@ -255,6 +297,9 @@ pub fn fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
     let shaft = main_fields(ui, spec, printer);
     if spec.check_hole().is_err() {
         ui.add(egui::Label::new(RichText::new(trf("gear-hole-small", &[&format!("{:.1}", spec.widest_hole())])).weak().small()).wrap());
+    }
+    if let Some((_, why)) = crown_wrong(spec) {
+        ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
     }
     more(ui, spec);
     shaft
@@ -302,6 +347,11 @@ fn main_fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
                 ui.end_row();
                 ui.label(tr("gear-axes-angle")).on_hover_text(tr("gear-axes-angle-hint"));
                 ui.add(crate::number::plain(&mut spec.axes_deg).speed(0.5).range(2.0..=170.0).suffix("°"));
+                ui.end_row();
+            }
+            GearKind::Crown { mate_teeth } => {
+                ui.label(tr("gear-mate-teeth"));
+                ui.add(crate::number::plain(mate_teeth).range(8..=200));
                 ui.end_row();
             }
             GearKind::Ring { rim, .. } => {
@@ -377,6 +427,11 @@ fn more(ui: &mut Ui, spec: &mut GearSpec) {
                 GearKind::Ring { smallest_mate, .. } => {
                     ui.label(tr("gear-smallest")).on_hover_text(tr("gear-smallest-hint"));
                     ui.add(crate::number::plain(smallest_mate).range(6..=spec.teeth.saturating_sub(8).max(6)));
+                    ui.end_row();
+                }
+                GearKind::Bevel { .. } => {
+                    ui.label(tr("gear-spiral")).on_hover_text(tr("gear-spiral-hint"));
+                    ui.add(crate::number::plain(&mut spec.spiral_deg).speed(0.5).range(-45.0..=45.0).suffix("°"));
                     ui.end_row();
                 }
                 _ => {}
@@ -475,7 +530,7 @@ mod tests {
     #[test]
     fn every_name_of_the_kernel_has_words() {
         for lang in ["en", "ru"] {
-            for kind in ["spur", "helical", "herringbone", "rack", "worm", "bevel", "ring", "worm-wheel"] {
+            for kind in ["spur", "helical", "herringbone", "rack", "worm", "bevel", "ring", "worm-wheel", "crown"] {
                 assert_ne!(crate::i18n::tr_in(lang, &format!("gear-{kind}")), format!("gear-{kind}"));
             }
         }

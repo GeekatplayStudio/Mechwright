@@ -25,7 +25,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`fastener_info`](#fastener_info) | no | Standard dimensions of a metric size: pitch, head, nut and washer sizes, tap drill, clearance holes, heat-set insert hole |
 | [`cut_fastener_holes`](#cut_fastener_holes) | yes | Cut the hole a placed bolt needs into the parts it passes through: an internal thread the printed bolt screws into, or a clearance hole |
 | [`add_gear`](#add_gear) | yes | Add one gear |
-| [`add_gear_pair`](#add_gear_pair) | yes | Add two spur, helical or herringbone gears already meshed at the correct centre distance, each on its own hinge, linked so that turning the first turns the second |
+| [`add_gear_pair`](#add_gear_pair) | yes | Add two spur, helical, herringbone or bevel gears, or a crown gear with its spur gear, already meshed in the right place, each on its own hinge, linked so that turning the first turns the second |
 | [`gear_info`](#gear_info) | no | Compute gear geometry without adding anything: pitch and outer diameters, the smallest tooth count without undercut and, with `mate_teeth`, the ratio and centre distance |
 | [`update_part`](#update_part) | yes | Change a part |
 | [`delete_parts`](#delete_parts) | yes | Delete parts, with their joints |
@@ -147,6 +147,10 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_cycloidal_drive`](#add_cycloidal_drive) | yes | Add a cycloidal reducer: an eccentric shaft presses one or two lobed discs round inside a ring of pins, and pins through holes in the discs turn the output, slowly and the other way |
 | [`add_strain_wave_drive`](#add_strain_wave_drive) | yes | Add a strain-wave (harmonic) drive: an oval plug bends a thin toothed cup into a ring with two teeth more, so the cup turns slowly the other way |
 | [`add_gearbox`](#add_gearbox) | yes | Plan a train of spur gears from a motor speed, a wanted speed and a torque, and build it, meshed and linked |
+| [`add_printed_shaft`](#add_printed_shaft) | yes | Add a shaft to print, for the shaft holes of gears, knobs, hubs and cranks: with six ribs (spline), hexagonal, square, round, or with one or two flats |
+| [`add_compound_gear`](#add_compound_gear) | yes | Add two or three spur gears of different size in one piece, on one shaft hole: the middle shaft of a train that gears down in steps |
+| [`add_crank`](#add_crank) | yes | Add a hand crank: an arm with a hub for the shaft, and a knob that turns on a post |
+| [`add_planetary_gearbox`](#add_planetary_gearbox) | yes | Add a planetary gearbox in a closed housing: the ring's teeth are part of the housing, a motor shaft turns the sun from below, and the carrier with the planets turns slower, the same way, with its shaft coming out through the cover |
 | [`design_spring`](#design_spring) | yes | Add a spring chosen by what it must do: a force at a movement, in the room there is, in a material |
 | [`add_coil_spring`](#add_coil_spring) | yes | Add a coil spring that is pushed, with a flat ring at each end to stand on; a cone when `top_diameter` differs |
 | [`add_pull_spring`](#add_pull_spring) | yes | Add a coil spring that is pulled, with a hook at each end |
@@ -406,6 +410,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `crown_mate_teeth` | integer |  | For a crown gear: teeth of the spur gear that lies across it. The crown gear needs at least as many, and more for a small or a very large one; from twice as many on they are wide enough for real loads. Default 12. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
@@ -413,7 +418,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
 | `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
 | `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside), worm_wheel (hollowed teeth for a worm) or crown (teeth on the face of a disc, for a spur gear lying across it). |
 | `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `module` | number |  | Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2. |
@@ -427,6 +432,7 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `spiral_angle` | number |  | For a bevel gear: how far its teeth lean along the cone, degrees up to 45; 35 is usual. They run more quietly. Positive is left-handed; the gear it meshes with has the other hand. Default 0, straight teeth. |
 | `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
@@ -435,13 +441,14 @@ Add one gear. Axis is Z; at rotation 0 a tooth points along +X.
 
 ## `add_gear_pair`
 
-Add two spur, helical or herringbone gears already meshed at the correct centre distance, each on its own hinge, linked so that turning the first turns the second. Returns both part ids, the driving joint id, the ratio and the centre distance.
+Add two spur, helical, herringbone or bevel gears, or a crown gear with its spur gear, already meshed in the right place, each on its own hinge, linked so that turning the first turns the second. Returns both part ids, the driving joint id, the ratio and, for parallel shafts, the centre distance.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
+| `crown_mate_teeth` | integer |  | For a crown gear: teeth of the spur gear that lies across it. The crown gear needs at least as many, and more for a small or a very large one; from twice as many on they are wide enough for real loads. Default 12. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
@@ -449,7 +456,7 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 | `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
 | `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
 | `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside), worm_wheel (hollowed teeth for a worm) or crown (teeth on the face of a disc, for a spur gear lying across it). |
 | `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `mate_teeth` | integer | yes | Teeth of the second gear. |
@@ -462,6 +469,7 @@ Add two spur, helical or herringbone gears already meshed at the correct centre 
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `spiral_angle` | number |  | For a bevel gear: how far its teeth lean along the cone, degrees up to 45; 35 is usual. They run more quietly. Positive is left-handed; the gear it meshes with has the other hand. Default 0, straight teeth. |
 | `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
@@ -477,13 +485,14 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 | `backlash` | number |  | Play between meshing teeth, mm. Default 0.1. With `fit` instead (snug is usual) it comes from the printer and material. |
 | `bevel_mate_teeth` | integer |  | For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`. |
 | `bore` | number |  | Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none. |
+| `crown_mate_teeth` | integer |  | For a crown gear: teeth of the spur gear that lies across it. The crown gear needs at least as many, and more for a small or a very large one; from twice as many on they are wide enough for real loads. Default 12. |
 | `diameter_factor` | number |  | For a worm or worm wheel: pitch diameter of the worm / module. Default 10. |
 | `flank_points` | integer |  | Points per tooth flank. Default 4; more is smoother and heavier. |
 | `helix_angle` | number |  | For helical and herringbone gears, degrees. Default 20. Positive is left-handed. |
 | `hub_diameter` | number |  | Collar round the shaft: its diameter, mm. Default: no collar. |
 | `hub_height` | number |  | How far the collar stands out, mm. Default 8. |
 | `hub_screw` | number |  | Set screw through the collar: 3 for M3. Default 0, none. |
-| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm). |
+| `kind` | string |  | spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside), worm_wheel (hollowed teeth for a worm) or crown (teeth on the face of a disc, for a spur gear lying across it). |
 | `left_hand` | boolean |  | For a worm or worm wheel: the thread runs the other way. Default false. |
 | `length` | number |  | For a worm: length along the axis, mm. Default 30. |
 | `mate_teeth` | integer |  | Teeth of a mating gear. |
@@ -495,6 +504,7 @@ Compute gear geometry without adding anything: pitch and outer diameters, the sm
 | `shaft_clearance` | number |  | Room left round the shaft, mm per side. Default 0. Set it to what fit_clearance gives for a bought shaft. |
 | `shaft_flat` | number |  | For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter. |
 | `smallest_mate` | integer |  | For a ring: the smallest gear that must turn freely in it, teeth. Default 12, less in small rings. |
+| `spiral_angle` | number |  | For a bevel gear: how far its teeth lean along the cone, degrees up to 45; 35 is usual. They run more quietly. Positive is left-handed; the gear it meshes with has the other hand. Default 0, straight teeth. |
 | `starts` | integer |  | For a worm wheel: threads of its worm. Default 1. |
 | `teeth` | integer | yes | Number of teeth (number of starts for a worm). |
 | `thickness` | number |  | Face width along the axis, mm. Default 8. |
@@ -1494,7 +1504,7 @@ Add a belt pulley to print: GT2 toothed with 2 mm pitch, or grooved for a V-belt
 |---|---|---|---|
 | `belt_width` | number |  | Width of a GT2 belt, top width of a V-belt, or thickness of a round belt, mm. Default 6. |
 | `bore` | number |  | Diameter of the shaft, mm. Default 5. |
-| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat. |
 | `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter` | number |  | V and round belts: outside diameter, mm. Default 40. |
@@ -1527,7 +1537,7 @@ Add a knob to print, with a trap for a nut or a hole for a shaft in its undersid
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `bore` | number |  | Diameter of the shaft, mm. Default 6. |
-| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat. |
 | `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `diameter` | number |  | Diameter, mm. Default 30. |
@@ -1547,7 +1557,7 @@ Add a collar to print that is held on a shaft and keeps things in place on it.
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `bore` | number |  | Diameter of the shaft, mm. Default 8. |
-| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat. |
 | `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
@@ -1567,7 +1577,7 @@ Add a coupler to print that joins two shafts end to end with set screws, rigid o
 |---|---|---|---|
 | `bore_1` | number |  | Diameter of the shaft that goes in from below, mm. Default 5. |
 | `bore_2` | number |  | Diameter of the shaft that goes in from above, mm. Default 8. |
-| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat. |
 | `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
@@ -1586,7 +1596,7 @@ Add a hub to print that holds a wheel or an arm on a shaft: a flange with screw 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `bore` | number |  | Diameter of the shaft, mm. Default 8. |
-| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square or keyway. Hex and square are measured from flat to flat. |
+| `bore_kind` | string |  | Shape of the shaft: round (default), d (one flat), double_d, hex, square, keyway or spline (six ribs; add_printed_shaft makes the shaft for it). Hex and square are measured from flat to flat. |
 | `clearance` | number |  | Space around the shaft, mm per side. Default: what `fit` needs on this printer. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `fit` | string |  | Kind of fit on the shaft, instead of a number for the gap. Default snug. |
@@ -2171,6 +2181,92 @@ Plan a train of spur gears from a motor speed, a wanted speed and a torque, and 
 | `plan` | string |  | Which plan to build: small (default), few or exact. |
 | `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `torque` | number |  | Torque wanted at the end, N m. Default 0.5. |
+
+## `add_printed_shaft`
+
+Add a shaft to print, for the shaft holes of gears, knobs, hubs and cranks: with six ribs (spline), hexagonal, square, round, or with one or two flats. It has its plain size; the hole has the room. Lying, its layers run along it and it is much stronger; it then lies on a flat side.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `kind` | string |  | spline (default), hex, square, d, double_d or round. |
+| `length` | number |  | Length, mm. Default 60. |
+| `lying` | boolean |  | true (default): lying, along X. false: standing. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `shaft_flat` | number |  | D and double D: from the flat to the far side, or between the flats, mm. Default: as on common motor shafts. |
+| `size` | number |  | Diameter over the ribs or of the round part; from flat to flat for hex and square, mm. Default 10. |
+
+## `add_compound_gear`
+
+Add two or three spur gears of different size in one piece, on one shaft hole: the middle shaft of a train that gears down in steps. Between two wheels the smaller one is a little longer, so that its neighbour does not rub. With the largest wheel first it prints without supports. It gets a hinge.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `backlash` | number |  | Play between meshing teeth, mm. Default: what this printer and material need. |
+| `bore` | number |  | Shaft hole, mm; 0 for none. Default 5. |
+| `bore_kind` | string |  | Shape of the shaft that goes in: round (default), d, double_d, hex, square, keyway or spline. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `gap` | number |  | Free space beside each smaller wheel, mm. Default 0.5. |
+| `module` | number |  | Tooth size of the wheels, mm. Default 1.5. |
+| `module_2` | number |  | Another tooth size for the second wheel, mm. Default: as `module`. |
+| `module_3` | number |  | Another tooth size for the third wheel, mm. Default: as `module`. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `shaft_clearance` | number |  | Room round the shaft in its hole, mm per side. Default 0.1. |
+| `shaft_flat` | number |  | D and double D: from the flat to the far side, or between the flats, mm. Default: as on common motor shafts. |
+| `teeth_1` | integer |  | Teeth of the lowest wheel. Default 40. |
+| `teeth_2` | integer |  | Teeth of the wheel on it. Default 12. |
+| `teeth_3` | integer |  | Teeth of a third wheel; 0 for none. Default 0. |
+| `width` | number |  | Width of the teeth of each wheel, mm. Default 8. |
+| `width_2` | number |  | Another width for the second wheel, mm. Default: as `width`. |
+| `width_3` | number |  | Another width for the third wheel, mm. Default: as `width`. |
+
+## `add_crank`
+
+Add a hand crank: an arm with a hub for the shaft, and a knob that turns on a post. One M3 screw goes down the middle of the post, holds the knob and keeps the post from breaking. Put together, with joints, or laid out as it prints. What has to be bought is under `buy`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): put together, with joints. false: laid out as it prints. |
+| `bore` | number |  | Size of the shaft, mm. Default 8. |
+| `bore_kind` | string |  | Shape of the shaft that goes in: round (default), d, double_d, hex, square, keyway or spline. |
+| `clearance` | number |  | Room round the post of the knob, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `knob` | number |  | Diameter of the knob, mm. Default 22. |
+| `knob_length` | number |  | Length of the knob, mm. Default 40. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `radius` | number |  | From the shaft to the middle of the knob, mm. Default 50. |
+| `shaft_clearance` | number |  | Room round the shaft in its hole, mm per side. Default 0.1. |
+| `shaft_flat` | number |  | D and double D: from the flat to the far side, or between the flats, mm. Default: as on common motor shafts. |
+| `thickness` | number |  | Thickness of the arm, mm. Default 8. |
+
+## `add_planetary_gearbox`
+
+Add a planetary gearbox in a closed housing: the ring's teeth are part of the housing, a motor shaft turns the sun from below, and the carrier with the planets turns slower, the same way, with its shaft coming out through the cover. Put together, with joints and links, or every part laid out as it prints. What has to be bought is under `buy`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): put together, with joints. false: laid out as it prints. |
+| `bore` | number |  | Size of the motor shaft that goes into the sun, mm. Default 5. |
+| `bore_kind` | string |  | Shape of the shaft that goes in: round (default), d, double_d, hex, square, keyway or spline. |
+| `clearance` | number |  | Room round what turns, mm per side; also the play between the teeth. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `module` | number |  | Tooth size, mm. Default 1.5. |
+| `output` | number |  | Size of the shaft that comes out, mm. Default 8. |
+| `output_kind` | string |  | Its shape: d (default), round, double_d, hex, square or spline. |
+| `output_length` | number |  | How far it stands out of the cover, mm. Default 15. |
+| `pins` | string |  | What the planets turn on: printed pins (default), or metal rods that are bought and cut to length. |
+| `planet_teeth` | integer |  | Teeth of each planet. Default 18. One turn of the output takes 2 x (sun + planet) / sun turns of the input. |
+| `planets` | integer |  | How many planets, 2 to 8. Sun and ring teeth together must divide by it. Default 3. |
+| `position` | [number, …] |  | Where the middle of the first shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `shaft_clearance` | number |  | Room round the shaft in its hole, mm per side. Default 0.1. |
+| `shaft_flat` | number |  | D and double D: from the flat to the far side, or between the flats, mm. Default: as on common motor shafts. |
+| `sun_teeth` | integer |  | Teeth of the sun. Default 12. |
+| `thickness` | number |  | Width of the teeth, mm. Default 8. |
+| `wall` | number |  | Thickness of housing, floor and cover, mm. Default 3. |
 
 ## `design_spring`
 

@@ -43,6 +43,7 @@ mod hoses;
 pub use hoses::{hose_branch, hose_coupling, hose_side, nozzle};
 #[path = "api_drives.rs"]
 mod drive;
+pub use drive::{compound_gear, crank, planetary_gearbox, printed_shaft};
 #[path = "api_springs.rs"]
 mod spring;
 pub use spring::{spring_problem, spring_report};
@@ -280,7 +281,7 @@ pub fn tools() -> Vec<ToolSpec> {
             f.push(PLACE[6]);
             schema(&f)
         }, false),
-        t("add_gear_pair", "Add two spur, helical or herringbone gears already meshed at the correct centre distance, each on its own hinge, linked so that turning the first turns the second. Returns both part ids, the driving joint id, the ratio and the centre distance.", {
+        t("add_gear_pair", "Add two spur, helical, herringbone or bevel gears, or a crown gear with its spur gear, already meshed in the right place, each on its own hinge, linked so that turning the first turns the second. Returns both part ids, the driving joint id, the ratio and, for parallel shafts, the centre distance.", {
             let mut f = GEAR.to_vec();
             f.push(("mate_teeth", "integer", "Teeth of the second gear.", true));
             f.push(PLACE[0]);
@@ -626,6 +627,8 @@ struct GearArgs {
     diameter_factor: Option<f64>,
     bevel_mate_teeth: Option<u32>,
     shaft_angle: Option<f64>,
+    spiral_angle: Option<f64>,
+    crown_mate_teeth: Option<u32>,
     flank_points: Option<u32>,
     mate_teeth: Option<u32>,
     shaft: Option<String>,
@@ -1300,23 +1303,25 @@ impl Session {
             }
             "add_gear_pair" => {
                 let g: GearArgs = serde_json::from_value(strip(args, &PLACE)).map_err(|e| bad(e.to_string()))?;
-                let driver = gear_spec(&g)?;
-                let mut driven = driver.clone();
-                driven.teeth = g.mate_teeth.ok_or_else(|| bad("argument `mate_teeth` is required"))?;
-                // Parallel helical gears lean opposite ways.
-                driven.kind = match driven.kind {
-                    GearKind::Helical { helix_deg } => GearKind::Helical { helix_deg: -helix_deg },
-                    GearKind::Herringbone { helix_deg } => GearKind::Herringbone { helix_deg: -helix_deg },
-                    k => k,
-                };
+                let teeth = g.mate_teeth.ok_or_else(|| bad("argument `mate_teeth` is required"))?;
+                let driver = gear_spec(&g)?.for_mate(teeth);
+                let mut driven = driver.mate(teeth);
                 if g.bore.is_none() {
                     driven.bore = driven.bore.min((driven.widest_hole() * 10.0).floor() / 10.0);
                 }
                 driven.check_hole()?;
-                let m = mesh_pair(&driver, &driven)?;
                 driver.build()?;
                 driven.build()?;
                 let at = arg::<[f64; 3]>(args, "position")?.unwrap_or_default();
+                if !driver.is_cylindrical() {
+                    let (joint, [a, b]) = self.doc.add_gear_pair(driver, driven, at)?;
+                    let ratio = self.doc.links.iter().rfind(|l| l.driver == joint).map(|l| round(l.ratio));
+                    return Ok(json!({
+                        "driver": a, "driven": b, "driver_joint": joint, "ratio": ratio,
+                        "note": "Turn the pair with set_joint on driver_joint; the driven gear follows.",
+                    }));
+                }
+                let m = mesh_pair(&driver, &driven)?;
                 let (joint, [a, b]) = self.doc.add_gear_pair(driver, driven, at)?;
                 Ok(json!({
                     "driver": a, "driven": b, "driver_joint": joint,

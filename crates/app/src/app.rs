@@ -437,22 +437,19 @@ pub struct GearDialog {
 impl GearDialog {
     /// Whether a second gear can be meshed with this kind.
     pub fn can_pair(&self) -> bool {
-        matches!(self.spec.kind, GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. })
+        self.spec.takes_mate()
     }
 
     pub fn pairs(&self) -> bool {
         self.pair && self.can_pair()
     }
 
-    /// The second gear. Parallel helical gears must lean opposite ways to
-    /// mesh.
+    /// The second gear. One that is cut for its mate knows its teeth.
     pub fn mate(&self) -> GearSpec {
-        let kind = match self.spec.kind {
-            GearKind::Helical { helix_deg } => GearKind::Helical { helix_deg: -helix_deg },
-            GearKind::Herringbone { helix_deg } => GearKind::Herringbone { helix_deg: -helix_deg },
-            k => k,
-        };
-        GearSpec { teeth: self.mate_teeth, kind, ..self.spec.clone() }
+        match self.spec.kind {
+            GearKind::Bevel { mate_teeth } | GearKind::Crown { mate_teeth } => self.spec.mate(mate_teeth),
+            _ => self.spec.mate(self.mate_teeth),
+        }
     }
 }
 

@@ -31,10 +31,16 @@ pub enum BoreShape {
     Square,
     /// Round, with a slot for a parallel key (DIN 6885).
     Keyway,
+    /// Six straight ribs round the shaft, about as ISO 14 has them. Its size
+    /// is the diameter over the ribs.
+    Spline,
 }
 
+/// Between the ribs, and the width of a rib, against the size of a spline.
+const SPLINE: (f64, f64) = (0.8, 0.22);
+
 impl BoreShape {
-    pub const ALL: [BoreShape; 6] = [BoreShape::Round, BoreShape::D, BoreShape::DoubleD, BoreShape::Hex, BoreShape::Square, BoreShape::Keyway];
+    pub const ALL: [BoreShape; 7] = [BoreShape::Round, BoreShape::D, BoreShape::DoubleD, BoreShape::Hex, BoreShape::Square, BoreShape::Keyway, BoreShape::Spline];
 
     /// The name used in files and in the command API.
     pub fn name(self) -> &'static str {
@@ -45,6 +51,7 @@ impl BoreShape {
             BoreShape::Hex => "hex",
             BoreShape::Square => "square",
             BoreShape::Keyway => "keyway",
+            BoreShape::Spline => "spline",
         }
     }
 
@@ -183,6 +190,13 @@ impl Shaft {
             BoreShape::Keyway => {
                 let (width, depth) = key_slot(size);
                 round.union(&block(0.0, size / 2.0 + depth + c, width / 2.0 + c))
+            }
+            BoreShape::Spline => {
+                // One rib faces +X.
+                let rib = block(-r - 1.0, r + 1.0, SPLINE.1 * size / 2.0 + c);
+                let ribs = rib.union(&rib.rotate(60.0)).union(&rib.rotate(120.0));
+                let core = SPLINE.0 * size / 2.0 + c;
+                CrossSection::circle(r, 96).intersection(&ribs).union(&CrossSection::circle(core, 96))
             }
         })
     }
@@ -323,6 +337,9 @@ mod tests {
         assert!(area(BoreShape::DoubleD, 5.0) < d);
         assert!(area(BoreShape::Keyway, 12.0) > area(BoreShape::Round, 12.0) + 4.0 * 1.8 * 0.8);
         assert_eq!(key_slot(5.0 * 2.0), (3.0, 1.4));
+        // Six ribs of 2.2 on a core of 8, each about 1 high.
+        let spline = area(BoreShape::Spline, 10.0);
+        assert!((spline - (PI * 16.0 + 6.0 * 2.2)).abs() < 1.5, "{spline}");
     }
 
     #[test]

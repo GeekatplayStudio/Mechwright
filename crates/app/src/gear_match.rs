@@ -608,7 +608,7 @@ mod tests {
     #[test]
     fn every_note_and_place_has_words() {
         for lang in ["en", "ru"] {
-            for key in gear_train::note_codes().map(|n| format!("match-note-{}", n.0)).chain(["outside", "inside", "around", "shaft", "worm", "bevel", "rack", "crossed"].map(|k| format!("match-{k}"))).chain(Change::ALL.iter().flat_map(|c| [format!("match-to-{}", c.name()), format!("match-to-{}-about", c.name())])) {
+            for key in gear_train::note_codes().map(|n| format!("match-note-{}", n.0)).chain(["outside", "inside", "around", "shaft", "worm", "bevel", "rack", "crossed", "crown"].map(|k| format!("match-{k}"))).chain(Change::ALL.iter().flat_map(|c| [format!("match-to-{}", c.name()), format!("match-to-{}-about", c.name())])) {
                 assert_ne!(crate::i18n::tr_in(lang, &key), key);
             }
         }

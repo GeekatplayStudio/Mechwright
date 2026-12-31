@@ -33,7 +33,7 @@ fn with(lists: &[&[Field]]) -> Value {
 
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
-    vec![
+    let own = vec![
         t("add_belt_drive", "Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed. Works out the length of the belt in whole teeth, the exact distance of the shafts for it and how many teeth hold. The answer says which belt to buy.", with(&[&[
             ("kind", "string", "gt2 (default, 2 mm pitch, for motion), htd5m (5 mm pitch, for more force) or round (a smooth cord that slips when overloaded).", false),
             ("driver_teeth", "integer", "Teeth of the driving pulley. Default 20.", false),
@@ -85,7 +85,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("plan", "string", "Which plan to build: small (default), few or exact.", false),
             ("only_plan", "boolean", "Only give the plans; build nothing. Default false.", false),
         ], &AT]), false),
-    ]
+    ];
+    own.into_iter().chain(parts::tools()).collect()
 }
 
 /// The fixed choices of the inputs above, with spaces between them.
@@ -94,9 +95,13 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
         ("add_belt_drive", "kind") => "gt2 htd5m round",
         ("add_chain_drive", "chain") => "25 35",
         ("add_gearbox", "plan") => "small few exact",
-        _ => "",
+        _ => parts::choices(tool, field),
     }
 }
+
+#[path = "api_gear_parts.rs"]
+mod parts;
+pub use parts::{compound_gear, crank, planetary_gearbox, printed_shaft};
 
 /// A part to add, seen from the frame of the drive.
 struct New {
@@ -129,7 +134,7 @@ impl Session {
             "add_cycloidal_drive" => self.add_cycloidal(args),
             "add_strain_wave_drive" => self.add_strain_wave(args),
             "add_gearbox" => self.add_gearbox(args),
-            _ => return None,
+            _ => return self.dispatch_gear_parts(tool, args),
         })
     }
 

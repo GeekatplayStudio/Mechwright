@@ -255,11 +255,54 @@ pub fn boss(outer_diameter: f64, height: f64, hole_diameter: f64, hole_depth: f6
     Solid::checked(post.difference(&lift(pull(&disc(hole / 2.0), deep + 1.0), h - deep)))
 }
 
+/// The gears of a planetary set and how they stand to each other.
+#[derive(Clone, Debug)]
+pub struct PlanetaryPlan {
+    pub sun: GearSpec,
+    pub planet: GearSpec,
+    pub ring: GearSpec,
+    pub planets: u32,
+    /// Between the axes of the sun and a planet.
+    pub distance: f64,
+    /// Turn of the ring that suits the sun at 0, degrees.
+    pub ring_turn_deg: f64,
+    phase: f64,
+}
+
+impl PlanetaryPlan {
+    /// Where planet `k` stands, and its turn in degrees.
+    pub fn planet_at(&self, k: u32) -> ([f64; 3], f64) {
+        let around = TAU * f64::from(k) / f64::from(self.planets);
+        let roll = 1.0 + f64::from(self.sun.teeth) / f64::from(self.planet.teeth);
+        ([self.distance * around.cos(), self.distance * around.sin(), 0.0], (self.phase + around * roll).to_degrees())
+    }
+
+    /// Turns of the carrier for one of the sun while the ring stands still.
+    pub fn carrier_ratio(&self) -> f64 {
+        f64::from(self.sun.teeth) / f64::from(self.sun.teeth + self.ring.teeth)
+    }
+}
+
 /// A planetary gear set with the carrier held still: sun in the middle,
 /// `planets` around it, ring outside. Pieces come in that order; each
 /// piece's `ratio` is its turning per turn of the sun. With them, what each
 /// gear is made from.
 pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, thickness: f64, bore: f64, rim: f64, backlash: f64) -> Result<(Vec<Piece>, Vec<GearSpec>)> {
+    let p = planetary_plan(module, sun_teeth, planet_teeth, planets, thickness, bore, rim, backlash)?;
+    let turning = |name: &str, solid: Solid, pos: [f64; 3], turn_deg: f64, ratio: Option<f64>| Piece { pos, turn_deg, joint: Some((pos, [0.0, 0.0, 1.0], false)), ratio, ..piece(name, solid) };
+    let mut out = vec![turning("Sun gear", p.sun.build()?, [0.0; 3], 0.0, None)];
+    for k in 0..planets {
+        let (pos, turn) = p.planet_at(k);
+        out.push(turning(&format!("Planet gear {}", k + 1), p.planet.build()?, pos, turn, Some(-f64::from(sun_teeth) / f64::from(planet_teeth))));
+    }
+    out.push(turning("Ring gear", p.ring.build()?, [0.0; 3], p.ring_turn_deg, Some(-f64::from(sun_teeth) / f64::from(p.ring.teeth))));
+    let specs = std::iter::once(p.sun).chain(vec![p.planet; planets as usize]).chain([p.ring]).collect();
+    Ok((out, specs))
+}
+
+/// The gears of such a set, before any of them is built.
+#[allow(clippy::too_many_arguments)]
+pub fn planetary_plan(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, thickness: f64, bore: f64, rim: f64, backlash: f64) -> Result<PlanetaryPlan> {
     if !(2..=8).contains(&planets) {
         return bad("a planetary set has 2 to 8 planets");
     }
@@ -284,20 +327,6 @@ pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, t
     if 2.0 * c * (PI / f64::from(planets)).sin() <= 2.0 * planet.outer_radius() + 0.3 {
         return bad("the planets would touch each other; use fewer planets or a larger sun");
     }
-    let mut out = Vec::new();
-    let mut first = piece("Sun gear", sun.build()?);
-    first.joint = Some(([0.0; 3], [0.0, 0.0, 1.0], false));
-    out.push(first);
-    let roll = 1.0 + f64::from(sun_teeth) / f64::from(planet_teeth);
-    for k in 0..planets {
-        let around = TAU * f64::from(k) / f64::from(planets);
-        let mut p = piece(&format!("Planet gear {}", k + 1), planet.build()?);
-        p.pos = [c * around.cos(), c * around.sin(), 0.0];
-        p.turn_deg = (mesh.phase + around * roll).to_degrees();
-        p.joint = Some((p.pos, [0.0, 0.0, 1.0], false));
-        p.ratio = Some(mesh.ratio);
-        out.push(p);
-    }
     // A small sun is cut with shifted teeth, which pushes the planets out;
     // the teeth of the ring are moved out with them.
     let shift = match ring_shift_for(&planet, ring_teeth, c) {
@@ -306,14 +335,9 @@ pub fn planetary(module: f64, sun_teeth: u32, planet_teeth: u32, planets: u32, t
     };
     let around = GearSpec { kind: GearKind::Ring { rim: positive("rim", rim)?, smallest_mate: planet_teeth }, shift: Some(shift), ..spec(ring_teeth, 0.0) };
     let inside = mesh_inside(&planet, &around)?;
-    let mut ring = piece("Ring gear", around.build()?);
     // The first planet stands on +X, already turned to suit the sun.
-    ring.turn_deg = (inside.phase + mesh.phase * f64::from(planet_teeth) / f64::from(ring_teeth)).to_degrees();
-    ring.joint = Some(([0.0; 3], [0.0, 0.0, 1.0], false));
-    ring.ratio = Some(-f64::from(sun_teeth) / f64::from(ring_teeth));
-    out.push(ring);
-    let specs = std::iter::once(sun).chain(vec![planet; planets as usize]).chain([around]).collect();
-    Ok((out, specs))
+    let ring_turn_deg = (inside.phase + mesh.phase * f64::from(planet_teeth) / f64::from(ring_teeth)).to_degrees();
+    Ok(PlanetaryPlan { sun, planet, ring: around, planets, distance: c, ring_turn_deg, phase: mesh.phase })
 }
 
 #[cfg(test)]

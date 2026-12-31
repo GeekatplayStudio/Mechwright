@@ -86,7 +86,7 @@ pub fn possible(app: &App, cube: usize) -> bool {
 pub fn small_enough(spec: &GearSpec) -> bool {
     let plain = spec.hub.is_none() && spec.web == Web::Solid && spec.shaft.is_plain();
     // The play stays as the teeth shrink: it must not outgrow them.
-    spec.backlash <= spec.module && spec.check_hole().is_ok() && (plain || spec.build().is_ok())
+    spec.backlash <= spec.module && spec.check_hole().is_ok() && spec.crown_limit().is_none() && (plain || spec.build().is_ok())
 }
 
 /// What is said of the new size besides the amount.

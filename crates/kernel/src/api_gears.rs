@@ -14,12 +14,12 @@ use crate::shaft_bore::{BoreShape, Hub, Shaft, Web};
 use crate::shape::Shape;
 use crate::{KernelError, Result};
 
-pub(super) const KINDS: &str = "spur helical herringbone rack worm bevel ring worm_wheel";
+pub(super) const KINDS: &str = "spur helical herringbone rack worm bevel ring worm_wheel crown";
 
-pub(super) const GEAR: [Field; 25] = [
+pub(super) const GEAR: [Field; 27] = [
     ("teeth", "integer", "Number of teeth (number of starts for a worm).", true),
     ("module", "number", "Tooth size in mm: pitch diameter / teeth. Gears only mesh with the same module. Default 2.", false),
-    ("kind", "string", "spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside) or worm_wheel (hollowed teeth for a worm).", false),
+    ("kind", "string", "spur (default), helical, herringbone, rack, worm, bevel, ring (teeth on the inside), worm_wheel (hollowed teeth for a worm) or crown (teeth on the face of a disc, for a spur gear lying across it).", false),
     ("thickness", "number", "Face width along the axis, mm. Default 8.", false),
     ("bore", "number", "Shaft hole: its diameter, or the distance between two sides of a hex or square one, mm. Default 5; 0 for none.", false),
     ("pressure_angle", "number", "Degrees. Default 20.", false),
@@ -29,6 +29,8 @@ pub(super) const GEAR: [Field; 25] = [
     ("diameter_factor", "number", "For a worm or worm wheel: pitch diameter of the worm / module. Default 10.", false),
     ("bevel_mate_teeth", "integer", "For a bevel gear: teeth of the gear it meshes with. Default: same as `teeth`.", false),
     ("shaft_angle", "number", "For a bevel gear: degrees between its shaft and that of the gear it meshes with, 2 to 170. Default 90.", false),
+    ("spiral_angle", "number", "For a bevel gear: how far its teeth lean along the cone, degrees up to 45; 35 is usual. They run more quietly. Positive is left-handed; the gear it meshes with has the other hand. Default 0, straight teeth.", false),
+    ("crown_mate_teeth", "integer", "For a crown gear: teeth of the spur gear that lies across it. The crown gear needs at least as many, and more for a small or a very large one; from twice as many on they are wide enough for real loads. Default 12.", false),
     ("flank_points", "integer", "Points per tooth flank. Default 4; more is smoother and heavier.", false),
     ("shaft", "string", "Outline of the shaft hole. Default round.", false),
     ("shaft_flat", "number", "For a D shaft: from the flat to the far side; for a double D: between the flats, mm. Default 0.9 and 0.6 of the diameter.", false),
@@ -109,6 +111,7 @@ pub(super) fn gear_spec(g: &GearArgs) -> Result<GearSpec> {
         "bevel" => GearKind::Bevel { mate_teeth: g.bevel_mate_teeth.unwrap_or(g.teeth) },
         "ring" => GearKind::Ring { rim: g.rim.unwrap_or(4.0), smallest_mate: g.smallest_mate.unwrap_or_else(|| 12.min(g.teeth.saturating_sub(12)).max(6)) },
         "worm_wheel" => GearKind::WormWheel { starts: g.starts.unwrap_or(1), diameter_factor: factor },
+        "crown" => GearKind::Crown { mate_teeth: g.crown_mate_teeth.unwrap_or(12) },
         other => return Err(bad(format!("unknown gear kind `{other}`; use {}", KINDS.replace(' ', ", ")))),
     };
     let shape = match g.shaft.as_deref() {
@@ -139,6 +142,7 @@ pub(super) fn gear_spec(g: &GearArgs) -> Result<GearSpec> {
         web,
         left_hand: g.left_hand.unwrap_or(false),
         axes_deg: g.shaft_angle.unwrap_or(d.axes_deg),
+        spiral_deg: g.spiral_angle.unwrap_or(0.0),
         ..d
     };
     // A hole nobody asked for is as wide as there is room.
