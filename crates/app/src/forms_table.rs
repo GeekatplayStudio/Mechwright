@@ -1144,6 +1144,20 @@ pub const SPECS: &[Spec] = &[
         f("ledge", "form-ledge", Ctl::Mm(0.0, 149.0)),
         HANG, HELD, f("wall", "label-wall", Ctl::Mm(1.2, 15.0)).more(), COLOR,
     ], fine),
+    spec("add-pipe-clamp", "add_pipe_clamp", Does::Adds, "do-add-pipe-clamp", &[
+        f("pipe", "form-pipe", Ctl::Mm(4.0, 160.0)),
+        f("kind", "form-clamp-kind", Ctl::Choice(&[("wall", "clamp-wall"), ("pair", "clamp-pair")])),
+        f("count", "form-pipes-beside", Ctl::Count(1, 8)).when("kind", &["wall"]),
+        f("width", "form-along-pipe", Ctl::Mm(5.0, 200.0)).when("kind", &["wall"]),
+        f("pipe_2", "form-pipe-second", Ctl::Mm(4.0, 160.0)).when("kind", &["pair"]),
+        f("crossed", "form-crossed", Ctl::Flag).when("kind", &["pair"]),
+        SCREW,
+        f("lining", "form-lining", Ctl::Mm(0.0, 8.0)).more(),
+        f("gap", "form-clamp-gap", Ctl::Mm(0.4, 6.0)).more(),
+        f("wall", "form-around-pipe", Ctl::Mm(2.4, 20.0)).more(),
+        f("assembled", "form-clamp-closed", Ctl::Flag).more(),
+        COLOR,
+    ], clamped),
     spec("add-tube-clip", "add_holder", Does::Adds, "do-add-holder", &[
         KIND, f("size", "form-held-size", Ctl::Mm(5.0, 300.0)),
         f("mouth", "form-clip-open", Ctl::Mm(0.0, 285.0)),
@@ -1299,6 +1313,7 @@ pub fn usual(key: &str) -> Value {
         "add-bit-holder" => json!({"kind": "pockets", "pocket": "hex", "size": 6.35, "depth": 12, "count": 8, "rows": 2, "spacing": 3, "mount": "none", "clearance": 0.2, "fit": "slide"}),
         "add-battery-holder" => json!({"kind": "pockets", "cell": "aa", "count": 6, "rows": 2, "spacing": 1.6, "mount": "none", "clearance": 0.3, "fit": "loose"}),
         "add-ring-holder" => json!({"kind": "ring", "size": 66, "height": 30, "ledge": 5, "wall": 2.4, "mount": "screws", "clearance": 0.3, "fit": "loose"}),
+        "add-pipe-clamp" => json!({"pipe": 25, "kind": "wall", "count": 1, "width": 16, "pipe_2": 25, "crossed": true, "screw": "M4", "lining": 0, "gap": 1, "wall": 4, "assembled": false}),
         "add-tube-clip" => json!({"kind": "ring", "size": 25, "height": 20, "mouth": 20, "wall": 2.4, "mount": "screws", "clearance": 0.2, "fit": "slide"}),
         "add-cradle" => json!({"kind": "cradle", "width": 75, "depth": 12, "height": 60, "cable": 14, "border": 8, "wall": 2.4, "mount": "screws", "clearance": 0.3, "fit": "loose"}),
         "add-gauge-housing" => json!({"kind": "housing", "size": 45, "depth": 20, "frame": 8, "wall": 2.4, "clearance": 0.2, "fit": "slide"}),
@@ -1491,7 +1506,7 @@ fn hose_limit(limit: Option<gp_kernel::nozzles::Limit>) -> Wrong {
     let limit = limit?;
     match limit.why {
         "over" => Some((limit.field, tr("err-hose-screw"))),
-        "most" => say(limit.field, if limit.field == "magnets" { "err-case-many" } else { "err-case-most" }, limit.number),
+        "most" => say(limit.field, if ["magnets", "barbs", "count"].contains(&limit.field) { "err-case-many" } else { "err-case-most" }, limit.number),
         _ => say(limit.field, "form-at-least", limit.number),
     }
 }
@@ -1510,6 +1525,10 @@ fn coupled(_: &Document, v: &Values) -> Wrong {
 
 fn barbed(_: &Document, v: &Values) -> Wrong {
     hose_limit(gp_kernel::api::hose_barb(&Value::Object(v.clone())).ok()?.limit())
+}
+
+fn clamped(_: &Document, v: &Values) -> Wrong {
+    hose_limit(gp_kernel::api::pipe_clamp(&Value::Object(v.clone())).ok()?.limit())
 }
 
 fn ringed(_: &Document, v: &Values) -> Wrong {

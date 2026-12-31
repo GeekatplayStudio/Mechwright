@@ -81,7 +81,7 @@ fn radial(d: f64, out: f64, z: f64, turn: f64) -> Manifold {
     pull(&bore_shape(d, 0.0, false), 0.0, out).rotate(0.0, 90.0, turn).translate(Vec3::new(0.0, 0.0, z))
 }
 
-fn metric(size: &str) -> Result<crate::fasteners::FastenerInfo> {
+pub(crate) fn metric(size: &str) -> Result<crate::fasteners::FastenerInfo> {
     Ok(info(MetricSize::parse(size)?))
 }
 

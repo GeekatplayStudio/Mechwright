@@ -34,6 +34,7 @@ pictures![
     "bolts.png",
     "case-form.png",
     "case.png",
+    "clamps.png",
     "combine.png",
     "components.png",
     "containers.png",

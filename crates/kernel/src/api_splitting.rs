@@ -364,7 +364,7 @@ fn plain(s: &str) -> String {
 }
 
 /// Go to the other place.
-fn change(part: &mut crate::scene::Part) {
+pub(super) fn change(part: &mut crate::scene::Part) {
     if let Some(h) = &mut part.home {
         std::mem::swap(&mut h.place, &mut part.transform);
         h.together = !h.together;

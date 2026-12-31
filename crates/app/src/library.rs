@@ -77,7 +77,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 111] = [
+pub const THINGS: [Thing; 112] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -142,6 +142,7 @@ pub const THINGS: [Thing; 111] = [
     thing("library-holders", "add-bit-holder", icon::GRID_NINE, Make::Form("add_holder")),
     thing("library-holders", "add-battery-holder", icon::BATTERY_FULL, Make::Form("add_holder")),
     thing("library-holders", "add-ring-holder", icon::FLASHLIGHT, Make::Form("add_holder")),
+    thing("library-holders", "add-pipe-clamp", icon::BRACKETS_ROUND, Make::Form("add_pipe_clamp")),
     thing("library-holders", "add-tube-clip", icon::PIPE_WRENCH, Make::Form("add_holder")),
     thing("library-holders", "add-cradle", icon::DEVICE_MOBILE, Make::Form("add_holder")),
     thing("library-holders", "add-cable-comb", icon::PLUG, Make::Form("add_holder")),

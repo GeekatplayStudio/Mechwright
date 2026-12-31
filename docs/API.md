@@ -142,6 +142,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_hose_coupling`](#add_hose_coupling) | yes | Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other |
 | [`add_hose_barb`](#add_hose_barb) | yes | Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off |
 | [`add_hose_test`](#add_hose_test) | yes | Add six short rings to try on a hose before a nozzle is printed |
+| [`add_pipe_clamp`](#add_pipe_clamp) | yes | Add a clamp for pipes, tubes or round bars: equal halves with a gap between them, which screws close around the pipe |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
 | [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
@@ -2092,6 +2093,27 @@ Add six short rings to try on a hose before a nozzle is printed. They have 0 to 
 | `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
 | `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
+
+## `add_pipe_clamp`
+
+Add a clamp for pipes, tubes or round bars: equal halves with a gap between them, which screws close around the pipe. It holds pipes on a wall, or joins two pipes side by side or crossed. Every half prints flat, without supports. What has to be bought is under `buy`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true: closed, as it is used. false (default): laid out to print. put_together changes between the two. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `count` | integer |  | Wall: pipes side by side, 1 to 8. Default 1. |
+| `crossed` | boolean |  | Pair: the second pipe lies across the first. Default false: side by side. |
+| `gap` | number |  | Space between the halves for the screws to close, mm. Default 1. |
+| `kind` | string |  | wall (default): a base and a cap, held by screws that go through both into the wall. pair: two such pairs back to back, on four bolts with nuts, to join two pipes. |
+| `lining` | number |  | Thickness of a strip of rubber around the pipe, mm. Default 0. |
+| `name` | string |  | Name shown in the parts list. |
+| `pipe` | number | yes | Measured outside diameter of the pipe, mm. |
+| `pipe_2` | number |  | Pair: diameter of the second pipe, mm. Default: the same. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `screw` | string |  | Size of the screws. Default M4; its hole also takes a wood screw of that size. |
+| `wall` | number |  | Least material around the pipe, mm. Default 4. |
+| `width` | number |  | Wall: length of the clamp along the pipe, mm. Default 16. |
 
 ## `form_part`
 

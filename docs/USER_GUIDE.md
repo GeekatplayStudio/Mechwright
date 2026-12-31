@@ -921,6 +921,7 @@ Print the pieces, push the pins through the hinge, the latches and the handle, a
 | Bit holder | Hexagon bits in rows of pockets |
 | Battery holder | AA, AAA, C, D or 18650 cells |
 | Ring for a bottle or lamp | A bottle, can, torch or lamp |
+| [Pipe clamp](#pipe-clamps) | Pipes on a wall, or two pipes to each other |
 | Clip for a tube or handle | Springs open and holds a round thing |
 | Cradle for electronics | A phone, a remote control or a power supply, with an opening for its cable |
 | Cable comb | Cables side by side |
@@ -930,6 +931,23 @@ Print the pieces, push the pins through the hinge, the latches and the handle, a
 | LED strip channel | A stick-on light strip, flat or in a corner, with a cover that slides in and spreads the light. Print the cover white or clear. |
 
 Measure what goes in and type that size: the space around it is added by the form. They hang the same way as containers, on screws, on keyholes or on openGrid. Printed holders creep under a steady load, and more so when they are warm. Try a heavy load on a test print first.
+
+### Pipe clamps
+
+![A clamp for three pipes laid out to print, and a closed one that joins two pipes crosswise](images/manual/clamps.png)
+
+Library → Hooks and holders → **Pipe clamp** makes halves that screws close around a pipe, a tube or a bar.
+
+1. Measure the outside of the pipe and type it at **Outside of the pipe**.
+2. Choose what the clamp does:
+   - **Holds pipes on a wall**: a base and a cap, for up to eight pipes side by side. The screws go through both, into the wall.
+   - **Joins two pipes**: four halves on four bolts. The second pipe can have another size, and runs beside the first or across it.
+3. Choose the screw. The form shows how much a screw has to go through, and for two pipes it lists the bolts, nuts and washers to buy.
+4. Press **Add clamp**. The halves lie flat, as they print. Modify → [Put together, or lay out](#put-together-or-lay-out) closes the clamp, and lays it out again.
+
+The halves do not meet: **Gap to close** under More is what the screws have to squeeze the pipe with. Tighten all of them in turn, a little each time, until the pipe no longer slips. For a smooth pipe, or one that hums, put a strip of rubber around it and type its thickness at **Rubber around the pipe**.
+
+The clamps are worked out from their sizes and have not been load-tested. Do not hang anything from them that could hurt someone if it fell, and use PETG or ASA near warm pipes: PLA goes soft at about 55 °C.
 
 ### Nozzles and adapters
 

@@ -61,6 +61,7 @@ add-tool-rack
 add-bit-holder
 add-battery-holder
 add-ring-holder
+add-pipe-clamp
 add-tube-clip
 add-cradle
 add-cable-comb

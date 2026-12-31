@@ -40,6 +40,9 @@ mod pieces;
 pub use pieces::split;
 #[path = "api_nozzles.rs"]
 mod hoses;
+#[path = "api_clamps.rs"]
+mod clamped;
+pub use clamped::pipe_clamp;
 pub use hoses::{hose_barb, hose_branch, hose_coupling, hose_side, nozzle};
 #[path = "api_drives.rs"]
 mod drive;
@@ -538,6 +541,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(drawer::tools());
     all.extend(pieces::tools());
     all.extend(hoses::tools());
+    all.extend(clamped::tools());
     all.extend(formed::tools());
     all.extend(drive::tools());
     all.extend(spring::tools());
@@ -592,7 +596,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
         ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
         ("set_material", "material") => std::iter::once(String::new()).chain(materials()).collect(),
-        _ => match [parts::choices(tool, field), storage::choices(tool, field), pieces::choices(tool, field), hoses::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
+        _ => match [parts::choices(tool, field), storage::choices(tool, field), pieces::choices(tool, field), hoses::choices(tool, field), clamped::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
             "" => spring::choices(tool, field).unwrap_or_else(|| [fitted::choices(tool, field), geared::choices(tool, field)].concat()),
             own => list(own),
         },
@@ -2300,6 +2304,7 @@ impl Session {
                     .or_else(|| self.dispatch_drawer(other, args))
                     .or_else(|| self.dispatch_splitting(other, args))
                     .or_else(|| self.dispatch_hoses(other, args))
+                    .or_else(|| self.dispatch_clamps(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))
                     .or_else(|| self.dispatch_gears(other, args))

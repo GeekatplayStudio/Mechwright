@@ -73,16 +73,16 @@ impl Limit {
     }
 }
 
-fn no(field: &'static str, why: &'static str, number: f64) -> Option<Limit> {
+pub(crate) fn no(field: &'static str, why: &'static str, number: f64) -> Option<Limit> {
     Some(Limit { field, why, number })
 }
 
-fn refuse(limit: Option<Limit>) -> Result<()> {
+pub(crate) fn refuse(limit: Option<Limit>) -> Result<()> {
     limit.map_or(Ok(()), |l| Err(KernelError::InvalidDimension(l.text())))
 }
 
 /// The first of these that lies outside its limits.
-fn within(sizes: &[(&'static str, f64, f64, f64)]) -> Option<Limit> {
+pub(crate) fn within(sizes: &[(&'static str, f64, f64, f64)]) -> Option<Limit> {
     sizes.iter().find_map(|&(field, v, lo, hi)| {
         if !v.is_finite() || v < lo - 1e-9 {
             no(field, "least", lo)

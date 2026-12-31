@@ -41,9 +41,13 @@ impl Answer {
             let (key, wide) = match b["kind"].as_str() {
                 Some("magnet") => ("buy-magnet", "Ø"),
                 Some("screw") => ("buy-screw", "M"),
+                Some("nut") => ("buy-nut", "M"),
+                Some("washer") => ("buy-washer", "M"),
                 _ => ("buy-rod", "Ø"),
             };
-            vec![tr(key), format!("{wide}{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()]
+            let wide = format!("{wide}{}", short(n(b, "diameter")));
+            let size = if b["length"].is_number() { format!("{wide} × {} mm", short(n(b, "length"))) } else { wide };
+            vec![tr(key), size, n(b, "count").to_string()]
         };
         let rows: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten().map(row).collect();
         if !rows.is_empty() {
@@ -173,6 +177,13 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, tr("answer-hose-supports"));
             }
             a.note = tr("answer-barb");
+        }
+        "add_pipe_clamp" => {
+            a.rows = vec![vec![tr("answer-clamp-through"), format!("{} mm", short(n(v, "through_mm")))], vec![tr("answer-clamp-screws"), n(v, "screws").to_string()]];
+            if v["buy"].is_null() {
+                a.note = tr("answer-clamp-wall");
+            }
+            a.shopping(v);
         }
         "add_hose_coupling" => {
             a.rows = vec![vec![tr("answer-hose-narrowest"), format!("{} mm²", short(n(v, "narrowest_area_mm2")))]];

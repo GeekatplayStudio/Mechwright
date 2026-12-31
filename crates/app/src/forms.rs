@@ -2082,6 +2082,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_pipe_clamp_lists_its_bolts() {
+        let (mut app, _) = app("clamp");
+        open(&mut app, "add-pipe-clamp");
+        for (name, value, field) in [("width", "5", "width"), ("width", "20", ""), ("count", "3", ""), ("gap", "9", "gap"), ("gap", "1", ""), ("kind", "pair", ""), ("pipe_2", "40", "")] {
+            set(&mut app, name, value);
+            let wrong = app.form.as_ref().unwrap().wrong(&app);
+            assert_eq!(wrong.as_ref().map_or("", |w| w.0), field, "{name} = {value}: {wrong:?}");
+        }
+        settle(&mut app);
+        let Body::Fields(spec, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        let said = crate::forms_answers::answer(spec.tool, v, app.form.as_ref().unwrap().answer(&app).unwrap());
+        assert_eq!(said.more.unwrap().2, [["Socket head screw", "M4 × 90 mm", "4"], ["Nut", "M4", "4"], ["Washer", "M4", "8"]]);
+    }
+
+    #[test]
     fn what_grows_looks_for_another_place_until_it_is_moved() {
         let (mut app, _) = app("grows");
         let spot = |app: &App| app.form.as_ref().unwrap().at;
