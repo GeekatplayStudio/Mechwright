@@ -177,6 +177,12 @@ With more than ten parts a **Find a part** box appears above the list. Type a fe
 
 The list scrolls inside its own space, so Properties stays in sight below it, also in a small window.
 
+### Numbers on bins and pieces
+
+![Twelve bins of a drawer, each with its number, and the same names in the Parts panel](images/manual/numbers.png)
+
+[Bins for a drawer](#drawers) and the pieces of a [split part](#splitting-a-big-part) carry a number in the view: "Bin 7" in the list is the one with a 7 on it. The number of what is selected is lit. View → **Show numbers of bins and pieces** turns them off.
+
 ### Groups
 
 ![A set of gears as one group in the Parts panel, with what its parts share in Properties](images/manual/groups.png)
@@ -214,7 +220,7 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Material and strength | What it will be printed in, and the way to the [strength check](#strength) |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
 
-Click a section's name to close or open it. Scale and bend, Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start.
+Click a section's name to close or open it. Scale and bend, Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start. A closed section says beside its name what is inside: the size, "Hollow · Wall 2 mm", the kind of joint and its limits, the material. **More**, here and in every form, names what it holds in the same way; point at the line to read all of it.
 
 **More** inside a section holds the numbers that are seldom needed: the segments of a round part, the taper and twist of a drawn shape, the bevel, roundness and bending of a text, the infill of a hollow part.
 
@@ -333,7 +339,8 @@ Undo and redo, copy and paste, duplicate and delete; Select the next part and Se
 | Kind of view | Perspective, or a flat view such as Top or Front |
 | Number of views | One, two, three or four |
 | Pull the parts apart, Open lids and latches | See [Looking inside](#looking-inside) |
-| Show grid, Show edges, Move and turn handles | What is drawn |
+| Show grid, Show edges, Show numbers of bins and pieces, Move and turn handles | What is drawn |
+| Compare the size with | A coin, a battery or a bank card beside the parts. See [How large is it?](#how-large-is-it) |
 | Grid step | What drawing and moving snap to |
 | Layout, Panels | See [Arranging the window](#arranging-the-window) |
 | Terminal | Shows or hides [the terminal](#the-terminal) (Ctrl+`), copies all of it, or clears it |
@@ -492,6 +499,12 @@ Only the picture changes. The project, the files you export and the check for co
 **Open lids and latches** is there when the project has something that opens, such as a [case](#cases-that-close) that was added with its joints. Latches open first, then the lid; shutting goes the other way. With something selected, only that opens.
 
 To make a door or a lid of your own open with this button, give it a hinge or a slider, turn on **Limits**, and turn on **A lid, door or latch** in Properties. It is shut at 0 and open at the limit farthest from 0.
+
+### How large is it?
+
+![A gearbox with a 1 euro coin beside it](images/manual/beside.png)
+
+On the screen everything looks the same size. View → **Compare the size with** puts something you know beside the parts, in its real size: a 1 euro coin, a US quarter, an AA battery or a bank card. It moves aside when the parts grow. It is only drawn: it cannot be selected, is not in the project, and is never printed or exported. **Nothing** takes it away.
 
 ## Making parts
 

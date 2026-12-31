@@ -762,8 +762,7 @@ fn by_faces(app: &mut App, ui: &mut Ui) {
     }
     material_row(app, ui);
     let s = &mut app.stress;
-    let arrow = if s.more { icon::CARET_DOWN } else { icon::CARET_RIGHT };
-    if ui.add(egui::Button::new(RichText::new(format!("{arrow}  {}", tr("form-more"))).color(skin.muted)).frame(false)).clicked() {
+    if crate::ui::fold_line(ui, s.more, &tr("form-more"), &crate::ui::names(&["strength-layers", "strength-walls", "label-infill", "stress-detail"])) {
         s.more = !s.more;
     }
     if s.more || why("walls").is_some() {

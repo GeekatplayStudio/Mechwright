@@ -560,14 +560,12 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
 }
 
 /// A heading of Properties that opens and closes what is under it. What
-/// the user chose is kept; `usual` is how it stands until then.
-fn section(app: &mut App, ui: &mut Ui, key: &str, title: &str, usual: bool) -> bool {
+/// the user chose is kept; `usual` is how it stands until then. Closed, it
+/// says `what` is inside.
+fn section(app: &mut App, ui: &mut Ui, key: &str, title: &str, usual: bool, what: impl FnOnce(&App) -> String) -> bool {
     let open = app.settings.panels.sections.get(key).copied().unwrap_or(usual);
-    let caret = if open { icon::CARET_DOWN } else { icon::CARET_RIGHT };
-    let text = RichText::new(format!("{caret}  {title}")).color(app.skin.muted);
-    let response = ui.add(egui::Button::new(text).frame(false));
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
-    if response.clicked() {
+    let what = if open { String::new() } else { what(app) };
+    if crate::ui::fold_line(ui, open, title, &what) {
         app.settings.panels.sections.insert(key.to_owned(), !open);
         return !open;
     }
@@ -575,8 +573,68 @@ fn section(app: &mut App, ui: &mut Ui, key: &str, title: &str, usual: bool) -> b
 }
 
 /// The rarely used numbers of a section, behind "More".
-fn more(app: &mut App, ui: &mut Ui, key: &str) -> bool {
-    ui.indent(key, |ui| section(app, ui, key, &tr("form-more"), false)).inner
+fn more(app: &mut App, ui: &mut Ui, key: &str, what: &str) -> bool {
+    ui.indent(key, |ui| section(app, ui, key, &tr("form-more"), false, |_| what.to_owned())).inner
+}
+
+/// What the closed sections of Properties say.
+mod closed {
+    use super::*;
+
+    fn three(v: [f64; 3]) -> String {
+        v.map(short).join(", ")
+    }
+
+    /// The parts, when all of them give the same answer.
+    fn same(app: &App, ids: &[Id], say: impl Fn(&Part) -> String) -> String {
+        let mut all = ids.iter().filter_map(|id| app.doc.part(*id)).map(say);
+        let first = all.next().unwrap_or_default();
+        if all.all(|s| s == first) { first } else { tr("what-differs") }
+    }
+
+    pub fn size(app: &App, ids: &[Id]) -> String {
+        app.scene.bounds(&app.doc, Some(ids)).map_or(String::new(), |(lo, hi)| format!("{} mm", (hi - lo).to_array().map(short).join(" × ")))
+    }
+
+    pub fn inside(app: &App, ids: &[Id]) -> String {
+        same(app, ids, |p| match p.fill {
+            Fill::Solid => tr("fill-solid"),
+            Fill::Shell { wall, .. } => format!("{} · {} {} mm", tr("fill-hollow"), tr("label-wall"), short(wall)),
+        })
+    }
+
+    pub fn position(app: &App, ids: &[Id]) -> String {
+        same(app, ids, |p| {
+            let turned = p.transform.rot_deg;
+            let at = format!("{} mm", three(p.transform.pos));
+            if turned == [0.0; 3] { at } else { format!("{at} · {}°", three(turned)) }
+        })
+    }
+
+    pub fn form(app: &App, ids: &[Id]) -> String {
+        let plain = Form::default();
+        same(app, ids, |p| {
+            let used: Vec<String> = FORM_ROWS.iter().filter(|r| (r.get)(&p.form) != (r.get)(&plain)).map(|r| tr(r.key)).collect();
+            if used.is_empty() { tr("what-none") } else { used.join(" · ") }
+        })
+    }
+
+    pub fn joint(app: &App, id: Id) -> String {
+        let own: Vec<String> = app.doc.joints.iter().filter(|j| j.part == id).map(|j| {
+            let (name, unit) = if j.kind == JointKind::Hinge { ("joint-hinge", "°") } else { ("joint-slider", " mm") };
+            if j.limited { format!("{} {}…{}{unit}", tr(name), short(j.min), short(j.max)) } else { tr(name) }
+        }).collect();
+        if own.is_empty() { tr("what-none") } else { own.join(" · ") }
+    }
+
+    pub fn material(app: &App, ids: &[Id]) -> String {
+        same(app, ids, |p| p.material.as_deref().and_then(materials::find).map_or_else(|| tr("material-none"), |m| m.name.to_owned()))
+    }
+
+    pub fn measured(app: &App, ids: &[Id]) -> String {
+        let volume: f64 = ids.iter().filter_map(|id| app.scene.built(*id)).map(|b| b.report.volume).sum();
+        format!("{} cm³", short(volume / 1000.0))
+    }
 }
 
 /// How a number is typed and shown.
@@ -898,7 +956,7 @@ fn short(v: f64) -> String {
 
 /// A number with at most `decimals` digits after the point and no zeros
 /// at its end.
-fn trimmed(v: f64, decimals: usize) -> String {
+pub fn trimmed(v: f64, decimals: usize) -> String {
     let text = format!("{v:.decimals$}");
     let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
     if text == "-0" { "0".into() } else { text.to_owned() }
@@ -959,7 +1017,7 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     crate::gear_match::button(app, ui, ids);
     let rare: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Rare).collect();
     let text = matches!(ids, [id] if app.doc.part(*id).is_some_and(|p| matches!(p.shape, Shape::Text { .. })));
-    if (!rare.is_empty() || text) && more(app, ui, "size-more") {
+    if (!rare.is_empty() || text) && more(app, ui, "size-more", &rare_names(&rare, text)) {
         ui.indent("size-rare", |ui| {
             egui::Grid::new("props_rare").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 for num in rare {
@@ -971,6 +1029,15 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             });
         });
     }
+}
+
+/// The names of what stands under More in Size.
+fn rare_names(rare: &[Num], text: bool) -> String {
+    let mut keys: Vec<&str> = rare.iter().map(|n| n.keys().0).collect();
+    if text {
+        keys.extend(["label-text-bevel", "label-text-round", "label-text-weight", "label-text-bend"]);
+    }
+    crate::ui::names(&keys)
 }
 
 /// What only one kind of part has: the words of a text, the teeth of a
@@ -1114,7 +1181,7 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             }
         });
     }
-    if !shells.is_empty() && more(app, ui, "inside-more") {
+    if !shells.is_empty() && more(app, ui, "inside-more", &tr("label-infill")) {
         ui.indent("inside-rare", |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tr("label-infill")).weak());
@@ -1346,37 +1413,37 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
     // Always in this order, so that the hand learns where things are.
     ui.spacing_mut().item_spacing.y = 4.0;
     name_and_colour(app, ui, &ids);
-    if section(app, ui, "size", &tr("props-size"), true) {
+    if section(app, ui, "size", &tr("props-size"), true, |a| closed::size(a, &ids)) {
         size(app, ui, &ids);
     }
     let shells = ids.iter().filter_map(|id| app.doc.part(*id)).all(|p| p.shape.supports_shell());
-    if shells && section(app, ui, "inside", &tr("props-fill"), true) {
+    if shells && section(app, ui, "inside", &tr("props-fill"), true, |a| closed::inside(a, &ids)) {
         inside(app, ui, &ids);
     }
-    if section(app, ui, "position", &tr("props-position"), true) {
+    if section(app, ui, "position", &tr("props-position"), true, |a| closed::position(a, &ids)) {
         position(app, ui, &ids);
     }
     let formed = ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| !p.form.is_plain());
-    if section(app, ui, if formed { "form-set" } else { "form" }, &tr("props-form"), formed) {
+    if section(app, ui, if formed { "form-set" } else { "form" }, &tr("props-form"), formed, |a| closed::form(a, &ids)) {
         form(app, ui, &ids);
     }
-    if section(app, ui, "copies", &tr("props-copies"), false) {
+    if section(app, ui, "copies", &tr("props-copies"), false, |_| tr("what-copies")) {
         copies(app, ui);
     }
     if let [id] = ids[..] {
         // Closed until the part has a joint; each way is remembered apart.
         let jointed = app.doc.joints.iter().any(|j| j.part == id);
-        if section(app, ui, if jointed { "joint-set" } else { "joint" }, &tr("props-joint"), jointed) {
+        if section(app, ui, if jointed { "joint-set" } else { "joint" }, &tr("props-joint"), jointed, |a| closed::joint(a, id)) {
             joint_editor(app, ui, id);
         }
     }
-    if section(app, ui, "material", &tr("props-material-strength"), false) {
+    if section(app, ui, "material", &tr("props-material-strength"), false, |a| closed::material(a, &ids)) {
         match ids[..] {
             [id] => crate::library::part_section(app, ui, id),
             _ => material_of_many(app, ui, &ids),
         }
     }
-    if section(app, ui, "measured", &tr("props-info"), false) {
+    if section(app, ui, "measured", &tr("props-info"), false, |a| closed::measured(a, &ids)) {
         measured(app, ui, &ids);
     }
 }

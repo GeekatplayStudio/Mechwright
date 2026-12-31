@@ -971,8 +971,8 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                     more = true;
                 }
                 if spec.fields.iter().any(|f| f.more && f.ctl != Ctl::Fixed && spec.shows(f, v)) {
-                    let arrow = if more { icon::CARET_DOWN } else { icon::CARET_RIGHT };
-                    if ui.add(egui::Button::new(RichText::new(format!("{arrow}  {}", tr("form-more"))).color(skin.muted)).frame(false)).clicked() {
+                    let inside: Vec<&str> = spec.fields.iter().filter(|f| f.more && f.ctl != Ctl::Fixed && spec.shows(f, v)).map(|f| f.label).collect();
+                    if crate::ui::fold_line(ui, more, &tr("form-more"), &crate::ui::names(&inside)) {
                         more = !more;
                     }
                     if more {

@@ -1325,6 +1325,10 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         }
     }
 
+    crate::numbers::draw(app, painter, cam, rect);
+    if marks {
+        crate::beside::label(app, painter, cam, rect);
+    }
     crate::strength::overlay(app, painter, rect, index);
     crate::placing::overlay(app, painter, rect, index);
 

@@ -206,6 +206,10 @@ pub struct Settings {
     pub snap: bool,
     pub show_grid: bool,
     pub show_edges: bool,
+    /// Something of a known size drawn beside the parts.
+    pub beside: crate::beside::Beside,
+    /// The numbers of bins and pieces, written on them.
+    pub show_numbers: bool,
     pub four_views: bool,
     /// How the views are arranged when more than one is shown.
     pub view_layout: ViewLayout,
@@ -275,6 +279,8 @@ impl Default for Settings {
             snap: true,
             show_grid: true,
             show_edges: true,
+            beside: Default::default(),
+            show_numbers: true,
             four_views: false,
             view_layout: ViewLayout::Four,
             views_out: [false; 4],
@@ -1589,8 +1595,8 @@ impl App {
     #[cfg(test)]
     fn build_with(&mut self, check_clashes: bool) {
         let c = self.skin.text;
-        let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, apart: self.apart.far, colors };
+        let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, beside: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, apart: self.apart.far, beside: self.settings.beside, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -2523,6 +2529,12 @@ impl App {
         // What an open form will make is what one wants to see.
         let coming = crate::forms::preview(self).and_then(|p| p.bounds());
         let bounds = coming.or_else(|| self.scene.seen(&self.doc, ids)).or_else(|| self.scene.seen(&self.doc, None));
+        // With nothing chosen, what stands beside the parts to compare.
+        let beside = self.scene.beside().filter(|_| self.selection.is_empty());
+        let bounds = match (bounds, beside) {
+            (Some((lo, hi)), Some((a, b))) => Some((lo.min(a), hi.max(b))),
+            (one, other) => one.or(other),
+        };
         let (lo, hi) = bounds.unwrap_or((DVec3::new(-60.0, -60.0, 0.0), DVec3::new(60.0, 60.0, 40.0)));
         for v in &mut self.views {
             v.fit(lo, hi);
@@ -2793,7 +2805,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, beside: Default::default(), colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

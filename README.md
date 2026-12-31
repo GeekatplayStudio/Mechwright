@@ -70,6 +70,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Splitting a part that is too large for the printer into numbered pieces, with pins, pegs, snap clips, dovetails or magnets across the cuts, a small test piece of the joint, and an assembly sheet to print.
 - Drawing sheets as SVG, MP4 recordings.
 - Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
+- Numbers on the bins of a drawer and on the pieces of a split part, the same in the view and in the list.
+- A coin, a battery or a bank card beside the parts to show how large they are.
 - Looking inside: the parts pulled apart in the view with a slider, and lids and latches that open with one button.
 - Turntable and motion recordings as GIF, exploded views, pockets cut with a fit clearance.
 - Copy, cut and paste between projects; hide, show and isolate parts; view keys.

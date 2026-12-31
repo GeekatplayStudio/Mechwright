@@ -26,6 +26,7 @@ pub enum List {
     Views,
     Counts,
     Grid,
+    Beside,
     Arrangements,
     Panels,
     Plugins,
@@ -91,7 +92,9 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Do("view-grid"),
         Do("view-edges"),
+        Do("view-numbers"),
         Do("view-handles"),
+        Sub(icon::COINS, "view-beside", &[Row::List(List::Beside)]),
         Sub(icon::MAGNET, "grid-menu", &[Row::List(List::Grid), Line, Do("view-snap")]),
         Line,
         Sub(icon::LAYOUT, "workspace", &[Row::List(List::Arrangements), Line, Do("workspace-add"), Do("workspace-remove"), Do("dock-reset")]),
@@ -236,7 +239,14 @@ pub fn item(app: &mut App, ui: &mut Ui, key: &'static str) {
         let mut on = is_on(app);
         let hint = format!("{key}-hint");
         let text = tr(&hint);
-        let response = crate::ui::checkbox(ui, &mut on, name);
+        let why = why_not(app, key);
+        let response = ui.add_enabled_ui(why.is_none(), |ui| crate::ui::checkbox(ui, &mut on, name)).inner;
+        let response = if let Some(why) = why {
+            ctx.accesskit_node_builder(response.id, |node| node.set_description(why.as_str()));
+            response.on_disabled_hover_text(why)
+        } else {
+            response
+        };
         let response = if text == hint { response } else { response.on_hover_text(text) };
         if response.clicked() {
             command::told(app, key);
@@ -372,6 +382,14 @@ fn listed(app: &mut App, ui: &mut Ui, list: List) {
             for step in crate::ui::GRID_STEPS {
                 if ui.selectable_label(app.settings.snap && app.settings.grid_step == step, format!("{step} mm")).clicked() {
                     app.set_grid(step);
+                    ui.close();
+                }
+            }
+        }
+        List::Beside => {
+            for what in crate::beside::Beside::ALL {
+                if ui.selectable_label(app.settings.beside == what, tr(what.key())).clicked() {
+                    app.settings.beside = what;
                     ui.close();
                 }
             }

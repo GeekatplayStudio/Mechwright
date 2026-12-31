@@ -1080,7 +1080,7 @@ mod tests {
 
     /// Build the parts and read the one in focus as a mesh, as a frame does.
     fn settle(app: &mut App, ctx: &egui::Context) {
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: app.focus, show_grid: false, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, colors: crate::mix_grid(&app.skin) };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: app.focus, show_grid: false, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, beside: Default::default(), colors: crate::mix_grid(&app.skin) };
         app.scene.refresh(&app.doc, &app.fonts, &options);
         sync(app);
         ctx.run_ui(egui::RawInput::default(), |ui| keys(app, ui)).textures_delta.clear();

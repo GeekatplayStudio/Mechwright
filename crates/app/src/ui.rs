@@ -1262,6 +1262,45 @@ pub fn checkbox<'a>(ui: &mut Ui, on: &'a mut bool, name: impl egui::IntoAtoms<'a
     .inner
 }
 
+/// The line that folds and unfolds what is under it. Folded, it says after
+/// its name what is inside. True when it was pressed.
+pub fn fold_line(ui: &mut Ui, open: bool, title: &str, what: &str) -> bool {
+    let caret = if open { icon::CARET_DOWN } else { icon::CARET_RIGHT };
+    let ink = ui.visuals().weak_text_color();
+    let mut job = egui::text::LayoutJob::default();
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    job.append(&format!("{caret}  {title}"), 0.0, egui::TextFormat::simple(body, ink));
+    let what = if open { "" } else { what };
+    if !what.is_empty() {
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        job.append(what, 10.0, egui::TextFormat { valign: egui::Align::Center, ..egui::TextFormat::simple(small, ink) });
+    }
+    let response = ui.add(egui::Button::new(job).frame(false).truncate());
+    let said = if what.is_empty() { title.to_owned() } else { format!("{title}: {what}") };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &said));
+    let clicked = response.clicked();
+    if !what.is_empty() {
+        response.on_hover_text(what);
+    }
+    clicked
+}
+
+/// The same for a place that has nowhere to keep whether it is open.
+pub fn folded(ui: &mut Ui, key: &str, title: &str, what: &str) -> bool {
+    let id = ui.make_persistent_id(key);
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if fold_line(ui, open, title, what) {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    open
+}
+
+/// Names of what is inside, for the line of a folded section.
+pub fn names(keys: &[&str]) -> String {
+    keys.iter().map(|k| tr(k)).collect::<Vec<_>>().join(" · ")
+}
+
 pub fn primary_button(ui: &mut Ui, skin: &crate::skin::Skin, label: &str) -> egui::Response {
     ui.add(egui::Button::new(RichText::new(label).color(skin.on_accent)).fill(skin.accent))
 }

@@ -6,6 +6,7 @@ mod access;
 mod apart;
 mod app;
 mod bambu;
+mod beside;
 mod camera;
 mod changes;
 mod command;
@@ -24,6 +25,7 @@ mod forms_drawer;
 mod forms_pictures;
 mod forms_table;
 mod i18n;
+mod numbers;
 mod placing;
 mod play;
 mod plugins;
@@ -116,6 +118,7 @@ impl eframe::App for App {
             plate: [self.settings.print.size[0], self.settings.print.size[1]],
             check_clashes: self.check_clashes,
             apart: self.apart.far,
+            beside: self.settings.beside,
             colors: grid,
         };
         self.scene.refresh(&self.doc, &self.fonts, &options);
@@ -186,6 +189,7 @@ fn mix_grid(skin: &skin::Skin) -> ViewColors {
         grid: skin::mix(skin.background, skin.text, 0.07),
         grid_major: skin::mix(skin.background, skin.text, 0.16),
         edge: skin::mix(skin.background, skin.text, if skin.dark { 0.08 } else { 0.75 }),
+        beside: skin::mix(skin.background, skin.text, 0.5),
         selected: skin.accent_2,
         hover: skin.text,
         clash: skin.danger,

@@ -168,6 +168,7 @@ const ACTIONS: &[Action] = &[
     act(icon::NUMBER_SIX, "look-bottom", Some((NONE, Key::Num6)), |a, _| a.look_from(6)),
     toggle_of("view-grid", |a| a.settings.show_grid, |a, _| a.settings.show_grid ^= true),
     toggle_of("view-edges", |a| a.settings.show_edges, |a, _| a.settings.show_edges ^= true),
+    toggle_of("view-numbers", |a| a.settings.show_numbers, |a, _| a.settings.show_numbers ^= true),
     toggle_of("view-snap", |a| a.settings.snap, |a, _| a.settings.snap ^= true),
     toggle_of("view-handles", |a| a.settings.show_handles, |a, _| a.settings.show_handles ^= true),
     act(icon::ARROW_FAT_LINES_RIGHT, "view-area-next", Some((NONE, Key::F6)), |a, c| crate::access::go(a, c, false)),
@@ -609,6 +610,9 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     for step in crate::ui::GRID_STEPS {
         let on = lit(app.settings.snap && app.settings.grid_step == step);
         list.push(Entry::new(lang, "grid-menu", format!("grid-step:{step}"), under("grid-menu", format!("{step} mm")), move |a, _| a.set_grid(step)).on(on));
+    }
+    for what in crate::beside::Beside::ALL {
+        list.push(Entry::new(lang, "view-beside", what.key(), both("view-beside", what.key()), move |a, _| a.settings.beside = what).on(lit(app.settings.beside == what)));
     }
     list.push(Entry::new(lang, "view-layout", "view-layout-one", both("view-layout", "view-layout-one"), |a, _| a.settings.four_views = false).on(lit(!app.settings.four_views)));
     for layout in ViewLayout::ALL {

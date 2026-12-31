@@ -542,7 +542,11 @@ pub fn board_form(app: &App, ui: &mut Ui, d: &mut DeviceDialog) {
     } else {
         crate::ui::checkbox(ui, &mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
     }
-    egui::CollapsingHeader::new(tr("form-more")).id_salt("device-more").show(ui, |ui| {
+    let inside = crate::ui::names(&["device-openings", "device-clearance", "device-vents", "device-with-board"]);
+    if !crate::ui::folded(ui, "device-more", &tr("form-more"), &inside) {
+        return;
+    }
+    ui.indent("device-more", |ui| {
         ui.label(RichText::new(tr("device-openings")).color(app.skin.accent_2).small().strong());
         ui.horizontal_wrapped(|ui| {
             for (i, group) in gp_kernel::api::OPENING_GROUPS.iter().enumerate() {

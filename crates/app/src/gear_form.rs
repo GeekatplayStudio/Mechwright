@@ -398,7 +398,21 @@ fn main_fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
 
 /// The finer points, folded away.
 fn more(ui: &mut Ui, spec: &mut GearSpec) {
-    egui::CollapsingHeader::new(tr("form-more")).id_salt("gear-more").show(ui, |ui| {
+    let mut inside = Vec::new();
+    if has_shaft(spec) && !matches!(spec.kind, GearKind::Worm { .. }) {
+        inside.extend(["gear-hub", "gear-web"]);
+    }
+    match spec.kind {
+        GearKind::Worm { .. } | GearKind::WormWheel { .. } => inside.extend(["gear-worm-q", "gear-left"]),
+        GearKind::Ring { .. } => inside.push("gear-smallest"),
+        GearKind::Bevel { .. } => inside.push("gear-spiral"),
+        _ => {}
+    }
+    inside.extend(["gear-pressure", "gear-backlash", "gear-flank"]);
+    if !crate::ui::folded(ui, "gear-more", &tr("form-more"), &crate::ui::names(&inside)) {
+        return;
+    }
+    ui.indent("gear-more", |ui| {
         egui::Grid::new("gear-fine").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
             if has_shaft(spec) && spec.bore > 0.0 {
                 if let BoreShape::D | BoreShape::DoubleD = spec.shaft.shape {

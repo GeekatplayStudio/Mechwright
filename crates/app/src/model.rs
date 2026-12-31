@@ -15,6 +15,7 @@ use gp_kernel::scene::{Clash, Document, Id, Part};
 use gp_kernel::text::FontProvider;
 use gp_kernel::{MeshReport, Solid, TriMesh};
 
+use crate::beside::Beside;
 use crate::render::{Geometry, LineVertex, Vertex};
 
 pub struct Built {
@@ -48,6 +49,7 @@ pub struct ViewColors {
     pub grid: Color32,
     pub grid_major: Color32,
     pub edge: Color32,
+    pub beside: Color32,
     pub selected: Color32,
     pub hover: Color32,
     pub clash: Color32,
@@ -150,6 +152,8 @@ pub struct DrawOptions {
     pub check_clashes: bool,
     /// How far the parts are pulled apart to be looked at, 0 to 1.
     pub apart: f64,
+    /// What stands beside the parts to show how large they are.
+    pub beside: Beside,
     pub colors: ViewColors,
 }
 
@@ -163,6 +167,8 @@ pub struct Scene {
     finder: Finder,
     /// How far each part is drawn from its place, when they are pulled apart.
     apart: HashMap<Id, DVec3>,
+    /// The box of what stands beside the parts.
+    beside: Option<(DVec3, DVec3)>,
     last_key: u64,
     version: u64,
 }
@@ -207,9 +213,9 @@ impl Scene {
         opts.focus.hash(&mut h);
         opts.preview.as_ref().map(|p| p.number).hash(&mut h);
         opts.paint.as_ref().map(|p| p.number).hash(&mut h);
-        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.apart.to_bits()).hash(&mut h);
+        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.apart.to_bits(), opts.beside).hash(&mut h);
         let c = &opts.colors;
-        [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
+        [c.grid, c.grid_major, c.edge, c.beside, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
         let key = h.finish();
         if key == self.last_key && self.version > 0 {
             return;
@@ -245,6 +251,7 @@ impl Scene {
             let color = rgba(opts.colors.selected);
             g.lines.extend(preview.edges.iter().map(|pos| LineVertex { pos: *pos, color }));
         }
+        self.beside = self.stand_beside(doc, opts, &mut g);
         let replaced = |id: Id| opts.preview.as_ref().is_some_and(|p| p.replaced.contains(&id));
         for part in doc.parts.iter().filter(|p| p.visible && !replaced(p.id)) {
             let Some(b) = self.built.get(&part.id) else { continue };
@@ -353,6 +360,34 @@ impl Scene {
     pub fn pose(&self, doc: &Document, part: &Part) -> DMat4 {
         let pose = doc.pose(part);
         self.apart.get(&part.id).map_or(pose, |v| DMat4::from_translation(*v) * pose)
+    }
+
+    /// Where that stands which shows how large the parts are.
+    pub fn beside(&self) -> Option<(DVec3, DVec3)> {
+        self.beside
+    }
+
+    fn stand_beside(&self, doc: &Document, opts: &DrawOptions, g: &mut Geometry) -> Option<(DVec3, DVec3)> {
+        if opts.beside == Beside::Nothing {
+            return None;
+        }
+        // Clear of what a form is about to make as well.
+        let coming = opts.preview.as_ref().and_then(Preview::bounds);
+        let there = match (self.seen(doc, None), coming) {
+            (Some((lo, hi)), Some((a, b))) => Some((lo.min(a), hi.max(b))),
+            (one, other) => one.or(other),
+        };
+        let at = opts.beside.place(there);
+        let mesh = opts.beside.mesh();
+        let (color, edge) = (rgba(opts.colors.beside), rgba(opts.colors.edge));
+        for t in &mesh.tris {
+            let p = t.map(|i| mesh.p(i) + at);
+            let normal = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+            g.tris.extend(p.map(|v| Vertex { pos: f3(v), normal, color }));
+        }
+        g.lines.extend(mesh.feature_edges(28.0).into_iter().flatten().map(|v| LineVertex { pos: f3(DVec3::from_array(v) + at), color: edge }));
+        let half = (opts.beside.size() / 2.0).with_z(0.0);
+        Some((at - half, at + half + DVec3::Z * opts.beside.size().z))
     }
 
     /// How far each part is drawn from its place.
