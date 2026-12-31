@@ -52,7 +52,7 @@ pub struct Thing {
     pub make: Make,
 }
 
-pub const GROUPS: [(&str, &str); 14] = [
+pub const GROUPS: [(&str, &str); 15] = [
     (icon::GEAR, "library-gears"),
     (icon::NUT, "library-fasteners"),
     (icon::CPU, "library-boards"),
@@ -63,6 +63,7 @@ pub const GROUPS: [(&str, &str); 14] = [
     (icon::WAVE_SINE, "library-springs"),
     (icon::ARCHIVE, "library-containers"),
     (icon::COAT_HANGER, "library-holders"),
+    (icon::WIND, "library-hoses"),
     (icon::WALL, "library-grids"),
     (icon::TOOLBOX, "library-components"),
     (icon::BRIDGE, "library-structure"),
@@ -76,7 +77,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 97] = [
+pub const THINGS: [Thing; 101] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -143,6 +144,10 @@ pub const THINGS: [Thing; 97] = [
     thing("library-holders", "add-display-housing", icon::MONITOR, Make::Form("add_holder")),
     thing("library-holders", "add-spool", icon::YARN, Make::Form("add_holder")),
     thing("library-holders", "add-light-channel", icon::LIGHTBULB, Make::Form("add_light_channel")),
+    thing("library-hoses", "add-nozzle", icon::FUNNEL, Make::Form("add_nozzle")),
+    thing("library-hoses", "add-hose-branch", icon::GIT_FORK, Make::Form("add_hose_branch")),
+    thing("library-hoses", "add-hose-coupling", icon::CIRCLE_HALF, Make::Form("add_hose_coupling")),
+    thing("library-hoses", "add-hose-test", icon::CIRCLES_FOUR, Make::Form("add_hose_test")),
     thing("library-grids", "add-opengrid-board", icon::WALL, Make::Form("add_grid_board")),
     thing("library-grids", "add-opengrid-snap", icon::LEGO, Make::Form("add_grid_snap")),
     thing("library-grids", "add-gridfinity-plate", icon::TABLE, Make::Form("add_grid_board")),

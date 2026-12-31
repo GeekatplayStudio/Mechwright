@@ -48,6 +48,16 @@ pub fn short(v: f64) -> String {
     if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
 }
 
+/// The table of what has to be bought.
+fn shopping(a: &mut Answer, v: &Value) {
+    let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
+        .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
+        .collect();
+    if !buy.is_empty() {
+        a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
+    }
+}
+
 /// The answer of a command, in the user's language.
 pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
     let mut a = Answer::default();
@@ -99,12 +109,32 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             if v["latch_stretch_percent"].is_number() {
                 a.rows.push(vec![tr("answer-latch"), format!("{} %", short(n(v, "latch_stretch_percent")))]);
             }
-            let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
-                .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
-                .collect();
-            if !buy.is_empty() {
-                a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
+            shopping(&mut a, v);
+        }
+        "add_nozzle" | "add_hose_branch" => {
+            let part = n(v, "mouth_percent_of_hose");
+            a.rows = vec![
+                vec![tr("answer-hose-way"), format!("{} mm²", short(n(v, "hose_area_mm2")))],
+                vec![tr(if tool == "add_nozzle" { "form-nozzle-mouth" } else { "answer-hose-both" }), format!("{} mm² · {part} %", short(n(v, "mouth_area_mm2")))],
+            ];
+            if part < 97.0 {
+                a.judge(if part < 40.0 { Tone::Warn } else { Tone::Plain }, tr("answer-hose-narrow"));
+            } else {
+                a.judge(Tone::Good, tr("answer-hose-free"));
             }
+            if v["needs_supports"] == true {
+                a.judge(Tone::Warn, tr("answer-hose-supports"));
+            }
+        }
+        "add_hose_coupling" => {
+            a.rows = vec![vec![tr("answer-hose-narrowest"), format!("{} mm²", short(n(v, "narrowest_area_mm2")))]];
+            a.note = tr("answer-hose-poles");
+            shopping(&mut a, v);
+        }
+        "add_hose_test" => {
+            a.head = vec![tr("answer-notches"), tr("answer-each-side")];
+            a.rows = v["rings"].as_array().into_iter().flatten().map(|r| vec![n(r, "notches").to_string(), format!("{} mm", short(n(r, "clearance")))]).collect();
+            a.note = tr("answer-hose-test");
         }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.
