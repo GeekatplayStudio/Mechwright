@@ -268,6 +268,8 @@ const RACK: &[Field] = &[
     COLOR,
 ];
 
+const JOINS: Ctl = Ctl::Choice(&[("pins", "join-pins"), ("pegs", "join-pegs"), ("clips", "join-clips"), ("dovetail", "join-dovetail"), ("magnets", "join-magnets"), ("none", "join-none")]);
+
 pub const SPECS: &[Spec] = &[
     spec("add-planetary", "add_planetary_gears", Does::Adds, "do-add-gears", &[
         f("module", "gear-module", Ctl::Mm(0.5, 20.0)),
@@ -424,6 +426,20 @@ pub const SPECS: &[Spec] = &[
         f("normal", "form-across", Ctl::Axis),
         f("offset", "form-cut-at", Ctl::Mm(-5000.0, 5000.0)),
     ], fine),
+    spec("modify-split", "split_model", Does::Changes, "do-split", &[
+        f("part", "form-part", Ctl::Part),
+        f("printer", "form-printer-room", Ctl::Point),
+        f("join", "form-join", JOINS),
+        f("size", "form-join-size", Ctl::Mm(2.5, 60.0)).when("join", &["pins", "pegs", "clips", "dovetail", "magnets"]).auto(),
+        f("magnet_height", "form-magnet-high", Ctl::Mm(1.0, 10.0)).when("join", &["magnets"]),
+        f("clearance", "form-join-gap", Ctl::Gap(0.0, 0.6)).when("join", &["pins", "pegs", "clips", "dovetail", "magnets"]),
+        f("count", "form-join-count", Ctl::Count(0, 12)).when("join", &["pins", "pegs", "clips", "dovetail", "magnets"]).more(),
+        f("pieces_x", "form-pieces-x", Ctl::Count(0, 100)).more(),
+        f("pieces_y", "form-pieces-y", Ctl::Count(0, 100)).more(),
+        f("pieces_z", "form-pieces-z", Ctl::Count(0, 100)).more(),
+        f("numbers", "form-piece-numbers", Ctl::Flag).more(),
+        f("assembled", "form-pieces-stay", Ctl::Flag).more(),
+    ], splits),
     spec("modify-cut-clearance", "cut_with_clearance", Does::Changes, "do-cut-pocket", &[
         f("body", "form-into", Ctl::Part),
         f("tools", "form-shapes", Ctl::Parts),
@@ -737,6 +753,13 @@ pub const SPECS: &[Spec] = &[
         COLOR,
     ], |_, v| springy("add_living_hinge", v)),
     spec("add-fit-test", "add_fit_test", Does::Adds, "do-add-fit-test", &[COLOR], fine),
+    spec("add-join-test", "add_join_test", Does::Adds, "do-add-fit-test", &[
+        f("join", "form-join", Ctl::Choice(&[("pins", "join-pins"), ("pegs", "join-pegs"), ("clips", "join-clips"), ("dovetail", "join-dovetail"), ("magnets", "join-magnets")])),
+        f("size", "form-join-size", Ctl::Mm(2.5, 60.0)).auto(),
+        f("magnet_height", "form-magnet-high", Ctl::Mm(1.0, 10.0)).when("join", &["magnets"]),
+        f("clearance", "form-join-gap", Ctl::Gap(0.0, 0.6)),
+        COLOR,
+    ], splits),
     spec("add-bend-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, fine),
     spec("add-break-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, breaks),
     spec("add-slide-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, fine),
@@ -1144,6 +1167,8 @@ pub fn usual(key: &str) -> Value {
         "add-gridfinity-bin" => json!({"columns": 2, "rows": 1, "units": 6, "across": 2, "along": 1, "label": true, "scoop": false, "lip": true, "magnets": false, "wall": 1.2}),
         "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360}),
         "modify-snap" => json!({"side": "top", "gap": 0, "center": true}),
+        "modify-split" => json!({"printer": [220, 220, 220], "join": "pins", "magnet_height": 3, "clearance": 0.1, "fit": "snug", "count": 0, "pieces_x": 0, "pieces_y": 0, "pieces_z": 0, "numbers": true, "assembled": false}),
+        "add-join-test" => json!({"join": "pins", "magnet_height": 3, "clearance": 0.1, "fit": "snug"}),
         "modify-cut-plane" => json!({"normal": [0, 0, 1], "offset": 10}),
         "modify-cut-clearance" => json!({"clearance": 0.2, "fit": "slide", "keep_tools": true}),
         "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "fit": "snug", "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
@@ -1264,6 +1289,22 @@ fn bow(_: &Document, v: &Values) -> Wrong {
 fn flange(_: &Document, v: &Values) -> Wrong {
     let head = screw_of(v)?.socket_head_diameter + 1.0;
     at_least(v, "height", "form-at-least", num(v, "thickness") + 5.0).or_else(|| at_least(v, "flange", "form-at-least", (num(v, "hub") + 2.0 * head + 2.0).ceil()))
+}
+
+/// Each joint comes in its own sizes.
+fn splits(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::splitting::{Join, LEAST_ROOM};
+    if v.get("printer").and_then(Value::as_array).is_some_and(|p| p.iter().any(|n| n.as_f64().is_none_or(|n| n < LEAST_ROOM))) {
+        return say("printer", "form-at-least", LEAST_ROOM);
+    }
+    let join = Join::parse(v.get("join")?.as_str()?).ok()?;
+    let (least, most) = join.range();
+    match num(v, "size") {
+        _ if join == Join::None || !v.get("size").is_some_and(Value::is_number) => None,
+        n if n < least => say("size", "form-at-least", least),
+        n if n > most => say("size", "err-case-most", most),
+        _ => None,
+    }
 }
 
 /// Everything on a case needs its room; the kernel knows how much.
@@ -1389,6 +1430,9 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("does not reach the follower", &["direction"], "err-no-reach"),
     ("along the cam's shaft", &["direction"], "err-along-shaft"),
     ("plane does not pass", &["offset"], "err-plane"),
+    ("fits the printer as it is", &["printer"], "err-fits-already"),
+    ("pieces, more than", &["printer"], "err-many-pieces"),
+    ("more than 200 pieces", &["printer"], "err-many-pieces"),
     ("needs a hinge", &["cam"], "err-choose-part"),
     ("cannot read", &["path"], "err-read-file"),
     ("Edge.Cuts", &["path"], "err-board-outline"),

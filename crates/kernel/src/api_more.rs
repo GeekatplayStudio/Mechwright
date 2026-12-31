@@ -283,7 +283,7 @@ impl Session {
     }
 
     /// The parts as they are drawn: meshes in world position with colours.
-    fn drawn(&self, explode_by: f64) -> Vec<(TriMesh, [u8; 3])> {
+    pub(super) fn drawn(&self, explode_by: f64) -> Vec<(TriMesh, [u8; 3])> {
         let mut out: Vec<(TriMesh, [u8; 3])> = self.doc.parts.iter().filter(|p| p.visible).filter_map(|p| Some((self.solid(p).ok()?.transformed(&self.doc.pose(p)).mesh(), p.color))).collect();
         explode(&mut out, explode_by);
         out

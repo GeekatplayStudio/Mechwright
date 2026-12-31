@@ -1524,6 +1524,33 @@ impl App {
         }
     }
 
+    /// A page that shows how what is selected, or everything, goes together.
+    pub fn assembly_sheet(&mut self) {
+        let stem = self.stem();
+        let Some(path) = rfd::FileDialog::new().add_filter("HTML", &["html"]).set_file_name(format!("{stem}.html")).save_file() else {
+            return;
+        };
+        let mut args = serde_json::json!({ "path": path, "language": if crate::i18n::language() == "ru" { "ru" } else { "en" } });
+        if !self.selection.is_empty() {
+            args["ids"] = serde_json::json!(self.selection);
+        }
+        if self.api("assembly_sheet", args).is_some() {
+            self.toast(trf("toast-sheet-done", &[&path.display()]), ToastKind::Good);
+            let _ = open_with_system(&path);
+        }
+    }
+
+    /// Pieces that are laid out to print go together, and the other way.
+    pub fn put_together(&mut self) {
+        // One piece stands for all of its group.
+        let groups: Vec<_> = self.doc.parts.iter().filter(|p| self.selection.contains(&p.id)).filter_map(|p| p.group).collect();
+        let ids: Vec<Id> = self.doc.parts.iter().filter(|p| p.home.is_some() && (self.selection.contains(&p.id) || p.group.is_some_and(|g| groups.contains(&g)))).map(|p| p.id).collect();
+        let args = if ids.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "ids": ids }) };
+        if let Some(v) = self.run_command("put_together", args) {
+            self.toast(tr(if v["together"] == true { "toast-together" } else { "toast-laid-out" }), ToastKind::Good);
+        }
+    }
+
     /// Write everything that is printed for a slicer and open it there. The
     /// file is a copy for the slicer only, so nobody is asked where to keep it.
     pub fn open_in_slicer(&mut self, index: usize) {

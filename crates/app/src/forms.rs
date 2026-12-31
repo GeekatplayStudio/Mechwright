@@ -279,6 +279,7 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             None
         }
         "modify-cut-plane" => bounds("part").map(|(lo, hi)| ("offset", json!(round((lo + hi) / 2.0)[2]))),
+        "modify-split" => Some(("printer", json!(app.settings.print.size))),
         "print-stack" => Some(("nozzle", json!(app.settings.print.conditions().nozzle))),
         "print-parts" => {
             v.insert("prices".into(), json!(app.settings.prices));
@@ -863,6 +864,7 @@ fn help(key: &str) -> &'static str {
         "print-stack" => return "tolerance-stack",
         "print-run" | "joint-spring" => return "does-it-run",
         "add-fit-test" => return "the-fit-test-piece",
+        "add-join-test" => return "splitting-a-big-part",
         "print-compare" => return "test-prints",
         _ => {}
     }
@@ -889,6 +891,7 @@ fn help(key: &str) -> &'static str {
         Some("library-holders") => "hooks-and-holders",
         Some("library-grids") => "storage-grids",
         Some("library-tests") => "test-prints",
+        _ if key == "modify-split" => "splitting-a-big-part",
         _ if key == "modify-cut-seat" => "seats-for-components",
         _ if ["add-snap-hook", "add-snap-clip", "add-living-hinge"].contains(&key) => "snap-fits-and-living-hinges",
         Some("library-springs") if key != "add-path-bar" => "springs",
@@ -1544,6 +1547,7 @@ fn first_value(name: &str, v: &Values) -> f64 {
     let n = |name: &str| crate::forms_table::num(v, name);
     let first = match name {
         "height" => 10.0,
+        "size" => 8.0,
         "most" | "wind" => 90.0,
         "wheel_diameter" => 50.0,
         "friction" => gp_kernel::trials::USUAL_FRICTION,
@@ -1698,6 +1702,10 @@ mod tests {
             open(&mut app, key);
             if key == "joint-curve" {
                 set(&mut app, "between", "through");
+            }
+            if key == "modify-split" {
+                // It has room for it whole.
+                set(&mut app, "pieces_x", "2");
             }
             if key == "joint-link" {
                 // They are linked one to one already.
@@ -1956,6 +1964,37 @@ mod tests {
     }
 
     #[test]
+    fn a_long_part_is_split_for_the_printer() {
+        let (mut app, _) = app("split");
+        app.doc.parts.clear();
+        app.doc.joints.clear();
+        app.doc.links.clear();
+        app.settings.print.size = [200.0, 200.0, 200.0];
+        let id = app.run_command("add_box", json!({"width": 400, "depth": 50, "height": 40})).unwrap()["id"].as_u64().unwrap();
+        app.selection = vec![id];
+        open(&mut app, "modify-split");
+        let printer = |app: &App| match &app.form.as_ref().unwrap().body {
+            Body::Fields(_, v) => v["printer"].clone(),
+            _ => panic!(),
+        };
+        assert_eq!(printer(&app), json!([200.0, 200.0, 200.0]));
+        for (name, value, field) in [("join", "clips", ""), ("size", "4", "size"), ("size", "9", ""), ("join", "none", ""), ("join", "magnets", ""), ("size", "30", "size"), ("size", "6", "")] {
+            set(&mut app, name, value);
+            let wrong = app.form.as_ref().unwrap().wrong(&app);
+            assert_eq!(wrong.as_ref().map_or("", |w| w.0), field, "{name} = {value}: {wrong:?}");
+        }
+        settle(&mut app);
+        let Body::Fields(spec, v) = &app.form.as_ref().unwrap().body else { panic!() };
+        let said = crate::forms_answers::answer(spec.tool, v, app.form.as_ref().unwrap().answer(&app).unwrap());
+        assert_eq!(said.lines[0].1, "Pieces: 3");
+        assert_eq!(said.more.unwrap().2[0][..2], ["Disc magnet", "Ø6 × 3 mm"]);
+        apply(&mut app);
+        assert_eq!(app.doc.parts.len(), 3);
+        app.put_together();
+        assert!(app.doc.parts.iter().all(|p| p.home.is_some_and(|h| h.together)), "{:?}", app.doc.parts.iter().map(|p| p.home).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn a_case_says_what_it_needs() {
         let (mut app, _) = app("case");
         open(&mut app, "add-case");
@@ -2067,7 +2106,7 @@ mod tests {
                                 continue;
                             }
                             let Some(number) = numbers.first() else { break };
-                            if name == "size" {
+                            if field.ctl == Ctl::Thread {
                                 v.insert("size".into(), json!("M3"));
                                 continue;
                             }

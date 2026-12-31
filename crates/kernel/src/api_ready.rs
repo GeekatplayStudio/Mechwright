@@ -260,7 +260,7 @@ impl Session {
         if let Some(size) = arg::<[f64; 3]>(args, "printer")? {
             let (s, p) = (hi - lo, glam::DVec3::from_array(size) + 0.01);
             if s.z > p.z || !(s.x <= p.x && s.y <= p.y || s.y <= p.x && s.x <= p.y) {
-                list.add(Level::Stops, s.max_element(), "size", ids.clone(), format!("It is {} × {} × {} mm, more than the printer can build", round(s.x), round(s.y), round(s.z)), Value::Null, "Lay the parts out for several plates, or cut the largest (cut_plane, add_split_pins).");
+                list.add(Level::Stops, s.max_element(), "size", ids.clone(), format!("It is {} × {} × {} mm, more than the printer can build", round(s.x), round(s.y), round(s.z)), Value::Null, "Lay the parts out for several plates, or cut the largest (split_model).");
             } else {
                 passed.push("size");
             }

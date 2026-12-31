@@ -48,6 +48,16 @@ pub fn short(v: f64) -> String {
     if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
 }
 
+/// What is bought for it: magnets and rods.
+fn buying(a: &mut Answer, v: &Value) {
+    let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
+        .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
+        .collect();
+    if !buy.is_empty() {
+        a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
+    }
+}
+
 /// The answer of a command, in the user's language.
 pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
     let mut a = Answer::default();
@@ -93,18 +103,30 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("answer-gearbox-note");
         }
+        "split_model" => {
+            let many = |name: &str| v[name].as_array().map_or(0, Vec::len);
+            a.say(trf("answer-pieces", &[&many("pieces")]));
+            a.rows = v["joints"].as_array().into_iter().flatten().map(|j| vec![tr(&format!("join-{}", j["kind"].as_str().unwrap_or("none"))), format!("{} mm", short(n(j, "size_mm"))), n(j, "count").to_string()]).collect();
+            if !a.rows.is_empty() {
+                a.head = vec![tr("answer-joint"), tr("label-size"), tr("answer-how-many")];
+            }
+            if v["small_pins_instead"] == true {
+                a.judge(Tone::Warn, tr("answer-small-pins"));
+            }
+            if many("bare") > 0 {
+                let pairs = v["bare"].as_array().into_iter().flatten().map(|b| format!("{}–{}", b[0], b[1])).collect::<Vec<_>>().join(", ");
+                a.judge(Tone::Warn, trf("answer-bare", &[&pairs]));
+            }
+            buying(&mut a, v);
+        }
+        "add_join_test" => buying(&mut a, v),
         "add_case" => {
             let sizes = |name: &str| v[name].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect::<Vec<_>>().join(" × ");
             a.rows = vec![vec![tr("answer-room"), format!("{} mm", sizes("inside_mm"))], vec![tr("answer-outside"), format!("{} mm", sizes("overall_mm"))]];
             if v["latch_stretch_percent"].is_number() {
                 a.rows.push(vec![tr("answer-latch"), format!("{} %", short(n(v, "latch_stretch_percent")))]);
             }
-            let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
-                .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
-                .collect();
-            if !buy.is_empty() {
-                a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
-            }
+            buying(&mut a, v);
         }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.

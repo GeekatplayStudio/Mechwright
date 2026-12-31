@@ -31,6 +31,13 @@ pub struct Piece {
     pub parent: Option<usize>,
 }
 
+impl Piece {
+    /// A piece that does not move.
+    pub(crate) fn still(name: &str, solid: Solid) -> Piece {
+        piece(name, solid)
+    }
+}
+
 fn piece(name: &str, solid: Solid) -> Piece {
     Piece { name: name.to_string(), solid, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None, curve: Vec::new(), parent: None }
 }

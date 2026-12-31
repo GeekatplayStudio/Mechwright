@@ -2,6 +2,8 @@
 //! software renderer and a PNG writer, so that a script or an assistant
 //! can look at what it has built.
 
+use std::io::Write as _;
+
 use glam::DVec3;
 
 use crate::mesh::TriMesh;
@@ -43,50 +45,76 @@ impl View {
 
 const BACKGROUND: [u8; 3] = [34, 36, 41];
 
+/// How the model lies in the picture: twice its size, for smooth edges.
+struct Fit {
+    right: DVec3,
+    up: DVec3,
+    to_eye: DVec3,
+    middle: [f64; 2],
+    scale: f64,
+    size: [f64; 2],
+}
+
+impl Fit {
+    /// `None` when there is nothing to see.
+    fn new(parts: &[(TriMesh, [u8; 3])], view: &View) -> Option<Fit> {
+        let size = [view.width, view.height].map(|v| f64::from(v.clamp(16, 2048) * 2));
+        let (az, el) = (view.azimuth_deg.to_radians(), view.elevation_deg.clamp(-90.0, 90.0).to_radians());
+        let to_eye = DVec3::new(el.cos() * az.cos(), el.cos() * az.sin(), el.sin());
+        let mut right = DVec3::Z.cross(to_eye);
+        if right.length() < 1e-6 {
+            // Looking straight down or up: keep the named top view's X to the right.
+            right = DVec3::new(-az.sin(), az.cos(), 0.0);
+        }
+        let right = right.normalize();
+        let up = to_eye.cross(right).normalize();
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for (mesh, _) in parts {
+            for p in &mesh.positions {
+                let p = DVec3::from_array(*p);
+                let s = [p.dot(right), p.dot(up)];
+                for k in 0..2 {
+                    lo[k] = lo[k].min(s[k]);
+                    hi[k] = hi[k].max(s[k]);
+                }
+            }
+        }
+        let span = [(hi[0] - lo[0]).max(1e-6), (hi[1] - lo[1]).max(1e-6)];
+        let scale = (size[0] * 0.9 / span[0]).min(size[1] * 0.9 / span[1]) * view.zoom.clamp(0.05, 50.0);
+        lo[0].is_finite().then(|| Fit { right, up, to_eye, middle: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0], scale, size })
+    }
+
+    fn screen(&self, p: DVec3) -> [f64; 3] {
+        [
+            self.size[0] / 2.0 + (p.dot(self.right) - self.middle[0]) * self.scale,
+            self.size[1] / 2.0 - (p.dot(self.up) - self.middle[1]) * self.scale,
+            p.dot(self.to_eye),
+        ]
+    }
+}
+
 /// Draw the meshes, each in its colour, as `width * height * 3` bytes of
 /// RGB, top row first. Parallel projection, so sizes can be compared.
 pub fn render(parts: &[(TriMesh, [u8; 3])], view: &View) -> Vec<u8> {
+    render_marked(parts, view, BACKGROUND).0
+}
+
+/// The same on another background, such as white for paper, and for every
+/// mesh a point in the picture where it can be seen, near the middle of what
+/// is seen of it. `None` for a mesh that is hidden.
+pub fn render_marked(parts: &[(TriMesh, [u8; 3])], view: &View, background: [u8; 3]) -> (Vec<u8>, Vec<Option<[u32; 2]>>) {
     let w = view.width.clamp(16, 2048) as usize;
     let h = view.height.clamp(16, 2048) as usize;
     // Drawn at twice the size and averaged down, for smooth edges.
     let (sw, sh) = (w * 2, h * 2);
-    let (az, el) = (view.azimuth_deg.to_radians(), view.elevation_deg.clamp(-90.0, 90.0).to_radians());
-    let to_eye = DVec3::new(el.cos() * az.cos(), el.cos() * az.sin(), el.sin());
-    let mut right = DVec3::Z.cross(to_eye);
-    if right.length() < 1e-6 {
-        // Looking straight down or up: keep the named top view's X to the right.
-        right = DVec3::new(-az.sin(), az.cos(), 0.0);
-    }
-    let right = right.normalize();
-    let up = to_eye.cross(right).normalize();
-    let light = (to_eye * 0.55 + up * 0.6 + right * 0.35).normalize();
-
-    // Fit everything into the picture.
-    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for (mesh, _) in parts {
-        for p in &mesh.positions {
-            let p = DVec3::from_array(*p);
-            let s = [p.dot(right), p.dot(up)];
-            for k in 0..2 {
-                lo[k] = lo[k].min(s[k]);
-                hi[k] = hi[k].max(s[k]);
-            }
-        }
-    }
-    let mut colour = vec![BACKGROUND; sw * sh];
-    if lo[0].is_finite() {
-        let span = [(hi[0] - lo[0]).max(1e-6), (hi[1] - lo[1]).max(1e-6)];
-        let scale = (sw as f64 * 0.9 / span[0]).min(sh as f64 * 0.9 / span[1]) * view.zoom.clamp(0.05, 50.0);
-        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-        let screen = |p: DVec3| -> [f64; 3] {
-            [
-                sw as f64 / 2.0 + (p.dot(right) - mid[0]) * scale,
-                sh as f64 / 2.0 - (p.dot(up) - mid[1]) * scale,
-                p.dot(to_eye),
-            ]
-        };
+    let mut colour = vec![background; sw * sh];
+    let mut owner = vec![usize::MAX; sw * sh];
+    if let Some(fit) = Fit::new(parts, view) {
+        let to_eye = fit.to_eye;
+        let light = (to_eye * 0.55 + fit.up * 0.6 + fit.right * 0.35).normalize();
+        let screen = |p: DVec3| fit.screen(p);
         let mut depth = vec![f64::NEG_INFINITY; sw * sh];
-        for (mesh, rgb) in parts {
+        for (part, (mesh, rgb)) in parts.iter().enumerate() {
             for t in &mesh.tris {
                 let get = |i: u32| mesh.positions.get(i as usize).map(|p| DVec3::from_array(*p));
                 let (Some(a), Some(b), Some(c)) = (get(t[0]), get(t[1]), get(t[2])) else { continue };
@@ -119,6 +147,7 @@ pub fn render(parts: &[(TriMesh, [u8; 3])], view: &View) -> Vec<u8> {
                         if z > depth[i] {
                             depth[i] = z;
                             colour[i] = paint;
+                            owner[i] = part;
                         }
                     }
                 }
@@ -134,7 +163,26 @@ pub fn render(parts: &[(TriMesh, [u8; 3])], view: &View) -> Vec<u8> {
             }
         }
     }
-    out
+    (out, seen(&owner, sw, parts.len()))
+}
+
+/// For each part the pixel of its own that is nearest to the middle of them.
+fn seen(owner: &[usize], width: usize, parts: usize) -> Vec<Option<[u32; 2]>> {
+    let mut sums = vec![[0.0; 3]; parts];
+    let mine = || owner.iter().enumerate().filter(|(_, o)| **o < parts).map(|(i, o)| (*o, [(i % width) as f64, (i / width) as f64]));
+    for (o, at) in mine() {
+        sums[o] = [sums[o][0] + at[0], sums[o][1] + at[1], sums[o][2] + 1.0];
+    }
+    let mut best = vec![(f64::INFINITY, [0; 2]); parts];
+    for (o, at) in mine() {
+        let [x, y, n] = sums[o];
+        let away = (at[0] - x / n).hypot(at[1] - y / n);
+        if away < best[o].0 {
+            best[o] = (away, [at[0] as u32 / 2, at[1] as u32 / 2]);
+        }
+    }
+    // A few pixels in a corner are not worth a number.
+    best.iter().zip(&sums).map(|(b, s)| (s[2] >= 40.0).then_some(b.1)).collect()
 }
 
 pub(crate) fn crc32(bytes: &[u8]) -> u32 {
@@ -156,9 +204,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc32(&body).to_be_bytes());
 }
 
-/// A PNG file from RGB bytes. The pixels are run-length packed only, so
-/// files are larger than an image program would write, but any reader
-/// opens them.
+/// A PNG file from RGB bytes. Any reader opens it.
 pub fn png(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
     let (w, h) = (width as usize, height as usize);
     // Each row starts with a byte saying how it is filtered: 0, not at all.
@@ -167,25 +213,10 @@ pub fn png(rgb: &[u8], width: u32, height: u32) -> Vec<u8> {
         raw.push(0);
         raw.extend_from_slice(row);
     }
-    // A zlib stream of stored blocks: no compression, but always valid.
-    let mut z = vec![0x78, 0x01];
-    let mut blocks = raw.chunks(65_535).peekable();
-    if blocks.peek().is_none() {
-        z.extend_from_slice(&[1, 0, 0, 0xFF, 0xFF]);
-    }
-    while let Some(block) = blocks.next() {
-        z.push(u8::from(blocks.peek().is_none()));
-        let len = block.len() as u16;
-        z.extend_from_slice(&len.to_le_bytes());
-        z.extend_from_slice(&(!len).to_le_bytes());
-        z.extend_from_slice(block);
-    }
-    let (mut a, mut b) = (1u32, 0u32);
-    for byte in &raw {
-        a = (a + u32::from(*byte)) % 65_521;
-        b = (b + a) % 65_521;
-    }
-    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut packer = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    // Writing into memory cannot fail.
+    let _ = packer.write_all(&raw);
+    let z = packer.finish().unwrap_or_default();
 
     let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     let mut header = Vec::new();

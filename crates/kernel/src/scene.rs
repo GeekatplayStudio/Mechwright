@@ -50,6 +50,18 @@ pub struct Part {
     /// Scaled, tilted, twisted or bent after its shape is made.
     #[serde(default, skip_serializing_if = "crate::form::Form::is_plain")]
     pub form: crate::form::Form,
+    /// Its other place: where it goes when the pieces are put together,
+    /// or where it lies to be printed while they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<Home>,
+}
+
+/// The other place of a piece that is laid out to print.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Home {
+    pub place: Transform,
+    /// The piece stands put together now, and `place` is where it prints.
+    pub together: bool,
 }
 
 /// Parts that belong together in the parts list: a gear set, a case and
@@ -323,6 +335,7 @@ impl Document {
             fits: Vec::new(),
             made: None,
             form: crate::form::Form::default(),
+            home: None,
         });
         id
     }

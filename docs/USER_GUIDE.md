@@ -362,6 +362,8 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Copy in a circle | Copies around an axis: legs, spokes, bolt circles |
 | Snap together | Puts the first selected part on top of, under or beside the second |
 | Cut by a plane | Cuts one part in two, to print it in pieces |
+| Split for the printer | Splits a part that is too large into pieces that fit, with joints between them. See [Splitting a big part](#splitting-a-big-part). |
+| Put together, or lay out | Moves the pieces of a split part between where they belong and where they print |
 | Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
 | Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
 | Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
@@ -391,6 +393,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Will it add up | Whether sizes in a row always leave a gap. See [Tolerance stack](#tolerance-stack). |
 | Gap between two parts | The smallest distance between the two selected parts |
 | Open in slicer | Every slicer found on this computer |
+| Assembly sheet | A page to print that shows [how the pieces go together](#the-assembly-sheet) |
 | Drawing sheet, Record turntable | See [Pictures, drawings and imports](#pictures-drawings-and-imports) |
 
 ### Plugins and Help
@@ -1533,7 +1536,7 @@ The panel then shows the estimated weight and time, the button that opens your s
 | Check | What it looks for | What you can do |
 |---|---|---|
 | Every part is watertight | Parts that are not closed solids | Leave the part out, or let the slicer mend it |
-| Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or cut in two |
+| Fits on the plate | Parts larger than the printer, or over the edge of the plate | Move to the middle, lay out side by side, or [split it](#splitting-a-big-part) |
 | Nothing collides when it moves | Parts that run into each other anywhere on the way of a joint, with everything linked to it moving along | Go to that position and look, or say that they are meant to touch |
 | Moving parts have room | Parts on a joint that touch, and any two parts so close that they would fuse | Move them apart, or let them join |
 | Nothing starts in mid-air | Places that would begin printing with nothing under them | Put the part on the plate, or print with supports |
@@ -1734,6 +1737,47 @@ To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) i
 Print → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
 
 A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
+
+### Splitting a big part
+
+![A large arch split into four pieces with loose pins, laid out to print](images/manual/split.png)
+
+A part that is larger than your printer is printed in pieces and joined afterwards. Select it and choose Modify → **Split for the printer…**. The button **Split it** in [Ready to print](#the-print-panel) opens the same form.
+
+1. **Room of the printer** is filled in from your printer.
+2. Choose what goes **across the cut**.
+3. The view shows the pieces as they will be printed. Press **Split**. If they do not all fit on the plate at once, print them one after the other.
+
+![The form, and the pieces it will make](images/manual/split-form.png)
+
+| Across the cut | How it holds | Good for |
+|---|---|---|
+| Loose pins | Printed pins in holes on both sides. They line the pieces up; glue holds them. | Almost everything |
+| Fixed pegs | Pegs that are part of the lower piece. Level cuts only. | Tall things |
+| Snap clips | Loose clips that snap into both sides. They hold without glue, and do not come out again easily. | Thick parts |
+| Dovetail | A tongue that slides in from above. Upright cuts only. | Long, flat things |
+| Magnets | Disc magnets you buy. Glue them in, and check which side attracts first. | What comes apart often |
+| Nothing | Flat faces, for glue | Small faces |
+
+Each cut is moved to where there is material for the joints. Where a wall is too thin for the joint you chose, that place gets small pins, and the form says so. It also names the pieces between which nothing fits, and what you have to buy.
+
+Every piece has a **number** engraved on a face that is hidden later. If a face has no room for it, the piece stays without one; its name in the Parts panel has the number too.
+
+Under **More** you choose how many pieces and joints there are, and can leave the pieces in place in the design. A split part becomes plain pieces without sizes to type, and one Undo brings it back.
+
+**Try the joint first.** Library → Test pieces → **Joint test** makes two small blocks with the same joint. Print them, and change the **gap at the joint** if they go together too tightly or too loosely.
+
+#### Put together, or lay out
+
+The pieces know two places: where they lie to be printed, and where they belong. Modify → **Put together, or lay out** changes between the two. With one piece selected it moves all of its group, with nothing selected every split part. Pieces of a part that is on a joint stay where they are, and move with it.
+
+#### The assembly sheet
+
+![A page with the arch pulled apart, its pieces numbered, and a list](images/manual/sheet.png)
+
+Print → **Assembly sheet…** writes a page with a picture of the parts pulled apart, a number on each, and a list with how many there are and how large. Bought parts have a list of their own. It shows what is selected, or everything, in the language of the window, and opens in your browser, where you can print it. Pieces that are laid out are shown where they belong. It works for any design, not only for split parts.
+
+For assistants and build scripts the commands are `split_model`, `put_together`, `assembly_sheet` and `add_join_test`.
 
 ### Several projects
 

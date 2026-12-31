@@ -131,6 +131,10 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_grid_snap`](#add_grid_snap) | yes | Add snaps for an openGrid board, full or lite |
 | [`add_grid_bin`](#add_grid_bin) | yes | Add a Gridfinity bin that stands in a 42 mm base plate and on other bins |
 | [`list_examples`](#list_examples) | no | Search real designs that have been printed and work: clocks, watches, cars, engines, robots, gearboxes, tools, locks, instruments and storage systems |
+| [`split_model`](#split_model) | yes | Split a part that is too large for the printer into pieces that fit, with something across every cut that brings them together |
+| [`add_join_test`](#add_join_test) | yes | Two small blocks with one joint between them, the same as split_model makes, to try its fit before a big print |
+| [`put_together`](#put_together) | yes | Move pieces that know both places between the two: put together, or laid out to print |
+| [`assembly_sheet`](#assembly_sheet) | no | Write a page that shows how the parts go together: a picture with the parts pulled apart and numbered, and a list with how many of each, their sizes and what to buy |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
 | [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
@@ -1875,6 +1879,62 @@ Search real designs that have been printed and work: clocks, watches, cars, engi
 | `category` | string |  | Only this category, as given in the answer. |
 | `proof` | string |  | others: printed by somebody else than its maker. maker: the maker shows a working print. Default: both. |
 | `search` | string |  | Words to look for: clock, planetary, vise. |
+
+## `split_model`
+
+Split a part that is too large for the printer into pieces that fit, with something across every cut that brings them together. The cuts are flat, and each is moved to where there is material for the joints. Every piece gets a number on a face that is hidden later. The part becomes piece 1; pieces and loose pins are new parts in one group. They are laid out to print, or stay in place with `assembled`; put_together changes between the two. Returns the pieces, what joins them, what to buy, and `bare`: pairs that nothing joins.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true: the pieces stay where they are. false (default): laid out as they print. |
+| `clearance` | number |  | Space around what goes into the other piece, mm per side. Default 0.1. |
+| `count` | integer |  | Joints on each face; 0 chooses by its size. Default 0. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `join` | string |  | What goes across the cuts: pins (default; loose, printed, in holes on both sides), pegs (stand on the lower piece of level cuts; pins in the others), clips (loose, they snap into both sides), dovetail (tongues that slide in from above; pins in level cuts), magnets (bought discs) or none. Where a wall is too thin for it, small pins are used. |
+| `magnet_height` | number |  | Thickness of the disc magnets, mm. Default 3. |
+| `numbers` | boolean |  | Number the pieces. Default true. |
+| `part` | id | yes | The part to split. |
+| `pieces_x` | integer |  | How many pieces along x; 0 (default) for as many as the printer needs. |
+| `pieces_y` | integer |  | The same along y. |
+| `pieces_z` | integer |  | The same along z. |
+| `printer` | [number, …] |  | Room of the printer, [x, y, z] in mm. 3 mm at the edges are kept free. Default [220, 220, 220]. |
+| `size` | number |  | Diameter of a pin, peg or magnet, width of a clip or tongue, mm. 0 (default) takes the largest that suits; 6 for magnets. |
+
+## `add_join_test`
+
+Two small blocks with one joint between them, the same as split_model makes, to try its fit before a big print.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space around what goes into the other piece, mm per side. Default 0.1. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `join` | string |  | What goes across the cuts: pins (default; loose, printed, in holes on both sides), pegs (stand on the lower piece of level cuts; pins in the others), clips (loose, they snap into both sides), dovetail (tongues that slide in from above; pins in level cuts), magnets (bought discs) or none. Where a wall is too thin for it, small pins are used. |
+| `magnet_height` | number |  | Thickness of the disc magnets, mm. Default 3. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `size` | number |  | Diameter of a pin, peg or magnet, width of a clip or tongue, mm. 0 (default) takes the largest that suits; 6 for magnets. |
+
+## `put_together`
+
+Move pieces that know both places between the two: put together, or laid out to print. Pieces of split_model know them.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | The pieces. Default: every part that knows both places. |
+| `together` | boolean |  | true: together. false: laid out. Default: the other of what most of them are now. |
+
+## `assembly_sheet`
+
+Write a page that shows how the parts go together: a picture with the parts pulled apart and numbered, and a list with how many of each, their sizes and what to buy. Pieces that are laid out to print are shown where they belong. Opens in any browser, and prints on paper.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `explode` | number |  | How far the parts are pulled apart: 0.5 moves each half its distance further out. Default 0.5. |
+| `ids` | [integer, …] |  | Parts to show. Default: every visible part. |
+| `language` | string |  | Language of the page: en (default) or ru. |
+| `path` | string | yes | Absolute path to write, ending in .html. |
+| `title` | string |  | Heading. Default: the name of the group or first part. |
 
 ## `form_part`
 

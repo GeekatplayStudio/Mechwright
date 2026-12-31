@@ -733,14 +733,7 @@ fn act(app: &mut App, what: Do) {
                 centre(app);
             }
         }
-        Do::Cut(id) => {
-            let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[id])) else { return };
-            // Across the direction that sticks out most, through the middle.
-            let over = (hi - lo) - DVec3::from_array(app.settings.print.size);
-            let axis = if over.z >= over.x && over.z >= over.y { DVec3::Z } else if over.x >= over.y { DVec3::X } else { DVec3::Y };
-            let middle = ((lo + hi) / 2.0).dot(axis);
-            crate::forms::open_with(app, "modify-cut-plane", &json!({ "part": id, "normal": axis.to_array(), "offset": (middle * 100.0).round() / 100.0 }));
-        }
+        Do::Cut(id) => crate::forms::open_with(app, "modify-split", &json!({ "part": id })),
     }
 }
 
@@ -1561,7 +1554,7 @@ mod tests {
         let p = only(&app);
         assert_eq!((p.cause.clone(), p.parts.clone(), p.can_accept()), (Cause::TooBig, vec![tall], false));
         act(&mut app, Do::Cut(tall));
-        assert!(app.form.as_ref().is_some_and(|f| f.key == "modify-cut-plane"));
+        assert!(app.form.as_ref().is_some_and(|f| f.key == "modify-split"));
     }
 
     #[test]
