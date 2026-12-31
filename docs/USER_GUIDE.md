@@ -332,6 +332,7 @@ Undo and redo, copy and paste, duplicate and delete; Select the next part and Se
 | Look from | Turns the view to the front, back, right, left, above, below, or the corner (keys 1 to 6, and 0) |
 | Kind of view | Perspective, or a flat view such as Top or Front |
 | Number of views | One, two, three or four |
+| Pull the parts apart, Open lids and latches | See [Looking inside](#looking-inside) |
 | Show grid, Show edges, Move and turn handles | What is drawn |
 | Grid step | What drawing and moving snap to |
 | Layout, Panels | See [Arranging the window](#arranging-the-window) |
@@ -477,6 +478,20 @@ These are the usual mouse buttons; they can be changed to those of [another prog
 | 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (with Whole parts on) |
 | 0 | Look from the corner again |
 | Alt + left-drag on empty space | Turn the view, for a mouse or pad without a right button. With Shift it moves the view. |
+
+### Looking inside
+
+![A planetary gearbox pulled apart in the view, with the slider at the top](images/manual/apart.png)
+
+Two buttons at the top of a view, beside those for the number of views, show what is hidden. Both are also in the View menu.
+
+**Pull the parts apart** draws the parts away from each other in the order they come off: what is inside comes out at the top, bolts leave before the lid they hold, and gears in mesh stay at one height. The slider beside the button sets how far; a number can be typed too. Things that do not touch each other are pulled apart each for itself.
+
+Only the picture changes. The project, the files you export and the check for collisions know nothing of it, so parts cannot be dragged while they are apart; you can still select them, hide them and change their colour. A drawing tool, Edit shape or a form puts them back by itself. Press the button again to put them back.
+
+**Open lids and latches** is there when the project has something that opens, such as a [case](#cases-that-close) that was added with its joints. Latches open first, then the lid; shutting goes the other way. With something selected, only that opens.
+
+To make a door or a lid of your own open with this button, give it a hinge or a slider, turn on **Limits**, and turn on **A lid, door or latch** in Properties. It is shut at 0 and open at the limit farthest from 0.
 
 ## Making parts
 
@@ -875,7 +890,7 @@ Library → Containers → **Case that closes** makes a box and a lid that stay 
 4. The form shows the room inside and what you have to buy.
 5. Press **Add case**. The pieces lie apart, each the way it prints best, without supports.
 
-To see it move first, turn on **Put together, with joints** under More. Then the lid, latches and handle turn in the view, and [Ready to print](#ready-to-print) finds nothing in the way but the latch as it springs over. Add it again with this off to print it.
+To see it move first, turn on **Put together, with joints** under More. Then the lid, latches and handle turn in the view, the button [Open lids and latches](#looking-inside) opens the case, and [Ready to print](#ready-to-print) finds nothing in the way but the latch as it springs over. Add it again with this off to print it.
 
 Print the pieces, push the pins through the hinge, the latches and the handle, and lay the seal in the groove. Print latches and pins in PETG or another tough material: PLA gets loose under a steady pull. The seal is made for dust and splashes, not for water under pressure. Print a small case first to try the [fit](#fits) of pins and rim on your printer.
 

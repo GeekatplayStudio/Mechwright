@@ -542,6 +542,8 @@ pub struct App {
     /// A worked-out run that is shown at its own speed.
     pub showing: Option<crate::running::Show>,
     pub check_clashes: bool,
+    /// The parts pulled apart to be looked at, and lids that open.
+    pub apart: crate::apart::State,
 
     pub toasts: Vec<Toast>,
     /// Everything that was said, see `terminal`.
@@ -841,6 +843,7 @@ impl App {
             play_speed: 60.0,
             showing: None,
             check_clashes: true,
+            apart: Default::default(),
             toasts: Vec::new(),
             terminal: Default::default(),
             form: None,
@@ -1141,6 +1144,7 @@ impl App {
 
     fn reset(&mut self, doc: Document, path: Option<PathBuf>) {
         self.showing = None;
+        self.apart = Default::default();
         self.marks.clear();
         self.panels.stop_typing();
         crate::strength::forget(self);
@@ -1586,7 +1590,7 @@ impl App {
     fn build_with(&mut self, check_clashes: bool) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, colors };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, apart: self.apart.far, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -1805,6 +1809,7 @@ impl App {
         self.draft = Draft::None;
         self.drop_drags();
         self.playing = false;
+        self.apart = Default::default();
         self.mode = Mode::Object;
         self.focus = None;
     }
@@ -2517,7 +2522,7 @@ impl App {
         let ids = (!self.selection.is_empty()).then_some(self.selection.as_slice());
         // What an open form will make is what one wants to see.
         let coming = crate::forms::preview(self).and_then(|p| p.bounds());
-        let bounds = coming.or_else(|| self.scene.bounds(&self.doc, ids)).or_else(|| self.scene.bounds(&self.doc, None));
+        let bounds = coming.or_else(|| self.scene.seen(&self.doc, ids)).or_else(|| self.scene.seen(&self.doc, None));
         let (lo, hi) = bounds.unwrap_or((DVec3::new(-60.0, -60.0, 0.0), DVec3::new(60.0, 60.0, 40.0)));
         for v in &mut self.views {
             v.fit(lo, hi);
@@ -2526,6 +2531,7 @@ impl App {
 
     /// Advance a playing motion by `dt` seconds.
     pub fn tick(&mut self, dt: f64) {
+        crate::apart::tick(self, dt);
         if self.showing.is_some() {
             crate::running::tick(self, dt);
             return;
@@ -2787,7 +2793,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

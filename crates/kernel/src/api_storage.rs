@@ -351,6 +351,7 @@ impl Session {
                 let Some((_, most)) = it.turns else { continue };
                 let Some(joint) = self.doc.joints.iter_mut().find(|j| Some(&j.part) == ids.get(place)) else { continue };
                 (joint.limited, joint.min, joint.max) = (it.follows.is_empty(), 0.0, most);
+                joint.opens = joint.limited && it.name != "Handle";
                 let driven = joint.id;
                 let lead = it.on.and_then(now).and_then(|p| ids.get(p)).and_then(|id| self.doc.joint_of(*id)).map(|j| j.id);
                 if let (Some(lead), false) = (lead, it.follows.is_empty()) {

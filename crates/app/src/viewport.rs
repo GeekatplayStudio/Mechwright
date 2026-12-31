@@ -111,7 +111,7 @@ pub fn handle_point(app: &App, grip: &str, axis: usize) -> Option<Pos2> {
 /// in mm: on the middle of what is selected, a fixed size on screen.
 fn handle_frame(app: &App, index: usize, rect: Rect) -> Option<(DVec3, f64)> {
     let cam = &app.views[index];
-    if !marks_in(app, index) || !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() || crate::gear_match::is_open(app) {
+    if !marks_in(app, index) || !app.settings.show_handles || app.mode != Mode::Object || app.tool != Tool::Select || app.draft != Draft::None || app.selection.is_empty() || crate::gear_match::is_open(app) || crate::apart::on(app) {
         return None;
     }
     let pivot = match &app.handle_drag {
@@ -684,6 +684,8 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
             return;
         }
         match picked {
+            // Only drawn there: moving it would move it from another place.
+            Some((_, Some(_))) if app.tool == Tool::Select && !shift && crate::apart::on(app) => crate::apart::refuse(app),
             Some((hit, Some(id))) if app.tool == Tool::Select && !shift => {
                 if !app.selection.contains(&id) {
                     if ctrl {
@@ -1174,7 +1176,7 @@ fn size_labels(app: &App, painter: &egui::Painter, rect: Rect, index: usize, lo:
 /// beside the selection. A click turns one into the other.
 fn padlocks(app: &mut App, ui: &Ui, rect: Rect, index: usize) -> Vec<Rect> {
     let busy = app.handle_drag.is_some() || app.drag.is_some() || app.select_drag.is_some() || app.orbiting;
-    if app.mode == Mode::Edit || !matches!(app.tool, Tool::Select | Tool::Lasso) || busy {
+    if app.mode == Mode::Edit || !matches!(app.tool, Tool::Select | Tool::Lasso) || busy || crate::apart::on(app) {
         return Vec::new();
     }
     let cam = &app.views[index];
@@ -1298,7 +1300,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
 
     // Overlapping material between parts, tinted so it cannot be missed.
     // While gears are being matched, their overlap is what goes away.
-    let clashes: &[_] = if crate::gear_match::is_open(app) { &[] } else { &app.scene.clashes };
+    let clashes: &[_] = if crate::gear_match::is_open(app) || crate::apart::on(app) { &[] } else { &app.scene.clashes };
     for clash in clashes {
         let mut mesh = egui::Mesh::default();
         let color = faded(skin.danger, 0.55);
@@ -1316,7 +1318,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     }
 
     // Places the last check pointed at.
-    for mark in &app.marks {
+    for mark in app.marks.iter().filter(|_| !crate::apart::on(app)) {
         if let Some(p) = cam.project(rect, *mark) {
             painter.circle_stroke(p, 8.0, Stroke::new(2.0, skin.danger));
             painter.circle_filled(p, 2.5, skin.danger);
@@ -1466,7 +1468,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
 
     // Size of what is selected, along the edges of its bounding box.
     let still = app.handle_drag.is_none() && !(app.mode == Mode::Edit && crate::edit::dragging(app));
-    if marks && app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still {
+    if marks && app.tool == Tool::Select && app.draft == Draft::None && !app.selection.is_empty() && still && !crate::apart::on(app) {
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&app.selection)) {
             if !crate::gear_match::is_open(app) {
                 size_labels(app, painter, rect, index, lo, hi, pads);
@@ -1585,6 +1587,9 @@ fn chrome(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool
         if named(ui.add(egui::Button::new(glyph).min_size(small)), tip, &mut focus).clicked() {
             app.settings.views_out[index] = !out;
         }
+    }
+    if buttons {
+        crate::apart::controls(app, ui, small, |response, name| named(response, name, &mut focus));
     }
     ctx.data_mut(|d| d.insert_temp(id, Chrome { shown: buttons, focus }));
 }

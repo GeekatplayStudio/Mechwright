@@ -187,9 +187,19 @@ pub struct Joint {
     pub min: f64,
     pub max: f64,
     pub value: f64,
+    /// A lid, a door or a latch: shut at zero, and it can be opened and
+    /// shut with one command.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opens: bool,
 }
 
 impl Joint {
+    /// Where it stands when it is open; `None` for one that does not open.
+    pub fn open_at(&self) -> Option<f64> {
+        let far = if self.max.abs() >= self.min.abs() { self.max } else { self.min };
+        (self.opens && self.limited && far != 0.0).then_some(far)
+    }
+
     /// The motion this joint applies at its current value.
     pub fn motion(&self) -> DMat4 {
         let axis = DVec3::from_array(self.axis).normalize_or(DVec3::Z);
@@ -900,6 +910,7 @@ impl Document {
             min,
             max,
             value: 0.0,
+            opens: false,
         });
         id
     }

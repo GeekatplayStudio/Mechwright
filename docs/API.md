@@ -639,6 +639,7 @@ Let a part turn (hinge) or slide (slider) about an axis so motion and fit can be
 | `kind` | string | yes | hinge or slider. |
 | `max` | number |  | Upper limit (degrees or mm). |
 | `min` | number |  | Lower limit (degrees or mm). Give both limits or neither. |
+| `opens` | boolean |  | For a lid, a door or a latch with limits: it is shut at 0 and open at the limit farthest from 0, and the program opens and shuts it with one command. Default false. |
 | `part` | integer | yes | Part id. |
 | `pivot` | [number, …] |  | A point on the axis in world coordinates, mm. Default: the part's position. |
 

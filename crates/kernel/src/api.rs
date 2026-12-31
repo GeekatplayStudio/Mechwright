@@ -347,6 +347,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("axis", "vec3", "Axis direction. Default [0, 0, 1].", false),
             ("min", "number", "Lower limit (degrees or mm). Give both limits or neither.", false),
             ("max", "number", "Upper limit (degrees or mm).", false),
+            ("opens", "boolean", "For a lid, a door or a latch with limits: it is shut at 0 and open at the limit farthest from 0, and the program opens and shuts it with one command. Default false.", false),
             ("keep", "boolean", "Keep the joints the part has and add this one after them, for a part that moves in two ways, such as a key that turns and slides. Every joint can follow a link of its own; the new one carries the earlier ones along. Give pivot and axis as they are with all joints at zero. Default false.", false),
         ]), false),
         t("set_joint", "Move a joint to a value (degrees for a hinge, mm for a slider). Linked joints, such as meshed gears, follow. Returns the collisions at the new position.", schema(&[
@@ -1548,6 +1549,7 @@ impl Session {
                         (None, None) => {}
                         _ => return Err(bad("give both `min` and `max`, or neither")),
                     }
+                    j.opens = arg::<bool>(args, "opens")?.unwrap_or(false);
                 }
                 Ok(json!({"joint": id}))
             }

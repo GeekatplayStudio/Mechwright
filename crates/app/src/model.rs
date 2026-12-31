@@ -6,7 +6,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
 use eframe::egui::Color32;
+use gp_kernel::apart::{Piece, shifts};
+use gp_kernel::fasteners::FastenerKind;
 use gp_kernel::glam::{DMat4, DVec3};
+use gp_kernel::shape::Shape;
 use gp_kernel::clash::{Body, Finder, Skin};
 use gp_kernel::scene::{Clash, Document, Id, Part};
 use gp_kernel::text::FontProvider;
@@ -145,6 +148,8 @@ pub struct DrawOptions {
     /// Width and depth of the printer's plate, mm.
     pub plate: [f64; 2],
     pub check_clashes: bool,
+    /// How far the parts are pulled apart to be looked at, 0 to 1.
+    pub apart: f64,
     pub colors: ViewColors,
 }
 
@@ -156,6 +161,8 @@ pub struct Scene {
     /// Parts built since this was last emptied, with the milliseconds each took.
     pub news: Vec<(Id, f64)>,
     finder: Finder,
+    /// How far each part is drawn from its place, when they are pulled apart.
+    apart: HashMap<Id, DVec3>,
     last_key: u64,
     version: u64,
 }
@@ -200,7 +207,7 @@ impl Scene {
         opts.focus.hash(&mut h);
         opts.preview.as_ref().map(|p| p.number).hash(&mut h);
         opts.paint.as_ref().map(|p| p.number).hash(&mut h);
-        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits)).hash(&mut h);
+        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.apart.to_bits()).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
         let key = h.finish();
@@ -208,6 +215,7 @@ impl Scene {
             return;
         }
         self.last_key = key;
+        self.apart = self.pulled(doc, opts.apart);
 
         self.clashes = if opts.check_clashes {
             let bodies: Vec<Body> = doc
@@ -240,7 +248,7 @@ impl Scene {
         let replaced = |id: Id| opts.preview.as_ref().is_some_and(|p| p.replaced.contains(&id));
         for part in doc.parts.iter().filter(|p| p.visible && !replaced(p.id)) {
             let Some(b) = self.built.get(&part.id) else { continue };
-            let pose = doc.pose(part);
+            let pose = self.pose(doc, part);
             let ghost = opts.focus.is_some_and(|f| f != part.id);
             let selected = !ghost && opts.selection.contains(&part.id);
             let lit = !ghost && opts.lit.contains(&part.id);
@@ -327,7 +335,7 @@ impl Scene {
         let mut best: Option<(Id, DVec3, DVec3, f64)> = None;
         for part in doc.parts.iter().filter(|p| p.visible && take(p)) {
             let Some(Ok(solid)) = self.built.get(&part.id).map(|b| b.solid.as_ref()) else { continue };
-            let pose = doc.pose(part);
+            let pose = self.pose(doc, part);
             let inv = pose.inverse();
             let (lo, lf) = (inv.transform_point3(origin), inv.transform_point3(origin + dir * 200_000.0));
             if let Some((hit, normal)) = solid.ray_cast(lo, lf) {
@@ -341,21 +349,54 @@ impl Scene {
         best.map(|b| (b.0, b.1, b.2))
     }
 
-    /// World-space corners of everything visible, for snapping and framing.
+    /// Where a part is drawn: its place, or a way off when all is pulled apart.
+    pub fn pose(&self, doc: &Document, part: &Part) -> DMat4 {
+        let pose = doc.pose(part);
+        self.apart.get(&part.id).map_or(pose, |v| DMat4::from_translation(*v) * pose)
+    }
+
+    /// How far each part is drawn from its place.
+    fn pulled(&self, doc: &Document, share: f64) -> HashMap<Id, DVec3> {
+        if share <= 0.0 {
+            return HashMap::new();
+        }
+        let parts: Vec<(Id, Piece)> = doc.parts.iter().filter(|p| p.visible).filter_map(|p| {
+            let (lo, hi) = self.bounds(doc, Some(&[p.id]))?;
+            // A bolt is pulled out by its head.
+            let bolt = matches!(&p.shape, Shape::Fastener(f) if matches!(f.kind, FastenerKind::Bolt { .. }));
+            Some((p.id, Piece { lo, hi, out: bolt.then(|| doc.pose(p).transform_vector3(DVec3::Z)) }))
+        }).collect();
+        let pieces: Vec<Piece> = parts.iter().map(|p| p.1).collect();
+        parts.iter().zip(shifts(&pieces)).map(|(p, v)| (p.0, v * share)).collect()
+    }
+
+    /// World-space corners of a part as it is drawn, for snapping.
     pub fn vertices<'a>(&'a self, doc: &'a Document, part: &'a Part) -> impl Iterator<Item = DVec3> + 'a {
-        let pose: DMat4 = doc.pose(part);
+        self.corners(part, self.pose(doc, part))
+    }
+
+    fn corners<'a>(&'a self, part: &Part, pose: DMat4) -> impl Iterator<Item = DVec3> + 'a {
         self.built
             .get(&part.id)
             .into_iter()
             .flat_map(move |b| b.mesh.positions.iter().map(move |p| pose.transform_point3(DVec3::from_array(*p))))
     }
 
-    /// Bounding box of the given parts in world space.
+    /// Bounding box of the given parts in world space, where they really are.
     pub fn bounds(&self, doc: &Document, ids: Option<&[Id]>) -> Option<(DVec3, DVec3)> {
+        self.reach(doc, ids, |p| doc.pose(p))
+    }
+
+    /// The same, where they are drawn.
+    pub fn seen(&self, doc: &Document, ids: Option<&[Id]>) -> Option<(DVec3, DVec3)> {
+        self.reach(doc, ids, |p| self.pose(doc, p))
+    }
+
+    fn reach(&self, doc: &Document, ids: Option<&[Id]>, pose: impl Fn(&Part) -> DMat4) -> Option<(DVec3, DVec3)> {
         let mut any = false;
         let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
         for part in doc.parts.iter().filter(|p| p.visible && ids.is_none_or(|l| l.contains(&p.id))) {
-            for v in self.vertices(doc, part) {
+            for v in self.corners(part, pose(part)) {
                 lo = lo.min(v);
                 hi = hi.max(v);
                 any = true;

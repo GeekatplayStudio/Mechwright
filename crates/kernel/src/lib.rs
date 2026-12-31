@@ -5,6 +5,7 @@
 //! are a cache rebuilt from it, so low polygon counts come from choosing
 //! segment counts, never from decimating afterwards.
 
+pub mod apart;
 pub mod api;
 pub mod blender;
 pub mod clash;

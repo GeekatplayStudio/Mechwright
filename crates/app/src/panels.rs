@@ -1427,6 +1427,9 @@ fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
                 ui.add_enabled(j.limited, crate::number::in_unit(&mut j.max, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
             });
         });
+        if j.limited {
+            crate::ui::checkbox(ui, &mut j.opens, tr("joint-opens")).on_hover_text(tr("joint-opens-hint"));
+        }
         ui.label(RichText::new(tr("joint-origin")).weak().small());
         vec3(ui, &mut j.origin, PLACE, "mm");
         let (lo, hi) = if j.limited { (j.min.min(j.max), j.max.max(j.min)) } else if j.kind == JointKind::Hinge { (-180.0, 180.0) } else { (-100.0, 100.0) };

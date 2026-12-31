@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod access;
+mod apart;
 mod app;
 mod bambu;
 mod camera;
@@ -95,7 +96,7 @@ impl eframe::App for App {
         self.poll_plugins(&ctx);
         let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
         self.tick(dt);
-        if self.playing {
+        if self.playing || self.apart.moving() {
             ctx.request_repaint();
         }
 
@@ -114,9 +115,11 @@ impl eframe::App for App {
             grid_step: self.settings.grid_step,
             plate: [self.settings.print.size[0], self.settings.print.size[1]],
             check_clashes: self.check_clashes,
+            apart: self.apart.far,
             colors: grid,
         };
         self.scene.refresh(&self.doc, &self.fonts, &options);
+        apart::seen(self);
         print::tick(self, &ctx);
         exporting::tick(self, &ctx);
         terminal::tick(self, &ctx);
