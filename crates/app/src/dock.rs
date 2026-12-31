@@ -535,7 +535,13 @@ fn heading(app: &mut App, ui: &mut Ui, module: Module, foldable: bool, near: boo
                 app.settings.dock.toggle_fold(module);
             }
         }
-        ui.label(RichText::new(title.to_uppercase()).small().color(app.skin.muted).strong());
+        // Cut short before it runs into the buttons at the right.
+        let buttons = if module == Module::Form { 3.0 } else { 2.0 };
+        let room = (ui.available_width() - buttons * (GRIP + ui.spacing().item_spacing.x) - 6.0).max(GRIP);
+        ui.scope(|ui| {
+            ui.set_max_width(room);
+            ui.add(egui::Label::new(RichText::new(title.to_uppercase()).small().color(app.skin.muted).strong()).truncate());
+        });
         if module == Module::Terminal && !collapsed {
             crate::terminal::in_heading(app, ui);
         }

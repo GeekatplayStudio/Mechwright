@@ -258,6 +258,14 @@ const HOUSE_WALL: Field = f("wall", "label-wall", Ctl::Mm(1.0, 10.0)).more();
 const TEST_PRINT: &[Field] = &[f("test", "form-test", Ctl::Fixed).more(), f("material", "form-material", Ctl::Material), COLOR];
 const TILES: Field = f("columns", "form-tiles-across", Ctl::Count(1, 20));
 const TILE_ROWS: Field = f("rows", "form-tiles-along", Ctl::Count(1, 20));
+// Nozzles and adapters for hoses.
+const HOSE_SIDES: Ctl = Ctl::Choice(&[("over", "hose-over"), ("into", "hose-into")]);
+const HOSE: Field = f("hose", "form-hose", Ctl::Mm(5.0, 200.0));
+const HOSE_SIDE: Field = f("side", "form-hose-side", HOSE_SIDES);
+const CUFF: Field = f("cuff", "form-cuff", Ctl::Mm(8.0, 100.0)).more();
+const HOSE_GAP: Field = f("clearance", "form-hose-gap", Ctl::Gap(0.0, 1.0)).more();
+const HOSE_WALL: Field = f("wall", "label-wall", Ctl::Mm(1.2, 6.0)).more();
+const HOSE_HOLD: Field = f("hold", "form-hose-hold", Ctl::Choice(&[("plain", "hose-plain"), ("taper", "hose-taper")])).more();
 const RACK: &[Field] = &[
     KIND,
     f("size", "form-hole-size", Ctl::Mm(2.0, 120.0)),
@@ -963,6 +971,36 @@ pub const SPECS: &[Spec] = &[
         f("assembled", "form-in-drawer", Ctl::Flag).more(),
         COLOR,
     ], drawer),
+    spec("add-nozzle", "add_nozzle", Does::Adds, "do-add-nozzle", &[
+        HOSE, HOSE_SIDE,
+        f("mouth", "form-nozzle-mouth", Ctl::Choice(&[("round", "mouth-round"), ("oval", "mouth-oval"), ("slot", "mouth-slot"), ("over", "mouth-over"), ("into", "mouth-into")])),
+        f("width", "form-nozzle-mouth-wide", Ctl::Mm(2.0, 300.0)).when("mouth", &["round", "oval", "slot"]),
+        f("width", "form-hose-second", Ctl::Mm(5.0, 200.0)).when("mouth", &["over", "into"]),
+        f("height", "form-nozzle-mouth-high", Ctl::Mm(2.0, 200.0)).when("mouth", &["oval", "slot"]),
+        f("bend", "form-nozzle-mouth-bend", Ctl::Num(0.0, 90.0, "°")),
+        f("hold", "form-hose-hold", Ctl::Choice(&[("plain", "hose-plain"), ("taper", "hose-taper"), ("screw", "hose-screw")])).more(),
+        CUFF,
+        f("length", "form-hose-way", Ctl::Mm(8.0, 500.0)).more().auto(),
+        HOSE_GAP, HOSE_WALL, COLOR,
+    ], hosed),
+    spec("add-hose-branch", "add_hose_branch", Does::Adds, "do-add-hose-branch", &[
+        HOSE, HOSE_SIDE,
+        f("out", "form-hose-out", Ctl::Mm(5.0, 200.0)),
+        f("out_2", "form-hose-second", Ctl::Mm(5.0, 200.0)),
+        f("out_side", "form-hose-out-side", HOSE_SIDES),
+        f("angle", "form-hose-angle", Ctl::Num(30.0, 70.0, "°")),
+        HOSE_HOLD, CUFF, HOSE_GAP, HOSE_WALL, COLOR,
+    ], branched),
+    spec("add-hose-coupling", "add_hose_coupling", Does::Adds, "do-add-hose-coupling", &[
+        HOSE, HOSE_SIDE,
+        f("hose_2", "form-hose-second", Ctl::Mm(5.0, 200.0)),
+        f("side_2", "form-hose-second-side", HOSE_SIDES),
+        f("magnet", "form-magnet-wide", Ctl::Mm(3.0, 20.0)),
+        f("magnet_height", "form-magnet-high", Ctl::Mm(1.0, 10.0)),
+        f("magnets", "form-magnets-half", Ctl::Count(2, 24)).more(),
+        HOSE_HOLD, CUFF, HOSE_GAP, HOSE_WALL, COLOR,
+    ], coupled),
+    spec("add-hose-test", "add_hose_test", Does::Adds, "do-add-hose-test", &[HOSE, HOSE_SIDE, HOSE_WALL, COLOR], ringed),
     spec("add-stack-bin", "add_container", Does::Adds, "do-add-container", &[
         BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS,
         f("clearance", "form-foot-gap", Ctl::Gap(0.0, 1.0)),
@@ -1171,6 +1209,10 @@ pub fn usual(key: &str) -> Value {
         "add-case" => json!({"width": 110, "depth": 80, "height": 60, "lid_height": 20, "latch": "toggle", "latches": 0, "magnet": 6, "magnet_height": 3, "handle": false, "columns": 1, "rows": 1, "seal": 0, "padlock": false, "hinge": true, "clearance": 0.2, "fit": "slide", "pins": "printed", "pin": 3, "wall": 2.4, "radius": 8, "assembled": false}),
         "add-drawer-bins" => json!({"width": 400, "depth": 300, "height": 50, "columns": 3, "rows": 2, "printer": [220, 220, 220], "label": false, "scoop": false, "gap": 0.4, "wall": 1.6, "radius": 4, "assembled": true}),
         "add-drawer-base" => json!({"width": 400, "depth": 300, "printer": [220, 220, 220], "strips": true, "middle": true, "magnets": false, "gap": 0.5, "assembled": true}),
+        "add-nozzle" => json!({"hose": 32, "side": "over", "mouth": "slot", "width": 60, "height": 8, "bend": 0, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
+        "add-hose-branch" => json!({"hose": 32, "side": "over", "out": 32, "out_2": 32, "out_side": "over", "angle": 45, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
+        "add-hose-coupling" => json!({"hose": 32, "side": "over", "hose_2": 32, "side_2": "over", "magnet": 6, "magnet_height": 3, "magnets": 6, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
+        "add-hose-test" => json!({"hose": 32, "side": "over", "wall": 2}),
         "add-stack-bin" => json!({"width": 100, "depth": 70, "height": 50, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 1.6, "scoop": false, "label": true, "stack": true}),
         "add-wall-bin" => json!({"width": 110, "depth": 70, "height": 60, "front": 30, "mount": "keyhole", "columns": 1, "wall": 1.6, "scoop": false}),
         "add-slide-box" => json!({"width": 90, "depth": 60, "height": 30, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 2, "lid": "slide"}),
@@ -1369,6 +1411,33 @@ fn case(_: &Document, v: &Values) -> Wrong {
         "most" => say(limit.field, if counted { "err-case-many" } else { "err-case-most" }, limit.number),
         _ => say(limit.field, "form-at-least", limit.number),
     }
+}
+
+/// What the kernel cannot make of a part for hoses, and what it can.
+fn hose_limit(limit: Option<gp_kernel::nozzles::Limit>) -> Wrong {
+    let limit = limit?;
+    match limit.why {
+        "over" => Some((limit.field, tr("err-hose-screw"))),
+        "most" => say(limit.field, if limit.field == "magnets" { "err-case-many" } else { "err-case-most" }, limit.number),
+        _ => say(limit.field, "form-at-least", limit.number),
+    }
+}
+
+fn hosed(_: &Document, v: &Values) -> Wrong {
+    hose_limit(gp_kernel::api::nozzle(&Value::Object(v.clone())).ok()?.limit())
+}
+
+fn branched(_: &Document, v: &Values) -> Wrong {
+    hose_limit(gp_kernel::api::hose_branch(&Value::Object(v.clone())).ok()?.limit())
+}
+
+fn coupled(_: &Document, v: &Values) -> Wrong {
+    hose_limit(gp_kernel::api::hose_coupling(&Value::Object(v.clone())).ok()?.limit())
+}
+
+fn ringed(_: &Document, v: &Values) -> Wrong {
+    let side = gp_kernel::api::hose_side(&Value::Object(v.clone()), "side", gp_kernel::nozzles::Side::Over).ok()?;
+    hose_limit(gp_kernel::nozzles::rings_limit(num(v, "hose"), side, num(v, "wall")))
 }
 
 /// A wall mount needs a back that is large enough for it.

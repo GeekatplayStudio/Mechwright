@@ -39,6 +39,8 @@ pictures![
     "drawing.png",
     "drives.png",
     "drawer-base.png",
+    "hoses.png",
+    "nozzle-form.png",
     "drawer.png",
     "edit.png",
     "export.png",

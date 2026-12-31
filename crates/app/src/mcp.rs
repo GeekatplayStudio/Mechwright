@@ -253,6 +253,7 @@ A tool that fails explains why and leaves the project unchanged.\n\n",
                 "array" => match p["items"]["type"].as_str() {
                     Some("number") => "[number, …]".to_owned(),
                     Some("integer") => "[integer, …]".to_owned(),
+                    Some("array") if p["items"]["minItems"] == 4 => "[[x, y, width, depth], …]".to_owned(),
                     Some("array") => "[[x, y], …]".to_owned(),
                     _ => "array".to_owned(),
                 },

@@ -33,6 +33,7 @@ pub mod import;
 pub mod materials;
 pub mod mechanisms;
 pub mod mesh;
+pub mod nozzles;
 pub mod prices;
 pub mod printcheck;
 pub mod printed;

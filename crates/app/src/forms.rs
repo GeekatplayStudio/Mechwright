@@ -890,6 +890,7 @@ fn help(key: &str) -> &'static str {
         Some("library-containers") if key != "add-box-lid" => "containers",
         Some("library-containers") => "box-with-a-lid",
         Some("library-holders") => "hooks-and-holders",
+        Some("library-hoses") => "nozzles-and-adapters",
         Some("library-grids") => "storage-grids",
         Some("library-tests") => "test-prints",
         _ if key == "modify-split" => "splitting-a-big-part",
@@ -2014,6 +2015,31 @@ mod tests {
         let Body::Fields(spec, v) = &app.form.as_ref().unwrap().body else { panic!() };
         let said = crate::forms_answers::answer(spec.tool, v, app.form.as_ref().unwrap().answer(&app).unwrap());
         assert_eq!(said.more.unwrap().2, [["Disc magnet", "Ø6 × 3 mm", "8"]]);
+    }
+
+    #[test]
+    fn what_goes_on_a_hose_says_what_it_needs() {
+        let (mut app, _) = app("hose");
+        let mut try_all = |key: &'static str, steps: &[(&'static str, &str, &str)]| {
+            open(&mut app, key);
+            for (name, value, field) in steps {
+                set(&mut app, name, value);
+                let wrong = app.form.as_ref().unwrap().wrong(&app);
+                assert_eq!(wrong.as_ref().map_or("", |w| w.0), *field, "{key}, {name} = {value}: {wrong:?}");
+            }
+            settle(&mut app);
+            let form = app.form.as_ref().unwrap();
+            let Body::Fields(spec, v) = &form.body else { panic!() };
+            crate::forms_answers::answer(spec.tool, v, form.answer(&app).unwrap())
+        };
+        let said = try_all("add-nozzle", &[("hold", "screw", ""), ("cuff", "10", "cuff"), ("cuff", "20", ""), ("side", "into", "hold"), ("hold", "taper", ""), ("hose", "6", "hose"), ("hose", "32", ""), ("length", "9", "length"), ("length", "80", ""), ("mouth", "into", ""), ("width", "5", "width"), ("width", "32", ""), ("bend", "90", "")]);
+        assert_eq!(said.lines.iter().map(|l| l.0).collect::<Vec<_>>(), [Some(crate::forms_answers::Tone::Good), Some(crate::forms_answers::Tone::Warn)], "as wide, and with supports");
+        let said = try_all("add-hose-branch", &[("out_side", "into", ""), ("out_2", "6", "out_2"), ("out_2", "20", "")]);
+        assert_eq!((said.rows.len(), said.lines.len()), (2, 1));
+        let said = try_all("add-hose-coupling", &[("magnets", "24", "magnets"), ("magnets", "8", "")]);
+        assert_eq!(said.more.unwrap().2, [["Disc magnet", "Ø6 × 3 mm", "16"]]);
+        let said = try_all("add-hose-test", &[("side", "into", ""), ("hose", "6", "hose"), ("hose", "35", "")]);
+        assert_eq!((said.rows.len(), &said.rows[2]), (6, &vec!["3".to_owned(), "0.2 mm".to_owned()]));
     }
 
     #[test]

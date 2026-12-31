@@ -788,6 +788,7 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 | Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
 | Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
 | Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
+| Hoses and nozzles | [Nozzles, adapters, a branch, a quick coupling, and rings to find the fit](#nozzles-and-adapters) |
 | Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
 | Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
@@ -899,6 +900,37 @@ Print the pieces, push the pins through the hinge, the latches and the handle, a
 | LED strip channel | A stick-on light strip, flat or in a corner, with a cover that slides in and spreads the light. Print the cover white or clear. |
 
 Measure what goes in and type that size: the space around it is added by the form. They hang the same way as containers, on screws, on keyholes or on openGrid. Printed holders creep under a steady load, and more so when they are warm. Try a heavy load on a test print first.
+
+### Nozzles and adapters
+
+![A flat nozzle, a branch and the two halves of a coupling](images/manual/hoses.png)
+
+Library → **Hoses and nozzles** makes parts for round hoses: of a vacuum cleaner, a dust collector, a pump or a fan.
+
+| Thing | What it is |
+|---|---|
+| Nozzle or adapter | One end fits the hose. The other is round, oval, a flat slot, or fits a second hose. |
+| Hose branch | Joins one hose to two. |
+| Quick coupling with magnets | Two halves, one for each hose. Magnets pull them together, and a ring keeps them in line. |
+| Test rings for a hose | Six short rings with more and more room, to find the one that fits. |
+
+Hoses of the same name differ by a millimetre, so begin with the hose you have:
+
+1. Choose whether the part goes over the hose or into it. Measure the outside of the hose for the first, the inside for the second.
+2. Add the **test rings** and print them. Each has 0.1 mm more room per side than the one before, and one notch more.
+3. Take the ring that goes on firmly by hand. The form tells the number that belongs to its notches.
+4. Open the nozzle, the branch or the coupling, and type that number at **Room around the hose** under More.
+5. Choose the mouth and its size. The sizes are those of the opening inside.
+
+![The form of a nozzle, with the size of its openings](images/manual/nozzle-form.png)
+
+The wall has the same thickness all the way, and the inside has no steps for dust to catch on, apart from the one that stops the hose. The form shows how large the openings are. If the mouth is narrower than the hose, the air gets faster there, but less of it comes through: good for a crevice, not for moving a lot of dust.
+
+**Bent by** leans the mouth to one side. Up to about 30° the nozzle still prints without supports, but a wide mouth makes it long. If it needs supports, the form says so. Everything else here prints standing, as it is added, without supports.
+
+Under More, **Stays on by** offers a slight taper, which jams the hose as you push it on, and for a nozzle over the hose a hole for an M3 screw. **Length from hose to mouth** is as short as prints well until you type a longer one.
+
+For the coupling the form lists the magnets to buy. Before you glue them in, check that those of the two halves attract each other. The magnets hold the coupling against its own weight and a light pull; for a heavy hose take more or larger ones.
 
 ### Storage grids
 

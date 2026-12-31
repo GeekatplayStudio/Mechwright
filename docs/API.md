@@ -137,6 +137,10 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_join_test`](#add_join_test) | yes | Two small blocks with one joint between them, the same as split_model makes, to try its fit before a big print |
 | [`put_together`](#put_together) | yes | Move pieces that know both places between the two: put together, or laid out to print |
 | [`assembly_sheet`](#assembly_sheet) | no | Write a page that shows how the parts go together: a picture with the parts pulled apart and numbered, and a list with how many of each, their sizes and what to buy |
+| [`add_nozzle`](#add_nozzle) | yes | Add a nozzle or an adapter for a round hose: a cuff that fits a measured hose, and a smooth way with an even wall to another mouth or to a second hose |
+| [`add_hose_branch`](#add_hose_branch) | yes | Add a branch that joins one hose to two |
+| [`add_hose_coupling`](#add_hose_coupling) | yes | Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other |
+| [`add_hose_test`](#add_hose_test) | yes | Add six short rings to try on a hose before a nozzle is printed |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
 | [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
@@ -1889,7 +1893,7 @@ Fill a drawer with loose bins that touch each other from edge to edge: equal one
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `assembled` | boolean |  | true (default): they stand as in the drawer. false: laid out to print. put_together changes between the two. |
-| `bins` | [[x, y], …] |  | Your own bins in place of columns and rows, each [x, y, width, depth] in mm from the front left corner of the drawer. They must not overlap; at least 20 mm wide. Places without a bin stay empty. |
+| `bins` | [[x, y, width, depth], …] |  | Your own bins in place of columns and rows, each [x, y, width, depth] in mm from the front left corner of the drawer. They must not overlap; at least 20 mm wide. Places without a bin stay empty. |
 | `color` | string |  | Display colour as #rrggbb. |
 | `columns` | integer |  | Bins side by side. Default 3. |
 | `depth` | number | yes | Inside depth of the drawer, front to back, mm. |
@@ -1978,6 +1982,84 @@ Write a page that shows how the parts go together: a picture with the parts pull
 | `language` | string |  | Language of the page: en (default) or ru. |
 | `path` | string | yes | Absolute path to write, ending in .html. |
 | `title` | string |  | Heading. Default: the name of the group or first part. |
+
+## `add_nozzle`
+
+Add a nozzle or an adapter for a round hose: a cuff that fits a measured hose, and a smooth way with an even wall to another mouth or to a second hose. It stands on the end that takes the hose. The answer gives the areas the air goes through, and says whether it needs supports.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bend` | number |  | How far the mouth leans, degrees, 0 to 90. Default 0. More than about 30 usually needs supports; the answer says so. |
+| `clearance` | number |  | Space around the hose, mm per side. Default 0.2. add_hose_test finds the one that fits. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `cuff` | number |  | How far the part and the hose go into each other, mm. Default 30. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `height` | number |  | Oval and slot: inside height of the mouth, mm. Default 8. |
+| `hold` | string |  | How it stays on: plain (default), taper (leans by one degree, so that it jams), or screw (a hole for an M3 screw that cuts its own thread; only for `side` over). |
+| `hose` | number | yes | Measured diameter of the hose, mm: outside for `side` over, inside for into. |
+| `length` | number |  | Length of the way from the hose to the mouth, mm. Default: the shortest that prints well. |
+| `mouth` | string |  | round (default), oval, slot (a flat one with round corners), or a second hose: over goes over it, into goes into it. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
+| `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
+| `width` | number |  | Inside width of the mouth, or its diameter; for a second hose its measured diameter, mm. Default 20. |
+
+## `add_hose_branch`
+
+Add a branch that joins one hose to two. It stands on the single end and prints without supports.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `angle` | number |  | Between the two ends, degrees, 30 to 70. Default 45. |
+| `clearance` | number |  | Space around the hose, mm per side. Default 0.2. add_hose_test finds the one that fits. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `cuff` | number |  | How far the part and the hose go into each other, mm. Default 30. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `hold` | string |  | plain (default) or taper (leans by one degree, so that it jams). |
+| `hose` | number | yes | Measured diameter of the single hose, mm. |
+| `name` | string |  | Name shown in the parts list. |
+| `out` | number |  | Measured diameter of the hoses at the two ends, mm. Default: the same as `hose`. |
+| `out_2` | number |  | Another diameter for the second of them, mm. |
+| `out_side` | string |  | The same choice for the two ends. Default: as `side`. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
+| `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
+
+## `add_hose_coupling`
+
+Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other. Each half stands on its cuff and prints without supports. The magnets of the two halves must face each other with opposite poles. What has to be bought is under `buy`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `clearance` | number |  | Space around the hose, mm per side. Default 0.2. add_hose_test finds the one that fits. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `cuff` | number |  | How far the part and the hose go into each other, mm. Default 30. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `hold` | string |  | plain (default) or taper (leans by one degree, so that it jams). |
+| `hose` | number | yes | Measured diameter of the first hose, mm. |
+| `hose_2` | number |  | Diameter of the second hose, mm. Default: the same. |
+| `magnet` | number |  | Diameter of the disc magnets, mm. Default 6. |
+| `magnet_height` | number |  | Thickness of the disc magnets, mm. Default 3. |
+| `magnets` | integer |  | Magnets in each half. Default 6. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
+| `side_2` | string |  | The same choice for the second hose. Default: as `side`. |
+| `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
+
+## `add_hose_test`
+
+Add six short rings to try on a hose before a nozzle is printed. They have 0 to 0.5 mm of space per side, and one notch more for each 0.1 mm. The one that fits best gives the `clearance` for the other tools.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `hose` | number | yes | Measured diameter of the hose, mm. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
+| `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
 
 ## `form_part`
 

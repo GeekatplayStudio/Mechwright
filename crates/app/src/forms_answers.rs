@@ -141,6 +141,31 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             buying(&mut a, v);
         }
+        "add_nozzle" | "add_hose_branch" => {
+            let part = n(v, "mouth_percent_of_hose");
+            a.rows = vec![
+                vec![tr("answer-hose-way"), format!("{} mm²", short(n(v, "hose_area_mm2")))],
+                vec![tr(if tool == "add_nozzle" { "form-nozzle-mouth" } else { "answer-hose-both" }), format!("{} mm² · {part} %", short(n(v, "mouth_area_mm2")))],
+            ];
+            if part < 97.0 {
+                a.judge(if part < 40.0 { Tone::Warn } else { Tone::Plain }, tr("answer-hose-narrow"));
+            } else {
+                a.judge(Tone::Good, tr("answer-hose-free"));
+            }
+            if v["needs_supports"] == true {
+                a.judge(Tone::Warn, tr("answer-hose-supports"));
+            }
+        }
+        "add_hose_coupling" => {
+            a.rows = vec![vec![tr("answer-hose-narrowest"), format!("{} mm²", short(n(v, "narrowest_area_mm2")))]];
+            a.note = tr("answer-hose-poles");
+            buying(&mut a, v);
+        }
+        "add_hose_test" => {
+            a.head = vec![tr("answer-notches"), tr("answer-each-side")];
+            a.rows = v["rings"].as_array().into_iter().flatten().map(|r| vec![n(r, "notches").to_string(), format!("{} mm", short(n(r, "clearance")))]).collect();
+            a.note = tr("answer-hose-test");
+        }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.
         "cut_connector" | "cut_fan_mount" if n(v, "removed_mm3") < 0.01 => a.judge(Tone::Warn, tr("answer-misses")),
