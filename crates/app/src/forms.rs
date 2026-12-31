@@ -249,6 +249,8 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
                     v.insert(if app.selection.len() == 2 { "move_second" } else { "idler" }.into(), json!(true));
                 }
             }
+            // Not every part that is selected rolls.
+            Ctl::Parts if f.name == "wheels" => {}
             Ctl::Parts => drop(v.insert(f.name.into(), json!(left.by_ref().collect::<Vec<Id>>()))),
             Ctl::Joint | Ctl::LinkedJoint => {
                 let can = joints_for(&app.doc, f.ctl);
@@ -265,6 +267,7 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             v.insert("parent".into(), json!(first));
         }
     }
+    crate::running::from_selection(app, spec.key, v);
     let bounds = |name: &str| v.get(name).and_then(Value::as_u64).and_then(|id| app.scene.bounds(&app.doc, Some(&[id])));
     let round = |p: DVec3| p.to_array().map(|c| (c * 100.0).round() / 100.0);
     let set = match spec.key {
@@ -484,6 +487,12 @@ impl Form {
         self.done.as_ref().filter(|d| d.job == job && d.before == app.doc)
     }
 
+    /// Whether something is being worked out.
+    #[cfg(test)]
+    pub fn works(&self) -> bool {
+        self.running.is_some()
+    }
+
     /// The answer to what is asked now, when it is there.
     pub fn answer(&self, app: &App) -> Option<&Value> {
         self.current(app)?.result.as_ref().ok().map(|r| &r.1)
@@ -536,7 +545,7 @@ fn forget_gone(doc: &Document, form: &mut Form) {
     let Body::Fields(spec, v) = &mut form.body else { return };
     for f in spec.fields {
         let gone = |id: u64| match f.ctl {
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::Parts => doc.part(id).is_none(),
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::Parts => doc.part(id).is_none(),
             Ctl::Joint | Ctl::LinkedJoint => !doc.joints.iter().any(|j| j.id == id),
             _ => false,
         };
@@ -573,7 +582,11 @@ pub fn tick(app: &mut App) {
     let blocked = form.wrong(app).is_some() || form.does() == Does::Writes;
     let job = if blocked { None } else { form.job(app) };
     if let (Some(job), None) = (job, &form.running) {
-        if form.current(app).is_none() {
+        // A mechanism that is only being looked at while it moves is not
+        // worked out again in every place.
+        let playing = app.playing && form.does() == Does::Answers && form.done.as_ref().is_some_and(|d| d.job == job);
+        if playing {
+        } else if form.current(app).is_none() {
             form.running = Some(start(job, app));
         } else if form.has_place() && !form.placed {
             form.at = free_place(app, &form);
@@ -776,9 +789,9 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
                         }
                     }
                 }
-                (Ctl::Part | Ctl::TurningPart | Ctl::Gear, Some(id)) => {
+                (Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart, Some(id)) => {
                     if !parts_for(&app.doc, field.ctl).contains(&id) {
-                        app.toast(tr(if field.ctl == Ctl::Gear { "form-no-gear" } else { "form-no-hinge" }), ToastKind::Info);
+                        app.toast(tr(match field.ctl { Ctl::Gear => "form-no-gear", Ctl::SpringPart => "form-no-spring", _ => "form-no-hinge" }), ToastKind::Info);
                         return;
                     }
                     v.insert(name.into(), json!(id));
@@ -832,6 +845,7 @@ fn help(key: &str) -> &'static str {
     match key {
         "print-strength" => return "strength",
         "print-stack" => return "tolerance-stack",
+        "print-run" | "joint-spring" => return "does-it-run",
         _ => {}
     }
     if key == crate::gear_match::MOUNT {
@@ -891,6 +905,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let mut pick = form.pick;
     let mut more = form.more;
     let mut table = None;
+    let mut play = None;
     // The values scroll when the window is low, so that the button is always seen.
     let room = (ui.clip_rect().height() - 206.0).max(150.0);
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
@@ -945,6 +960,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             crate::placing::size_row(app, ui, &mut form);
         }
         if let (None, Some(Done { result: Ok((_, answer, _)), .. }), Body::Fields(spec, v)) = (&problem, &form.done, &form.body) {
+            if spec.key == crate::running::KEY {
+                play = crate::running::show(app, ui, answer);
+            }
             if crate::forms_answers::show(ui, &skin, spec, v, answer) {
                 table = Some(crate::forms_answers::sheet(answer));
             }
@@ -954,6 +972,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     form.pick = pick;
     if let Some(text) = table {
         save_table(app, &text);
+    }
+    if let Some(run) = play {
+        crate::running::toggle(app, run);
     }
 
     // What is said about no field in particular.
@@ -1105,13 +1126,13 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
     let control = |ui: &mut Ui| {
         let mut value = v.get(f.name).cloned().unwrap_or(Value::Null);
         // Left to the program until a number is wanted.
-        if f.auto && matches!(f.ctl, Ctl::Mm(..) | Ctl::Num(..)) {
+        if f.auto && matches!(f.ctl, Ctl::Mm(..) | Ctl::Num(..) | Ctl::Room) {
             let mut own = !value.is_null();
             // Nothing is worked out for a limit: without a number there is none.
             let limit = f.name == "max_temp_c";
-            let name = if own { String::new() } else { tr(if limit { "form-any" } else { "form-auto" }) };
+            let name = if own { String::new() } else { tr(if limit { "form-any" } else if f.ctl == Ctl::Room { "form-none" } else if f.name == "most" { "form-unknown" } else { "form-auto" }) };
             if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).changed() {
-                value = if own { json!(first_value(f.name, v)) } else { Value::Null };
+                value = if own { if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
             }
             if !own {
                 v.insert(f.name.into(), value);
@@ -1249,6 +1270,16 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                     value = json!(at);
                 }
             }
+            Ctl::Room => {
+                let mut room: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
+                let before = room;
+                for (n, key) in room.iter_mut().zip(["room-wide", "room-from", "room-to"]) {
+                    ui.add(crate::number::mm(n).speed(0.2).max_decimals(2).prefix(format!("{} ", tr(key))));
+                }
+                if room != before {
+                    value = json!(room);
+                }
+            }
             Ctl::Way => {
                 let now: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
                 let shown = WAYS.iter().find(|w| w.0 == now).map_or_else(|| tr("way-other"), |w| tr(w.1));
@@ -1305,7 +1336,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                     value = json!(list);
                 }
             }
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear => {
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart => {
                 let now = value.as_u64();
                 let shown = now.map_or_else(|| tr(if f.auto { "form-none" } else { "form-choose" }), |id| part_name(&app.doc, id));
                 let wide = (ui.available_width() - 44.0).max(70.0);
@@ -1462,6 +1493,10 @@ fn first_value(name: &str, v: &Values) -> f64 {
     let n = |name: &str| crate::forms_table::num(v, name);
     let first = match name {
         "height" => 10.0,
+        "most" | "wind" => 90.0,
+        "wheel_diameter" => 50.0,
+        "weight" => 200.0,
+        "to" => 0.0,
         "tooth_depth" => std::f64::consts::PI * n("diameter") / n("teeth").max(1.0) * 0.3,
         "pin_diameter" => n("crank_radius") / 5.0,
         "stem_diameter" | "stem_length" => n("diameter") / 2.0,

@@ -83,6 +83,8 @@ pictures![
     "proven.png",
     "reducers.png",
     "ring.png",
+    "run-spring.png",
+    "run.png",
     "save.png",
     "scale-bend.png",
     "search.png",

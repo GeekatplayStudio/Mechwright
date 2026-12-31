@@ -67,6 +67,29 @@ impl Part {
         self.form.apply(&crate::shape::build(&self.shape, &self.fill, fonts)?)
     }
 
+    /// The part as it is printed: a spring that a joint bends is printed free.
+    pub fn at_rest(&self) -> std::borrow::Cow<'_, Part> {
+        let mut out = std::borrow::Cow::Borrowed(self);
+        if matches!(&self.shape, Shape::Spring(s) if s.moved != 0.0) {
+            if let Shape::Spring(s) = &mut out.to_mut().shape {
+                s.moved = 0.0;
+            }
+        }
+        out
+    }
+
+    /// Whether it is the same part, apart from how far a joint bends it now.
+    pub fn same_made(&self, other: &Part) -> bool {
+        let straight = |p: &Part| {
+            let mut p = p.at_rest().into_owned();
+            if let Shape::FlexCup(cup) = &mut p.shape {
+                cup.wave_deg = 0.0;
+            }
+            p
+        };
+        self == other || matches!((&self.shape, &other.shape), (Shape::Spring(_), Shape::Spring(_)) | (Shape::FlexCup(_), Shape::FlexCup(_))) && straight(self) == straight(other)
+    }
+
     /// The same as one shape and its fill, to put into a group or a cut.
     pub fn body(&self) -> (Shape, Fill) {
         if self.form.is_plain() {
@@ -225,6 +248,9 @@ pub struct Document {
     pub parts: Vec<Part>,
     pub joints: Vec<Joint>,
     pub links: Vec<Link>,
+    /// Springs that act on joints. Files from before that have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub springs: Vec<crate::spring_work::SpringWork>,
     /// The groups parts are listed under. Files from before groups have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<PartGroup>,
@@ -233,7 +259,7 @@ pub struct Document {
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), groups: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), next_id: 1 }
     }
 }
 
@@ -262,7 +288,7 @@ pub fn to_transform(m: &DMat4) -> Transform {
 }
 
 impl Document {
-    fn fresh_id(&mut self) -> Id {
+    pub(crate) fn fresh_id(&mut self) -> Id {
         let id = self.next_id;
         self.next_id += 1;
         id
@@ -352,6 +378,7 @@ impl Document {
         let gone: Vec<Id> = self.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| j.id).collect();
         self.joints.retain(|j| !gone.contains(&j.id));
         self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
+        self.tidy_springs();
         self.tidy_groups();
     }
 
@@ -431,6 +458,7 @@ impl Document {
         let attached: Vec<Id> = self.parts.iter().filter(|p| !ids.contains(&p.id) && p.parent.is_some_and(|x| ids.contains(&x))).map(|p| p.id).collect();
         let joints: Vec<Joint> = self.joints_of(members[0].id).cloned().collect();
         let links = self.links.clone();
+        let springs = self.springs.clone();
         let groups = self.groups.clone();
         self.remove(ids);
         let id = self.add(Shape::Group { op, children }, Fill::Solid, anchor);
@@ -461,6 +489,9 @@ impl Document {
                 self.links.push(l);
             }
         }
+        // And the springs that push it, if they are still there.
+        self.springs = springs;
+        self.tidy_springs();
         Ok(id)
     }
 
@@ -829,6 +860,7 @@ impl Document {
         let gone: Vec<Id> = self.joints.iter().filter(|j| j.part == part).map(|j| j.id).collect();
         self.joints.retain(|j| j.part != part);
         self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
+        self.tidy_springs();
         self.add_another_joint(part, kind, origin, axis)
     }
 
@@ -879,6 +911,19 @@ impl Document {
         if let Some(j) = self.joints.iter_mut().find(|j| j.id == joint) {
             j.set(value);
         }
+        self.carry();
+    }
+
+    /// The same without stopping at the limits: to show a mechanism that is
+    /// wound for several turns.
+    pub fn drive_past(&mut self, joint: Id, value: f64) {
+        if let Some(j) = self.joints.iter_mut().find(|j| j.id == joint) {
+            j.value = value;
+        }
+        self.carry();
+    }
+
+    fn carry(&mut self) {
         // Chains are short; a bounded sweep also guards against link cycles.
         for _ in 0..self.links.len().min(64) {
             let mut changed = false;
@@ -897,6 +942,7 @@ impl Document {
             }
         }
         self.bend_cups();
+        self.bend_springs();
     }
 
     /// The cup of a strain-wave drive is bent where its plug points: as far
@@ -938,7 +984,7 @@ impl Document {
         }
         // A file that was edited by hand or damaged: two things with one
         // number would be changed and deleted together.
-        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).collect();
+        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).chain(doc.springs.iter().map(|s| s.id)).collect();
         let most = ids.iter().copied().max().unwrap_or(0);
         ids.sort_unstable();
         if ids.first() == Some(&0) || ids.windows(2).any(|w| w[0] == w[1]) {

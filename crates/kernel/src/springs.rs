@@ -343,6 +343,10 @@ pub struct SpringSpec {
     pub travel: f64,
     /// Drawn at this length, as if pushed; 0 for its free length.
     pub shown_length: f64,
+    /// Drawn moved this far by the joint it works on, in the unit of
+    /// `travel`; 0 when it is free (see `spring_work`).
+    #[serde(skip_serializing_if = "crate::fits::is_zero")]
+    pub moved: f64,
 }
 
 impl Default for SpringSpec {
@@ -368,6 +372,7 @@ impl Default for SpringSpec {
             ground: true,
             travel: 8.0,
             shown_length: 0.0,
+            moved: 0.0,
         }
     }
 }
@@ -1006,11 +1011,76 @@ impl SpringSpec {
     /// The solid, lying as it prints.
     pub fn build(&self) -> Result<Solid> {
         // The movement does not change the solid, so it is not looked at.
-        let still = SpringSpec { travel: 0.0, ..self.clone() };
+        let still = SpringSpec { travel: 0.0, moved: 0.0, ..self.clone() };
         if let Some(problem) = still.check(&self.stuff(None)?, None) {
             return Err(problem.into());
         }
-        crate::guarded(|| match self.kind {
+        if self.moved != 0.0 {
+            let (bent, shift) = self.bent();
+            return crate::guarded(|| bent.shape()).map(|s| s.translated(shift));
+        }
+        crate::guarded(|| self.shape())
+    }
+
+    /// The spring as it is when its other end has moved, and what keeps the
+    /// end that stays in its place. Twisted springs and leaves bend where
+    /// they are made.
+    fn bent(&self) -> (SpringSpec, DVec3) {
+        let m = self.moved;
+        let mut to = self.clone();
+        let mut shift = DVec3::ZERO;
+        match self.kind {
+            SpringKind::Coil => to.shown_length = (self.length - m).clamp(self.solid_height(), self.length),
+            SpringKind::Pull => to.gap = self.between() + m.max(0.0) / self.turns,
+            SpringKind::Disc => to.rise = (self.rise - m).clamp(0.0, self.rise),
+            SpringKind::Wave => to.rise = (self.rise - m / self.rings.round()).clamp(0.01, self.rise),
+            SpringKind::Arch => {
+                // The strip keeps its length, so the ends slide apart.
+                let long = |span: f64, rise: f64| { let r = arch_radius(span, rise); 2.0 * r * (span / 2.0 / r).asin() };
+                to.rise = (self.rise - m).clamp(0.02, self.rise);
+                let whole = long(self.length, self.rise);
+                to.length = largest(self.length, whole, |span| long(span, to.rise) <= whole);
+                shift.y = (to.rise - self.rise) / 2.0;
+            }
+            SpringKind::Zigzag => {
+                let l = self.zigzag().1;
+                let least = (self.turns.round() + 2.0) * (self.wire + 0.02) + 2.0 * PAD - self.wire;
+                to.length = (self.length - m).max(least);
+                // The legs are as long as they were; only their distance changes.
+                to.across = l + to.zigzag().0 + self.wire;
+                shift.y = (to.length - self.length) / 2.0;
+            }
+            SpringKind::Torsion | SpringKind::Clock | SpringKind::Leaf => {}
+        }
+        (to, shift)
+    }
+
+    /// How far it can be drawn: up to where it is closed.
+    pub fn drawn(&self, moved: f64, stuff: &Stuff) -> f64 {
+        let most = self.answer(stuff).touches_at.unwrap_or(f64::INFINITY);
+        let least = match self.kind {
+            // They bend both ways.
+            SpringKind::Leaf => -0.5 * self.length,
+            SpringKind::Zigzag => -0.5 * self.length,
+            _ => 0.0,
+        };
+        let most = if self.kind == SpringKind::Leaf { 0.5 * self.length } else { most * 0.999 };
+        // A hair of movement is not worth a new solid.
+        (moved.clamp(least, most.max(least)) * 1e3).round() / 1e3
+    }
+
+    /// Load at a movement: N, or N·mm for a spring that is twisted. One that
+    /// is only laid against something pushes and does not pull.
+    pub fn load_at(&self, moved: f64, stuff: &Stuff) -> f64 {
+        let both = matches!(self.kind, SpringKind::Leaf | SpringKind::Zigzag | SpringKind::Torsion);
+        if moved <= 0.0 && !both {
+            return 0.0;
+        }
+        SpringSpec { travel: moved, ..self.clone() }.answer(stuff).load
+    }
+
+    fn shape(&self) -> Result<Solid> {
+        match self.kind {
             SpringKind::Coil => self.build_coil(),
             SpringKind::Pull => self.build_pull(),
             SpringKind::Torsion => self.build_torsion(),
@@ -1024,7 +1094,7 @@ impl SpringSpec {
             }
             SpringKind::Wave => self.build_wave(),
             SpringKind::Zigzag => self.build_zigzag(),
-        })
+        }
     }
 
     /// A ring at each end and a wire that climbs from one to the other. The
@@ -1095,10 +1165,12 @@ impl SpringSpec {
 
     fn build_torsion(&self) -> Result<Solid> {
         let (a, h) = (self.wire, self.tall());
-        let r = (self.diameter - a) / 2.0;
-        let step = h + self.between();
-        let steps = (self.turns * facets(r) as f64).ceil() as usize;
-        let mut line: Vec<_> = (0..=steps).map(|i| TAU * self.turns * i as f64 / steps as f64).map(|w| (around(w) * r + DVec3::Z * (step * w / TAU), around(w))).collect();
+        // Wound up it has more turns in the same wire and the same height.
+        let turns = self.turns + self.moved / 360.0;
+        let r = (self.diameter - a) / 2.0 * self.turns / turns;
+        let step = (h + self.between()) * self.turns / turns;
+        let steps = (turns * facets(r) as f64).ceil() as usize;
+        let mut line: Vec<_> = (0..=steps).map(|i| TAU * turns * i as f64 / steps as f64).map(|w| (around(w) * r + DVec3::Z * (step * w / TAU), around(w))).collect();
         let (first, last) = (line[0], line[steps]);
         line.insert(0, (first.0 - DVec3::Z.cross(first.1) * self.leg, first.1));
         line.push((last.0 + DVec3::Z.cross(last.1) * self.leg, last.1));
@@ -1110,10 +1182,31 @@ impl SpringSpec {
         let (from, to) = self.wound();
         // It starts inside the hub.
         let from = from - 0.4 * a;
-        let steps = (self.turns * facets(to) as f64).ceil() as usize;
+        let whole = TAU * self.turns + self.moved.to_radians();
+        let steps = (whole / TAU * facets(to) as f64).ceil() as usize;
+        // Wound up, the strip lies turn on turn round the hub and then runs
+        // out to its eye. It is as long as it was, which gives the power
+        // and, once that is over 2, how much of it runs out.
+        let close = (a + 0.05) / TAU;
+        let rest = to - from - close * whole;
+        let power = rest / ((TAU * self.turns * (from + to) / 2.0) / whole - from - close * whole / 2.0) - 1.0;
+        let bent = self.moved != 0.0 && rest > 0.0;
+        let closed = !(0.0..=2.0).contains(&power);
+        let share = if !closed { 1.0 } else if power > 0.0 { (3.0 / (power + 1.0)).max(1.0 / whole) } else { 1.0 / whole };
+        let power = if closed { 2.0 } else { power };
         let at = |k: f64, off: f64| {
-            let (w, r) = (TAU * self.turns * k, from + (to - from) * k + off);
-            (r * w.cos(), r * w.sin())
+            let w = whole * k;
+            if !bent {
+                let r = from + (to - from) * k + off;
+                return (r * w.cos(), r * w.sin());
+            }
+            let u = ((k - 1.0) / share + 1.0).max(0.0);
+            let slope = if u > 0.0 { rest * power * u.powf(power - 1.0) / (whole * share) } else { 0.0 };
+            let (r, slope) = (from + close * w + rest * u.powf(power), close + slope);
+            // Square to the strip, which runs outward more and more.
+            let long = r.hypot(slope);
+            let (out, on) = (off * r / long, -off * slope / long);
+            ((r + out) * w.cos() - on * w.sin(), (r + out) * w.sin() + on * w.cos())
         };
         let mut points: Vec<_> = (0..=steps).map(|i| at(i as f64 / steps as f64, a / 2.0)).collect();
         points.extend((0..=steps).rev().map(|i| at(i as f64 / steps as f64, -a / 2.0)));
@@ -1128,7 +1221,24 @@ impl SpringSpec {
         let (l, half) = (self.length, self.wire / 2.0);
         let tall = half + 4.0;
         let r = (self.wire * 0.8).min(3.0);
-        let mut whole = outline(&[(-BLOCK, -tall), (0.0, -tall), (0.0, tall), (-BLOCK, tall)]).union(&outline(&[(-1.0, -half), (l, -half), (l, half), (-1.0, half)]));
+        let strip = if self.moved == 0.0 {
+            outline(&[(-1.0, -half), (l, -half), (l, half), (-1.0, half)])
+        } else {
+            // The line of a beam pushed at its end.
+            let at = |i: usize, off: f64| {
+                let x = l * i as f64 / 24.0;
+                let k = self.moved / (2.0 * l.powi(3));
+                let (y, slope) = (k * (3.0 * l * x * x - x.powi(3)), k * (6.0 * l * x - 3.0 * x * x));
+                let long = slope.hypot(1.0);
+                (x - off * slope / long, y + off / long)
+            };
+            let mut points = vec![(-1.0, -half)];
+            points.extend((0..=24).map(|i| at(i, -half)));
+            points.extend((0..=24).rev().map(|i| at(i, half)));
+            points.push((-1.0, half));
+            outline(&points)
+        };
+        let mut whole = outline(&[(-BLOCK, -tall), (0.0, -tall), (0.0, tall), (-BLOCK, tall)]).union(&strip);
         for side in [-1.0, 1.0] {
             whole = whole.union(&fillet(0.0, side * half, 1.0, side, r));
         }

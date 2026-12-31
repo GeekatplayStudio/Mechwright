@@ -222,6 +222,47 @@ fn opened(doc: &Document) -> (Document, Vec<(Id, Id)>) {
     (copy, from)
 }
 
+/// Two joints whose gears run together.
+pub(crate) struct Contact {
+    pub joints: [Id; 2],
+    /// Radius of each at the teeth, mm; none for a rack.
+    pub radii: [Option<f64>; 2],
+    /// Part of the power that gets through from the first to the second,
+    /// and the other way.
+    pub gains: [f64; 2],
+}
+
+/// Everything that is geared to the first of these joints with a gear on
+/// it, found by where the gears are.
+pub(crate) fn contacts(doc: &Document, among: &[Id]) -> Vec<Contact> {
+    let (doc, _) = opened(doc);
+    let of = |id: Id| crate::gear_train::Gear::of(&doc, id).and_then(|g| crate::gear_train::mover(&doc, &g)).map(|m| m.1);
+    let Some(first) = doc.parts.iter().filter(|p| matches!(p.shape, Shape::Gear(_))).map(|p| p.id).find(|id| of(*id).is_some_and(|j| among.contains(&j))) else { return Vec::new() };
+    let mut out = Vec::new();
+    for r in running(&doc, first).0 {
+        let (Some(ja), Some(jb), Some((a, _)), Some((b, _))) = (of(r.a), of(r.b), gear(&doc, r.a), gear(&doc, r.b)) else { continue };
+        if ja == jb {
+            continue;
+        }
+        let gains = match r.situation {
+            Situation::Shaft => [1.0; 2],
+            Situation::Outside => [OUTSIDE; 2],
+            Situation::Inside => [INSIDE; 2],
+            Situation::Bevel => [BEVEL; 2],
+            Situation::Crossed => [CROSSED; 2],
+            Situation::Rack => [RACK; 2],
+            Situation::Worm => {
+                let first = matches!(a.kind, GearKind::Worm { .. });
+                let worm = if first { a } else { b };
+                [worm_efficiency(worm, !first).0, worm_efficiency(worm, first).0]
+            }
+        };
+        let radius = |g: &GearSpec| (g.kind != GearKind::Rack).then(|| working_radius(g));
+        out.push(Contact { joints: [ja, jb], radii: [radius(a), radius(b)], gains });
+    }
+    out
+}
+
 /// Whether this gear turns another one.
 pub fn drives(doc: &Document, id: Id) -> bool {
     let (doc, _) = opened(doc);

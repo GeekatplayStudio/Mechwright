@@ -36,6 +36,7 @@ pub mod printcheck;
 pub mod printed;
 pub mod profile;
 pub mod reducers;
+pub mod run;
 pub mod scene;
 pub mod script;
 pub mod snapshot;
@@ -45,6 +46,7 @@ pub mod shaft_bore;
 pub mod structure;
 pub mod shape;
 pub mod snaps;
+pub mod spring_work;
 pub mod springs;
 pub mod text;
 

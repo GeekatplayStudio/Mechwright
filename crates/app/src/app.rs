@@ -537,6 +537,8 @@ pub struct App {
     pub playing: bool,
     pub play_joint: Option<Id>,
     pub play_speed: f64,
+    /// A worked-out run that is shown at its own speed.
+    pub showing: Option<crate::running::Show>,
     pub check_clashes: bool,
 
     pub toasts: Vec<Toast>,
@@ -700,10 +702,13 @@ fn recovery_path(dir: &Path) -> PathBuf {
 }
 
 /// Same document apart from where the joints currently stand, so that
-/// playing a motion does not flood the undo history.
+/// playing a motion does not flood the undo history. Springs and cups that
+/// bend with it are the same too.
 fn same_design(a: &Document, b: &Document) -> bool {
-    a.parts == b.parts
+    a.parts.len() == b.parts.len()
+        && a.parts.iter().zip(&b.parts).all(|(x, y)| x.same_made(y))
         && a.groups == b.groups
+        && a.springs == b.springs
         && a.links == b.links
         && a.joints.len() == b.joints.len()
         && a.joints.iter().zip(&b.joints).all(|(x, y)| {
@@ -824,6 +829,7 @@ impl App {
             playing: false,
             play_joint: None,
             play_speed: 60.0,
+            showing: None,
             check_clashes: true,
             toasts: Vec::new(),
             form: None,
@@ -1063,6 +1069,11 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title()));
     }
 
+    #[cfg(test)]
+    pub fn undo_steps(&self) -> usize {
+        self.undo.len()
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -1096,6 +1107,7 @@ impl App {
     // ---- files ---------------------------------------------------------
 
     fn reset(&mut self, doc: Document, path: Option<PathBuf>) {
+        self.showing = None;
         self.marks.clear();
         self.panels.stop_typing();
         crate::strength::forget(self);
@@ -1298,7 +1310,10 @@ impl App {
                 broken.push(part.name.clone());
                 continue;
             };
-            let mesh = solid.transformed(&self.doc.pose(part)).print_mesh();
+            // A spring that a joint bends is printed as it is when free.
+            let free = part.at_rest();
+            let free = matches!(free, std::borrow::Cow::Owned(_)).then(|| free.solid(&self.fonts).ok()).flatten();
+            let mesh = free.as_ref().unwrap_or(solid).transformed(&self.doc.pose(part)).print_mesh();
             if !mesh.report().is_printable() {
                 broken.push(part.name.clone());
             }
@@ -1673,6 +1688,7 @@ impl App {
     // ---- tabs and session ------------------------------------------------
 
     fn take_tab(&mut self) -> Tab {
+        crate::running::stop(self);
         Tab {
             uid: self.tab_uid,
             doc: std::mem::take(&mut self.doc),
@@ -2421,6 +2437,10 @@ impl App {
 
     /// Advance a playing motion by `dt` seconds.
     pub fn tick(&mut self, dt: f64) {
+        if self.showing.is_some() {
+            crate::running::tick(self, dt);
+            return;
+        }
         if !self.playing {
             return;
         }

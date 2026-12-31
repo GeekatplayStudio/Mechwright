@@ -60,7 +60,9 @@ A typical request, "make a 60 × 40 × 20 mm box with 2 mm walls and a hinged li
 
 Every `add_*` and `update_part` call answers with the measured size and volume of what was built, so the assistant can confirm dimensions instead of assuming them.
 
-`ready_to_print` runs every check in one call, moves the whole mechanism through its range, and lists only what is wrong, worst first, each with its place and a way to put it right. Pairs that are meant to touch, such as a spring that bends, are named in `ignore`.
+`ready_to_print` runs every check in one call, moves the whole mechanism through its range, and lists only what is wrong, worst first, each with its place and a way to put it right. Pairs that are meant to touch are named in `ignore`.
+
+`attach_spring` lets a spring push a joint, and `run_mechanism` then says whether the mechanism runs, how fast and for how long, with less and with more friction than expected, and where the energy goes. A spring drawn by hand is given by its `rate` and its `room`; what overlaps in that room is then listed under `springs` by `check_motion`, and is not a collision.
 
 To show the result to the user, call `show_in_window`: it saves the project and asks the open Mechwright window to load it, or starts the application. To have the meshes checked for a particular printer, call `send_to_meshwright`.
 

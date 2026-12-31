@@ -161,6 +161,9 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
 | [`check_motion`](#check_motion) | no | Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins |
 | [`ready_to_print`](#ready_to_print) | no | The last look before printing: runs every check (closed parts, printer size, collisions through the whole motion, surfaces that start in mid-air, gaps that would print shut, thin walls) and lists only the real problems, worst first, each with its place and what to do about it |
+| [`attach_spring`](#attach_spring) | yes | Let a spring push a joint |
+| [`detach_spring`](#detach_spring) | yes | Take a spring off its joint |
+| [`run_mechanism`](#run_mechanism) | no | Let a mechanism run by its springs, by gravity or by a steady push, and say whether it runs, how fast and for how long |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -2322,7 +2325,7 @@ What a motor does to a train of gears: for each gear its speed, torque, the forc
 
 ## `check_motion`
 
-Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins. `clears_when` is given when another joint takes the pair apart for the whole way, as a latch, a stop pin or a clutch does. Parts that are fixed to each other do not count. Parts are taken as stiff: a spring that bends in reality is reported here. Changes nothing.
+Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins. `clears_when` is given when another joint takes the pair apart for the whole way, as a latch, a stop pin or a clutch does. Parts that are fixed to each other do not count. A spring attached to a joint (attach_spring) bends along; one drawn by hand whose room is given there is listed under `springs` and is no collision. All other parts are taken as stiff. Changes nothing.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -2343,6 +2346,53 @@ The last look before printing: runs every check (closed parts, printer size, col
 | `nozzle` | number |  | Nozzle diameter, mm. Default: the printer set in this session (usually 0.4). |
 | `printer` | [number, …] |  | Width, depth and height the printer can build, mm. Without it the size is not checked. |
 | `steps` | integer |  | Positions tried for each moving joint. Default 48. |
+
+## `attach_spring`
+
+Let a spring push a joint. A spring part (add_clock_spring, add_coil_spring, …) is given by its id: how it moves with the joint is worked out from where it stands, and from then on it is drawn bent, wound or pushed together as the joint moves. The end it is made from (the bottom of a coil, the hub of a clock spring, the block of a leaf) stays with the part it is attached to (set_parent), its other end goes with the joint; attached to the moving part it is the other way round. A spring that was drawn by hand is given by its `rate` (see spring_info). A spring that already pushes a joint is moved to this one.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `joint` | integer | yes | The joint it pushes. |
+| `loaded` | number |  | How far it is already wound or pushed when the joint is at 0, degrees or mm. Default 0. |
+| `most` | number |  | Without `part`: how far it can be moved, degrees or mm. |
+| `part` | integer |  | The spring part. Leave out for a spring given by its rate. |
+| `rate` | number |  | Without `part`: N·mm for each degree of a hinge, N for each mm of a slider. |
+| `released` | boolean |  | Without `part`: it is let go, and not loaded, as the joint counts up. Default false. |
+| `room` | [number, …] |  | Without `part`: the room the drawn spring takes around the axis of the joint, [diameter, from, to] in mm, the heights along the axis from the joint's pivot, counted upwards. check_motion then takes overlaps in there for the spring, which bends. |
+| `spring` | integer |  | Instead of adding one: the attached spring to change, by its id from this command or list_joints. |
+
+## `detach_spring`
+
+Take a spring off its joint. A spring part stays, and is drawn free again.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `spring` | integer | yes | Id of the attached spring, from attach_spring or list_joints, or of the spring part. |
+
+## `run_mechanism`
+
+Let a mechanism run by its springs, by gravity or by a steady push, and say whether it runs, how fast and for how long. Weighs all parts, follows the power through the gears, cams and links, and counts the friction in teeth, bearings (their size is measured), cams and wheels, and what a clockwork's anchor loses in its knocks. Also worked out with less and with more friction, since nobody knows it well. An estimate: springs of plastic get weaker when they stay wound. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `down` | [number, …] |  | The way things fall when it is used. Default [0, 0, -1]; [0, 0, 0] leaves gravity out. |
+| `friction` | number |  | Friction, 0 to 1.5. Default 0.3, dry plastic; about 0.15 with grease. |
+| `from` | number |  | Instead of `wind`: where the joint starts, degrees or mm. |
+| `infill_percent` | number |  | Percent of the inside filled, for the weight. Default 20. |
+| `joint` | integer |  | The joint all others follow. Default: the one a spring pushes. |
+| `knocked` | [integer, …] |  | Joints that are knocked to and fro, as the anchor of a clockwork is, so that they give nothing back. Default: those that swing six times or more in a turn of what moves them. |
+| `loads` | [[x, y], …] |  | What joints have to overcome besides friction, as [[joint, load], …], N·mm on a hinge, N on a slider. |
+| `material` | string |  | Material of the parts that have none of their own. Default: the one set for the printer. |
+| `points` | integer |  | Points of the line of positions in time that is given back, 2 to 300. Default 40. |
+| `push` | number |  | A steady push on the joint as well as the springs, or instead of them: N·mm on a hinge, N on a slider; below 0 it pushes backwards. |
+| `seconds` | number |  | Look at no more than this, s. Default 120. |
+| `to` | number |  | Where the joint is stopped, degrees or mm. Default: nowhere before the end of its limits. |
+| `walls_mm` | number |  | Thickness of the printed outer walls, for the weight, mm. Default 1.2. |
+| `weight` | number |  | With `wheels`: what they carry, g. Default: the weight of all parts. |
+| `wheel_diameter` | number |  | With `wheels`: their diameter, mm. Default: measured on the first. |
+| `wheels` | [integer, …] |  | Wheels that roll and carry the whole thing along: their hinges, or the parts themselves. |
+| `wind` | number |  | How far the spring is wound or pushed at the start, in its degrees or mm. Default: the movement it was made for. |
 
 ## `show_in_window`
 

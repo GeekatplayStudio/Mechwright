@@ -121,3 +121,37 @@ fn the_room_at_a_catch_follows_the_printer() {
     assert!(again["places"][0]["gap_mm"].as_f64() > first["gap_mm"].as_f64(), "{again}");
     assert_eq!(s.doc.parts.len(), 2);
 }
+
+/// Every kind of spring stays one closed solid while it is moved, keeps
+/// about its volume, and gets shorter, longer or turned as it should.
+#[test]
+fn springs_bend() {
+    use gp_kernel::springs::{SpringKind, SpringSpec, Stuff};
+    let stuff = Stuff::printed(gp_kernel::materials::find("petg").unwrap());
+    for kind in SpringKind::ALL {
+        let free = SpringSpec::usual(kind);
+        let still = free.build().unwrap();
+        let most = free.answer(&stuff).touches_at.unwrap_or(free.travel * 2.0).min(3000.0);
+        for share in [0.1, 0.5, 0.9, 1.5] {
+            let bent = SpringSpec { moved: free.drawn(most * share, &stuff), ..free.clone() };
+            let s = bent.build().unwrap_or_else(|e| panic!("{kind:?} {share}: {e}"));
+            assert!(s.mesh().report().is_printable(), "{kind:?} {share}");
+            assert_eq!(s.pieces().len(), 1, "{kind:?} {share}");
+            let v = s.volume() / still.volume();
+            assert!((0.9..1.1).contains(&v), "{kind:?} at {share}: {v} of its volume");
+            let ((a0, b0), (a1, b1)) = (still.bounds(), s.bounds());
+            // The end that stays has not moved, the other one has.
+            let m = bent.moved;
+            let near = |a: f64, b: f64| assert!((a - b).abs() < 0.32, "{kind:?} at {share}: {a} is not {b}");
+            match kind {
+                SpringKind::Coil | SpringKind::Disc => { near(a1.z, a0.z); near(b1.z, b0.z - m) } // A hair is left between closed turns.
+                SpringKind::Wave => { near(a1.z, a0.z); assert!(b1.z < b0.z - 0.8 * m) }
+                SpringKind::Pull => { near(a1.z, a0.z); near(b1.z, b0.z + m) }
+                SpringKind::Arch => { near(b1.y, b0.y - m); assert!((a1.y - a0.y).abs() < 1.0 && b1.x > b0.x) }
+                SpringKind::Zigzag => { near(a1.y, a0.y); near(b1.y, b0.y - m) }
+                SpringKind::Leaf => near(a1.x, a0.x),
+                SpringKind::Torsion | SpringKind::Clock => {}
+            }
+        }
+    }
+}

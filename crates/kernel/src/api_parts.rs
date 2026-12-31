@@ -608,7 +608,7 @@ impl Session {
             let key = match &part.shape {
                 Shape::Device(key) => key.clone(),
                 // Alike springs count together, however far they are pushed.
-                Shape::Spring(s) => serde_json::to_string(&SpringSpec { shown_length: 0.0, travel: 0.0, ..s.clone() }).unwrap_or_default(),
+                Shape::Spring(s) => serde_json::to_string(&SpringSpec { shown_length: 0.0, travel: 0.0, moved: 0.0, ..s.clone() }).unwrap_or_default(),
                 _ => continue,
             };
             // Belts too, wherever they run.

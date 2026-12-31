@@ -293,7 +293,7 @@ fn flag_button(app: &App, ui: &mut Ui, flag: Flag, on: bool, all: bool) -> bool 
 }
 
 /// A small button that is only an icon, with a name for the screen reader.
-fn icon_button(ui: &mut Ui, glyph: &str, ink: egui::Color32, name: &str) -> egui::Response {
+pub fn icon_button(ui: &mut Ui, glyph: &str, ink: egui::Color32, name: &str) -> egui::Response {
     let response = ui.scope(|ui| {
         ui.spacing_mut().button_padding.x = 1.0;
         ui.add(egui::Button::new(RichText::new(glyph).color(ink)).frame(false))
@@ -1435,16 +1435,16 @@ fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
                 drive = Some((j.id, v));
             }
         });
-        if ui.button(format!("{}  {}", icon::TRASH, tr("joint-remove"))).clicked() {
-            remove = true;
-        }
+        remove |= ui.button(format!("{}  {}", icon::TRASH, tr("joint-remove"))).clicked();
     }
+    crate::running::springs(app, ui, joint);
     if let Some((id, v)) = drive {
         app.doc.drive(id, v);
     }
     if remove {
         let id = app.doc.joints[index].id;
         app.doc.joints.remove(index);
+        app.doc.tidy_springs();
         app.doc.links.retain(|l| l.driver != id && l.driven != id);
     }
 }
@@ -1484,6 +1484,9 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
         }
         ui.add(crate::number::plain(&mut app.play_speed).speed(1.0).suffix(tr("motion-per-second")));
     });
+    if !app.doc.springs.is_empty() && crate::ui::step_button(ui, &app.skin, &format!("{}  {}", icon::TIMER, tr("print-run")), false).on_hover_text(tr("print-run-about")).clicked() {
+        crate::forms::open(app, crate::running::KEY);
+    }
     let mut drive = None;
     for j in &app.doc.joints {
         let driven = app.doc.links.iter().any(|l| l.driven == j.id);

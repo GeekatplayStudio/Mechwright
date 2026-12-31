@@ -57,6 +57,10 @@ pub enum Ctl {
     TurningPart,
     /// A gear.
     Gear,
+    /// A spring that is a part of its own.
+    SpringPart,
+    /// Room around an axis: how wide, and from where to where along it.
+    Room,
     Parts,
     Joint,
     /// A joint that follows another.
@@ -465,6 +469,30 @@ pub const SPECS: &[Spec] = &[
         let parent = v.get("parent")?;
         v.get("ids")?.as_array()?.contains(parent).then(|| ("parent", tr("err-other-part")))
     }),
+    spec("joint-spring", "attach_spring", Does::Changes, "do-attach-spring", &[
+        f("joint", "form-pushes", Ctl::Joint),
+        f("part", "form-spring-part", Ctl::SpringPart).auto(),
+        f("loaded", "form-loaded", Ctl::Num(0.0, 100_000.0, "")),
+        f("rate", "form-rate", Ctl::Num(0.0001, 100_000.0, "")).when("part", UNSET),
+        f("most", "form-most", Ctl::Num(0.01, 100_000.0, "")).when("part", UNSET).auto(),
+        f("released", "form-released", Ctl::Flag).when("part", UNSET),
+        f("room", "form-spring-room", Ctl::Room).when("part", UNSET).more().auto(),
+        f("spring", "joint-spring", Ctl::Fixed).more().auto(),
+    ], fine),
+    spec("print-run", "run_mechanism", Does::Answers, "", &[
+        f("joint", "form-leads", Ctl::Joint),
+        f("wind", "form-wind", Ctl::Num(0.0, 100_000.0, "")).auto(),
+        f("push", "form-push", Ctl::Num(-1_000_000.0, 1_000_000.0, "")),
+        f("friction", "form-friction", Ctl::Num(0.0, 1.5, "")),
+        f("material", "form-material-usual", Ctl::Material),
+        f("wheels", "form-wheels", Ctl::Parts).auto(),
+        f("wheel_diameter", "form-wheel-size", Ctl::Mm(1.0, 2000.0)).when("wheels", SOME).more().auto(),
+        f("weight", "form-carries", Ctl::Num(0.1, 1_000_000.0, " g")).when("wheels", SOME).more().auto(),
+        f("down", "form-falls", Ctl::Way).more(),
+        f("to", "form-stops-at", Ctl::Num(-1_000_000.0, 1_000_000.0, "")).more().auto(),
+        f("seconds", "form-at-most", Ctl::Num(0.1, 3600.0, " s")).more(),
+        f("points", "form-leads", Ctl::Fixed).more(),
+    ], runs),
     spec("print-parts", "parts_list", Does::Answers, "", &[
         f("wall", "form-print-wall", Ctl::Mm(0.0, 20.0)),
         f("infill", "label-infill", Ctl::Num(0.0, 100.0, " %")),
@@ -1079,6 +1107,8 @@ pub fn usual(key: &str) -> Value {
         "modify-cut-plane" => json!({"normal": [0, 0, 1], "offset": 10}),
         "modify-cut-clearance" => json!({"clearance": 0.2, "fit": "slide", "keep_tools": true}),
         "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "fit": "snug", "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
+        "joint-spring" => json!({"loaded": 0, "rate": 1, "released": false}),
+        "print-run" => json!({"push": 0, "friction": 0.3, "material": "pla", "down": [0, 0, -1], "seconds": 120, "points": 160}),
         "joint-link" => json!({"ratio": 1, "swing": 0, "cycles": 1, "phase": 0}),
         "joint-curve" => json!({"points": [[0, 0], [90, 5], [180, 5], [270, 0]], "between": "stop"}),
         "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10, "material": "pla", "prices": {}}),
@@ -1201,6 +1231,7 @@ fn hung_box(_: &Document, v: &Values) -> Wrong {
 /// Refusals with numbers in them: a piece of the kernel's sentence, the
 /// fields it can be about, and what is said instead with those numbers.
 const LIMITS: &[(&str, &[&str], &str)] = &[
+    ("the spring is closed when", &["wind"], "err-run-closed"),
     ("flat of a D shaft", &["shaft_flat"], "err-between"),
     ("two flats must be less than", &["shaft_flat"], "err-flats"),
     ("shaft hole leaves too little", &["bore", "bore_1"], "err-bore"),
@@ -1285,6 +1316,13 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("none of these gears can be mounted", &["gears"], "err-mount-none"),
     ("each other's pivots", &["ground"], "err-bars-meet"),
     ("would make a loop", &["driven"], "err-loop"),
+    ("does not lie along the axis", &["part"], "err-spring-axis"),
+    ("does not push along the joint", &["part"], "err-spring-along"),
+    ("straight at the axis of the hinge", &["part"], "err-spring-straight"),
+    ("works on a hinge, not on a slider", &["part"], "err-spring-twists"),
+    ("`to` above `from`", &["room"], "err-spring-room"),
+    ("does not turn: give it a hinge first", &["wheels"], "err-wheel-turns"),
+    ("wheels have to be driven by it", &["wheels"], "err-wheel-driven"),
     ("must turn: give a hinge", &["driver"], "err-driver-turns"),
     ("have the same angle", &["points"], "err-curve-angles"),
     ("at 0 and 360 degrees must be the same", &["points"], "err-curve-ends"),
@@ -1335,7 +1373,7 @@ pub fn wrong(spec: &Spec, doc: &Document, v: &Values) -> Wrong {
         let empty = value.and_then(Value::as_array).is_none_or(Vec::is_empty);
         let blank = value.and_then(Value::as_str).is_none_or(|s| s.trim().is_empty());
         let say = match field.ctl {
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear if none => "err-choose-part",
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart if none => "err-choose-part",
             Ctl::Parts if empty => "err-choose-parts",
             Ctl::Joint | Ctl::LinkedJoint if none => "err-choose-joint",
             Ctl::File(_) if blank => "err-choose-file",
@@ -1441,6 +1479,13 @@ fn gear_load(doc: &Document, v: &Values) -> Wrong {
     let id = v.get("gear").and_then(Value::as_u64)?;
     let runs = gp_kernel::gear_loads::drives(doc, id);
     (!runs).then(|| ("gear", tr("err-gear-alone")))
+}
+
+/// Only a spring can be wound.
+fn runs(doc: &Document, v: &Values) -> Wrong {
+    let joint = v.get("joint").and_then(Value::as_u64)?;
+    let sprung = doc.springs.iter().any(|s| s.joint == crate::running::leader(doc, joint));
+    (!sprung && v.get("wind").is_some_and(|w| !w.is_null())).then(|| ("wind", tr("err-run-no-spring")))
 }
 
 fn post(_: &Document, v: &Values) -> Wrong {
@@ -1684,6 +1729,7 @@ pub fn parts_for(doc: &Document, ctl: Ctl) -> Vec<Id> {
     doc.parts.iter().map(|p| p.id).filter(|id| match ctl {
         Ctl::TurningPart => turns(*id),
         Ctl::Gear => doc.part(*id).is_some_and(|p| matches!(p.shape, gp_kernel::shape::Shape::Gear(_))),
+        Ctl::SpringPart => doc.part(*id).is_some_and(|p| matches!(p.shape, gp_kernel::shape::Shape::Spring(_))),
         _ => true,
     }).collect()
 }

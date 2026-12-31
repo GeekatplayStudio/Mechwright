@@ -311,6 +311,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("answer-load-note");
         }
+        "run_mechanism" => return crate::running::answer(v),
         "measure_gap" => {
             let gap = n(v, "gap_mm");
             a.judge(Tone::Plain, if v["beyond_search"] == true { trf("answer-gap-far", &[&short(gap)]) } else if gap <= 0.0 { tr("print-touching") } else { trf("print-gap", &[&short(gap)]) });

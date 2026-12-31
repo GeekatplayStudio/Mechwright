@@ -17,7 +17,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name: &'static str, description: &'static str, input: Value, read_only: bool| ToolSpec { name, description, input_schema: input, read_only };
     const IGNORE: Field = ("ignore", "pairs", "Pairs of part ids that may touch or overlap on purpose, as [[a, b], …].", false);
     vec![
-        t("check_motion", "Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins. `clears_when` is given when another joint takes the pair apart for the whole way, as a latch, a stop pin or a clutch does. Parts that are fixed to each other do not count. Parts are taken as stiff: a spring that bends in reality is reported here. Changes nothing.", schema(&[
+        t("check_motion", "Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins. `clears_when` is given when another joint takes the pair apart for the whole way, as a latch, a stop pin or a clutch does. Parts that are fixed to each other do not count. A spring attached to a joint (attach_spring) bends along; one drawn by hand whose room is given there is listed under `springs` and is no collision. All other parts are taken as stiff. Changes nothing.", schema(&[
             ("joints", "ids", "Only these joints. Default: every joint that does not follow another.", false),
             ("steps", "integer", "Positions tried for each joint, 2 to 720. Default 48.", false),
             IGNORE,
@@ -116,6 +116,16 @@ impl Session {
         // Where a joint can go. Nothing says how far a slider without limits may.
         let way = |j: &crate::scene::Joint| if j.limited { (j.min.min(j.max), j.max.max(j.min)) } else if j.kind == JointKind::Hinge { (0.0, 360.0) } else { (j.value, j.value) };
         let mut hits: HashMap<(Id, Id), Hit> = HashMap::new();
+        // Where a spring drawn by hand is, which bends out of the way.
+        let rooms: Vec<_> = self
+            .doc
+            .springs
+            .iter()
+            .filter_map(|s| Some((s.clone(), self.doc.joints.iter().find(|j| j.id == s.joint)?.clone())))
+            .filter(|(s, _)| s.room.is_some())
+            .collect();
+        let is_spring = |region: &crate::TriMesh| rooms.iter().any(|(s, j)| region.positions.iter().all(|p| s.takes(j, glam::DVec3::from_array(*p))));
+        let mut bending: Vec<(Id, Id)> = Vec::new();
         let (mut ranges, mut tested) = (Vec::new(), 0u32);
         let saved = self.doc.clone();
         for lead in &leads {
@@ -130,6 +140,12 @@ impl Session {
                 let bodies = self.bodies();
                 let found = self.clashes.lock().unwrap_or_else(|e| e.into_inner()).find(&bodies, 0.01, &skip);
                 for c in found {
+                    if is_spring(&c.region) {
+                        if !bending.contains(&(c.a, c.b)) {
+                            bending.push((c.a, c.b));
+                        }
+                        continue;
+                    }
                     let h = hits.entry((c.a, c.b)).or_insert(Hit { worst: 0.0, at: v, from: v, joint: *lead, middle: [0.0; 3], positions: 0 });
                     h.positions += 1;
                     if c.volume > h.worst {
@@ -194,7 +210,11 @@ impl Session {
                 row
             })
             .collect();
-        Ok(json!({"moved": ranges, "positions_tested": tested, "collisions": rows}))
+        let mut out = json!({"moved": ranges, "positions_tested": tested, "collisions": rows});
+        if !bending.is_empty() {
+            out["springs"] = bending.iter().map(|(a, b)| json!({"a": a, "a_name": name(*a), "b": b, "b_name": name(*b)})).collect();
+        }
+        Ok(out)
     }
 
     fn ready_to_print(&mut self, args: &Value) -> Result<Value> {

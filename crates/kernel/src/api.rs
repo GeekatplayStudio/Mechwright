@@ -43,6 +43,8 @@ mod fitted;
 mod analysis;
 #[path = "api_ready.rs"]
 mod ready;
+#[path = "api_run.rs"]
+mod running;
 #[path = "api_gears.rs"]
 mod geared;
 pub use geared::{Collision, new_collisions};
@@ -524,6 +526,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(analysis::tools());
     all.extend(geared::tools());
     all.extend(ready::tools());
+    all.extend(running::tools());
     all.iter_mut().for_each(fitted::extend);
     // Inputs with a fixed set of values say so, for forms and for checking.
     for spec in &mut all {
@@ -562,6 +565,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("snap_parts", "side") => list("top bottom left right front back"),
         ("add_cam", "kind") => list("eccentric harmonic snail"),
         ("add_boss", "kind") => list("heat_set self_tap through"),
+        ("run_mechanism", _) => running::choices(tool, field),
         ("spring_info", "kind") => list("coil spiral leaf"),
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
         ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
@@ -853,7 +857,7 @@ impl Session {
     pub fn print_parts(&self) -> Result<(Vec<(String, crate::TriMesh)>, Vec<export::Finish>)> {
         let (mut meshes, mut finishes) = (Vec::new(), Vec::new());
         for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
-            let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
+            let mesh = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part)).print_mesh();
             if !mesh.report().is_printable() {
                 return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", part.id, part.name)));
             }
@@ -1547,6 +1551,7 @@ impl Session {
                     return Err(bad(format!("there is no joint with id {joint}")));
                 }
                 self.doc.links.retain(|l| l.driver != joint && l.driven != joint);
+                self.doc.tidy_springs();
                 Ok(json!({"joints": self.doc.joints.len()}))
             }
             "link_joints" | "set_cam_curve" => {
@@ -1634,6 +1639,10 @@ impl Session {
                         if j.limited {
                             v["min"] = json!(j.min);
                             v["max"] = json!(j.max);
+                        }
+                        let springs: Vec<Value> = self.doc.springs.iter().filter(|s| s.joint == j.id).map(|s| running::describe(&self.doc, s)).collect();
+                        if !springs.is_empty() {
+                            v["springs"] = json!(springs);
                         }
                         if let Some(l) = self.doc.links.iter().find(|l| l.driven == j.id) {
                             v["driven_by"] = json!({"joint": l.driver, "ratio": round(l.ratio)});
@@ -2026,8 +2035,8 @@ impl Session {
                 let mut exacts = Vec::new();
                 for id in ids {
                     let part = self.part(id)?;
-                    exacts.push(crate::step::exact(part, self.doc.pose(part)));
-                    let mesh = self.solid(part)?.transformed(&self.doc.pose(part)).print_mesh();
+                    exacts.push(crate::step::exact(&part.at_rest(), self.doc.pose(part)));
+                    let mesh = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part)).print_mesh();
                     if !mesh.report().is_printable() {
                         return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", id, part.name)));
                     }
@@ -2130,7 +2139,7 @@ impl Session {
                 let (mut lo, mut hi, mut volume) = (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN), 0.0);
                 let mut shades = std::collections::BTreeSet::new();
                 for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
-                    let world = self.solid(part)?.transformed(&self.doc.pose(part));
+                    let world = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part));
                     let mesh = world.print_mesh();
                     if !mesh.report().is_printable() {
                         return Err(bad(format!("part {} ({}) is not a closed solid; run check_mesh and fix it before packaging", part.id, part.name)));
@@ -2265,6 +2274,7 @@ impl Session {
                     .or_else(|| self.dispatch_drives(other, args))
                     .or_else(|| self.dispatch_gears(other, args))
                     .or_else(|| self.dispatch_ready(other, args))
+                    .or_else(|| self.dispatch_run(other, args))
                     .or_else(|| self.dispatch_springs(other, args))
                     .unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
             },

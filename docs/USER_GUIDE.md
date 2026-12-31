@@ -336,7 +336,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Cut by a plane | Cuts one part in two, to print it in pieces |
 | Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
 | Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
-| Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part. See [Motion and fit](#motion-and-fit). |
+| Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
 | Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
 | Lay out train again | Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again). |
 | Mount gears | Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
@@ -355,6 +355,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate. Locked parts stay where they are. |
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
 | Check strength | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
+| Does it run? | Whether a mechanism runs by its spring, its weight or a motor, how fast and for how long. See [Does it run?](#does-it-run) |
 | Weight, time and parts list | Plastic, hours and [cost](#what-it-costs) for each part and for all of them, and [what to buy](#what-to-buy) |
 | Recommend a material | The best materials for heat, sun, bending and cost |
 | Space for a fit | How much room to leave for a tight, sliding or loose fit |
@@ -898,6 +899,7 @@ Some forms change nothing. They answer, and the answer follows what you choose:
 | Space for a fit | Print menu | The space to leave for a press, snug, sliding or loose fit |
 | Will it add up | Print menu | The gap that is left when each size is a little off |
 | Gap between two parts | Print menu | The smallest distance between them |
+| Does it run? | Print menu | Whether a mechanism runs, how fast and [for how long](#does-it-run) |
 
 **Copy the table** puts a table on the clipboard, for a spreadsheet or a message.
 
@@ -1133,6 +1135,46 @@ Some parts have to wait, rise twice in a turn, or fall more slowly than they ris
 
 The curve describes the movement only. It does not draw the cam: for a cam with its outline use Library → Mechanisms → Cam and Cam follower.
 
+### Does it run?
+
+![A gear with a wound clock spring while the run is shown, and the line of its speed](images/manual/run.png)
+
+A mechanism can turn freely on the screen and still stand still on the table, because friction eats what the spring gives. This check lets it go and tells you before you print.
+
+**First let a spring push it.** Select the part that turns or slides, and in Properties → Joint press **Let a spring push it…** (also under Modify → Joint).
+
+![The form that lets a spring push a joint](images/manual/run-spring.png)
+
+- **Spring**: a spring from the [Library](#springs), standing where it belongs. A clock or torsion spring has to lie on the axis of the hinge; a coil has to point along the slider. From then on the spring is drawn wound or pushed together as the joint moves. The end it is made from stays with the part it is attached to: the bottom of a coil, the hub of a clock spring, the block of a leaf.
+- **None**, for a spring you drew yourself or buy: type its **stiffness** instead. Tick **Unwinds forwards** when the spring is let go as the joint counts up. **Its room**, under More, says where the drawn spring is around the axis, so that [Print](#ready-to-print) does not call its turns a collision.
+- **Wound already**: how far the spring is wound while the joint stands at 0.
+
+The spring is then listed under the joint with how far it is wound now and how hard it pushes. The pencil changes it, the bin takes it off.
+
+**Then ask.** Print → **Does it run?…**, or the button of that name in Properties and in Motion and fit. The answer comes by itself and follows what you change:
+
+| Field | What it means |
+|---|---|
+| What moves first | The joint that all others follow. The one with the spring is chosen already. |
+| Wound at the start | Automatic is as far as the spring was made for |
+| Steady push | A motor or a hand, as well as the spring or instead of it: N·mm on a hinge, N on a slider |
+| Friction | About 0.3 for dry plastic, 0.15 with grease |
+| Wheels | Wheels that roll on the table and carry everything. Select them and press the button. Their diameter is measured. |
+| Under More | Which way is down when it is used, where the joint is stopped, and how long to look |
+
+**What the answer says**
+
+- **Whether it runs and for how long**, and the same with less and with more friction than you expect. When the two are far apart, print a test of the bearings first.
+- **The line of its speed**. Rest the pointer on it for the numbers. A line that falls slowly is a clockwork that holds its pace; waves are a wheel that swings to and fro on its spring.
+- **Show it running** moves the parts in the views as fast as they will really go, then puts them back. Very short runs are shown slower, and it says so. Pause in Motion and fit stops it too.
+- **At its hardest point the push is … times what it needs.** Below 1.5 a little dirt or a tight hole stops it.
+- **The push goes into**: teeth, bearings, cams, the knocks of an anchor, rolling. The top line is where a change helps most.
+- **Part by part**: how fast each part gets, and what its bearing costs.
+
+**What it counts and what it does not.** All visible parts are weighed, with walls and infill as they are usually printed. The friction in the teeth, bearings, cams and wheels is added up, and the size of each bearing is measured on the parts. A bearing that is not found is said, and a pin of 6 mm is taken for it. An anchor gives nothing back when it knocks. Crooked shafts, air, stiff plastic and springs that got weak are not counted. The formulas are checked against motions with known answers, but not yet against printed mechanisms: take the times as about right, and the comparison of two designs as the better part of the answer.
+
+For assistants and build scripts the commands are `attach_spring`, `detach_spring` and `run_mechanism`.
+
 ### Electronics and enclosures
 
 ![A USB-C opening shown see-through in the wall of a box](images/manual/opening.png)
@@ -1218,7 +1260,7 @@ Library → Springs and bars. There are two ways in.
 - **It bends out sideways**: a long thin coil needs a pin inside or a tube around it.
 - **Stiffness**, how much of the strength is used, the height when closed, and for a torsion spring the thickest pin it still turns on.
 
-**Moves by** is a question, not a size: the shape stays the same. To see a pushed coil in its place, set **Drawn pushed to** under More, and set it back to Automatic before you print. A spring does not follow a joint that moves; it keeps its shape.
+**Moves by** is a question, not a size: the shape stays the same. To see a pushed coil in its place, set **Drawn pushed to** under More, and set it back to Automatic before you print. A spring that [pushes a joint](#does-it-run) is drawn wound or pushed together as the joint moves, and is printed free whatever the view shows.
 
 **Printed or bought.** The list of materials ends with spring steel and stainless spring wire. Springs of these are for designing around: they are drawn and counted like a board, and left out of the print and of the files for it. Printed wire and strips have to be at least two lines of your nozzle wide.
 

@@ -59,6 +59,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, nothing colliding on its way, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.
 - Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
+- "Does it run?": attach the spring to its joint and the program works out whether the mechanism starts, how fast it goes and for how long, where the energy is lost, and shows the run in the views at its real speed.
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
 - Belt and chain drives with true tooth forms, the exact distance of the shafts and the belt to buy; cycloidal and strain-wave drives; gearboxes planned from speeds and torque.
 - Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
