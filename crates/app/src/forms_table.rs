@@ -1056,6 +1056,18 @@ pub const SPECS: &[Spec] = &[
         f("magnets", "form-magnets-half", Ctl::Count(2, 24)).more(),
         HOSE_HOLD, CUFF, HOSE_GAP, HOSE_WALL, COLOR,
     ], coupled),
+    spec("add-hose-barb", "add_hose_barb", Does::Adds, "do-add-hose-barb", &[
+        f("hose", "form-hose-inside", Ctl::Mm(5.0, 80.0)),
+        f("end", "form-barb-end", Ctl::Choice(&[("barb", "barb-second"), ("branch", "barb-branch"), ("thread", "barb-thread"), ("plug", "barb-plug")])),
+        f("hose_2", "form-hose-second-inside", Ctl::Mm(5.0, 80.0)).when("end", &["barb", "branch"]),
+        f("hose_3", "form-hose-third-inside", Ctl::Mm(5.0, 80.0)).when("end", &["branch"]),
+        f("bend", "form-nozzle-mouth-bend", Ctl::Num(0.0, 90.0, "°")).when("end", &["barb"]),
+        f("angle", "form-hose-angle", Ctl::Num(30.0, 70.0, "°")).when("end", &["branch"]),
+        f("thread", "form-pipe-thread", Ctl::Choice(&[("g1/8", "pipe-g18"), ("g1/4", "pipe-g14"), ("g3/8", "pipe-g38"), ("g1/2", "pipe-g12"), ("g3/4", "pipe-g34"), ("g1", "pipe-g1"), ("ght", "pipe-ght")])).when("end", &["thread"]),
+        f("barbs", "form-barbs", Ctl::Count(2, 6)).more(),
+        f("grip", "form-barb-grip", Ctl::Mm(0.3, 3.0)).more().auto(),
+        HOSE_WALL, COLOR,
+    ], barbed),
     spec("add-hose-test", "add_hose_test", Does::Adds, "do-add-hose-test", &[HOSE, HOSE_SIDE, HOSE_WALL, COLOR], ringed),
     spec("add-stack-bin", "add_container", Does::Adds, "do-add-container", &[
         BOX_WIDTH, BOX_DEPTH, BOX_HEIGHT, ACROSS,
@@ -1272,6 +1284,7 @@ pub fn usual(key: &str) -> Value {
         "add-nozzle" => json!({"hose": 32, "side": "over", "mouth": "slot", "width": 60, "height": 8, "bend": 0, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
         "add-hose-branch" => json!({"hose": 32, "side": "over", "out": 32, "out_2": 32, "out_side": "over", "angle": 45, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
         "add-hose-coupling" => json!({"hose": 32, "side": "over", "hose_2": 32, "side_2": "over", "magnet": 6, "magnet_height": 3, "magnets": 6, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
+        "add-hose-barb" => json!({"hose": 12, "end": "barb", "hose_2": 12, "hose_3": 12, "bend": 0, "angle": 45, "thread": "g1/2", "barbs": 3, "wall": 1.6}),
         "add-hose-test" => json!({"hose": 32, "side": "over", "wall": 2}),
         "add-stack-bin" => json!({"width": 100, "depth": 70, "height": 50, "columns": 2, "rows": 1, "clearance": 0.2, "fit": "slide", "wall": 1.6, "scoop": false, "label": true, "stack": true}),
         "add-wall-bin" => json!({"width": 110, "depth": 70, "height": 60, "front": 30, "mount": "keyhole", "columns": 1, "wall": 1.6, "scoop": false}),
@@ -1493,6 +1506,10 @@ fn branched(_: &Document, v: &Values) -> Wrong {
 
 fn coupled(_: &Document, v: &Values) -> Wrong {
     hose_limit(gp_kernel::api::hose_coupling(&Value::Object(v.clone())).ok()?.limit())
+}
+
+fn barbed(_: &Document, v: &Values) -> Wrong {
+    hose_limit(gp_kernel::api::hose_barb(&Value::Object(v.clone())).ok()?.limit())
 }
 
 fn ringed(_: &Document, v: &Values) -> Wrong {

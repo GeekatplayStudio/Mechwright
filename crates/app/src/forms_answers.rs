@@ -161,6 +161,19 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, tr("answer-hose-supports"));
             }
         }
+        "add_hose_barb" => {
+            a.rows = vec![vec![tr("answer-barb-ridge"), format!("Ø{} mm", short(n(v, "ridge_mm")))]];
+            if v["narrowest_mm"].is_number() {
+                a.rows.push(vec![tr("answer-hose-narrowest"), format!("Ø{} mm · {} %", short(n(v, "narrowest_mm")), n(v, "narrowest_percent_of_hose"))]);
+            }
+            if v["spanner_mm"].is_number() {
+                a.rows.push(vec![tr("answer-spanner"), format!("{} mm", short(n(v, "spanner_mm")))]);
+            }
+            if v["needs_supports"] == true {
+                a.judge(Tone::Warn, tr("answer-hose-supports"));
+            }
+            a.note = tr("answer-barb");
+        }
         "add_hose_coupling" => {
             a.rows = vec![vec![tr("answer-hose-narrowest"), format!("{} mm²", short(n(v, "narrowest_area_mm2")))]];
             a.note = tr("answer-hose-poles");

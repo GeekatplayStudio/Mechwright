@@ -2,7 +2,7 @@
 //! piece, open from end to end, with the wall that was asked for, and
 //! printed without supports where that is promised.
 
-use gp_kernel::api::{Session, hose_branch, hose_coupling, nozzle};
+use gp_kernel::api::{Session, hose_barb, hose_branch, hose_coupling, nozzle};
 use gp_kernel::extras::walls;
 use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::mesh::Solid;
@@ -53,6 +53,25 @@ const COUPLINGS: [&str; 5] = [
     r#"{"hose": 32, "hose_2": 50, "side_2": "into", "magnet": 10, "magnet_height": 5, "wall": 2.4}"#,
     r#"{"hose": 10, "wall": 1.2, "cuff": 12, "magnet": 4, "magnet_height": 1.5, "magnets": 4}"#,
     r#"{"hose": 100, "hose_2": 32, "magnets": 12}"#,
+];
+
+const BARBS: [&str; 16] = [
+    r#"{"hose": 12}"#,
+    r#"{"hose": 5, "wall": 1.2}"#,
+    r#"{"hose": 12, "hose_2": 25, "grip": 0.5}"#,
+    r#"{"hose": 25, "hose_2": 8, "barbs": 6}"#,
+    r#"{"hose": 60, "hose_2": 80, "wall": 3}"#,
+    r#"{"hose": 12, "bend": 25}"#,
+    r#"{"hose": 12, "bend": 90}"#,
+    r#"{"hose": 12, "end": "branch"}"#,
+    r#"{"hose": 25, "end": "branch", "hose_2": 12, "hose_3": 19, "angle": 30}"#,
+    r#"{"hose": 8, "end": "branch", "hose_2": 12, "angle": 60, "wall": 1.2}"#,
+    r#"{"hose": 12, "end": "thread"}"#,
+    r#"{"hose": 6, "end": "thread", "thread": "g1", "wall": 1.2}"#,
+    r#"{"hose": 19, "end": "thread", "thread": "g1/8", "wall": 1.2}"#,
+    r#"{"hose": 19, "end": "thread", "thread": "ght", "wall": 2}"#,
+    r#"{"hose": 12, "end": "plug"}"#,
+    r#"{"hose": 50, "end": "plug", "barbs": 2}"#,
 ];
 
 fn args(text: &str) -> Value {
@@ -198,6 +217,46 @@ fn the_halves_of_a_coupling_meet() {
 }
 
 #[test]
+fn barbed_fittings_are_open_and_grip_the_hose() {
+    look(&BARBS, |v| {
+        let b = hose_barb(v).unwrap();
+        let made = match b.build() {
+            Ok(m) => m,
+            Err(e) => return vec![e.to_string()],
+        };
+        let openings = match v["end"].as_str() {
+            Some("branch") => 3,
+            Some("plug") => 1,
+            _ => 2,
+        };
+        let mut wrong = tube(&made, v["wall"].as_f64().unwrap_or(1.6), openings);
+        if made.supports != (v["bend"] == 90) {
+            let o = gp_kernel::printcheck::overhangs(&made.solid.mesh(), 0.0, 47.0, 1e-4);
+            wrong.push(format!("supports: {}, {} mm², {:?}", made.supports, o.overhang_area, o.starts_in_air));
+        }
+        // The ridges, and the tube between them, which fills the hose. The
+        // first ridge ends before anything else gets wide.
+        let first = made.solid.mesh().positions.iter().filter(|p| p[2] < b.hose.max(8.0) * 0.35).map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+        if (first * 2.0 - b.ridge()).abs() > 0.02 {
+            wrong.push(format!("the ridge is {} wide, not {}", first * 2.0, b.ridge()));
+        }
+        wrong
+    });
+}
+
+/// A bought nut, drawn by the numbers of ISO 228 for G 1/2 B: its thread has
+/// an inner diameter of 18.631 mm at least.
+#[test]
+fn a_pipe_thread_goes_into_its_nut() {
+    let made = hose_barb(&args(r#"{"hose": 12, "end": "thread", "thread": "G1/2"}"#)).unwrap().build().unwrap();
+    let top = made.solid.bounds().1.z;
+    let wide = |lo: f64, hi: f64| made.solid.mesh().positions.iter().filter(|p| p[2] > lo && p[2] < hi).map(|p| p[0].hypot(p[1])).filter(|r| *r > 8.0).fold((f64::MAX, 0.0f64), |(a, b), r| (a.min(r), b.max(r)));
+    let (core, outside) = wide(top - 11.0, top - 3.0);
+    assert!(outside * 2.0 < 20.955 && outside * 2.0 > 20.955 - 0.284 - 0.1, "{}", outside * 2.0);
+    assert!(core * 2.0 < 18.631 && core * 2.0 > 18.0, "{}", core * 2.0);
+}
+
+#[test]
 fn the_cuff_has_the_gap_it_says() {
     // A plain bar as thick as the hose goes in with 0.2 mm around it.
     let hose = |d: f64| gp_kernel::shape::build(&gp_kernel::shape::Shape::Cylinder { radius: d / 2.0, top_radius: d / 2.0, height: 25.0, segments: 256 }, &gp_kernel::shape::Fill::Solid, &NoFonts).unwrap();
@@ -247,13 +306,19 @@ fn what_cannot_be_made_says_what_would_work() {
         ("add_hose_branch", r#"{"hose": 32, "out": 5, "out_side": "into"}"#, "out"),
         ("add_hose_coupling", r#"{"hose": 20, "magnets": 40}"#, "magnets"),
         ("add_hose_coupling", r#"{"hose": 20, "hose_2": 4}"#, "hose_2"),
+        ("add_hose_barb", r#"{"hose": 4}"#, "hose"),
+        ("add_hose_barb", r#"{"hose": 12, "hose_2": 90}"#, "hose_2"),
+        ("add_hose_barb", r#"{"hose": 12, "end": "branch", "hose_3": 3}"#, "hose_3"),
+        ("add_hose_barb", r#"{"hose": 12, "end": "thread", "thread": "g1/8", "wall": 4}"#, "wall"),
+        ("add_hose_barb", r#"{"hose": 6, "hose_2": 80, "bend": 90}"#, "hose_2"),
+        ("add_hose_barb", r#"{"hose": 12, "barbs": 9}"#, "barbs"),
         ("add_hose_test", r#"{"hose": 5, "side": "into"}"#, "hose"),
     ] {
         let e = session().call(tool, &args(text)).unwrap_err().to_string();
         assert!(e.contains(&format!("`{field}` is at ")), "{text}: {e}");
         let n: f64 = e.split_whitespace().filter_map(|w| w.parse().ok()).next().unwrap();
         let mut again = args(text);
-        again[field] = if field == "magnets" { json!(n as u32) } else { json!(n) };
+        again[field] = if ["magnets", "barbs"].contains(&field) { json!(n as u32) } else { json!(n) };
         session().call(tool, &again).unwrap_or_else(|e| panic!("{text}: {n} was named, but {e}"));
     }
     let e = session().call("add_nozzle", &json!({"hose": 32, "side": "into", "hold": "screw"})).unwrap_err().to_string();

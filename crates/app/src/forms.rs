@@ -64,6 +64,9 @@ pub struct Form {
     /// Where new parts go. Chosen beside the others until it is changed.
     pub at: [f64; 3],
     placed: bool,
+    /// The place it found by itself. While it is still there, it looks for
+    /// another when what it makes grows into its neighbours.
+    found: Option<[f64; 3]>,
     /// The field that waits for a click in a view.
     pub pick: Option<&'static str>,
     more: bool,
@@ -222,7 +225,7 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
     };
     app.library.open = false;
     let pick = if let (Body::Fields(spec, _), false) = (&body, placed) { crate::components::first_click(app, spec) } else { None };
-    app.form = Some(Form { key, body, at, placed, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false, sized: None, over: None, hold: None });
+    app.form = Some(Form { key, body, at, placed, found: None, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false, sized: None, over: None, hold: None });
     app.settings.show_right_panel = true;
     if app.settings.dock.slot(Module::Form).collapsed {
         app.settings.dock.toggle_fold(Module::Form);
@@ -595,6 +598,9 @@ pub fn tick(app: &mut App) {
             Ok(done) => {
                 form.done = Some(done);
                 form.running = None;
+                if form.found == Some(form.at) && form.hold.is_none() && form.current(app).is_some() && in_the_way(app, &form) {
+                    form.placed = false;
+                }
             }
             Err(TryRecvError::Disconnected) => form.running = None,
             Err(TryRecvError::Empty) => {}
@@ -612,6 +618,7 @@ pub fn tick(app: &mut App) {
         } else if form.has_place() && !form.placed {
             form.at = free_place(app, &form);
             form.placed = true;
+            form.found = Some(form.at);
         } else if !form.framed {
             form.framed = true;
             if let Some((lo, hi)) = form.shown().and_then(Preview::bounds) {
@@ -640,11 +647,25 @@ fn start(job: Job, app: &App) -> Receiver<Done> {
     answer
 }
 
+/// The room that the parts take up.
+fn taken(app: &App) -> Vec<(DVec3, DVec3)> {
+    app.doc.parts.iter().filter(|p| p.visible).filter_map(|p| app.scene.bounds(&app.doc, Some(&[p.id]))).collect()
+}
+
+/// Seen from above, with a millimetre between them.
+fn apart(lo: DVec3, hi: DVec3, (a, b): &(DVec3, DVec3)) -> bool {
+    lo.x > b.x + 1.0 || hi.x < a.x - 1.0 || lo.y > b.y + 1.0 || hi.y < a.y - 1.0
+}
+
+fn in_the_way(app: &App, form: &Form) -> bool {
+    form.shown().and_then(Preview::bounds).is_some_and(|(lo, hi)| !taken(app).iter().all(|t| apart(lo, hi, t)))
+}
+
 /// The origin, or beside everything when something stands there already.
 fn free_place(app: &App, form: &Form) -> [f64; 3] {
     let Some((lo, hi)) = form.shown().and_then(Preview::bounds) else { return form.at };
-    let taken: Vec<_> = app.doc.parts.iter().filter(|p| p.visible).filter_map(|p| app.scene.bounds(&app.doc, Some(&[p.id]))).collect();
-    let free = |d: DVec3| taken.iter().all(|(a, b)| lo.x + d.x > b.x + 1.0 || hi.x + d.x < a.x - 1.0 || lo.y + d.y > b.y + 1.0 || hi.y + d.y < a.y - 1.0);
+    let taken = taken(app);
+    let free = |d: DVec3| taken.iter().all(|t| apart(lo + d, hi + d, t));
     let half = [app.settings.print.size[0] / 2.0, app.settings.print.size[1] / 2.0];
     let on_plate = |d: DVec3| lo.x + d.x >= -half[0] && hi.x + d.x <= half[0] && lo.y + d.y >= -half[1] && hi.y + d.y <= half[1];
     let step = 10.0;
@@ -1607,6 +1628,10 @@ pub fn set(app: &mut App, name: &str, value: &str) {
         return;
     }
     let value: Value = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
+    if let (WHERE, Some(form), Ok(at)) = (name, app.form.as_mut().filter(|f| f.has_place()), serde_json::from_value(value.clone())) {
+        (form.at, form.placed) = (at, true);
+        return;
+    }
     match app.form.as_mut().map(|f| &mut f.body) {
         Some(Body::Fields(_, v)) => {
             v.insert(name.into(), value);
@@ -2050,8 +2075,29 @@ pub(crate) mod tests {
         assert_eq!((said.rows.len(), said.lines.len()), (2, 1));
         let said = try_all("add-hose-coupling", &[("magnets", "24", "magnets"), ("magnets", "8", "")]);
         assert_eq!(said.more.unwrap().2, [["Disc magnet", "Ø6 × 3 mm", "16"]]);
+        let said = try_all("add-hose-barb", &[("hose", "4", "hose"), ("hose", "12", ""), ("bend", "90", ""), ("end", "branch", ""), ("hose_3", "4", "hose_3"), ("hose_3", "8", ""), ("wall", "4", "hose_3"), ("end", "thread", ""), ("thread", "g1/8", "wall"), ("wall", "1.6", "")]);
+        assert_eq!((said.rows.len(), said.lines.len()), (3, 0));
         let said = try_all("add-hose-test", &[("side", "into", ""), ("hose", "6", "hose"), ("hose", "35", "")]);
         assert_eq!((said.rows.len(), &said.rows[2]), (6, &vec!["3".to_owned(), "0.2 mm".to_owned()]));
+    }
+
+    #[test]
+    fn what_grows_looks_for_another_place_until_it_is_moved() {
+        let (mut app, _) = app("grows");
+        let spot = |app: &App| app.form.as_ref().unwrap().at;
+        open(&mut app, "add-hose-barb");
+        settle(&mut app);
+        let small = spot(&app);
+        set(&mut app, "hose", "80");
+        set(&mut app, "hose_2", "80");
+        settle(&mut app);
+        assert_ne!(spot(&app), small);
+        assert!(!in_the_way(&app, app.form.as_ref().unwrap()));
+        // Put somewhere by hand, it stays, whatever is there.
+        set(&mut app, WHERE, "[0, 0, 0]");
+        set(&mut app, "hose", "70");
+        settle(&mut app);
+        assert_eq!(spot(&app), [0.0; 3]);
     }
 
     #[test]

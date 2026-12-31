@@ -13,6 +13,10 @@ use glam::DVec3;
 use manifold_rust::linalg::Vec3;
 use manifold_rust::manifold::Manifold;
 
+pub mod barbs;
+
+use barbs::Barbs;
+
 use crate::components::{disc, hole_disc, pull};
 use crate::containers::{block, r};
 use crate::mesh::{Solid, TriMesh};
@@ -125,6 +129,7 @@ struct Cuff {
     way: f64,
     wall: f64,
     depth: f64,
+    barbs: Option<Barbs>,
 }
 
 impl Cuff {
@@ -136,7 +141,7 @@ impl Cuff {
             // A little more wall than asked: circles are made of flats.
             Side::Into => (half - gap - e, half - gap + e, half - gap - e - wall - 0.05),
         };
-        Cuff { side, tip, root, half, way, wall, depth }
+        Cuff { side, tip, root, half, way, wall, depth, barbs: None }
     }
 
     /// The widest it gets outside.
@@ -340,6 +345,7 @@ impl Tube {
                 let out = d + (wide - c.root) / CONE;
                 let top = out + 1.5 + (wide - skin).max(0.2);
                 self.out(0.0, c.tip);
+                self.ridges_below(c);
                 self.out(d, c.root);
                 self.out(out, wide);
                 self.out(out + 1.5, wide);
@@ -395,6 +401,7 @@ impl Tube {
                 self.out(out, wide);
                 self.out(out + 1.5, wide);
                 self.out(root, c.root);
+                self.ridges_above(root, c);
                 self.out(root + d, c.tip);
                 self.hole(root + d, c.way);
                 self.hole(root + d + 1.0, c.way);
@@ -475,6 +482,9 @@ pub struct Nozzle {
     pub hold: Hold,
     pub wall: f64,
     pub gap: f64,
+    /// For soft hoses, on every end that goes into one; `cuff`, `hold` and
+    /// `gap` mean nothing there.
+    pub barbs: Option<Barbs>,
 }
 
 struct Plan {
@@ -490,12 +500,19 @@ impl Nozzle {
     }
 
     fn low(&self) -> Cuff {
-        Cuff::new(self.hose, self.side, self.cuff, self.taper(), self.wall, self.gap)
+        self.cuff_for(self.hose, self.side)
+    }
+
+    fn cuff_for(&self, size: f64, side: Side) -> Cuff {
+        match &self.barbs {
+            Some(b) if side == Side::Into => b.cuff(size, self.wall),
+            _ => Cuff::new(size, side, self.cuff, self.taper(), self.wall, self.gap),
+        }
     }
 
     fn high(&self) -> Option<Cuff> {
         match self.mouth {
-            Mouth::Hose(side, d) => Some(Cuff::new(d, side, self.cuff, self.taper(), self.wall, self.gap)),
+            Mouth::Hose(side, d) => Some(self.cuff_for(d, side)),
             _ => None,
         }
     }
@@ -591,7 +608,10 @@ impl Nozzle {
                 return no("cuff", "least", 12.0);
             }
         }
-        let least = |side| Cuff::least(side, self.cuff, self.taper(), self.wall, self.gap);
+        let least = |side| match &self.barbs {
+            Some(b) if side == Side::Into => b.least(self.wall),
+            _ => Cuff::least(side, self.cuff, self.taper(), self.wall, self.gap),
+        };
         if self.hose < least(self.side) - 1e-9 {
             return no("hose", "least", least(self.side));
         }
@@ -687,11 +707,16 @@ pub struct Branch {
     pub taper: bool,
     pub wall: f64,
     pub gap: f64,
+    /// As for a nozzle.
+    pub barbs: Option<Barbs>,
 }
 
 impl Branch {
     fn cuff(&self, size: f64, side: Side) -> Cuff {
-        Cuff::new(size, side, self.cuff, self.taper, self.wall, self.gap)
+        match &self.barbs {
+            Some(b) if side == Side::Into => b.cuff(size, self.wall),
+            _ => Cuff::new(size, side, self.cuff, self.taper, self.wall, self.gap),
+        }
     }
 
     pub fn limit(&self) -> Option<Limit> {
@@ -707,7 +732,10 @@ impl Branch {
         if let Some(l) = within(&sizes) {
             return Some(l);
         }
-        let least = |side| Cuff::least(side, self.cuff, self.taper, self.wall, self.gap);
+        let least = |side| match &self.barbs {
+            Some(b) if side == Side::Into => b.least(self.wall),
+            _ => Cuff::least(side, self.cuff, self.taper, self.wall, self.gap),
+        };
         [("hose", self.hose, self.side), ("out", self.out[0], self.out_side), ("out_2", self.out[1], self.out_side)]
             .into_iter()
             .find(|(_, d, side)| *d < least(*side) - 1e-9)

@@ -7,6 +7,7 @@ use super::{Field, Session, ToolSpec, arg, bad, need, round, schema};
 use crate::Result;
 use crate::mechanisms::Piece;
 use crate::mesh::Solid;
+use crate::nozzles::barbs::{Barb, End, THREADS};
 use crate::nozzles::{self, Branch, Coupling, Hold, Made, Mouth, Nozzle, Side};
 
 const AT: [Field; 3] = [
@@ -27,6 +28,8 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
         ("add_nozzle", "mouth") => "round oval slot over into",
         ("add_nozzle", "hold") => "plain taper screw",
         ("add_hose_branch" | "add_hose_coupling", "hold") => "plain taper",
+        ("add_hose_barb", "end") => "barb branch thread plug",
+        ("add_hose_barb", "thread") => "g1/8 g1/4 g3/8 g1/2 g3/4 g1 ght",
         _ => "",
     }
 }
@@ -75,6 +78,18 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("hold", "string", "plain (default) or taper (leans by one degree, so that it jams).", false),
             WALL,
             GAP,
+        ]),
+        t("add_hose_barb", "Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off. The other end is a second barb, two of them, a pipe thread or a closed end. It stands on the end with the barbs. Not tested under pressure.", &[
+            ("hose", "number", "Measured inside diameter of the hose, mm.", true),
+            ("end", "string", "What is at the other end: barb (default) for a second hose, branch for two more hoses, thread for a pipe thread outside with a hexagon for a spanner, or plug to close the hose.", false),
+            ("hose_2", "number", "Barb and branch: inside diameter of the second hose, mm. Default: the same.", false),
+            ("hose_3", "number", "Branch: inside diameter of the third hose, mm. Default: as `hose_2`.", false),
+            ("bend", "number", "Barb: how far the second end leans, degrees, 0 to 90. Default 0. More than about 30 usually needs supports; the answer says so.", false),
+            ("angle", "number", "Branch: between the two ends, degrees, 30 to 70. Default 45.", false),
+            ("thread", "string", "Thread: g1/8, g1/4, g3/8, g1/2 (default), g3/4 or g1 for a straight pipe thread (ISO 228), or ght for the American garden hose thread. It seals with a flat washer, not in the thread.", false),
+            ("barbs", "integer", "Ridges on each end, 2 to 6. Default 3.", false),
+            ("grip", "number", "How far each ridge stands out over the inside of the hose, mm per side, 0.3 to 3. Default: by the hose, 0.5 to 1.5. More holds better and is harder to push on.", false),
+            ("wall", "number", "Thickness of the wall inside the hose, mm. Default 1.6.", false),
         ]),
         t("add_hose_test", "Add six short rings to try on a hose before a nozzle is printed. They have 0 to 0.5 mm of space per side, and one notch more for each 0.1 mm. The one that fits best gives the `clearance` for the other tools.", &[
             ("hose", "number", "Measured diameter of the hose, mm.", true),
@@ -132,6 +147,7 @@ pub fn nozzle(args: &Value) -> Result<Nozzle> {
         hold: hold(args)?,
         wall: mm("wall", 2.0)?,
         gap: mm("clearance", 0.2)?,
+        barbs: None,
     })
 }
 
@@ -151,7 +167,26 @@ pub fn hose_branch(args: &Value) -> Result<Branch> {
         taper: taper(args)?,
         wall: mm("wall", 2.0)?,
         gap: mm("clearance", 0.2)?,
+        barbs: None,
     })
+}
+
+/// The barbed fitting that these inputs ask for.
+pub fn hose_barb(args: &Value) -> Result<Barb> {
+    let mm = |name: &str, usual: f64| arg::<f64>(args, name).map(|v| v.unwrap_or(usual));
+    let hose = need(args, "hose")?;
+    let second = mm("hose_2", hose)?;
+    let end = match arg::<String>(args, "end")?.as_deref() {
+        None | Some("barb") => End::Barb { hose: second, bend: mm("bend", 0.0)? },
+        Some("branch") => End::Branch { hoses: [second, mm("hose_3", second)?], angle: mm("angle", 45.0)? },
+        Some("thread") => {
+            let name = arg::<String>(args, "thread")?.unwrap_or_else(|| "g1/2".into());
+            End::Thread(THREADS.iter().find(|t| t.name.eq_ignore_ascii_case(name.trim())).ok_or_else(|| bad(format!("`{name}` is not a pipe thread here; use g1/8, g1/4, g3/8, g1/2, g3/4, g1 or ght")))?)
+        }
+        Some("plug") => End::Plug,
+        Some(s) => return Err(bad(format!("`end` cannot be `{s}`; use barb, branch, thread or plug"))),
+    };
+    Ok(Barb { hose, end, count: arg(args, "barbs")?.unwrap_or(3), grip: arg(args, "grip")?, wall: mm("wall", 1.6)? })
 }
 
 /// The coupling that these inputs ask for.
@@ -231,6 +266,23 @@ impl Session {
                 let mut out = self.add_for_hose(vec![piece("Coupling, half with the ring", a.solid, [0.0; 3]), piece("Coupling, other half", b.solid, [x, 0.0, 0.0])], args)?;
                 out["narrowest_area_mm2"] = json!(round(narrow));
                 out["buy"] = json!([{"what": format!("disc magnet {} x {} mm", round(c.magnet[0]), round(c.magnet[1])), "kind": "magnet", "diameter": round(c.magnet[0]), "length": round(c.magnet[1]), "count": 2 * c.count}]);
+                Ok(out)
+            })(),
+            "add_hose_barb" => (|| {
+                let b = hose_barb(args)?;
+                let made = b.build()?;
+                let mut out = self.add_for_hose(vec![piece("Barbed fitting", made.solid.clone(), [0.0; 3])], args)?;
+                out["needs_supports"] = json!(made.supports);
+                out["ridge_mm"] = json!(round(b.ridge()));
+                if b.end != End::Plug {
+                    let narrow = made.mouths.iter().fold(made.way_area, |m, a| m.min(*a));
+                    out["narrowest_mm"] = json!(round((narrow / std::f64::consts::PI).sqrt() * 2.0));
+                    out["narrowest_percent_of_hose"] = json!((narrow / (std::f64::consts::PI * b.hose * b.hose / 4.0) * 100.0).round());
+                }
+                if let End::Thread(t) = b.end {
+                    out["thread_mm"] = json!(round(t.diameter));
+                    out["spanner_mm"] = json!(round(b.spanner(t)));
+                }
                 Ok(out)
             })(),
             "add_hose_test" => (|| {

@@ -431,6 +431,18 @@ pub(crate) fn jar_thread(pitch: f64, r_major: f64, z0: f64, z1: f64, internal: b
     }
 }
 
+/// A pipe thread that goes into a bought fitting, standing on a shoulder at
+/// z0. Its flanks meet at very nearly 55 degrees. It starts behind a narrow
+/// neck, so that the fitting comes down to the shoulder.
+pub(crate) fn pipe_thread(pitch: f64, r_major: f64, z0: f64, z1: f64) -> Result<Solid> {
+    let r_minor = r_major - PIPE_DEPTH * pitch;
+    let limit = |z: f64| (r_minor + (z - z0 - 0.4 * pitch).max(0.0)).min(r_minor - 0.1 * pitch + (z1 - z));
+    Helix { pitch, r_minor, r_major, z0, z1, segments: 96, internal: false, limit: &limit }.build()
+}
+
+/// Depth of a pipe thread, in pitches.
+pub(crate) const PIPE_DEPTH: f64 = 0.64;
+
 // ---------------------------------------------------------------------------
 // Small building blocks
 // ---------------------------------------------------------------------------

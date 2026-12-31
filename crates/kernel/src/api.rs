@@ -40,7 +40,7 @@ mod pieces;
 pub use pieces::split;
 #[path = "api_nozzles.rs"]
 mod hoses;
-pub use hoses::{hose_branch, hose_coupling, hose_side, nozzle};
+pub use hoses::{hose_barb, hose_branch, hose_coupling, hose_side, nozzle};
 #[path = "api_drives.rs"]
 mod drive;
 pub use drive::{compound_gear, crank, planetary_gearbox, printed_shaft};

@@ -818,7 +818,7 @@ Each thing has a picture of what its form makes before you change anything.
 | Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
 | Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
 | Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
-| Hoses and nozzles | [Nozzles, adapters, a branch, a quick coupling, and rings to find the fit](#nozzles-and-adapters) |
+| Hoses and nozzles | [Nozzles, adapters, a branch, a quick coupling, and rings to find the fit](#nozzles-and-adapters); [barbed fittings](#barbed-fittings) for soft hoses |
 | Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
 | Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers, shafts, a hand crank and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
@@ -942,6 +942,7 @@ Library → **Hoses and nozzles** makes parts for round hoses: of a vacuum clean
 | Nozzle or adapter | One end fits the hose. The other is round, oval, a flat slot, or fits a second hose. |
 | Hose branch | Joins one hose to two. |
 | Quick coupling with magnets | Two halves, one for each hose. Magnets pull them together, and a ring keeps them in line. |
+| [Barbed fitting](#barbed-fittings) | For soft hoses: ridges that the hose is pushed over. |
 | Test rings for a hose | Six short rings with more and more room, to find the one that fits. |
 
 Hoses of the same name differ by a millimetre, so begin with the hose you have:
@@ -961,6 +962,29 @@ The wall has the same thickness all the way, and the inside has no steps for dus
 Under More, **Stays on by** offers a slight taper, which jams the hose as you push it on, and for a nozzle over the hose a hole for an M3 screw. **Length from hose to mouth** is as short as prints well until you type a longer one.
 
 For the coupling the form lists the magnets to buy. Before you glue them in, check that those of the two halves attract each other. The magnets hold the coupling against its own weight and a light pull; for a heavy hose take more or larger ones.
+
+### Barbed fittings
+
+![Four barbed fittings: a joiner, a branch, one with a pipe thread and a plug](images/manual/barbs.png)
+
+Library → Hoses and nozzles → **Barbed fitting** is for soft hoses: silicone, PVC, garden hose, drip lines. You push the hose over the ridges, and they keep it from slipping off.
+
+1. Measure the **inside** of the hose and type it at **Inside of the hose**. The smallest hose is about 6 mm inside with the usual wall.
+2. Choose the **Other end**: a second hose of any size, two more hoses, a pipe thread, or closed.
+3. Print one and try it. If it is too hard to push on, lower **Ridges stand out by** under More; if the hose slips, raise it, or take more ridges.
+
+| Other end | What you get |
+|---|---|
+| A second hose | A joiner. It can lead to another size, and **Bent by** makes a corner of it; beyond about 30° that needs supports. |
+| Two more hoses | A branch. The three hoses may all be different. |
+| A pipe thread | A straight thread, G 1/8 to G 1, or the American garden hose thread, with a hexagon for a spanner. It seals with a flat washer on the face of the hexagon, not in the thread. |
+| Closed | A plug. |
+
+The form shows how wide the narrowest place is. It is always narrower than the hose, because the wall goes inside.
+
+The fitting stands on its tip, which is small: turn on a brim in the slicer. Print it with thick walls and slowly, so that it is tight and does not break between the layers. Warm water makes the hose soft enough to push on. Put a hose clamp behind the ridges. On an end that leans, the undersides of the ridges can come out a little rough.
+
+These fittings are worked out from their sizes and have not been tried under pressure. Use them for drains, drip lines, pumps of an aquarium and air, not on the mains, and not for drinking water.
 
 ### Storage grids
 

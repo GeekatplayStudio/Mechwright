@@ -77,7 +77,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 110] = [
+pub const THINGS: [Thing; 111] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -152,6 +152,7 @@ pub const THINGS: [Thing; 110] = [
     thing("library-hoses", "add-nozzle", icon::FUNNEL, Make::Form("add_nozzle")),
     thing("library-hoses", "add-hose-branch", icon::GIT_FORK, Make::Form("add_hose_branch")),
     thing("library-hoses", "add-hose-coupling", icon::CIRCLE_HALF, Make::Form("add_hose_coupling")),
+    thing("library-hoses", "add-hose-barb", icon::PLUGS_CONNECTED, Make::Form("add_hose_barb")),
     thing("library-hoses", "add-hose-test", icon::CIRCLES_FOUR, Make::Form("add_hose_test")),
     thing("library-grids", "add-opengrid-board", icon::WALL, Make::Form("add_grid_board")),
     thing("library-grids", "add-opengrid-snap", icon::LEGO, Make::Form("add_grid_snap")),

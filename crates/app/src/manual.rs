@@ -27,6 +27,7 @@ macro_rules! pictures {
 pictures![
     "answer.png",
     "apart.png",
+    "barbs.png",
     "beam.png",
     "beside.png",
     "boards.png",

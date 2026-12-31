@@ -71,6 +71,7 @@ add-light-channel
 add-nozzle
 add-hose-branch
 add-hose-coupling
+add-hose-barb
 add-hose-test
 add-opengrid-board
 add-opengrid-snap

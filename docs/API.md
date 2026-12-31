@@ -140,6 +140,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_nozzle`](#add_nozzle) | yes | Add a nozzle or an adapter for a round hose: a cuff that fits a measured hose, and a smooth way with an even wall to another mouth or to a second hose |
 | [`add_hose_branch`](#add_hose_branch) | yes | Add a branch that joins one hose to two |
 | [`add_hose_coupling`](#add_hose_coupling) | yes | Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other |
+| [`add_hose_barb`](#add_hose_barb) | yes | Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off |
 | [`add_hose_test`](#add_hose_test) | yes | Add six short rings to try on a hose before a nozzle is printed |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2058,6 +2059,26 @@ Add a quick coupling for hoses: two halves that disc magnets pull together, with
 | `side` | string |  | over (default): the part goes over the hose, so its outside is measured. into: the part goes into the hose, so its inside is measured. |
 | `side_2` | string |  | The same choice for the second hose. Default: as `side`. |
 | `wall` | number |  | Thickness of the wall, the same everywhere, mm. Default 2. |
+
+## `add_hose_barb`
+
+Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off. The other end is a second barb, two of them, a pipe thread or a closed end. It stands on the end with the barbs. Not tested under pressure.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `angle` | number |  | Branch: between the two ends, degrees, 30 to 70. Default 45. |
+| `barbs` | integer |  | Ridges on each end, 2 to 6. Default 3. |
+| `bend` | number |  | Barb: how far the second end leans, degrees, 0 to 90. Default 0. More than about 30 usually needs supports; the answer says so. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `end` | string |  | What is at the other end: barb (default) for a second hose, branch for two more hoses, thread for a pipe thread outside with a hexagon for a spanner, or plug to close the hose. |
+| `grip` | number |  | How far each ridge stands out over the inside of the hose, mm per side, 0.3 to 3. Default: by the hose, 0.5 to 1.5. More holds better and is harder to push on. |
+| `hose` | number | yes | Measured inside diameter of the hose, mm. |
+| `hose_2` | number |  | Barb and branch: inside diameter of the second hose, mm. Default: the same. |
+| `hose_3` | number |  | Branch: inside diameter of the third hose, mm. Default: as `hose_2`. |
+| `name` | string |  | Name shown in the parts list. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `thread` | string |  | Thread: g1/8, g1/4, g3/8, g1/2 (default), g3/4 or g1 for a straight pipe thread (ISO 228), or ght for the American garden hose thread. It seals with a flat washer, not in the thread. |
+| `wall` | number |  | Thickness of the wall inside the hose, mm. Default 1.6. |
 
 ## `add_hose_test`
 
