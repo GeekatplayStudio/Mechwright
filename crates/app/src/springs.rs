@@ -179,11 +179,8 @@ pub fn fields(app: &mut App, ui: &mut Ui, id: Id) {
     });
     let salt = ui.scope_id().with(("spring-says", id));
     if spec != old {
-        let say = settle(&mut spec, &old, material.as_deref());
-        ui.data_mut(|d| match say {
-            Some(text) => drop(d.insert_temp(salt, (spec.clone(), text))),
-            None => d.remove::<(SpringSpec, String)>(salt),
-        });
+        // Said in the terminal, so that the fields stay where they are.
+        app.terminal.settled = settle(&mut spec, &old, material.as_deref());
         if spec != old {
             if let Some(part) = app.doc.part_mut(id) {
                 part.shape = Shape::Spring(spec.clone());

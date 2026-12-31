@@ -155,6 +155,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`stress_analysis`](#stress_analysis) | no | Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks |
 | [`tolerance_stack`](#tolerance_stack) | no | Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square) |
 | [`export_parts_list`](#export_parts_list) | yes | Write the parts list with its costs as a table for spreadsheets (CSV) |
+| [`export_blender_script`](#export_blender_script) | yes | Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours, groups, joints and links |
 | [`match_gears`](#match_gears) | yes | Make gears work together |
 | [`optimize_gear_train`](#optimize_gear_train) | yes | Lay out the gears between two gears again |
 | [`mount_gears`](#mount_gears) | yes | Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on |
@@ -164,6 +165,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`attach_spring`](#attach_spring) | yes | Let a spring push a joint |
 | [`detach_spring`](#detach_spring) | yes | Take a spring off its joint |
 | [`run_mechanism`](#run_mechanism) | no | Let a mechanism run by its springs, by gravity or by a steady push, and say whether it runs, how fast and for how long |
+| [`add_test_print`](#add_test_print) | yes | Add small pieces that show by hand how stiff, strong or slippery a print of this material really is |
+| [`compare_test_print`](#compare_test_print) | no | Compare what a test print or a spring did with what is calculated for it |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -2270,6 +2273,16 @@ Write the parts list with its costs as a table for spreadsheets (CSV).
 | `prices` | object |  | Prices to reckon with: {"currency": "$", "per_kg": {"pla": 22}, "bought": {`component` in to_buy: price of one; for a spring "name, size, N turns"}, "watts": 120, "per_kwh": 0.3}. All of it can be left out: materials then cost their typical price in US dollars, and electricity is not counted. |
 | `wall` | number |  | Total thickness of the outer walls, mm. Default 0.8. |
 
+## `export_blender_script`
+
+Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours, groups, joints and links. The script compares what it built with the volume, surface and size here. The user runs it in Blender's Scripting tab. To look at the design in Blender at once, a .glb from `export` is quicker.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `parts` | [integer, …] |  | Only these parts. Default: all, hidden and bought ones included. |
+| `path` | string | yes | Absolute path ending in .py. |
+| `title` | string |  | Name of the design in Blender; running a script again replaces what one with the same title made before. Default: the project's name. |
+
 ## `match_gears`
 
 Make gears work together. The first one is the main gear and stays as it is; each next one is fitted to the gear it nearly touches: teeth, tooth size, kind, exact place and turn, a joint on its axis and a link with the right ratio. What two gears become is read from how they stand: side by side, one inside a ring, on one shaft, a worm across a gear, bevel gears whose axes meet, crossed helical gears, a rack. Gears that cannot be matched are left alone, the reason is given and `could_become` names the changes that would make them run, best first: set `change` to one of them.
@@ -2377,7 +2390,7 @@ Let a mechanism run by its springs, by gravity or by a steady push, and say whet
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `down` | [number, …] |  | The way things fall when it is used. Default [0, 0, -1]; [0, 0, 0] leaves gravity out. |
-| `friction` | number |  | Friction, 0 to 1.5. Default 0.3, dry plastic; about 0.15 with grease. |
+| `friction` | number |  | Friction, 0 to 1.5; about 0.15 with grease. Default: what was measured for the material (compare_test_print), else 0.3, dry plastic. |
 | `from` | number |  | Instead of `wind`: where the joint starts, degrees or mm. |
 | `infill_percent` | number |  | Percent of the inside filled, for the weight. Default 20. |
 | `joint` | integer |  | The joint all others follow. Default: the one a spring pushes. |
@@ -2388,11 +2401,40 @@ Let a mechanism run by its springs, by gravity or by a steady push, and say whet
 | `push` | number |  | A steady push on the joint as well as the springs, or instead of them: N·mm on a hinge, N on a slider; below 0 it pushes backwards. |
 | `seconds` | number |  | Look at no more than this, s. Default 120. |
 | `to` | number |  | Where the joint is stopped, degrees or mm. Default: nowhere before the end of its limits. |
+| `took` | number |  | How long a printed one really ran from the same start, s: compared, and also says which friction would explain it. |
 | `walls_mm` | number |  | Thickness of the printed outer walls, for the weight, mm. Default 1.2. |
 | `weight` | number |  | With `wheels`: what they carry, g. Default: the weight of all parts. |
+| `went` | number |  | How far a printed one really went: mm on the table with `wheels`, else turns of the leading joint, or mm of a slider. Tells the friction better than the time. |
 | `wheel_diameter` | number |  | With `wheels`: their diameter, mm. Default: measured on the first. |
 | `wheels` | [integer, …] |  | Wheels that roll and carry the whole thing along: their hinges, or the parts themselves. |
 | `wind` | number |  | How far the spring is wound or pushed at the start, in its degrees or mm. Default: the movement it was made for. |
+
+## `add_test_print`
+
+Add small pieces that show by hand how stiff, strong or slippery a print of this material really is. Print them solid (100 % infill), as they lie, then give what was measured to compare_test_print. For the gaps between parts use add_fit_test.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Display colour as #rrggbb. |
+| `material` | string |  | Material it is printed in. Default: the one set for the printer. |
+| `position` | [number, …] |  | Where the middle goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `test` | string | yes | `bend`: a strip, for the stiffness. `break`: two bars, one printed lying and one standing, for the strength along and between the layers. `slide`: a rail and a block, for the friction. |
+
+## `compare_test_print`
+
+Compare what a test print or a spring did with what is calculated for it. Without measured values: which weight to use and what to expect. With them: how many times the usual stiffness, strength or friction was found, how sure that is, and the material's value that follows. The user keeps it for all later calculations in the window (Print, Compare with a test print). Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `arm` | number |  | `spring` that is twisted: how far from its axis the weight pulls, mm. Default 50. |
+| `length` | number |  | `bend`: from the edge of the table to the weight, mm. Default: as drawn. |
+| `material` | string |  | Material the piece was printed in. Default: the one set for the printer. A spring has its own. |
+| `moved` | number |  | `bend` and `spring`: how much further it went with the weight than without, mm; degrees for a spring that is twisted. |
+| `raised` | number |  | `slide`: how high the end of the rail was when the block began to slide, mm. |
+| `spring` | integer |  | `spring`: the id of the spring part. |
+| `test` | string | yes | `bend`, `break` (the lying bar), `layers` (the standing bar), `slide`, or `spring` for any spring part. |
+| `thickness` | number |  | The real thickness, measured with calipers, mm: of the strip, or of the bar at its thin place the way it is bent. Makes the answer much surer. |
+| `weight` | number |  | `bend` and `spring`: the weight that was hung or laid on, g. `break` and `layers`: the most the scale showed, g. |
 
 ## `show_in_window`
 

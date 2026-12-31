@@ -175,6 +175,9 @@ const ACTIONS: &[Action] = &[
     act(icon::MINUS, "workspace-remove", None, |a, _| a.remove_workspace(a.settings.workspace)),
     act(icon::ARROW_U_UP_LEFT, "dock-reset", None, |a, _| crate::dock::usual_arrangement(a)),
     toggle_of("window-side-panel", |a| a.settings.show_right_panel, |a, _| a.settings.show_right_panel ^= true),
+    Action { shortcut: Some((CMD, Key::Backtick)), ..toggle_of("terminal-open", |a| crate::terminal::is_open(a), |a, _| crate::terminal::toggle(a)) },
+    act(icon::NOTEPAD, "terminal-copy", None, |a, c| crate::terminal::copy_all(a, c)),
+    act(icon::BACKSPACE, "terminal-clear", None, |a, _| a.terminal.clear()),
     toggle_of("window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
     act(icon::BOOKS, "library-open", Some((NONE, Key::G)), |a, _| crate::library::toggle(a)),
     act(icon::SEAL_CHECK, "library-proven", None, |a, _| crate::library::open(a, crate::library::PROVEN)),
@@ -233,6 +236,7 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("joint-attach", "set_parent", icon::PAPERCLIP),
     ("joint-spring", "attach_spring", icon::ARROW_FAT_LINE_RIGHT),
     ("print-run", "run_mechanism", icon::TIMER),
+    ("print-compare", "compare_test_print", icon::CLIPBOARD_TEXT),
     ("print-parts", "parts_list", icon::LIST_BULLETS),
     ("print-material", "recommend_material", icon::FLASK),
     ("print-fits", "fit_clearance", icon::GAUGE),
@@ -300,6 +304,7 @@ const COVERED: &[(&str, &str)] = &[
     ("check_thin_walls", "file-print"),
     ("export", "file-export"),
     ("export_by_colour", "file-export"),
+    ("export_blender_script", "file-export"),
     ("list_export_formats", "file-export"),
     ("split_parts", "tool-split"),
     ("mirror_parts", "mirror-x"),
@@ -345,7 +350,16 @@ pub fn run(app: &mut App, ctx: &egui::Context, key: &str) {
     if let Some(why) = why_not(app, key) {
         app.toast(why, ToastKind::Info);
     } else if let Some(command) = by_key(key) {
+        told(app, key);
         (command.run)(app, ctx);
+    }
+}
+
+/// Write into the terminal that a command was given. What only looks
+/// around, or repeats many times a second, is left out.
+pub fn told(app: &mut App, key: &str) {
+    if !["look-", "edit-nudge-", "edit-select-", "view-area-", "view-ring", "terminal-"].iter().any(|start| key.starts_with(start)) {
+        app.log(crate::terminal::Level::Detail, "log-command", tr(key).trim_end_matches('…'));
     }
 }
 
@@ -576,6 +590,7 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     }
     list.push(Entry::new(lang, "file-export", "file-export-colours", |l| tr_in(l, "file-export-colours"), |a, _| open_with(a, "stl", Files::PerColour, false)).why(why_not(app, "file-export")));
     list.push(Entry::new(lang, "file-export", "file-export-bambu", |l| tr_in(l, "file-export-bambu"), |a, _| open_with(a, crate::exporting::BAMBU, Files::One, false)).about(&tr_in(lang, "format-bambu")).why(why_not(app, "file-export-bambu")));
+    list.push(Entry::new(lang, "file-export", "file-export-blender", |l| tr_in(l, "file-export-blender"), |a, _| open_with(a, crate::exporting::BLENDER, Files::One, false)).about(&tr_in(lang, "format-blender")).why(why_not(app, "file-export")));
 
     for kind in ViewKind::ALL {
         let on = lit(app.views[app.active_view].kind == kind);

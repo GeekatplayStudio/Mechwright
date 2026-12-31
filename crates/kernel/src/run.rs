@@ -900,3 +900,47 @@ pub fn run(doc: &Document, parts: &[Weighed], setup: &Setup) -> Result<Run> {
     }
     Ok(Machine::new(doc, parts, setup)?.go())
 }
+
+/// What the way or the time of a real one says about its friction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Explained {
+    /// The friction with which it does the same. None when no friction
+    /// does, or when it hardly matters.
+    pub friction: Option<f64>,
+    /// Of all runs with a friction plastic can have.
+    pub least: f64,
+    pub most: f64,
+}
+
+/// Look for the friction with which `of` the run is `wanted`: its way or its
+/// time. Of several, the one nearest to that of the setup.
+pub fn friction_for(doc: &Document, parts: &[Weighed], setup: &Setup, wanted: f64, of: impl Fn(&Run) -> f64 + Sync) -> Result<Explained> {
+    const TRIED: [f64; 12] = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.75, 0.9];
+    let try_with = |friction: f64| run(doc, parts, &Setup { friction, ..setup.clone() }).map(|r| of(&r));
+    let times = crate::clash::in_parallel(TRIED.len(), |i| try_with(TRIED[i])).into_iter().collect::<Result<Vec<f64>>>()?;
+    let ran = || times.iter().copied().filter(|t| *t > 0.0);
+    let (least, most) = (ran().fold(f64::INFINITY, f64::min), ran().fold(0.0, f64::max));
+    let mut out = Explained { friction: None, least: if most > 0.0 { least } else { 0.0 }, most };
+    // What lies this close together tells nothing about the friction.
+    if most < 1.2 * least {
+        return Ok(out);
+    }
+    let mut gaps: Vec<usize> = (0..TRIED.len() - 1).filter(|i| (times[*i] - wanted) * (times[*i + 1] - wanted) <= 0.0).collect();
+    let far = |i: &usize| ((TRIED[*i] + TRIED[*i + 1]) / 2.0 - setup.friction).abs();
+    gaps.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    for i in gaps {
+        let (mut a, mut b) = ((TRIED[i], times[i]), (TRIED[i + 1], times[i + 1]));
+        for _ in 0..8 {
+            let middle = (a.0 + b.0) / 2.0;
+            let t = try_with(middle)?;
+            if (a.1 - wanted) * (t - wanted) <= 0.0 { b = (middle, t) } else { a = (middle, t) }
+        }
+        let near = if (a.1 - wanted).abs() < (b.1 - wanted).abs() { a } else { b };
+        // Between running and standing still it jumps: that is no answer.
+        if (near.1 - wanted).abs() <= 0.1 * wanted {
+            out.friction = Some(near.0);
+            break;
+        }
+    }
+    Ok(out)
+}

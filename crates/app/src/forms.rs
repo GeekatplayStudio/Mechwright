@@ -268,6 +268,7 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
         }
     }
     crate::running::from_selection(app, spec.key, v);
+    crate::trials::from_selection(app, spec.key, v);
     let bounds = |name: &str| v.get(name).and_then(Value::as_u64).and_then(|id| app.scene.bounds(&app.doc, Some(&[id])));
     let round = |p: DVec3| p.to_array().map(|c| (c * 100.0).round() / 100.0);
     let set = match spec.key {
@@ -557,6 +558,13 @@ fn forget_gone(doc: &Document, form: &mut Form) {
     }
 }
 
+/// Work the open form out again: what it was worked out with has changed.
+pub fn again(app: &mut App) {
+    if let Some(form) = &mut app.form {
+        form.done = None;
+    }
+}
+
 /// Ask for the result again when something has changed, and take it when it
 /// is there. Called before the parts are drawn.
 pub fn tick(app: &mut App) {
@@ -662,6 +670,9 @@ pub fn apply(app: &mut App) {
         app.form = Some(form);
         return;
     };
+    if let Job::Tool(tool, args, _) = &job {
+        app.log(crate::terminal::Level::Detail, "log-command", format!("{tool} {args}"));
+    }
     let before = app.doc.clone();
     let ready = form.current(app).and_then(|d| d.result.as_ref().ok()).map(|(doc, answer, _)| (doc.clone(), answer.clone()));
     let answer = match ready {
@@ -846,6 +857,8 @@ fn help(key: &str) -> &'static str {
         "print-strength" => return "strength",
         "print-stack" => return "tolerance-stack",
         "print-run" | "joint-spring" => return "does-it-run",
+        "add-fit-test" => return "the-fit-test-piece",
+        "print-compare" => return "test-prints",
         _ => {}
     }
     if key == crate::gear_match::MOUNT {
@@ -869,6 +882,7 @@ fn help(key: &str) -> &'static str {
         Some("library-containers") => "box-with-a-lid",
         Some("library-holders") => "hooks-and-holders",
         Some("library-grids") => "storage-grids",
+        Some("library-tests") => "test-prints",
         _ if key == "modify-cut-seat" => "seats-for-components",
         _ if ["add-snap-hook", "add-snap-clip", "add-living-hinge"].contains(&key) => "snap-fits-and-living-hinges",
         Some("library-springs") if key != "add-path-bar" => "springs",
@@ -906,6 +920,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let mut more = form.more;
     let mut table = None;
     let mut play = None;
+    let mut keep = None;
     // The values scroll when the window is low, so that the button is always seen.
     let room = (ui.clip_rect().height() - 206.0).max(150.0);
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
@@ -966,6 +981,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             if crate::forms_answers::show(ui, &skin, spec, v, answer) {
                 table = Some(crate::forms_answers::sheet(answer));
             }
+            keep = crate::trials::button(app, ui, answer, v);
         }
         crate::access::follow(ui);
     });
@@ -977,10 +993,12 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         crate::running::toggle(app, run);
     }
 
-    // What is said about no field in particular.
-    let has_row = |name: &str| matches!(&form.body, Body::Fields(s, _) if s.fields.iter().any(|f| f.name == name));
-    if let Some((_, say)) = problem.as_ref().filter(|p| !has_row(p.0)) {
-        ui.add(egui::Label::new(RichText::new(format!("{}  {say}", icon::INFO)).color(skin.warning).small()).wrap());
+    // What is wrong has a place of its own that is always there, so that
+    // no field moves while numbers are typed. The field is marked.
+    let why = problem.as_ref().map(|p| p.1.as_str());
+    crate::terminal::refused(app, ui.ctx(), why);
+    if !matches!(form.body, Body::Strength | Body::Match(_)) {
+        reason(ui, &skin, why);
     }
     if form.pick.is_some() {
         ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CROSSHAIR, click_words(&form))).color(skin.accent_2).small()).wrap());
@@ -1013,6 +1031,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         });
     }
     app.form = Some(form);
+    if let Some(own) = keep {
+        crate::trials::keep(app, own);
+    }
     if act {
         apply(app);
     } else if back {
@@ -1022,6 +1043,17 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         crate::library::open(app, crate::library::PROVEN);
         app.library.proven.about(word);
     }
+}
+
+/// Two short lines for what is wrong, empty or not.
+fn reason(ui: &mut Ui, skin: &crate::skin::Skin, why: Option<&str>) {
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let high = ui.fonts_mut(|f| f.row_height(&font)) * 2.0 + 2.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), high), egui::Sense::hover());
+    let Some(why) = why.filter(|w| !w.is_empty()) else { return };
+    let mut job = egui::text::LayoutJob::simple(format!("{}  {why}", icon::WARNING), font, skin.warning, rect.width());
+    job.wrap.max_rows = 2;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| ui.label(job).on_hover_text(why));
 }
 
 /// Ask where to, and write a table for spreadsheets.
@@ -1130,9 +1162,9 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             let mut own = !value.is_null();
             // Nothing is worked out for a limit: without a number there is none.
             let limit = f.name == "max_temp_c";
-            let name = if own { String::new() } else { tr(if limit { "form-any" } else if f.ctl == Ctl::Room { "form-none" } else if f.name == "most" { "form-unknown" } else { "form-auto" }) };
+            let name = if own { String::new() } else { tr(if limit { "form-any" } else if f.ctl == Ctl::Room { "form-none" } else if f.name == "most" { "form-unknown" } else if unread(f.name, v) { "form-not-measured" } else { "form-auto" }) };
             if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).changed() {
-                value = if own { if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
+                value = if own { if let Some(n) = crate::trials::first(f.name, v) { json!((n * 10.0).round() / 10.0) } else if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
             }
             if !own {
                 v.insert(f.name.into(), value);
@@ -1444,9 +1476,12 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
         }
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
+    let top = ui.cursor().min;
     let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
-    if let Some(wrong) = wrong {
-        ui.add(egui::Label::new(RichText::new(format!("{}  {wrong}", icon::WARNING)).color(skin.warning).small()).wrap());
+    // A bar beside the field; the words are at the button.
+    if wrong.is_some() {
+        let bar = egui::Rect::from_min_max(top - egui::vec2(5.0, 0.0), egui::pos2(top.x - 2.0, ui.min_rect().bottom()));
+        ui.painter().rect_filled(bar, 1.0, skin.warning);
     }
     over
 }
@@ -1489,12 +1524,25 @@ fn follow_printer(app: &App, form: &mut Form) {
 
 /// A number to start from when one is no longer left to the program: what
 /// the program would have taken.
+/// Whether a number is one that people measure: nothing is worked out for it
+/// when it is not given.
+fn unread(name: &str, v: &Values) -> bool {
+    match name {
+        "moved" | "raised" | "took" | "went" | "thickness" if v.contains_key("test") || ["took", "went"].contains(&name) => true,
+        "weight" => v.get("test").and_then(Value::as_str).is_some_and(|t| ["break", "layers"].contains(&t)),
+        _ => false,
+    }
+}
+
 fn first_value(name: &str, v: &Values) -> f64 {
     let n = |name: &str| crate::forms_table::num(v, name);
     let first = match name {
         "height" => 10.0,
         "most" | "wind" => 90.0,
         "wheel_diameter" => 50.0,
+        "friction" => gp_kernel::trials::USUAL_FRICTION,
+        "took" => 10.0,
+        "went" => 100.0,
         "weight" => 200.0,
         "to" => 0.0,
         "tooth_depth" => std::f64::consts::PI * n("diameter") / n("teeth").max(1.0) * 0.3,

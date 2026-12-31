@@ -69,10 +69,12 @@ pub enum Module {
     Print,
     /// What is being set up. It is there only while a form is open.
     Form,
+    /// Everything the program has to say.
+    Terminal,
 }
 
 /// In the order they stand in a side panel: what was asked for comes first.
-pub const MODULES: [Module; 7] = [Module::Tools, Module::Options, Module::Form, Module::Print, Module::Parts, Module::Properties, Module::Motion];
+pub const MODULES: [Module; 8] = [Module::Tools, Module::Options, Module::Form, Module::Print, Module::Parts, Module::Properties, Module::Motion, Module::Terminal];
 
 impl Module {
     pub fn title(self) -> String {
@@ -88,6 +90,7 @@ impl Module {
             Module::Motion => "panel-motion",
             Module::Print => "panel-print",
             Module::Form => "panel-form",
+            Module::Terminal => "panel-terminal",
         }
     }
 
@@ -115,24 +118,33 @@ impl Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     #[serde(deserialize_with = "read_slots")]
-    pub slots: [Slot; 7],
+    pub slots: [Slot; 8],
     /// The turn of each piece among those on the same side, lowest first.
     /// Settings from before pieces could be put in order have none.
-    #[serde(default = "usual_order")]
-    pub order: [u8; 7],
+    #[serde(default = "usual_order", deserialize_with = "read_order")]
+    pub order: [u8; 8],
 }
 
-fn usual_order() -> [u8; 7] {
-    let mut order = [0; 7];
+fn usual_order() -> [u8; 8] {
+    let mut order = [0; 8];
     for (turn, module) in MODULES.iter().enumerate() {
         order[*module as usize] = turn as u8;
     }
     order
 }
 
+/// A piece the settings do not know yet comes last.
+fn read_order<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[u8; 8], D::Error> {
+    let mut order = usual_order();
+    for (turn, saved) in order.iter_mut().zip(Vec::<u8>::deserialize(from)?) {
+        *turn = saved;
+    }
+    Ok(order)
+}
+
 /// Settings from before a piece existed have fewer places: the new ones
 /// start where they usually are.
-fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 7], D::Error> {
+fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 8], D::Error> {
     let mut slots = Layout::default().slots;
     for (slot, saved) in slots.iter_mut().zip(Vec::<Slot>::deserialize(from)?) {
         *slot = saved;
@@ -142,7 +154,7 @@ fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 7], D:
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }, Slot::at(Place::Right)], order: usual_order() }
+        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }, Slot::at(Place::Right), Slot::at(Place::Bottom)], order: usual_order() }
     }
 }
 
@@ -187,7 +199,7 @@ impl Layout {
     }
 
     /// Every piece, in the order they stand in on a side.
-    pub fn ordered(&self) -> [Module; 7] {
+    pub fn ordered(&self) -> [Module; 8] {
         let mut list = MODULES;
         list.sort_by_key(|m| self.order[*m as usize]);
         list
@@ -271,14 +283,14 @@ struct Drag {
 #[derive(Clone, Copy, Default)]
 struct Seen {
     /// Where each panel was drawn, this frame and the one before.
-    now: [Option<Rect>; 7],
-    before: [Option<Rect>; 7],
+    now: [Option<Rect>; 8],
+    before: [Option<Rect>; 8],
     /// The middle of the window, where the views are.
     views: Option<Rect>,
     /// The last thing that pointed was a finger or a pen: nothing hovers.
     touch: bool,
     /// Where a piece that was dropped over the views goes.
-    float_at: [Option<Pos2>; 7],
+    float_at: [Option<Pos2>; 8],
 }
 
 fn seen(ctx: &egui::Context) -> Seen {
@@ -348,6 +360,7 @@ fn body(app: &mut App, ui: &mut Ui, module: Module, flow: Flow) {
         (Module::Motion, _) => crate::panels::motion(app, ui),
         (Module::Print, _) => crate::print::panel(app, ui),
         (Module::Form, _) => crate::forms::panel(app, ui),
+        (Module::Terminal, _) => crate::terminal::panel(app, ui),
     }
 }
 
@@ -369,7 +382,7 @@ fn place_menu(app: &mut App, ui: &mut Ui, module: Module) {
             app.settings.dock.put(module, place);
             // As when it is dragged to a side: the side must be in sight,
             // and Motion stays where it was put, joints or not.
-            if place.docked() && !module.is_bar() {
+            if place.docked() && !module.is_bar() && module != Module::Terminal {
                 app.settings.show_right_panel = true;
                 crate::panels::asked_for(app, module);
             }
@@ -523,6 +536,9 @@ fn heading(app: &mut App, ui: &mut Ui, module: Module, foldable: bool, near: boo
             }
         }
         ui.label(RichText::new(title.to_uppercase()).small().color(app.skin.muted).strong());
+        if module == Module::Terminal && !collapsed {
+            crate::terminal::in_heading(app, ui);
+        }
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
             if module == Module::Form {
                 crate::forms::close_button(app, ui);
@@ -557,22 +573,29 @@ fn card(app: &mut App, ui: &mut Ui, module: Module) {
 /// The panels docked to one side of the window, sharing one strip that
 /// can be made wider or narrower.
 pub fn cards(app: &mut App, ui: &mut Ui, side: Place) {
-    if !app.settings.show_right_panel {
-        return;
-    }
-    let list: Vec<Module> = app.settings.dock.panels(side).into_iter().filter(|m| there(app, *m)).collect();
+    // The terminal is no side panel: it stays when those are put away.
+    let sides = app.settings.show_right_panel;
+    let list: Vec<Module> = app.settings.dock.panels(side).into_iter().filter(|m| there(app, *m) && (sides || *m == Module::Terminal)).collect();
     if list.is_empty() {
         return;
     }
     let across = matches!(side, Place::Top | Place::Bottom);
     let frame = egui::Frame::new().fill(app.skin.panel).inner_margin(egui::Margin::same(8));
-    let area = panel(side, egui::Id::unique(("dock-cards", side as u8))).frame(frame).resizable(true);
-    let area = if across { area.default_size(250.0).size_range(90.0..=640.0) } else { area.default_size(340.0).size_range(240.0..=640.0) };
+    let alone = list == [Module::Terminal];
+    // Folded, the terminal leaves only its name.
+    let folded = alone && across && app.settings.dock.slot(Module::Terminal).collapsed;
+    let area = panel(side, egui::Id::unique(("dock-cards", side as u8, alone, folded))).frame(frame).resizable(!folded);
+    let area = if folded { area.exact_size(GRIP + 36.0) } else if across && alone { area.default_size(190.0).size_range(110.0..=640.0) } else if across { area.default_size(250.0).size_range(90.0..=640.0) } else { area.default_size(340.0).size_range(240.0..=640.0) };
     area.show(ui, |ui| {
         if across {
             // Side by side, each scrolling on its own.
             ui.columns(list.len(), |columns| {
                 for (column, module) in columns.iter_mut().zip(&list) {
+                    // It scrolls by itself, below its buttons.
+                    if *module == Module::Terminal {
+                        card(app, column, *module);
+                        continue;
+                    }
                     egui::ScrollArea::vertical().id_salt(*module as u8).auto_shrink(false).show(column, |ui| {
                         card(app, ui, *module);
                         crate::access::follow(ui);
@@ -603,7 +626,11 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
         match app.settings.dock.slot(module).place {
             Place::Float => {
                 let mut open = true;
-                let width = if module == Module::Tools { 210.0 } else { 300.0 };
+                let width = match module {
+                    Module::Tools => 210.0,
+                    Module::Terminal => 620.0,
+                    _ => 300.0,
+                };
                 let mut window = egui::Window::new(module.title()).id(egui::Id::unique(("dock-float", module as u8)));
                 // Let go of over the views: it floats where it was dropped.
                 if let Some(at) = seen(&ctx).float_at[module as usize] {
@@ -621,6 +648,10 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                     .show(&ctx, |ui| {
                         let near = over(ui, ui.clip_rect());
                         ui.with_layout(egui::Layout::right_to_left(Align::Min), |ui| grip(app, ui, module, near));
+                        if module == Module::Terminal {
+                            body(app, ui, module, Flow::Free);
+                            return;
+                        }
                         egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
                             body(app, ui, module, Flow::Free);
                             crate::access::follow(ui);
@@ -643,6 +674,7 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                 let size = match module {
                     Module::Tools => [260.0, 220.0],
                     Module::Options => [760.0, 110.0],
+                    Module::Terminal => [900.0, 420.0],
                     _ => [360.0, 560.0],
                 };
                 let builder = egui::ViewportBuilder::default().with_title(format!("{} · Mechwright Studio", module.title())).with_inner_size(size).with_min_inner_size([160.0, 80.0]);
@@ -653,7 +685,11 @@ pub fn detached(app: &mut App, ui: &mut Ui) {
                         // Alone in its window the handle is the way back, and
                         // there is nothing beside it to keep quiet for.
                         ui.with_layout(egui::Layout::right_to_left(Align::Min), |ui| grip(app, ui, module, true));
-                        egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| body(app, ui, module, Flow::Free));
+                        if module == Module::Terminal {
+                            body(app, ui, module, Flow::Free);
+                        } else {
+                            egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| body(app, ui, module, Flow::Free));
+                        }
                     });
                     ui.ctx().input(|i| i.viewport().close_requested())
                 });
@@ -830,6 +866,18 @@ mod tests {
         let read: Layout = serde_json::from_value(saved).unwrap();
         assert_eq!(read, old);
         assert_eq!(read.slot(Module::Print).place, Place::Hidden);
+    }
+
+    #[test]
+    fn settings_from_before_the_terminal_show_it_at_the_bottom() {
+        let mut old = Layout::default();
+        old.dock(Module::Motion, Place::Right, Some(Module::Parts));
+        let mut saved = serde_json::to_value(old).unwrap();
+        saved["slots"].as_array_mut().unwrap().truncate(7);
+        saved["order"].as_array_mut().unwrap().truncate(7);
+        let read: Layout = serde_json::from_value(saved).unwrap();
+        assert_eq!(read, old);
+        assert_eq!(read.panels(Place::Bottom), [Module::Terminal]);
     }
 
     #[test]

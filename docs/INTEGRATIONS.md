@@ -29,6 +29,25 @@ Either way you get what is selected in Mechwright, or the whole design if nothin
 
 Untick "Receive from Mechwright" in the add-on's panel to stop Blender bringing models in by itself.
 
+### As a script
+
+File → Export → **Python script for Blender** writes a `.py` file that builds the design again in Blender: parts from their measurements where they have any, all others as their exact surface, with names, colours, groups, joints and links. It needs no add-on and no Mechwright on the computer that runs it. Open it on the Scripting tab and press Run Script, or start Blender with it:
+
+```
+blender --python design.py
+```
+
+Settings at the top of the file:
+
+| Setting | What it does |
+|---|---|
+| `ONE_UNIT_IS_MM` | True: one Blender unit is one millimetre. False: real size in the scene's units. |
+| `BUILD` | `"steps"` cuts and joins parts again in Blender. `"surface"` brings in the finished surface of those parts. |
+| `CHECK` | Compares every part with its volume, surface and size in Mechwright, and uses the exact surface where they differ. Set it to False when you change sizes. |
+| `ANIMATE`, `ANIMATE_FRAMES` | Lets the driving joint run, one turn in so many frames. |
+
+Other programs get the same file with the command `export_blender_script` ([API.md](API.md)).
+
 ### Sizes
 
 Mechwright works in millimetres. The add-on converts through the scene's units, so a 20 mm cube is 20 mm on both sides whatever the scene's unit scale is. In a default Blender scene that is 0.02 units.

@@ -1093,15 +1093,10 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
         } else {
             Some((icon::CHECK_CIRCLE, tr("status-watertight"), skin.success, Some(tr("status-watertight-hint"))))
         };
-        let clash = (!app.scene.clashes.is_empty()).then(|| {
-            let volume: f64 = app.scene.clashes.iter().map(|c| c.volume).sum();
-            trf("status-clash", &[&app.scene.clashes.len(), &format!("{volume:.1}")])
-        });
         let place = app.cursor.map(|c| format!("X {:8.2}   Y {:8.2}   Z {:8.2}", c.x, c.y, c.z));
         let grid = if app.settings.snap { trf("grid-step", &[&app.settings.grid_step]) } else { tr("grid-off") };
         let grid = format!("{}  {grid}  {}", icon::MAGNET, icon::CARET_UP);
-        let marks = [state.as_ref().map(|s| &s.1), clash.as_ref()];
-        let words: f32 = marks.iter().flatten().map(|text| width(&format!("{}  {text}", icon::WARNING), egui::TextStyle::Body)).sum();
+        let words = state.as_ref().map_or(0.0, |s| width(&format!("{}  {}", icon::WARNING, s.1), egui::TextStyle::Body));
         // The hint keeps a third of the bar at the least.
         let room = ui.available_width() * 0.67 - width(&counts, egui::TextStyle::Body) - width(&grid, egui::TextStyle::Body);
         let (show_place, show_words) = status_fit(room, place.as_ref().map_or(0.0, |p| width(p, egui::TextStyle::Monospace)), words);
@@ -1121,14 +1116,19 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
         // The counts on the right come first; the hint gets what is left
         // and is cut short when a long language does not fit.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Always there and always as wide: the way to the messages.
+            let unread = app.terminal.unread;
+            let (ink, about) = if unread > 0 { (skin.danger, trf("terminal-unread", &[&unread])) } else { (skin.muted, tr("terminal-open-hint")) };
+            let button = ui.add(egui::Button::new(RichText::new(icon::TERMINAL).color(ink)).frame(false));
+            if crate::access::tip(button, about).clicked() {
+                crate::terminal::toggle(app);
+            }
+            ui.separator();
             let tris = app.scene.triangle_count();
             ui.label(RichText::new(counts.as_str()).color(skin.muted)).on_hover_text(trf("status-triangles", &[&tris]));
             ui.separator();
             if let Some((glyph, text, color, more)) = &state {
                 mark(ui, glyph, text, *color, more.as_ref());
-            }
-            if let Some(text) = &clash {
-                mark(ui, icon::WARNING, text, skin.danger, None);
             }
             if let Some(place) = place.filter(|_| show_place) {
                 ui.label(RichText::new(place).monospace().color(skin.muted));
@@ -1292,6 +1292,10 @@ pub fn toasts(app: &mut App, ui: &mut Ui) {
     // A message is also said, for someone who does not see it come.
     if !new.is_empty() {
         crate::access::say(app, new.join(" "));
+    }
+    // The terminal has it: nothing needs to cover the views.
+    if crate::terminal::in_sight(app, &ctx) {
+        app.toasts.clear();
     }
     app.toasts.retain(|t| t.until > now);
     if app.toasts.is_empty() {

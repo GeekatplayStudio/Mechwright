@@ -97,6 +97,9 @@ pictures![
     "storage-grids.png",
     "strength-bend.png",
     "strength.png",
+    "test-pieces.png",
+    "terminal.png",
+    "test-prints.png",
     "text.png",
     "to-buy.png",
     "toolbar.png",
@@ -242,6 +245,7 @@ pub fn for_panel(module: Module) -> &'static str {
         Module::Motion => "motion-and-fit",
         Module::Print => "ready-to-print",
         Module::Form => "forms",
+        Module::Terminal => "the-terminal",
     }
 }
 

@@ -21,7 +21,7 @@ pub const ENOUGH: f64 = 1.5;
 
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name: &'static str, description: &'static str, input: Value, read_only: bool| ToolSpec { name, description, input_schema: input, read_only };
-    const RUN: [Field; 17] = [
+    const RUN: [Field; 19] = [
         ("joint", "integer", "The joint all others follow. Default: the one a spring pushes.", false),
         ("wind", "number", "How far the spring is wound or pushed at the start, in its degrees or mm. Default: the movement it was made for.", false),
         ("from", "number", "Instead of `wind`: where the joint starts, degrees or mm.", false),
@@ -30,7 +30,9 @@ pub(super) fn tools() -> Vec<ToolSpec> {
         ("push", "number", "A steady push on the joint as well as the springs, or instead of them: N·mm on a hinge, N on a slider; below 0 it pushes backwards.", false),
         ("loads", "points", "What joints have to overcome besides friction, as [[joint, load], …], N·mm on a hinge, N on a slider.", false),
         ("down", "vec3", "The way things fall when it is used. Default [0, 0, -1]; [0, 0, 0] leaves gravity out.", false),
-        ("friction", "number", "Friction, 0 to 1.5. Default 0.3, dry plastic; about 0.15 with grease.", false),
+        ("friction", "number", "Friction, 0 to 1.5; about 0.15 with grease. Default: what was measured for the material (compare_test_print), else 0.3, dry plastic.", false),
+        ("took", "number", "How long a printed one really ran from the same start, s: compared, and also says which friction would explain it.", false),
+        ("went", "number", "How far a printed one really went: mm on the table with `wheels`, else turns of the leading joint, or mm of a slider. Tells the friction better than the time.", false),
         ("wheels", "ids", "Wheels that roll and carry the whole thing along: their hinges, or the parts themselves.", false),
         ("wheel_diameter", "number", "With `wheels`: their diameter, mm. Default: measured on the first.", false),
         ("weight", "number", "With `wheels`: what they carry, g. Default: the weight of all parts.", false),
@@ -91,6 +93,14 @@ pub(super) fn describe(doc: &crate::scene::Document, w: &SpringWork) -> Value {
         }
     }
     v
+}
+
+/// How far the wheels carry it in a run, mm.
+fn rolled(r: &run::Run, w: &Wheels) -> f64 {
+    let turned = r.joints.iter().find(|j| j.joint == w.joints[0]).map_or(0.0, |j| j.fastest);
+    // Along the wheel, for all of the way.
+    let ratio = if r.fastest > 0.0 { turned / r.fastest } else { 0.0 };
+    r.way * ratio.to_radians() * w.diameter / 2.0
 }
 
 impl Session {
@@ -287,9 +297,11 @@ impl Session {
             Some(ids) => Some(Wheels { diameter: arg::<f64>(args, "wheel_diameter")?.map_or_else(|| self.across(ids[0]), |d| crate::positive("`wheel_diameter`", d))?, joints: ids.into_iter().map(|id| self.hinge_of(id)).collect::<Result<_>>()?, grams: arg::<f64>(args, "weight")?.map_or(Ok(whole), |w| crate::positive("`weight`", w))? }),
             None => None,
         };
-        let friction = arg::<f64>(args, "friction")?.unwrap_or(0.3);
+        let friction = arg::<f64>(args, "friction")?.or_else(|| materials::find(&usual).and_then(|m| m.friction)).unwrap_or(crate::trials::USUAL_FRICTION);
+        let took = arg::<f64>(args, "took")?.map(|t| crate::positive("`took`", t)).transpose()?;
+        let went = arg::<f64>(args, "went")?.map(|t| crate::positive("`went`", t)).transpose()?;
         let loads: Vec<(Id, f64)> = arg::<Vec<[f64; 2]>>(args, "loads")?.unwrap_or_default().into_iter().map(|l| (l[0] as Id, l[1])).collect();
-        let setup = Setup { joint, from, to: arg(args, "to")?, seconds: arg(args, "seconds")?.unwrap_or(120.0), push, loads, down, friction, wheels, knocked: arg(args, "knocked")? };
+        let setup = Setup { joint, from, to: arg(args, "to")?, seconds: arg::<f64>(args, "seconds")?.unwrap_or(120.0).max(took.map_or(0.0, |t| (3.0 * t).min(3600.0))), push, loads, down, friction, wheels, knocked: arg(args, "knocked")? };
         let points = arg::<usize>(args, "points")?.unwrap_or(40).clamp(2, 300);
         let doc = &self.doc;
         let mut runs = super::in_parallel(3, |i| {
@@ -337,12 +349,42 @@ impl Session {
             out["push_to_need"] = json!({"times": round(m), "at_value": round(at)});
         }
         if let Some(w) = &setup.wheels {
-            let turned = r.joints.iter().find(|j| j.joint == w.joints[0]).map_or(0.0, |j| j.fastest);
-            // Along the wheel, for all of the way.
-            let ratio = if r.fastest > 0.0 { turned / r.fastest } else { 0.0 };
-            let way = r.way * ratio.to_radians() * w.diameter / 2.0;
+            let way = rolled(&r, w);
             out["rolls_mm"] = json!(round(way));
             out["rolls_mm_per_s"] = json!(round(if r.seconds > 0.0 { way / r.seconds } else { 0.0 }));
+        }
+        if runs && (took.is_some() || went.is_some()) {
+            // The way when it is known: a clockwork keeps its time whatever
+            // the friction is, but not its way.
+            let far = |r: &run::Run| match &setup.wheels {
+                Some(w) => rolled(r, w),
+                None if hinge => r.way / 360.0,
+                None => r.way,
+            };
+            let time = |r: &run::Run| r.seconds;
+            let by = match (went, took) {
+                (Some(v), _) => run::friction_for(doc, &parts, &setup, v, far)?,
+                (None, Some(v)) => run::friction_for(doc, &parts, &setup, v, time)?,
+                _ => return Err(crate::KernelError::Empty),
+            };
+            let mut real = json!({"by": if went.is_some() { "way" } else { "time" }, "between": [round(by.least), round(by.most)]});
+            if let Some(v) = took {
+                real["seconds"] = json!(round(v));
+                real["times"] = json!(round(v / r.seconds.max(1e-9)));
+            }
+            if let Some(v) = went {
+                real["went"] = json!(round(v));
+                real["went_unit"] = json!(if setup.wheels.is_none() && hinge { "turns" } else { "mm" });
+                real["went_expected"] = json!(round(far(&r)));
+            }
+            if let Some(f) = by.friction {
+                real["friction"] = json!(round(f));
+                if went.is_some() && took.is_some() {
+                    // The time is left as a check of all the rest.
+                    real["seconds_with_it"] = json!(round(run::run(doc, &parts, &Setup { friction: f, ..setup.clone() })?.seconds));
+                }
+            }
+            out["real"] = real;
         }
         let b = r.books;
         let all = b.given + (-b.lifted).max(0.0);

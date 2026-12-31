@@ -1362,8 +1362,9 @@ dependencies = [
 
 [[package]]
 name = "gp_kernel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "flate2",
  "glam",
  "manifold-rust",
  "serde",
@@ -1375,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "gp_theme"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1706,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "mechwright"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -1714,6 +1715,7 @@ dependencies = [
  "getrandom",
  "gp_kernel",
  "gp_theme",
+ "log",
  "pulldown-cmark",
  "rfd",
  "serde",

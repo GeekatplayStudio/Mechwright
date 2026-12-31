@@ -219,6 +219,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                 crate::print::limit_fields(app, ui);
                                 ui.add_space(10.0);
                                 crate::print::correction_fields(app, ui);
+                                ui.add_space(10.0);
+                                crate::trials::settings(app, ui);
                             }
                             Page::Files => files(app, ui),
                             Page::Apps => apps(app, ui),

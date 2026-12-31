@@ -6,6 +6,7 @@
 //! segment counts, never from decimating afterwards.
 
 pub mod api;
+pub mod blender;
 pub mod clash;
 pub mod components;
 pub mod containers;
@@ -49,6 +50,7 @@ pub mod snaps;
 pub mod spring_work;
 pub mod springs;
 pub mod text;
+pub mod trials;
 
 pub use glam;
 pub use mesh::{MeshReport, Solid, TriMesh};

@@ -103,8 +103,8 @@ cargo run --release -p mechwright -- samples/demo.gpb
 Set `version` in `Cargo.toml`, commit, then push a tag with the same number:
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 GitHub builds the setup program for Windows and the programs for Mac and Linux, and publishes them together. The links on this page always lead to the newest release.

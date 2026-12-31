@@ -76,6 +76,7 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 | 8 | Properties | The exact numbers of what is selected. Motion and fit comes below it once something can move. |
 | 9 | Status bar | What to do now, the grid step, and whether the parts are watertight |
 | 10 | Print button | Whether the design will print. Click it for the [Print panel](#ready-to-print). |
+| 11 | Terminal | Everything the program has to say. See [The terminal](#the-terminal). |
 
 ### The toolbar
 
@@ -120,6 +121,32 @@ The left end says what to do next in one short sentence. Hold the pointer over i
 When the window is too narrow for everything, the place of the pointer is left out first, then the words beside the marks at the right. Hold the pointer over a mark to read what it says.
 
 "All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
+
+The last mark at the right shows or hides [the terminal](#the-terminal). It turns red when problems have come while the terminal was hidden.
+
+### The terminal
+
+![The terminal under the views, with what was done and which parts run into each other](images/manual/terminal.png)
+
+Every message is written here, one line each with its time, so the panels and bars stay still while you work: what you changed, which files were read and written, which parts overlap, what the checks before printing found, what failed and why.
+
+| Button | What it does |
+|---|---|
+| Everything | All lines, also how things were done: commands with their values, how long parts took to build, what a plugin's program writes |
+| Messages | What changed and what came of it, without those details |
+| Problems | Only warnings and errors |
+| Find in the text | Leaves only the lines with these words, for example the name of a part |
+| Copy all | Puts every line that is shown on the clipboard, for a message or a note |
+| Clear | Empties it |
+| Pause scrolling | Holds the text still. New lines are still added below, and the button says how many. |
+
+**To read while more comes in,** scroll up a little: it stops following at once. Scroll back down to the last line, or press **Follow again**, and it follows again.
+
+**To copy a part of it,** select the text with the mouse and press Ctrl+C, or right-click it.
+
+**While something moves,** each pair of parts that run into each other is named once, with where the motion stood. When you press Pause, one line for each pair says how often they met, where first and where worst.
+
+Ctrl+` shows and hides the terminal; so do View → Terminal and the mark at the right end of the status bar. It can be docked, floated, folded or given a window of its own [like any other panel](#arranging-the-window). While it is hidden or folded, short messages appear over the views for a few seconds instead. It keeps the last 3,000 lines and forgets them when the program closes.
 
 ### The Parts panel
 
@@ -220,7 +247,7 @@ Locked parts are never selected, so nothing typed here changes them.
 
 ![The toolbar floating, the options bar at the left and the panels along the bottom](images/manual/layout.png)
 
-The toolbar, the tool options bar and the three panels (Parts, Properties, Motion and fit) are separate pieces. Each has a small handle of six dots. It shows when the pointer is over the piece, so the window stays calm the rest of the time. Drag the handle to [move the piece](#moving-a-piece-by-dragging), or click it for where the piece goes:
+The toolbar, the tool options bar, the three panels (Parts, Properties, Motion and fit) and the terminal are separate pieces. Each has a small handle of six dots. It shows when the pointer is over the piece, so the window stays calm the rest of the time. Drag the handle to [move the piece](#moving-a-piece-by-dragging), or click it for where the piece goes:
 
 | Choice | Result |
 |---|---|
@@ -308,6 +335,7 @@ Undo and redo, copy and paste, duplicate and delete; Select the next part and Se
 | Show grid, Show edges, Move and turn handles | What is drawn |
 | Grid step | What drawing and moving snap to |
 | Layout, Panels | See [Arranging the window](#arranging-the-window) |
+| Terminal | Shows or hides [the terminal](#the-terminal) (Ctrl+`), copies all of it, or clears it |
 | Next area of the window, Area before | F6 and Shift+F6: the keys go to the next part of the window. See [Without a mouse](#without-a-mouse) |
 | Ring of commands | Shift+F10: [the ring](#the-ring) in the middle of the view |
 
@@ -356,6 +384,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
 | Check strength | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
 | Does it run? | Whether a mechanism runs by its spring, its weight or a motor, how fast and for how long. See [Does it run?](#does-it-run) |
+| Compare with a test print | What a [test print](#test-prints) or a spring really did, beside what was calculated, and your own values for a material |
 | Weight, time and parts list | Plastic, hours and [cost](#what-it-costs) for each part and for all of them, and [what to buy](#what-to-buy) |
 | Recommend a material | The best materials for heat, sun, bending and cost |
 | Space for a fit | How much room to leave for a tight, sliding or loose fit |
@@ -403,7 +432,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 |---|---|
 | General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again, looking for [new versions](#new-versions) |
 | Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
-| Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, and [your own correction of the fits](#the-fit-test-piece) |
+| Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, [your own correction of the fits](#the-fit-test-piece), and [what you measured on test prints](#test-prints) |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
 | Files | Saving automatically, and where settings and plugins are kept |
 | Other apps | Whether other programs may send files here, and where Blender and Meshwright are |
@@ -759,7 +788,7 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 | Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
 | Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
-| Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece) |
+| Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece), and [three pieces](#test-prints) that show how stiff, strong and slippery your prints are |
 
 Openings are cut into a part you already have: select it before you open them. Hollowing out a plate works the same way.
 
@@ -866,7 +895,7 @@ Everything from the Library, and every menu item ending in "…", is set up in a
 | Automatic | The program works this number out. Tick the box to set it yourself. |
 | More | Numbers that are rarely changed |
 | The drawing | Names the sizes of a mechanism. Rest the pointer on a size below, and it lights up in the drawing. |
-| Orange text under a value | Why it cannot work, and what would: "At most 9.5 mm, or too little is left around it". The button waits until it is put right. |
+| An orange bar beside a value | This value cannot work. Why, and what would, stands above the button: "At most 9.5 mm, or too little is left around it". The button waits until it is put right. |
 
 New parts are placed beside what is already there. **Where** moves them, or [drag them in the view](#placing-and-scaling-something-new). You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
 
@@ -900,6 +929,7 @@ Some forms change nothing. They answer, and the answer follows what you choose:
 | Will it add up | Print menu | The gap that is left when each size is a little off |
 | Gap between two parts | Print menu | The smallest distance between them |
 | Does it run? | Print menu | Whether a mechanism runs, how fast and [for how long](#does-it-run) |
+| Compare with a test print | Print menu | How stiff, strong or slippery [your prints](#test-prints) are, against the usual values |
 
 **Copy the table** puts a table on the clipboard, for a spreadsheet or a message.
 
@@ -1095,7 +1125,9 @@ The **Motion and fit** panel comes below Properties with the first joint or link
 
 **A part that moves in two ways.** A key turns and is then pushed in; a drawer slides and its handle turns with it. Give the part its first joint, then press **Add hinge** or **Add slider** under it in Properties. The joints are numbered, each has its own axis, limits and position, and each can follow a link of its own. The later ones carry the earlier ones along.
 
-"Motion and fit" lists every joint with a slider. Play moves the chosen joint; limited joints swing back and forth. With "Check for collisions" on, any material two parts share is tinted red in the views and listed with its volume, while the parts move.
+**Play** at the top moves the chosen joint; limited joints swing back and forth. It stays in its place while things move, so it is easy to stop at the right moment. Below it, every joint has a slider.
+
+With **Check for collisions** on, any material two parts share is tinted red in the views, and the mark beside the switch turns from a green tick to a red sign. Which parts they are, where they meet and by how much is written in [the terminal](#the-terminal).
 
 ### Ready-made mechanisms
 
@@ -1158,9 +1190,9 @@ The spring is then listed under the joint with how far it is wound now and how h
 | What moves first | The joint that all others follow. The one with the spring is chosen already. |
 | Wound at the start | Automatic is as far as the spring was made for |
 | Steady push | A motor or a hand, as well as the spring or instead of it: N·mm on a hinge, N on a slider |
-| Friction | About 0.3 for dry plastic, 0.15 with grease |
+| Friction | Automatic is what you [measured](#test-prints) for the material, or 0.3 for dry plastic. About 0.15 with grease |
 | Wheels | Wheels that roll on the table and carry everything. Select them and press the button. Their diameter is measured. |
-| Under More | Which way is down when it is used, where the joint is stopped, and how long to look |
+| Under More | Which way is down when it is used, where the joint is stopped, how long to look, and [what a real one did](#compare-with-a-real-one) |
 
 **What the answer says**
 
@@ -1172,6 +1204,14 @@ The spring is then listed under the joint with how far it is wound now and how h
 - **Part by part**: how fast each part gets, and what its bearing costs.
 
 **What it counts and what it does not.** All visible parts are weighed, with walls and infill as they are usually printed. The friction in the teeth, bearings, cams and wheels is added up, and the size of each bearing is measured on the parts. A bearing that is not found is said, and a pin of 6 mm is taken for it. An anchor gives nothing back when it knocks. Crooked shafts, air, stiff plastic and springs that got weak are not counted. The formulas are checked against motions with known answers, but not yet against printed mechanisms: take the times as about right, and the comparison of two designs as the better part of the answer.
+
+#### Compare with a real one
+
+Printed it? Wind it as far as the form says, let it go, and measure how far it goes and for how long. Type both under **More**: **A real one went** (mm on the table when it has wheels, else turns, or mm of a slider) and **A real one ran for**.
+
+The app looks for the friction that explains the distance. Then it uses the time as a check: when the time fits as well, the calculation describes your mechanism. When it does not, something else is at work, and it says so. The distance matters more than the time. A clockwork with an anchor keeps nearly the same pace whatever its friction is, but goes less far.
+
+**Use this for … from now on** keeps the friction for that material.
 
 For assistants and build scripts the commands are `attach_spring`, `detach_spring` and `run_mechanism`.
 
@@ -1549,6 +1589,40 @@ The app works out your **Own correction** from it and adds it to every fit from 
 
 The holes are a little wider at the very bottom, so that a first layer pressed wide does not hold the pins. If your own parts stick only at the first layer, cure that in the slicer (elephant foot compensation) and not with a larger gap everywhere.
 
+### Test prints
+
+![The test strip, and what it measured beside what was calculated](images/manual/test-prints.png)
+
+Springs, strength and [Does it run?](#does-it-run) are calculated with usual values for each material. Yours can differ by a third, from the brand, the temperature and the dampness of the roll. Three small prints replace those guesses with your own numbers. They need a ruler and a kitchen or luggage scale. The pieces are in Library → Test pieces:
+
+| Piece | What you do | What it tells |
+|---|---|---|
+| **Bend test strip** | Hold the pad on a table so that the strip stands out over the edge. Hang a weight in the hole and measure how far the end goes down. | How stiff the material is, for springs and for what sags |
+| **Break test bars** | Hold the foot, hook a luggage scale in the hole, and pull slowly to the side the bar is thin, until it breaks. One bar is printed lying, one standing. | How strong it is along the layers and between them |
+| **Slide test** | Lay the rail on its wide side and the block on it with a coin on top. Raise one end slowly while you tap the table, until the block slides. | The friction |
+
+![The three test pieces](images/manual/test-pieces.png)
+
+**Print them** with 100 % infill, as they lie, without supports, in the material and with the settings you use. With less infill they come out softer and weaker than the material is. Wear glasses for the break test: pieces can fly.
+
+**Then compare.** Print → **Compare with a test print…**
+
+1. Choose the **test** and the **material**. The answer says which weight to take and what to expect.
+2. Tick the field of what you measured and type it. For the strip that is the *difference* with and without the weight. For the bars it is the most the scale showed.
+3. Under **More**, type the **real thickness** if you have calipers. A tenth of a millimetre on a 3 mm strip changes the stiffness by 10 %, so this helps most.
+4. The table shows calculated and measured side by side, and how far off the result can be. Within that it says **As calculated**, and there is nothing to change.
+5. Otherwise press **Use this for … from now on**.
+
+From then on every calculation on this computer uses your value: springs, stress and sag, teeth, and whether a mechanism runs. Assistants and build scripts use it too. Settings → Printer lists what you measured under **Measured by you**, with the usual value beside it and a bin to go back. Your projects are not changed.
+
+Something far from the calculation cannot be kept. The usual reasons are grams mixed up with ounces, a piece that was not printed solid, or a strip bent so far that it hangs. Soft materials such as TPU get a shorter strip, and no break test, because they bend round without breaking.
+
+**Any printed spring** can be compared as well. Select it, open the same form, and type the weight and how far it moved. For a clock or torsion spring, also type how far from its axis the weight pulls.
+
+What this does not cover: heat, years under load, and other settings of the slicer. Print the pieces again when you change the material's brand or its temperature.
+
+For assistants and build scripts the commands are `add_test_print` and `compare_test_print`. They calculate only. Keeping a value is left to you, in the window.
+
 ### Opening the slicer
 
 **Open in …** writes everything that is shown to a file for the slicer and starts it. The arrow beside it lists the other slicers found on this computer; the one you use is offered first the next time. The same list is under File → Open in slicer.
@@ -1586,6 +1660,7 @@ One file for each colour is for printers with one nozzle. The files are all in t
 | GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
 | PLY | Scanning and mesh tools | One merged mesh. |
 | STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Curved surfaces become the narrow flat faces they are made of; only parts that are still a plain cylinder, cone or sphere, with nothing cut or joined, stay truly round. A gear or a thread makes a large file. |
+| Python script for Blender | Blender, to keep working on the design there | Builds the same parts again. See [below](#a-script-for-blender). |
 
 ### A project for Bambu Studio
 
@@ -1600,6 +1675,27 @@ Give each part its material in the Materials panel first. Bambu Studio must be i
 **Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use the format for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
 
 Every file for printing is tidied as it is written: what cutting and joining leaves behind (points a hair apart, triangles without area, films without thickness) is removed. Parts that touch are kept a hair apart in formats that would melt them together. 3MF, STL and OBJ files are then read back before they are saved. If a part would not come back closed, the app says so and writes nothing.
+
+### A script for Blender
+
+The format "Python script for Blender" writes the design as a program that builds the same parts again in Blender. No add-on is needed. It was tested on Blender 5.0 to 5.3; it is made for 3.6 and later, but older ones than 5.0 were not tried.
+
+1. In Blender, open the **Scripting** tab.
+2. Click **Open** and choose the file.
+3. Press **Run Script**, the triangle.
+
+Mechwright writes the file in the background, and a message says when it is ready.
+
+The parts appear with their names, colours, groups and places, at their real size. Hidden parts come too, hidden, and so do motors, boards and other things you buy.
+
+- **How parts are made.** A part made from sizes is made from the same sizes in the script, one short function for each part, so you can read it and change a number. Threads, springs, boards, and parts that were edited point by point, bent or imported come as their exact surface.
+- **The same as here.** The script compares every part with the volume, the surface and the size it has in Mechwright, and uses the exact surface where Blender came to something else. What it found, with the names of those parts, is in the text "Report" in the Scripting tab.
+- **Joints and links.** Each joint is an arrow in the collection Joints. Click it, then press R, Z, Z to turn a hinge or G, Z, Z to slide a slider, and everything that is linked to it follows. The empty named after the design moves all of it. Springs do not bend with a joint, and links that run in a circle are left out. With `ANIMATE = True` at the top of the script, the motion plays with the space bar.
+- **Running it again** replaces what it made before, where you put it, and leaves everything else in the scene alone.
+
+The settings are at the top of the file, each with a line that explains it. Set `CHECK` to False before you change a size, because the check would put the original surface back.
+
+To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) is quicker.
 
 ### Pictures, drawings and imports
 
@@ -1638,7 +1734,7 @@ Modify → Joint → Ball joint adds a ball on a stem to the first selected part
 
 ## Blender and ComfyUI
 
-**Send to Blender** (File → Send to) hands the selection, or the whole design, to Blender in its colours and at its real size. With the Mechwright Bridge add-on installed, an open Blender brings it in by itself; otherwise Blender is started with the model. The add-on also adds "Send Selected to Mechwright" and "Get Model from Mechwright" to Blender. The ComfyUI nodes build designs from scripts, turn generated meshes into printable solids and make pictures of a design for image models. Installing and using both is described in [INTEGRATIONS.md](INTEGRATIONS.md).
+**Send to Blender** (File → Send to) hands the selection, or the whole design, to Blender in its colours and at its real size. With the Mechwright Bridge add-on installed, an open Blender brings it in by itself; otherwise Blender is started with the model. The add-on also adds "Send Selected to Mechwright" and "Get Model from Mechwright" to Blender. The ComfyUI nodes build designs from scripts, turn generated meshes into printable solids and make pictures of a design for image models. To get the design as a script that builds it again in Blender, with its sizes and joints, use [File → Export](#a-script-for-blender). Installing and using both is described in [INTEGRATIONS.md](INTEGRATIONS.md).
 
 ## Plugins
 
@@ -1652,7 +1748,7 @@ Everything can be done with the keyboard. The keys are always in one of two plac
 
 | Key | What it does |
 |---|---|
-| F6, Shift+F6 | To the next area of the window, or the one before: the view, the panels on its right, the status bar, the menus, the bar under them, the project tabs, the toolbar, and the view again. With several views open it stops in each. |
+| F6, Shift+F6 | To the next area of the window, or the one before: the view, the panels on its right, the terminal, the status bar, the menus, the bar under them, the project tabs, the toolbar, and the view again. With several views open it stops in each. |
 | Tab, Shift+Tab | On a control: the next control, or the one before. In a view Tab changes between whole parts and Edit shape, and while you draw it goes to the next size. On the [start screen](#where-to-begin) it goes through the cards. |
 | Enter or Space | Presses the button, ticks the box or opens the list that has the ring |
 | Arrow keys | Up and down in a menu or a list, left and right along a menu bar. In a view they move what is selected. |
@@ -1676,7 +1772,7 @@ The same works for every drawing tool. For an outline or a wall, Enter puts down
 
 The window tells a screen reader what it shows: on Windows, Narrator and NVDA read it. Every button says its name, also those that show only an icon, and whether it is pressed, ticked or open. A number field is read with its name and unit: "Width, 40 mm". A grey menu item says why it cannot be used.
 
-A view says its name, the tool in use and what is selected. Results are read out when they happen: the messages in the corner, the part that Page Down has selected, the new place of a part moved with the arrows, and the verdict of the Print checks.
+A view says its name, the tool in use and what is selected. Results are read out when they happen: the messages, the part that Page Down has selected, the new place of a part moved with the arrows, and the verdict of the Print checks.
 
 ### Large text
 

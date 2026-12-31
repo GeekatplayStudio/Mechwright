@@ -2,19 +2,25 @@
 //! last choice is kept, and Ctrl+E writes the same files again.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::TriMesh;
+use gp_kernel::blender::Written;
 use gp_kernel::export::{self, FORMATS, Format};
 use gp_kernel::step::Exact;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, ToastKind};
 use crate::i18n::{tr, trf};
+use crate::terminal::Level;
 
 /// The choice that is not a mesh format: a whole Bambu Studio project.
 pub const BAMBU: &str = "bambu";
+
+/// A script that builds the design again in Blender, not a mesh either.
+pub const BLENDER: &str = "blender";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Files {
@@ -26,7 +32,7 @@ pub enum Files {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Choice {
-    /// A file extension, or `BAMBU`.
+    /// A file extension, `BAMBU` or `BLENDER`.
     pub format: String,
     /// Only the selected parts.
     pub selected: bool,
@@ -46,9 +52,22 @@ impl Choice {
         Format::from_extension(&self.format).unwrap_or(Format::ThreeMf)
     }
 
-    /// A project holds all the parts, so it is always one file.
+    /// A project or a script holds all the parts, so it is always one file.
+    fn single(&self) -> bool {
+        self.format == BAMBU || self.format == BLENDER
+    }
+
     fn files(&self) -> Files {
-        if self.format == BAMBU { Files::One } else { self.files }
+        if self.single() { Files::One } else { self.files }
+    }
+
+    /// The ending of the one file, and the name offered for it.
+    fn one_file(&self, stem: &str) -> (&'static str, String) {
+        match self.format.as_str() {
+            BAMBU => ("3mf", format!("{stem} - Bambu Studio.3mf")),
+            BLENDER => ("py", format!("{stem} - Blender.py")),
+            _ => (self.format().extension(), format!("{stem}.{}", self.format().extension())),
+        }
     }
 }
 
@@ -82,7 +101,7 @@ fn ask(app: &mut App, choice: &Choice) {
     let stem = app.stem();
     let picked = match (choice.files(), choice.zip) {
         (Files::One, _) => {
-            let (ext, name) = if choice.format == BAMBU { ("3mf", format!("{stem} - Bambu Studio.3mf")) } else { (choice.format().extension(), format!("{stem}.{}", choice.format().extension())) };
+            let (ext, name) = choice.one_file(&stem);
             rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name).save_file()
         }
         (_, true) => rfd::FileDialog::new().add_filter("ZIP", &["zip"]).set_file_name(format!("{stem}_{}.zip", choice.format().extension())).save_file(),
@@ -96,6 +115,9 @@ fn ask(app: &mut App, choice: &Choice) {
 /// Write the files and say what was written and where.
 pub fn write(app: &mut App, choice: &Choice, target: &Path) {
     let ids = choice.selected.then(|| app.selection.clone());
+    if choice.format == BLENDER {
+        return script(app, choice, ids, target);
+    }
     let Some((meshes, finishes, broken)) = app.export_ready(ids) else { return };
     let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
     if choice.format == BAMBU {
@@ -119,6 +141,52 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
                 app.toast(trf("toast-exported", &[&meshes.len(), &files, &target.display()]), ToastKind::Good);
             } else {
                 app.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad);
+            }
+        }
+        Err(e) => app.fail(trf("toast-save-failed", &[&e])),
+    }
+}
+
+/// A script for Blender being written: cut and joined parts are measured
+/// again for it, which takes seconds in a large design.
+pub struct Writing {
+    target: PathBuf,
+    done: Receiver<gp_kernel::Result<Written>>,
+}
+
+/// Write the design as a script for Blender, while the window goes on.
+fn script(app: &mut App, choice: &Choice, only: Option<Vec<gp_kernel::scene::Id>>, target: &Path) {
+    if app.writing.is_some() {
+        return app.toast(tr("blender-still-writing"), ToastKind::Info);
+    }
+    let (done, answer) = channel();
+    let (doc, stem, file) = (app.doc.clone(), app.stem(), target.to_owned());
+    std::thread::spawn(move || {
+        let made = gp_kernel::blender::script(&doc, &stem, only.as_deref(), &crate::forms::Fonts);
+        let _ = done.send(made.and_then(|made| export::write_atomic(&file, made.text.as_bytes()).map(|()| made)));
+    });
+    // Now, not when it is done: another project may be in front by then.
+    keep(app, choice, target);
+    app.writing = Some(Writing { target: target.to_owned(), done: answer });
+    app.toast(tr("blender-writing"), ToastKind::Info);
+}
+
+/// See whether a script is finished, and say what is in it.
+pub fn tick(app: &mut App, ctx: &egui::Context) {
+    let Some(writing) = &app.writing else { return };
+    let made = match writing.done.try_recv() {
+        Ok(made) => made.map_err(|e| e.to_string()),
+        Err(TryRecvError::Disconnected) => Err(tr("blender-stopped")),
+        Err(TryRecvError::Empty) => return ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+    };
+    let Some(Writing { target, .. }) = app.writing.take() else { return };
+    match made {
+        Ok(made) => {
+            app.log(Level::Info, "log-files", trf("blender-made-how", &[&made.from_steps, &made.as_surface, &made.joints]));
+            if made.left_out.is_empty() {
+                app.toast(trf("toast-blender-script", &[&made.parts, &target.display()]), ToastKind::Good);
+            } else {
+                app.toast(trf("toast-blender-left-out", &[&made.left_out.join(", ")]), ToastKind::Bad);
             }
         }
         Err(e) => app.fail(trf("toast-save-failed", &[&e])),
@@ -162,7 +230,11 @@ fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finis
 
 /// What a format is called and what it is good for.
 fn format_name(id: &str) -> (String, String) {
-    if id == BAMBU { (tr("format-bambu-name"), tr("format-bambu")) } else { (id.to_uppercase(), tr(&format!("format-{id}"))) }
+    match id {
+        BAMBU => (tr("format-bambu-name"), tr("format-bambu")),
+        BLENDER => (tr("format-blender-name"), tr("format-blender")),
+        _ => (id.to_uppercase(), tr(&format!("format-{id}"))),
+    }
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
@@ -188,7 +260,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             .selected_text(format_name(&choice.format).0)
             .show_ui(ui, |ui| {
                 let bambu = app.slicers.iter().any(|s| s.project);
-                let list = FORMATS.iter().map(|f| f.1).take(1).chain(bambu.then_some(BAMBU)).chain(FORMATS.iter().map(|f| f.1).skip(1));
+                let list = FORMATS.iter().map(|f| f.1).take(1).chain(bambu.then_some(BAMBU)).chain(FORMATS.iter().map(|f| f.1).skip(1)).chain([BLENDER]);
                 for id in list {
                     let (name, about) = format_name(id);
                     ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);
@@ -199,17 +271,20 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
         ui.add_space(6.0);
         head(ui, "export-what");
-        ui.radio_value(&mut choice.selected, false, trf("export-all", &[&printed])).on_hover_text(tr("export-all-hint"));
+        // A script carries the whole design, what is not printed too.
+        let (all, about) = if choice.format == BLENDER { (trf("export-whole", &[&app.doc.parts.len()]), tr("export-whole-hint")) } else { (trf("export-all", &[&printed]), tr("export-all-hint")) };
+        ui.radio_value(&mut choice.selected, false, all).on_hover_text(about);
         ui.add_enabled_ui(picked > 0, |ui| {
             ui.radio_value(&mut choice.selected, true, trf("export-selected", &[&picked])).on_disabled_hover_text(tr("why-select-any"));
         });
         ui.add_space(6.0);
         head(ui, "export-files");
-        let single = choice.format == BAMBU;
+        let single = choice.single();
+        let why = tr(if choice.format == BLENDER { "why-one-script" } else { "why-one-project" });
         ui.radio_value(&mut choice.files, Files::One, tr("export-one"));
         for (files, key) in [(Files::PerPart, "export-per-part"), (Files::PerColour, "export-per-colour")] {
             ui.add_enabled_ui(!single, |ui| {
-                ui.radio_value(&mut choice.files, files, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(tr("why-one-project"));
+                ui.radio_value(&mut choice.files, files, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(why.as_str());
             });
         }
         if choice.files() != Files::One {
@@ -222,7 +297,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let why = (printed == 0 && !choice.selected).then(|| tr("why-no-parts"));
+            let why = ((if choice.format == BLENDER { app.doc.parts.len() } else { printed }) == 0 && !choice.selected).then(|| tr("why-no-parts"));
             ui.add_enabled_ui(why.is_none(), |ui| {
                 go = crate::ui::primary_button(ui, &skin, &tr("file-export")).on_disabled_hover_text(why.unwrap_or_default()).clicked();
             });
@@ -293,6 +368,32 @@ mod tests {
         write(&mut app, &Choice { format: "step".into(), ..Default::default() }, &step);
         assert!(std::fs::read_to_string(step).unwrap().contains("CYLINDRICAL_SURFACE"), "a plain cylinder is written as one");
         assert!(files(&out.join("colours")).iter().any(|f| f.ends_with("colours.txt")));
+    }
+
+    fn finish(app: &mut App) {
+        while app.writing.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            tick(app, &egui::Context::default());
+        }
+    }
+
+    #[test]
+    fn a_script_for_blender_holds_the_whole_design() {
+        let (mut app, out) = app("blender");
+        app.doc.parts[1].visible = false;
+        let file = out.join("model.py");
+        write(&mut app, &Choice { format: BLENDER.into(), files: Files::PerPart, ..Default::default() }, &file);
+        finish(&mut app);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!((0..3).all(|i| text.contains(&format!("Box {i}"))) && text.contains("import bpy"));
+        app.selection = vec![app.doc.parts[0].id];
+        write(&mut app, &Choice { format: BLENDER.into(), selected: true, ..Default::default() }, &file);
+        finish(&mut app);
+        std::fs::remove_file(&file).unwrap();
+        again(&mut app);
+        finish(&mut app);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("Box 0") && !text.contains("Box 2"));
     }
 
     #[test]

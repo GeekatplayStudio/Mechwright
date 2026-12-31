@@ -194,6 +194,12 @@ impl Skin {
         FontId::proportional(self.sized(at_normal))
     }
 
+    /// The text of the terminal.
+    #[must_use]
+    pub fn mono(&self, at_normal: f32) -> FontId {
+        FontId::monospace(self.sized(at_normal))
+    }
+
     /// Numbers painted by hand.
     #[must_use]
     pub fn digits(&self) -> FontId {

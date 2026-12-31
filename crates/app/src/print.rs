@@ -68,6 +68,8 @@ pub struct Settings {
     pub material: String,
     /// Own correction of every fit, mm per side, from the test piece.
     pub correction: f64,
+    /// What the test prints said about each material, by its id.
+    pub measured: std::collections::BTreeMap<String, gp_kernel::materials::Measured>,
     /// Thinnest wall and smallest gap, mm; 0 takes them from the nozzle.
     pub wall: f64,
     pub gap: f64,
@@ -77,7 +79,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { size: PRINTERS[0].0, nozzle: 0.4, layer: 0.2, material: "pla".into(), correction: 0.0, wall: 0.0, gap: 0.0, slicer: String::new() }
+        Self { size: PRINTERS[0].0, nozzle: 0.4, layer: 0.2, material: "pla".into(), correction: 0.0, measured: Default::default(), wall: 0.0, gap: 0.0, slicer: String::new() }
     }
 }
 
@@ -416,6 +418,15 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
                 slot.get_or_insert_with(|| vec![Problem::new(check, Vec::new(), Cause::Failed(String::new()))]);
             }
         }
+        let open: Vec<Problem> = s.problems().filter(|p| !s.is_accepted(p)).cloned().collect();
+        // For each check what it found, then where.
+        let said = CHECKS.iter().filter_map(|check| {
+            let mine: Vec<&Problem> = open.iter().filter(|p| p.check == *check).collect();
+            let places: Vec<String> = mine.iter().map(|p| describe(app, p)).filter(|t| !t.is_empty()).collect();
+            (!mine.is_empty()).then(|| std::iter::once(trf(check.found(), &[&mine.len()])).chain(places).collect::<Vec<_>>().join("\n"))
+        });
+        let said = said.collect();
+        crate::terminal::checked(app, said);
     }
 }
 

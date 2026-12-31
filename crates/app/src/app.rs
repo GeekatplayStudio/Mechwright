@@ -18,6 +18,7 @@ use crate::fonts::SystemFonts;
 use crate::i18n::{self, tr, trf};
 use crate::model::Scene;
 use crate::skin::Skin;
+use crate::terminal::Level;
 
 pub const FILE_EXT: &str = "gpb";
 const UNDO_LIMIT: usize = 200;
@@ -222,6 +223,8 @@ pub struct Settings {
     pub float_properties: bool,
     pub float_motion: bool,
     pub show_right_panel: bool,
+    /// Which lines the terminal shows.
+    pub terminal: crate::terminal::Show,
     /// Let other programs ask this window to open a project.
     pub accept_files: bool,
     /// Save a project that has a file a few seconds after each change.
@@ -283,6 +286,7 @@ impl Default for Settings {
             float_properties: false,
             float_motion: false,
             show_right_panel: true,
+            terminal: Default::default(),
             accept_files: true,
             autosave: true,
             check_updates: true,
@@ -521,6 +525,7 @@ pub struct App {
     pub export_form: Option<crate::exporting::Choice>,
     /// Where this project was exported to, for doing it again.
     pub exported_to: Option<(PathBuf, crate::exporting::Choice)>,
+    pub writing: Option<crate::exporting::Writing>,
     pub command: crate::command::State,
     /// The link being set up in the Motion panel: driver, driven, ratio.
     pub new_link: (Option<Id>, Option<Id>, f64),
@@ -542,6 +547,8 @@ pub struct App {
     pub check_clashes: bool,
 
     pub toasts: Vec<Toast>,
+    /// Everything that was said, see `terminal`.
+    pub terminal: crate::terminal::State,
     /// The form that is open in the side panel.
     pub form: Option<crate::forms::Form>,
     pub stress: crate::strength::State,
@@ -718,6 +725,11 @@ fn same_design(a: &Document, b: &Document) -> bool {
         })
 }
 
+/// The size of a file as people say it.
+pub fn size_of_file(bytes: u64) -> String {
+    if bytes < 1_000_000 { format!("{} kB", bytes.div_ceil(1000)) } else { format!("{:.1} MB", bytes as f64 / 1e6) }
+}
+
 /// Sizes along the axes of a drawing, as sizes along X, Y and Z.
 fn across(turn: DQuat, sizes: [f64; 3]) -> [f64; 3] {
     let sum = (0..3).fold(DVec3::ZERO, |sum, i| sum + (turn * DVec3::AXES[i]).abs() * sizes[i]);
@@ -813,6 +825,7 @@ impl App {
             print: Default::default(),
             export_form: None,
             exported_to: None,
+            writing: None,
             command: Default::default(),
             new_link: (None, None, 1.0),
             start: Default::default(),
@@ -832,6 +845,7 @@ impl App {
             showing: None,
             check_clashes: true,
             toasts: Vec::new(),
+            terminal: Default::default(),
             form: None,
             stress: Default::default(),
             library: Default::default(),
@@ -874,6 +888,9 @@ impl App {
 
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>) -> Self {
         let mut app = Self::build(&cc.egui_ctx, crate::render::install(cc), data_dir(), load_settings());
+        gp_kernel::materials::set_measured(&app.settings.print.measured);
+        let graphics = cc.wgpu_render_state.as_ref().map(|s| s.adapter.get_info()).map(|i| format!("{}, {:?} {}", i.name, i.backend, i.driver_info));
+        crate::terminal::hello(&mut app, graphics);
         if let Some(path) = open {
             if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(FILE_EXT)) {
                 app.load(&path);
@@ -909,6 +926,7 @@ impl App {
                             "properties" => Module::Properties,
                             "print" => Module::Print,
                             "form" => Module::Form,
+                            "terminal" => Module::Terminal,
                             _ => Module::Motion,
                         };
                         let place = match place {
@@ -953,9 +971,13 @@ impl App {
         app
     }
 
+    /// Say something: in the terminal, and in a message over the views
+    /// while the terminal is not in sight.
     pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
+        let text = text.into();
+        self.log(kind.into(), "log-window", text.as_str());
         // `until` is filled in when first shown, where the clock is known.
-        self.toasts.push(Toast { text: text.into(), kind, until: 0.0 });
+        self.toasts.push(Toast { text, kind, until: 0.0 });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }
@@ -1007,6 +1029,10 @@ impl App {
         // A group whose last part went goes with it, as part of the same step.
         self.doc.tidy_groups();
         if !busy && !same_design(&self.doc, &self.committed) {
+            let said = crate::changes::between(&self.committed, &self.doc, &|id| self.scene.built(id).map(|b| b.report.size));
+            for line in said {
+                self.log(Level::Info, "log-design", line);
+            }
             self.undo.push(std::mem::replace(&mut self.committed, self.doc.clone()));
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
@@ -1030,6 +1056,7 @@ impl App {
                     Ok(()) => {
                         self.dirty = false;
                         self.write_session();
+                        self.log(Level::Detail, "log-files", trf("log-autosaved", &[&path.display()]));
                     }
                     Err(e) => {
                         // Do not retry every frame; the next change tries
@@ -1085,6 +1112,7 @@ impl App {
     pub fn undo(&mut self) {
         self.marks.clear();
         if let Some(prev) = self.undo.pop() {
+            self.stepped("edit-undo", &prev);
             self.redo.push(std::mem::replace(&mut self.committed, prev.clone()));
             self.doc = prev;
             self.dirty = true;
@@ -1093,9 +1121,17 @@ impl App {
         }
     }
 
+    /// Say what a step back or forward does.
+    fn stepped(&mut self, key: &str, to: &Document) {
+        let said = crate::changes::between(&self.committed, to, &|_| None);
+        let what = if said.is_empty() { tr(key) } else { format!("{}: {}", tr(key), said.join("\n")) };
+        self.log(Level::Info, "log-design", what);
+    }
+
     pub fn redo(&mut self) {
         self.marks.clear();
         if let Some(next) = self.redo.pop() {
+            self.stepped("edit-redo", &next);
             self.undo.push(std::mem::replace(&mut self.committed, next.clone()));
             self.doc = next;
             self.dirty = true;
@@ -1248,6 +1284,9 @@ impl App {
                 }
                 self.note_recent(path);
                 self.zoom_fit();
+                let d = &self.doc;
+                let text = trf("log-opened", &[&path.display(), &d.parts.len(), &d.joints.len()]);
+                self.log(Level::Info, "log-files", text);
             }
             Err(e) => self.fail(trf("toast-open-failed", &[&e])),
         }
@@ -1276,6 +1315,8 @@ impl App {
         match self.tab_doc(index).to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
             Ok(()) => {
                 self.note_recent(&path);
+                let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+                self.log(Level::Info, "log-files", trf("log-saved", &[&path.display(), &size_of_file(bytes)]));
                 match &mut self.tabs[index] {
                     Some(tab) => tab.path = Some(path),
                     None => self.path = Some(path),
@@ -1347,7 +1388,10 @@ impl App {
         let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
         session.doc = self.doc.clone();
         session.printer = self.settings.print.conditions();
-        match session.call(tool, &args) {
+        let began = std::time::Instant::now();
+        let done = session.call(tool, &args);
+        self.log(Level::Detail, "log-command", format!("{tool} {args}  ({} ms)", began.elapsed().as_millis()));
+        match done {
             Ok(done) => {
                 self.doc = session.doc;
                 Some(done)
@@ -1505,9 +1549,20 @@ impl App {
     /// Build what changed, as each frame does before anything is drawn.
     #[cfg(test)]
     pub fn build_parts(&mut self) {
+        self.build_with(false);
+    }
+
+    /// As the window builds them, with the parts that overlap.
+    #[cfg(test)]
+    pub fn build_and_check(&mut self) {
+        self.build_with(true);
+    }
+
+    #[cfg(test)]
+    fn build_with(&mut self, check_clashes: bool) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, colors };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -2066,16 +2121,24 @@ impl App {
             if self.inbox.is_none() && self.settings.accept_files {
                 // Could not listen; do not retry every frame.
                 self.settings.accept_files = false;
+                self.log(Level::Warning, "log-link", tr("log-link-deaf"));
+            } else if let Some(port) = self.inbox.as_ref().map(|i| i.port) {
+                self.log(Level::Detail, "log-link", trf("log-link-on", &[&port]));
             }
         }
         while let Some(ask) = self.inbox.as_ref().and_then(crate::link::Inbox::poll) {
             match ask.want {
                 crate::link::Want::Open(path) => {
+                    self.log(Level::Info, "log-link", trf("log-link-open", &[&path.display()]));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     self.open_any(path, ctx);
                 }
                 crate::link::Want::Export(path) => {
                     let made = self.write_model(&path);
+                    match &made {
+                        Ok(parts) => self.log(Level::Info, "log-link", trf("log-link-export", &[&parts.len(), &path.display()])),
+                        Err(e) => self.log(Level::Error, "log-link", e.as_str()),
+                    }
                     if let Some(reply) = ask.reply {
                         let _ = reply.send(made.map(|parts| serde_json::json!({"ok": true, "path": path, "parts": parts})));
                     }

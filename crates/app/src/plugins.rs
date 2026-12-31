@@ -131,6 +131,40 @@ fn inside(plugin: &Path, relative: &str) -> Option<PathBuf> {
     plain.then(|| plugin.join(rel))
 }
 
+/// Run a program to its end. What it writes appears in the terminal line by
+/// line; the last line is what it has to say in the end.
+fn watched(mut process: std::process::Command, wake: &eframe::egui::Context) -> std::io::Result<Result<String, String>> {
+    use crate::terminal::Level;
+    fn read(from: Option<impl std::io::Read>, wake: &eframe::egui::Context) -> String {
+        let mut last = String::new();
+        let mut lines = std::io::BufReader::new(from.into_iter().next().map_or_else(|| Box::new(std::io::empty()) as Box<dyn std::io::Read>, |f| Box::new(f)));
+        let mut line = Vec::new();
+        // Not every program writes UTF-8.
+        while std::io::BufRead::read_until(&mut lines, b'\n', &mut line).is_ok_and(|n| n > 0) {
+            let text = String::from_utf8_lossy(&line).trim_end().to_owned();
+            line.clear();
+            if !text.trim().is_empty() {
+                crate::terminal::post(Level::Detail, "log-plugin", text.as_str());
+                wake.request_repaint();
+                last = text.trim().to_owned();
+            }
+        }
+        last
+    }
+    let mut child = process.spawn()?;
+    let errors = child.stderr.take();
+    let other = wake.clone();
+    let complaints = std::thread::spawn(move || read(errors, &other));
+    let said = read(child.stdout.take(), wake);
+    let status = child.wait()?;
+    let complaint = complaints.join().unwrap_or_default();
+    Ok(if status.success() {
+        Ok(said)
+    } else {
+        Err(if complaint.is_empty() { "it stopped with an error".to_owned() } else { complaint })
+    })
+}
+
 impl App {
     pub fn reload_plugins(&mut self) {
         self.plugins = scan(&dir());
@@ -224,15 +258,9 @@ impl App {
         let (tx, done) = channel();
         let wake = self.wake.clone();
         let name = run[0].clone();
+        process.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
         std::thread::spawn(move || {
-            let result = match process.output() {
-                Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned()),
-                Ok(o) => {
-                    let text = String::from_utf8_lossy(&o.stderr);
-                    Err(text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it stopped with an error").trim().to_owned())
-                }
-                Err(e) => Err(format!("{name}: {e}")),
-            };
+            let result = watched(process, &wake).unwrap_or_else(|e| Err(format!("{name}: {e}")));
             let _ = tx.send(result);
             wake.request_repaint();
         });

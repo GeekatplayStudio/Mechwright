@@ -93,6 +93,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Sub(icon::LAYOUT, "workspace", &[Row::List(List::Arrangements), Line, Do("workspace-add"), Do("workspace-remove"), Do("dock-reset")]),
         Sub(icon::COLUMNS, "view-panels", &[Do("window-side-panel"), Line, Row::List(List::Panels)]),
+        Sub(icon::TERMINAL, "panel-terminal", &[Do("terminal-open"), Do("terminal-copy"), Do("terminal-clear")]),
         Line,
         Do("view-area-next"),
         Do("view-area-previous"),
@@ -157,6 +158,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Do("print-strength"),
         Do("print-run"),
+        Do("print-compare"),
         Do("print-parts"),
         Do("print-material"),
         Do("print-fits"),
@@ -231,6 +233,7 @@ pub fn item(app: &mut App, ui: &mut Ui, key: &'static str) {
         let response = crate::ui::checkbox(ui, &mut on, name);
         let response = if text == hint { response } else { response.on_hover_text(text) };
         if response.clicked() {
+            command::told(app, key);
             (cmd.run)(app, &ctx);
         }
         return;
@@ -250,6 +253,7 @@ pub fn item(app: &mut App, ui: &mut Ui, key: &'static str) {
     };
     if response.clicked() {
         ui.close();
+        command::told(app, key);
         (cmd.run)(app, &ctx);
     }
 }

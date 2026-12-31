@@ -772,11 +772,11 @@ pub const TEST_SIZE: f64 = 8.0;
 pub const TEST_STEP: f64 = 13.0;
 const TEST_THICK: f64 = 5.0;
 
-fn pull(cs: &CrossSection, height: f64, z: f64) -> Manifold {
+pub(crate) fn pull(cs: &CrossSection, height: f64, z: f64) -> Manifold {
     Manifold::extrude(&cs.to_polygons(), height, 0, 0.0, Vec2::new(1.0, 1.0)).translate(Vec3::new(0.0, 0.0, z))
 }
 
-fn plate(x: f64, y: f64, w: f64, d: f64) -> CrossSection {
+pub(crate) fn plate(x: f64, y: f64, w: f64, d: f64) -> CrossSection {
     CrossSection::square_vec2(Vec2::new(w, d), true).translate(Vec2::new(x, y))
 }
 

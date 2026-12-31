@@ -253,6 +253,7 @@ const HELD: Field = f("clearance", "form-room", Ctl::Gap(0.0, 2.0));
 const KIND: Field = f("kind", "fastener-kind", Ctl::Fixed).more();
 const FRAME: Field = f("frame", "form-face-frame", Ctl::Mm(2.0, 100.0));
 const HOUSE_WALL: Field = f("wall", "label-wall", Ctl::Mm(1.0, 10.0)).more();
+const TEST_PRINT: &[Field] = &[f("test", "form-test", Ctl::Fixed).more(), f("material", "form-material", Ctl::Material), COLOR];
 const TILES: Field = f("columns", "form-tiles-across", Ctl::Count(1, 20));
 const TILE_ROWS: Field = f("rows", "form-tiles-along", Ctl::Count(1, 20));
 const RACK: &[Field] = &[
@@ -483,7 +484,7 @@ pub const SPECS: &[Spec] = &[
         f("joint", "form-leads", Ctl::Joint),
         f("wind", "form-wind", Ctl::Num(0.0, 100_000.0, "")).auto(),
         f("push", "form-push", Ctl::Num(-1_000_000.0, 1_000_000.0, "")),
-        f("friction", "form-friction", Ctl::Num(0.0, 1.5, "")),
+        f("friction", "form-friction", Ctl::Num(0.0, 1.5, "")).auto(),
         f("material", "form-material-usual", Ctl::Material),
         f("wheels", "form-wheels", Ctl::Parts).auto(),
         f("wheel_diameter", "form-wheel-size", Ctl::Mm(1.0, 2000.0)).when("wheels", SOME).more().auto(),
@@ -491,8 +492,21 @@ pub const SPECS: &[Spec] = &[
         f("down", "form-falls", Ctl::Way).more(),
         f("to", "form-stops-at", Ctl::Num(-1_000_000.0, 1_000_000.0, "")).more().auto(),
         f("seconds", "form-at-most", Ctl::Num(0.1, 3600.0, " s")).more(),
+        f("went", "form-went", Ctl::Num(0.01, 1_000_000.0, "")).more().auto(),
+        f("took", "form-took", Ctl::Num(0.01, 3600.0, " s")).more().auto(),
         f("points", "form-leads", Ctl::Fixed).more(),
     ], runs),
+    spec("print-compare", "compare_test_print", Does::Answers, "", &[
+        f("test", "form-test", Ctl::Choice(&[("bend", "test-bend"), ("break", "test-break"), ("layers", "test-layers"), ("slide", "test-slide"), ("spring", "test-spring")])),
+        f("spring", "form-spring-part", Ctl::SpringPart).when("test", &["spring"]),
+        f("material", "form-material", Ctl::Material).when("test", &["bend", "break", "layers", "slide"]),
+        f("weight", "form-test-weight", Ctl::Num(0.1, 100_000.0, " g")).when("test", &["bend", "break", "layers", "spring"]).auto(),
+        f("moved", "form-test-moved", Ctl::Num(0.1, 10_000.0, "")).when("test", &["bend", "spring"]).auto(),
+        f("raised", "form-test-raised", Ctl::Mm(1.0, 149.0)).when("test", &["slide"]).auto(),
+        f("arm", "form-test-arm", Ctl::Mm(1.0, 1000.0)).when("test", &["spring"]),
+        f("thickness", "form-test-thick", Ctl::Mm(1.5, 4.5)).when("test", &["bend", "break", "layers"]).more().auto(),
+        f("length", "form-test-length", Ctl::Mm(10.0, 150.0)).when("test", &["bend"]).more().auto(),
+    ], tried),
     spec("print-parts", "parts_list", Does::Answers, "", &[
         f("wall", "form-print-wall", Ctl::Mm(0.0, 20.0)),
         f("infill", "label-infill", Ctl::Num(0.0, 100.0, " %")),
@@ -723,6 +737,9 @@ pub const SPECS: &[Spec] = &[
         COLOR,
     ], |_, v| springy("add_living_hinge", v)),
     spec("add-fit-test", "add_fit_test", Does::Adds, "do-add-fit-test", &[COLOR], fine),
+    spec("add-bend-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, fine),
+    spec("add-break-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, breaks),
+    spec("add-slide-test", "add_test_print", Does::Adds, "do-add-fit-test", TEST_PRINT, fine),
     bought("add-bearing", "do-add-bearing", &[f("component", "form-bearing", Ctl::Component(&["bearing"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
     bought("add-linear-bearing", "do-add-linear-bearing", &[f("component", "form-linear-bearing", Ctl::Component(&["linear_bearing"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
     bought("add-stepper", "do-add-stepper", &[f("component", "form-stepper", Ctl::Component(&["stepper"])), MOUNT, HOLDER, HOLDER_WAY, WITH_SEAT, SEAT_ROOM]),
@@ -1108,7 +1125,7 @@ pub fn usual(key: &str) -> Value {
         "modify-cut-clearance" => json!({"clearance": 0.2, "fit": "slide", "keep_tools": true}),
         "joint-ball" => json!({"center": [0, 0, 10], "direction": [0, 0, 1], "diameter": 8, "clearance": 0.15, "fit": "snug", "opening_deg": 55, "slots": 2, "slot_width": 0.8, "socket_moves": false}),
         "joint-spring" => json!({"loaded": 0, "rate": 1, "released": false}),
-        "print-run" => json!({"push": 0, "friction": 0.3, "material": "pla", "down": [0, 0, -1], "seconds": 120, "points": 160}),
+        "print-run" => json!({"push": 0, "material": "pla", "down": [0, 0, -1], "seconds": 120, "points": 160}),
         "joint-link" => json!({"ratio": 1, "swing": 0, "cycles": 1, "phase": 0}),
         "joint-curve" => json!({"points": [[0, 0], [90, 5], [180, 5], [270, 0]], "between": "stop"}),
         "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10, "material": "pla", "prices": {}}),
@@ -1116,6 +1133,10 @@ pub fn usual(key: &str) -> Value {
         "print-material" => json!({"process": "", "outdoor": false, "food_contact": false, "max_cost": 5}),
         "print-fits" => json!({"nozzle": 0.4, "layer_height": 0.2, "material": "pla", "correction": 0}),
         "add-fit-test" => json!({}),
+        "add-bend-test" => json!({"test": "bend", "material": "pla"}),
+        "add-break-test" => json!({"test": "break", "material": "pla"}),
+        "add-slide-test" => json!({"test": "slide", "material": "pla"}),
+        "print-compare" => json!({"test": "bend", "material": "pla", "arm": 50}),
         "add-bearing" => bought_values("bearing-608", "press"),
         "add-linear-bearing" => bought_values("linear-lm8uu", "snug"),
         "add-stepper" => bought_values("stepper-nema17-48", "slide"),
@@ -1479,6 +1500,26 @@ fn gear_load(doc: &Document, v: &Values) -> Wrong {
     let id = v.get("gear").and_then(Value::as_u64)?;
     let runs = gp_kernel::gear_loads::drives(doc, id);
     (!runs).then(|| ("gear", tr("err-gear-alone")))
+}
+
+/// The bars of a soft material do not break, and a strip or spring that did
+/// not move, or lies on the floor, was read wrongly.
+fn tried(doc: &Document, v: &Values) -> Wrong {
+    match v.get("test")?.as_str()? {
+        "break" | "layers" => breaks(doc, v),
+        "bend" => {
+            let m = gp_kernel::materials::find(v.get("material")?.as_str()?)?;
+            let length = v.get("length").and_then(Value::as_f64).unwrap_or_else(|| gp_kernel::trials::reach(m));
+            (num(v, "moved") >= length).then(|| ("moved", trf("err-test-longer", &[&length])))
+        }
+        _ => None,
+    }
+}
+
+/// What bends round without breaking has no strength to be found this way.
+fn breaks(_: &Document, v: &Values) -> Wrong {
+    let m = gp_kernel::materials::find(v.get("material")?.as_str()?)?;
+    m.flexible.then(|| ("material", trf("err-test-soft", &[&m.name])))
 }
 
 /// Only a spring can be wound.

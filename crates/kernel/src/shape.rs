@@ -326,6 +326,21 @@ impl Shape {
         })
     }
 
+    /// The room a fill leaves inside, and the grid of ribs that stands in it,
+    /// reaching past it on all sides. `None` for a solid part.
+    pub(crate) fn hollow(&self, fill: &Fill) -> Result<Option<(Solid, Option<Solid>)>> {
+        crate::guarded(|| {
+            let Fill::Shell { wall, open_top, infill } = *fill else { return Ok(None) };
+            let infill = if infill.is_finite() { infill.clamp(0.0, 1.0) } else { 0.0 };
+            if infill >= 0.995 {
+                return Ok(None);
+            }
+            let Some(cavity) = self.cavity(positive("wall thickness", wall)?, open_top)? else { return Ok(None) };
+            let ribs = (infill > 0.005).then(|| rib_bars(&cavity, wall.max(0.8), infill, OVERSHOOT));
+            Ok(Some((Solid(cavity), ribs.map(Solid))))
+        })
+    }
+
     /// Bought, not printed: a board, or a spring of metal. Drawn to design
     /// around, and left out of what goes to the printer.
     pub fn is_bought(&self) -> bool {
@@ -344,6 +359,11 @@ impl Shape {
 
 /// A square grid of ribs covering `cavity`, filling about `fraction` of it.
 fn rib_grid(cavity: &Manifold, rib: f64, fraction: f64) -> Manifold {
+    rib_bars(cavity, rib, fraction, 0.0).intersection(cavity)
+}
+
+/// The same grid before it is trimmed to the cavity, `past` higher and lower.
+fn rib_bars(cavity: &Manifold, rib: f64, fraction: f64, past: f64) -> Manifold {
     let b = cavity.bounding_box();
     // Two crossing sets of ribs of width t at pitch p cover 1 - (1 - t/p)^2.
     let pitch = rib / (1.0 - (1.0 - fraction).sqrt());
@@ -359,9 +379,7 @@ fn rib_grid(cavity: &Manifold, rib: f64, fraction: f64) -> Manifold {
         bars.push(CrossSection::square_vec2(Vec2::new(w + 2.0, rib), true).translate(Vec2::new((b.min.x + b.max.x) / 2.0, y)));
     }
     let grid = CrossSection::batch_boolean(&bars, OpType::Add);
-    Manifold::extrude(&grid.to_polygons(), b.max.z - b.min.z, 0, 0.0, ONE)
-        .translate(up(b.min.z))
-        .intersection(cavity)
+    Manifold::extrude(&grid.to_polygons(), b.max.z - b.min.z + 2.0 * past, 0, 0.0, ONE).translate(up(b.min.z - past))
 }
 
 /// Build a shape with its fill into a solid.

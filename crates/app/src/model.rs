@@ -153,6 +153,8 @@ pub struct Scene {
     built: HashMap<Id, Built>,
     pub geometry: Arc<Geometry>,
     pub clashes: Vec<Clash>,
+    /// Parts built since this was last emptied, with the milliseconds each took.
+    pub news: Vec<(Id, f64)>,
     finder: Finder,
     last_key: u64,
     version: u64,
@@ -179,12 +181,14 @@ impl Scene {
             if self.built.get(&part.id).is_some_and(|b| b.key == key) {
                 continue;
             }
+            let began = std::time::Instant::now();
             let solid = part.solid(fonts).map(Arc::new).map_err(|e| e.to_string());
             let mesh = solid.as_ref().map(|s| s.mesh()).unwrap_or_default();
             let edges = mesh.feature_edges(28.0);
             let report = mesh.report();
             let (lo, hi) = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
             let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
+            self.news.push((part.id, began.elapsed().as_secs_f64() * 1000.0));
             self.built.insert(part.id, Built { key, solid, skin: OnceLock::new(), mesh, edges, report, centre });
         }
 

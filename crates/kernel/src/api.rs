@@ -45,6 +45,10 @@ mod analysis;
 mod ready;
 #[path = "api_run.rs"]
 mod running;
+#[path = "api_blender.rs"]
+mod blending;
+#[path = "api_trials.rs"]
+mod trying;
 #[path = "api_gears.rs"]
 mod geared;
 pub use geared::{Collision, new_collisions};
@@ -524,9 +528,11 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(spring::tools());
     all.extend(fitted::tools());
     all.extend(analysis::tools());
+    all.extend(blending::tools());
     all.extend(geared::tools());
     all.extend(ready::tools());
     all.extend(running::tools());
+    all.extend(trying::tools());
     all.iter_mut().for_each(fitted::extend);
     // Inputs with a fixed set of values say so, for forms and for checking.
     for spec in &mut all {
@@ -566,6 +572,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("add_cam", "kind") => list("eccentric harmonic snail"),
         ("add_boss", "kind") => list("heat_set self_tap through"),
         ("run_mechanism", _) => running::choices(tool, field),
+        ("add_test_print" | "compare_test_print", _) => trying::choices(field),
         ("spring_info", "kind") => list("coil spiral leaf"),
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
         ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
@@ -2275,6 +2282,8 @@ impl Session {
                     .or_else(|| self.dispatch_gears(other, args))
                     .or_else(|| self.dispatch_ready(other, args))
                     .or_else(|| self.dispatch_run(other, args))
+                    .or_else(|| self.dispatch_trials(other, args))
+                    .or_else(|| self.dispatch_blender(other, args))
                     .or_else(|| self.dispatch_springs(other, args))
                     .unwrap_or_else(|| Err(bad(format!("unknown tool `{other}`")))),
             },

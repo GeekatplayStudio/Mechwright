@@ -62,7 +62,11 @@ Every `add_*` and `update_part` call answers with the measured size and volume o
 
 `ready_to_print` runs every check in one call, moves the whole mechanism through its range, and lists only what is wrong, worst first, each with its place and a way to put it right. Pairs that are meant to touch are named in `ignore`.
 
-`attach_spring` lets a spring push a joint, and `run_mechanism` then says whether the mechanism runs, how fast and for how long, with less and with more friction than expected, and where the energy goes. A spring drawn by hand is given by its `rate` and its `room`; what overlaps in that room is then listed under `springs` by `check_motion`, and is not a collision.
+`attach_spring` lets a spring push a joint, and `run_mechanism` then says whether the mechanism runs, how fast and for how long, with less and with more friction than expected, and where the energy goes. A spring drawn by hand is given by its `rate` and its `room`; what overlaps in that room is then listed under `springs` by `check_motion`, and is not a collision. With `went` and `took`, how far and how long a printed one really ran, it also says which friction explains that.
+
+`add_test_print` adds pieces that show how stiff, strong or slippery a print of a material is, and `compare_test_print` sets what was measured on them, or on any spring, beside the calculation. Values the user keeps in the window (Settings, Printer) are used by all calculations here as well; `list_materials` marks such a material with `measured`.
+
+`export_blender_script` writes the design as a Python script that builds the same parts again in Blender, with their joints.
 
 To show the result to the user, call `show_in_window`: it saves the project and asks the open Mechwright window to load it, or starts the application. To have the meshes checked for a particular printer, call `send_to_meshwright`.
 

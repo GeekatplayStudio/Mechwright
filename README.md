@@ -43,7 +43,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 
 - A start screen that asks what you want to make: a box with a lid, a case for a board, gears that turn, or an empty plate. "Show me how" leads through the first part in four short steps, done by hand.
 - A window you arrange yourself: toolbars and panels are dragged to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
-- Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size.
+- Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size. A design can also be exported as a Python script that builds the same parts again in Blender, with their sizes, groups and working joints.
+- A terminal under the views with every message, warning and detail of what the program does, to search, filter, pause and copy. The panels stay still.
 - ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
 - Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
 - Drop a project, a mesh (STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
@@ -60,6 +61,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
 - Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
 - "Does it run?": attach the spring to its joint and the program works out whether the mechanism starts, how fast it goes and for how long, where the energy is lost, and shows the run in the views at its real speed.
+- Test prints: small pieces to bend, break and slide with a ruler and a kitchen scale. Type what you measured, and springs, strength and "Does it run?" are calculated with your own material values instead of the usual ones.
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
 - Belt and chain drives with true tooth forms, the exact distance of the shafts and the belt to buy; cycloidal and strain-wave drives; gearboxes planned from speeds and torque.
 - Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
@@ -90,7 +92,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
-- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. A printability check runs on every part.
+- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. For Blender the design can be written as a Python script. A printability check runs on every part.
 - Split a model into its pieces and lay them out on the print plate in one step.
 - Control from AI assistants over MCP, and from scripts over the command line.
 - Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.
@@ -108,7 +110,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 | [docs/MCP.md](docs/MCP.md) | Connecting an AI assistant or a script |
 | [docs/SCRIPTING.md](docs/SCRIPTING.md) | Build scripts: the language, running and recording |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Writing plugins that add commands to the Plugins menu |
-| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | The Blender add-on and the ComfyUI nodes |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | The Blender add-on, designs as scripts for Blender, and the ComfyUI nodes |
 | [docs/API.md](docs/API.md) | Every tool and its arguments (generated from the program) |
 
 ## Good to know

@@ -9,8 +9,9 @@
 //! Units: millimetres, newtons, MPa (N/mm²), grams, °C. Z is up and, unless
 //! the print settings say otherwise, the direction in which layers stack.
 
+use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 use glam::{DMat4, DVec4};
 use manifold_rust::cross_section::CrossSection;
@@ -142,6 +143,62 @@ pub struct Material {
     pub source: String,
     #[serde(default)]
     pub notes: String,
+    /// Friction of two prints of it on each other, where it was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friction: Option<f64>,
+    /// Some of these numbers come from the user's own test prints.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub measured: bool,
+}
+
+/// What the user's own test prints say about a material (see `trials`).
+/// The first three are how many times the shipped value was found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Measured {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stiffness: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f64>,
+    /// Strength of what is pulled apart between the layers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layers: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friction: Option<f64>,
+}
+
+impl Measured {
+    pub fn is_empty(&self) -> bool {
+        *self == Measured::default()
+    }
+
+    /// Without what cannot be: a settings file may have been edited by hand.
+    fn sound(self) -> Measured {
+        let times = |v: Option<f64>| v.filter(|v| v.is_finite() && (0.05..=20.0).contains(v));
+        Measured { stiffness: times(self.stiffness), strength: times(self.strength), layers: times(self.layers), friction: self.friction.filter(|v| (0.0..=1.5).contains(v)) }
+    }
+
+    /// The material as it was measured.
+    pub fn apply(self, m: &Material) -> Material {
+        let (own, mut m) = (self.sound(), m.clone());
+        if own.is_empty() {
+            return m;
+        }
+        if let Some(t) = own.stiffness {
+            m.tensile_modulus_mpa *= t;
+            m.flexural_modulus_mpa = m.flexural_modulus_mpa.map(|v| v * t);
+        }
+        let strength = own.strength.unwrap_or(1.0);
+        m.tensile_strength_mpa *= strength;
+        m.flexural_strength_mpa = m.flexural_strength_mpa.map(|v| v * strength);
+        // Kept as a share of the strength along the layers.
+        if let Some(t) = own.layers {
+            m.layer_adhesion_factor = (m.layer_adhesion_factor * t / strength).clamp(0.01, 1.0);
+        }
+        m.friction = own.friction.or(m.friction);
+        m.measured = true;
+        m
+    }
 }
 
 impl Material {
@@ -236,8 +293,30 @@ fn parse_materials(text: &str) -> std::result::Result<(Vec<Material>, Vec<String
     Ok((good, problems))
 }
 
-/// The materials shipped with the application.
+/// The materials with the user's own measured values, when there are any.
+static OWN: RwLock<Option<&'static [Material]>> = RwLock::new(None);
+
+/// The materials every calculation uses: those shipped with the application,
+/// with what the user measured in place of the usual values.
 pub fn library() -> &'static [Material] {
+    OWN.read().ok().and_then(|own| *own).unwrap_or_else(shipped)
+}
+
+/// From now on, use these measured values. Materials that are not known are
+/// left out.
+pub fn set_measured(own: &BTreeMap<String, Measured>) {
+    let any = shipped().iter().any(|m| own.get(&m.id).is_some_and(|x| !x.sound().is_empty()));
+    let new: Option<Vec<Material>> = any.then(|| shipped().iter().map(|m| own.get(&m.id).map_or_else(|| m.clone(), |x| x.apply(m))).collect());
+    let Ok(mut now) = OWN.write() else { return };
+    if new.as_deref() != *now {
+        // Lent out for good, since anyone may hold one. It is small, and
+        // changes only when somebody measured something.
+        *now = new.map(|list| &*Vec::leak(list));
+    }
+}
+
+/// The materials as they were shipped.
+pub fn shipped() -> &'static [Material] {
     static LIB: OnceLock<Vec<Material>> = OnceLock::new();
     LIB.get_or_init(|| {
         parse_materials(include_str!("../data/materials.json")).map(|(good, _)| good).unwrap_or_default()

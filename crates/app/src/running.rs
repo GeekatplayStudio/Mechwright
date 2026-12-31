@@ -110,6 +110,7 @@ fn head(v: &Value) -> Answer {
     if n(v, "rolls_mm") > 0.0 {
         a.say(trf("run-rolls", &[&about(n(v, "rolls_mm") / 10.0), &about(n(v, "rolls_mm_per_s") / 10.0)]));
     }
+    crate::trials::real(&mut a, v);
     a
 }
 

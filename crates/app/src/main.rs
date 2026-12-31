@@ -6,6 +6,7 @@ mod access;
 mod app;
 mod bambu;
 mod camera;
+mod changes;
 mod command;
 mod components;
 mod dock;
@@ -44,7 +45,9 @@ mod slicers;
 mod springs;
 mod start;
 mod running;
+mod trials;
 mod strength;
+mod terminal;
 mod stretch;
 mod ui;
 mod update;
@@ -114,6 +117,8 @@ impl eframe::App for App {
         };
         self.scene.refresh(&self.doc, &self.fonts, &options);
         print::tick(self, &ctx);
+        exporting::tick(self, &ctx);
+        terminal::tick(self, &ctx);
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
         access::area(self, ui, access::Area::Menu);
@@ -226,7 +231,10 @@ fn session(project: Option<&str>) -> Result<gp_kernel::api::Session, String> {
     let names = fonts.names().map(str::to_owned).collect();
     let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
     // Kinds of fit mean the gaps of the printer set in the window.
-    session.printer = app::load_settings().print.conditions();
+    let printer = app::load_settings().print;
+    session.printer = printer.conditions();
+    // So do the values that were measured on test prints.
+    gp_kernel::materials::set_measured(&printer.measured);
     if let Some(path) = project {
         let path = std::path::absolute(path).map_err(|e| e.to_string())?;
         session.call("open_project", &serde_json::json!({ "path": path })).map_err(|e| e.to_string())?;
@@ -321,6 +329,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     install_crash_log();
+    terminal::listen();
     play::start();
     let open = std::env::args_os().nth(1).map(PathBuf::from).map(|p| std::path::absolute(&p).unwrap_or(p));
     let mut viewport = egui::ViewportBuilder::default()

@@ -814,6 +814,11 @@ impl Num {
 }
 
 /// The numbers every one of the parts has, in the order they are shown.
+/// The sizes of a shape by the names they have in Properties.
+pub fn numbers(shape: &Shape) -> Vec<(&'static str, f64)> {
+    NUMS.iter().filter_map(|n| Some((n.keys().0, n.of(shape)?))).collect()
+}
+
 fn shared_nums(doc: &Document, ids: &[Id]) -> Vec<Num> {
     let shapes: Vec<&Shape> = ids.iter().filter_map(|id| doc.part(*id)).map(|p| &p.shape).collect();
     NUMS.into_iter().filter(|n| !shapes.is_empty() && shapes.iter().all(|s| n.of(s).is_some())).collect()
@@ -1208,12 +1213,6 @@ fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
     if forms.iter().any(|f| !f.is_plain()) {
         measured_size(app, ui, ids);
-        for id in ids {
-            if let Some(Err(e)) = app.scene.built(*id).map(|b| b.solid.as_ref()) {
-                ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::WARNING, form_refusal(e))).color(app.skin.warning).small()).wrap());
-                break;
-            }
-        }
         if ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| !p.fits.is_empty() || p.made.is_some()) {
             ui.add(egui::Label::new(RichText::new(tr("form-fits")).weak().small()).wrap());
         }
@@ -1224,7 +1223,7 @@ fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
 }
 
 /// Why a part cannot be bent that far, in the language of the window.
-fn form_refusal(error: &str) -> String {
+pub fn form_refusal(error: &str) -> String {
     let most = error.split("at most ").nth(1).and_then(|t| t.split(' ').next()).filter(|_| error.contains("the bend is"));
     match most {
         Some(n) => trf("err-bend-far", &[&n]),
@@ -1322,7 +1321,10 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
     });
     let open: usize = built.iter().map(|b| b.1.report.open_edges).sum();
     let bad: usize = built.iter().map(|b| b.1.report.non_manifold_edges).sum();
-    if built.iter().all(|b| b.1.report.is_printable()) {
+    // One line whatever it says; the terminal has the whole story.
+    if let Some(e) = built.iter().find_map(|b| b.1.solid.as_ref().err()) {
+        ui.label(RichText::new(format!("{}  {}", icon::WARNING, tr("info-unbuilt"))).color(skin.danger)).on_hover_text(form_refusal(e));
+    } else if built.iter().all(|b| b.1.report.is_printable()) {
         ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("info-watertight"))).color(skin.success)).on_hover_text(tr("status-watertight-hint"));
     } else {
         ui.label(RichText::new(format!("{}  {}", icon::WARNING, trf("info-not-printable", &[&open, &bad]))).color(skin.danger));
@@ -1454,28 +1456,34 @@ fn group_title(skin: &crate::skin::Skin, ui: &mut Ui, key: &str) {
     ui.label(RichText::new(tr(key)).color(skin.muted));
 }
 
+/// The switch, and a mark for whether anything overlaps now. Which parts
+/// do is said in the terminal, so that nothing here moves while they turn.
+fn clash_row(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        crate::ui::checkbox(ui, &mut app.check_clashes, tr("clash-check"));
+        if app.check_clashes {
+            let count = app.scene.clashes.len();
+            let (glyph, ink, text) = if count == 0 { (icon::CHECK_CIRCLE, app.skin.success, tr("clash-none")) } else { (icon::WARNING, app.skin.danger, trf("clash-some", &[&count])) };
+            crate::access::tip(ui.label(RichText::new(glyph).color(ink)), text);
+        }
+    });
+}
+
+/// What is played comes first: it must stay under the pointer.
 pub fn motion(app: &mut App, ui: &mut Ui) {
     ui.spacing_mut().slider_width = 170.0;
-    crate::ui::checkbox(ui, &mut app.check_clashes, tr("clash-check"));
-    if app.check_clashes {
-        if app.scene.clashes.is_empty() {
-            ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("clash-none"))).color(app.skin.success));
-        } else {
-            for c in &app.scene.clashes {
-                let name = |id| app.doc.part(id).map_or(String::new(), |p| p.name.clone());
-                ui.label(RichText::new(format!("{}  {} ↔ {}  ({:.2} mm³)", icon::WARNING, name(c.a), name(c.b), c.volume)).color(app.skin.danger));
-            }
-        }
-    }
     if app.doc.joints.is_empty() {
+        clash_row(app, ui);
         ui.add_space(4.0);
         ui.label(RichText::new(tr("motion-empty")).weak());
         return;
     }
-    ui.add_space(6.0);
     ui.horizontal(|ui| {
         let (glyph, key) = if app.playing { (icon::PAUSE, "motion-pause") } else { (icon::PLAY, "motion-play") };
-        if crate::ui::primary_button(ui, &app.skin, &format!("{glyph}  {}", tr(key))).clicked() {
+        // As wide for one word as for the other: what stands beside it stays.
+        let wide = [(icon::PLAY, "motion-play"), (icon::PAUSE, "motion-pause")].map(|(glyph, key)| ui.painter().layout_no_wrap(format!("{glyph}  {}", tr(key)), egui::TextStyle::Button.resolve(ui.style()), app.skin.on_accent).size().x);
+        let button = egui::Button::new(RichText::new(format!("{glyph}  {}", tr(key))).color(app.skin.on_accent)).fill(app.skin.accent);
+        if ui.add(button.min_size(egui::vec2(wide[0].max(wide[1]) + 2.0 * ui.spacing().button_padding.x, 0.0))).clicked() {
             app.playing = !app.playing;
             if app.play_joint.is_none_or(|id| !app.doc.joints.iter().any(|j| j.id == id)) {
                 // Prefer a joint that drives others.
@@ -1487,6 +1495,8 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
     if !app.doc.springs.is_empty() && crate::ui::step_button(ui, &app.skin, &format!("{}  {}", icon::TIMER, tr("print-run")), false).on_hover_text(tr("print-run-about")).clicked() {
         crate::forms::open(app, crate::running::KEY);
     }
+    clash_row(app, ui);
+    ui.add_space(4.0);
     let mut drive = None;
     for j in &app.doc.joints {
         let driven = app.doc.links.iter().any(|l| l.driven == j.id);
