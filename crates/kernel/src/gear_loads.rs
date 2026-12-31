@@ -115,7 +115,8 @@ fn rack_form(alpha: f64) -> f64 {
 pub fn form_factor(spec: &GearSpec) -> f64 {
     let alpha = spec.pressure_angle_deg.to_radians();
     let teeth = match spec.kind {
-        GearKind::Rack | GearKind::Worm { .. } => return rack_form(alpha),
+        // Across its width a crown gear's tooth is cut like that of a rack.
+        GearKind::Rack | GearKind::Worm { .. } | GearKind::Crown { .. } => return rack_form(alpha),
         // The leaning tooth of a gear is that of a larger straight one.
         GearKind::Helical { helix_deg } | GearKind::Herringbone { helix_deg } => f64::from(spec.teeth) / helix_deg.to_radians().cos().powi(3),
         GearKind::Bevel { .. } => f64::from(spec.teeth) / spec.bevel().map_or(1.0, |b| b.delta.cos()),
@@ -248,7 +249,7 @@ pub(crate) fn contacts(doc: &Document, among: &[Id]) -> Vec<Contact> {
             Situation::Shaft => [1.0; 2],
             Situation::Outside => [OUTSIDE; 2],
             Situation::Inside => [INSIDE; 2],
-            Situation::Bevel => [BEVEL; 2],
+            Situation::Bevel | Situation::Crown => [BEVEL; 2],
             Situation::Crossed => [CROSSED; 2],
             Situation::Rack => [RACK; 2],
             Situation::Worm => {
@@ -320,7 +321,7 @@ pub fn survey(doc: &Document, drive: &Drive) -> Result<(Vec<Load>, Vec<Id>)> {
                 Situation::Shaft => (1.0, false),
                 Situation::Outside => (OUTSIDE, false),
                 Situation::Inside => (INSIDE, false),
-                Situation::Bevel => (BEVEL, false),
+                Situation::Bevel | Situation::Crown => (BEVEL, false),
                 Situation::Crossed => (CROSSED, false),
                 Situation::Rack => (RACK, false),
                 Situation::Worm => {
@@ -348,6 +349,7 @@ pub fn survey(doc: &Document, drive: &Drive) -> Result<(Vec<Load>, Vec<Id>)> {
                 let width = |g: &GearSpec| match g.kind {
                     GearKind::Worm { .. } => f64::INFINITY,
                     GearKind::Bevel { .. } => g.bevel().map_or(g.thickness, |b| b.face),
+                    GearKind::Crown { .. } => g.crown().map_or(g.thickness, |c| c.outer - c.inner),
                     _ => g.face(),
                 };
                 let wide = width(a).min(width(b));

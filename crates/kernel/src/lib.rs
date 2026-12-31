@@ -25,6 +25,7 @@ pub mod gear_mount;
 pub mod gear_train;
 pub mod form;
 pub mod fits;
+pub mod gear_parts;
 pub mod gears;
 pub mod gif;
 pub mod grids;

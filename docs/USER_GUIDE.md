@@ -775,18 +775,18 @@ Everything ready-made is in one window. Open it with the **Library** button, the
 
 | Group | What is in it |
 |---|---|
-| Gears | [Gear or meshed pair](#gears), ring gear, rack, worm, worm wheel, bevel gear, planetary gears |
+| Gears | [Gear or meshed pair](#gears), ring gear, rack, worm, worm wheel, bevel gears with straight or [leaning teeth](#gears-around-a-corner), crown gear, [double gear](#two-or-three-wheels-in-one-piece), planetary gears |
 | Fasteners | [Bolt, nut, washer, standoff](#bolts-nuts-and-threads), screw post, heat-set insert post |
 | Boards and displays | [The boards](#boards-displays-and-sensors), and board outlines from KiCad |
 | Openings | [Connector openings and fan mounts](#electronics-and-enclosures) |
 | Hinges and slides | Pin hinge, dovetail slide, [snap hook, snap clip and living hinge](#snap-fits-and-living-hinges) |
 | Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
-| Belts and reducers | [Belt and chain drives, cycloidal and strain-wave reducers, gearbox](#belts-chains-and-reducers) |
+| Belts and reducers | [Belt and chain drives, cycloidal and strain-wave reducers, gearbox](#belts-chains-and-reducers), [closed planetary gearbox](#planetary-gearbox) |
 | Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
 | Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
 | Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
 | Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
-| Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers and more |
+| Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers, shafts, a hand crank and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
 | Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece), and [three pieces](#test-prints) that show how stiff, strong and slippery your prints are |
 
@@ -974,14 +974,37 @@ Library → Gears. One form makes every kind; the pictures at its top choose whi
 | Bevel | For two shafts that meet at an angle, most often 90°. It fits one mating gear only. |
 | Worm | A screw that turns a wheel slowly and with force. With one start the wheel cannot turn it back. |
 | Worm wheel | The wheel for a worm, with hollow teeth |
+| Crown | Teeth on the face of a disc. A plain spur gear lies across it and drives it [round the corner](#gears-around-a-corner). |
 
 For spur, helical and herringbone gears, tick "Add a second gear, meshed with the first". The form shows the ratio and the centre distance, and the two gears are placed at exactly that distance, each on its own hinge, linked. Press Play in "Motion and fit" to watch them turn.
 
 Gears with few teeth get an automatic profile shift so the teeth are not undercut. A new gear starts with the backlash your printer and material need for teeth that turn with little play. The list **Fit of the teeth** gives them another [fit](#fits).
 
-**The shaft.** Beside the size of the shaft hole choose its shape: round, D with one flat, two flats, hex, square, or with a key. For hex and square type the size from flat to flat. A shaft that is not round gets room to go in by hand; **Fit on the shaft** makes it tighter or looser. A round hole stays as wide as you type it until you choose a fit.
+**The shaft.** Beside the size of the shaft hole choose its shape: round, D with one flat, two flats, hex, square, with a key, or with six ribs (a splined shaft). For hex and square type the size from flat to flat. A shaft that is not round gets room to go in by hand; **Fit on the shaft** makes it tighter or looser. A round hole stays as wide as you type it until you choose a fit.
 
 **More** holds the hub (a collar for a longer grip, with a hole for a set screw), holes or spokes in the body of the wheel, the pressure angle, the backlash and the fineness of the teeth.
+
+### Gears around a corner
+
+Three kinds of teeth lead a motion round a corner. "Add a second gear, meshed with the first" makes both gears at once, each on its hinge and linked.
+
+| Kind | When to take it |
+|---|---|
+| Bevel | Any angle between the shafts, and it carries the most. Both gears are cut for each other and for this angle. |
+| Bevel with leaning teeth | Library → **Spiral bevel gears**, or the **Spiral angle** under More of any bevel gear. The teeth come into contact little by little, so they run quieter. The two gears lean opposite ways. |
+| Crown | The small gear is a plain spur gear. It may shift a little along its shaft without harm, so the place of the motor need not be exact. |
+
+A crown gear is made for one number of teeth of its small gear: type it as **Teeth of the mating gear**. Its teeth are cut by rolling that gear round the disc, so the two fit over their whole width. Towards the middle the teeth lose their foot, and towards the outside they come to a point; they end before either. That is why they are narrow when the two gears are nearly the same size. Three times as many teeth as the small gear, or more, gives good wide ones. When the disc is too thin or has too few teeth, the form names the number that works.
+
+Spur gears you already have can be given a crown gear, and the other way round: put the spur gear across it and use [Match gears](#matching-gears). The small gear needs straight teeth.
+
+### Two or three wheels in one piece
+
+Library → Gears → **Double gear** makes two spur wheels of different size in one piece, or three when you give the third some teeth. It is the middle shaft of a train that gears down in steps: a small gear drives the large wheel, and the small wheel beside it drives the next one.
+
+The wheels share one shaft hole. Each can have its own module and width under More. The smaller of two neighbours is a little longer, so that the gear that runs with it does not rub on the larger one; **Free beside each wheel** sets how much. With the largest wheel lowest it prints without supports, and the form warns when a wheel hangs over a smaller one.
+
+For wheels that already stand on one shaft, see what [Match gears](#matching-gears) does with a gear above another.
 
 ### Matching gears
 
@@ -1002,6 +1025,7 @@ The form lists the gears in that order, and each shows its number in the view. T
 | Above or below another, on the same axis | A second gear on that shaft: both turn together and keep their own teeth |
 | Across a worm | Its worm wheel |
 | At the corner of a bevel gear | The other gear of the corner |
+| Across the face of a crown gear | Its small spur gear |
 | Along a rack | A gear that rolls on it, or a rack that it pushes |
 
 ![A worm and the gear at its side, about to become its wheel](images/manual/gear-worm.png)
@@ -1292,7 +1316,22 @@ Give the speed of the motor, the speed you want and the torque at the end. Three
 
 The teeth are sized with the Lewis formula for bending, at a third of the material's strength. The power that arrives is an estimate for greased printed gears, 96 % for each pair. Wear, heat and shocks are not in it. Shafts, bearings and the case are yours to add.
 
-The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive` and `add_gearbox`.
+### Planetary gearbox
+
+Library → Belts and reducers → **Planetary gearbox** is a planetary gear set in a closed round housing. The shaft of the motor goes into the sun from below. The planets roll in the teeth of the housing and carry the output round, slower and the same way, and its shaft comes out through the cover.
+
+One turn of the output takes 2 × (sun + planet) ÷ sun turns of the motor: 12 and 18 teeth make 5. The answer says how many turns it is, how large the housing becomes, and which screws to buy.
+
+1. Set the teeth of the sun and the planets. The form says when they cannot be spaced evenly and names a number that works.
+2. Measure the shaft of your motor. Its shape is under More, as is the shape of the output shaft.
+3. Look at it put together, and press Play in Motion and fit: everything turns at its own rate.
+4. Switch off **Put together** to get every part beside the other on the plate, the way up that prints without supports.
+
+To build it, grease the teeth and the pins. Put the sun in first, then the planets on the pins of the carrier, then the cover, and screw it down with M3 screws. They cut their own thread in the housing. **Pins** under More changes the printed pins of the planets to steel rods that you buy and cut to length; those last longer.
+
+The housing has no holes for mounting yet, since every motor has others. Add a plate or lugs of your own and join them to the housing. How much force the gearbox can carry is not worked out here; [Will the teeth hold?](#will-the-teeth-hold) checks gears with the same teeth.
+
+The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive`, `add_gearbox` and `add_planetary_gearbox`.
 
 ## Springs
 
@@ -1406,9 +1445,11 @@ For a component that is already in place, move it where it belongs, select it an
 | Shaft collar | Closed with a slit and a screw, or held by a set screw |
 | Shaft coupler | Joins two shafts, also of different thickness. The one that bends has slits; it takes up a small error between the shafts, not a large force |
 | Hub with a flange | Holds a wheel or an arm with a ring of screws |
+| Shaft to print | With six ribs, hexagonal, square, with one or two flats, or round. It has the plain size you type; give the hole the same size and shape, and the hole has the room. Printed lying it is much stronger, because the layers run along it. It then lies on a flat side, so a round or ribbed shaft is cut a little flat there |
+| Hand crank | An arm for a shaft of any shape, and a knob that turns on a post. One M3 screw goes down the middle of the post: it holds the knob, and keeps the post from breaking off. The form says how long the screw is |
 | Foot, handle, cable clip | Held with metric screws of the size you choose |
 
-Give the shaft as you bought it, in millimetres. The hole is made larger by the fit. The shape of the shaft is under More: round, with one or two flats, hexagonal, square or with a key. The set screw presses on the flat.
+Give the shaft as you bought it, in millimetres. The hole is made larger by the fit. The shape of the shaft is under More: round, with one or two flats, hexagonal, square, with a key or with six ribs. The set screw presses on the flat.
 
 ### What to buy
 

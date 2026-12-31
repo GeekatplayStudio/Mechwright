@@ -230,7 +230,11 @@ const SEAT_ROOM: Field = f("clearance", "form-seat-fit", Ctl::GapAround(0.0, 1.0
 const STOCK: Field = f("length", "label-length", Ctl::Mm(2.0, 3000.0));
 const SHAFT: Field = f("bore", "form-on-shaft", Ctl::Mm(1.0, 60.0));
 const SHAFT_FIT: Field = f("clearance", "form-shaft-fit", Ctl::GapAround(0.0, 1.0));
-const SHAFT_SHAPE: Field = f("bore_kind", "form-shaft-shape", Ctl::Choice(&[("round", "shaft-round"), ("d", "shaft-d"), ("double_d", "shaft-double-d"), ("hex", "shaft-hex"), ("square", "shaft-square"), ("keyway", "shaft-keyway")])).more();
+const SHAFT_SHAPE: Field = f("bore_kind", "form-shaft-shape", Ctl::Choice(&[("round", "shaft-round"), ("d", "shaft-d"), ("double_d", "shaft-double-d"), ("hex", "shaft-hex"), ("square", "shaft-square"), ("keyway", "shaft-keyway"), ("spline", "shaft-spline")])).more();
+/// Room for the shaft where the play is another field.
+const SHAFT_ROOM: Field = f("shaft_clearance", "form-shaft-room", Ctl::Mm(0.0, 1.0)).more().auto();
+/// Shafts that can be printed: a key is a piece of its own.
+const PRINTED_SHAFTS: Ctl = Ctl::Choice(&[("spline", "shaft-spline"), ("hex", "shaft-hex"), ("square", "shaft-square"), ("d", "shaft-d"), ("double_d", "shaft-double-d"), ("round", "shaft-round")]);
 const SHAFT_FLAT: Field = f("shaft_flat", "gear-flat", Ctl::Mm(0.5, 60.0)).when("bore_kind", &["d", "double_d"]).more().auto();
 const SCREW: Field = f("screw", "form-screw", Ctl::Thread);
 
@@ -279,6 +283,22 @@ pub const SPECS: &[Spec] = &[
         f("rim", "form-rim", Ctl::Mm(1.0, 50.0)).more(),
         COLOR,
     ], planetary),
+    spec("add-compound-gear", "add_compound_gear", Does::Adds, "gear-add", &[
+        f("teeth_1", "form-wheel-low", Ctl::Count(6, 400)),
+        f("teeth_2", "form-wheel-second", Ctl::Count(6, 400)),
+        f("teeth_3", "form-wheel-third", Ctl::Count(0, 400)),
+        f("module", "gear-module", Ctl::Mm(0.5, 20.0)),
+        f("width", "form-tooth-width", Ctl::Mm(1.0, 200.0)),
+        BORE,
+        f("module_2", "form-module-second", Ctl::Mm(0.5, 20.0)).more().auto(),
+        f("width_2", "form-width-second", Ctl::Mm(1.0, 200.0)).more().auto(),
+        f("module_3", "form-module-third", Ctl::Mm(0.5, 20.0)).more().auto(),
+        f("width_3", "form-width-third", Ctl::Mm(1.0, 200.0)).more().auto(),
+        SHAFT_SHAPE, SHAFT_FLAT, SHAFT_ROOM,
+        f("gap", "form-beside-wheel", Ctl::Mm(0.0, 20.0)).more(),
+        f("backlash", "gear-backlash", Ctl::Mm(0.0, 1.0)).more().auto(),
+        COLOR,
+    ], compound),
     spec("add-boss", "add_boss", Does::Adds, "do-add-post", POSTS, post),
     spec("add-insert", "add_boss", Does::Adds, "do-add-post", POSTS, post),
     spec("add-board-outline", "import_board_outline", Does::Adds, "do-add-board", &[
@@ -608,6 +628,23 @@ pub const SPECS: &[Spec] = &[
         f("bore", "gear-bore", Ctl::Mm(0.0, 40.0)),
         COLOR,
     ], gearbox),
+    spec("add-planetary-gearbox", "add_planetary_gearbox", Does::Adds, "do-add-gearbox", &[
+        f("sun_teeth", "form-sun-teeth", Ctl::Count(6, 120)),
+        f("planet_teeth", "form-planet-teeth", Ctl::Count(6, 120)),
+        f("module", "gear-module", Ctl::Mm(0.5, 10.0)),
+        f("bore", "form-motor-shaft", Ctl::Mm(2.0, 60.0)),
+        f("output", "form-output-shaft", Ctl::Mm(3.0, 100.0)),
+        f("assembled", "form-together", Ctl::Flag),
+        f("planets", "form-planets", Ctl::Count(2, 8)).more(),
+        f("thickness", "form-tooth-width", Ctl::Mm(4.0, 100.0)).more(),
+        SHAFT_SHAPE, SHAFT_FLAT, SHAFT_ROOM,
+        f("output_kind", "form-output-shape", PRINTED_SHAFTS).more(),
+        f("output_length", "form-output-length", Ctl::Mm(3.0, 200.0)).more(),
+        f("wall", "label-wall", Ctl::Mm(2.0, 20.0)).more(),
+        f("pins", "form-pins", Ctl::Choice(&[("printed", "pins-printed"), ("metal", "pins-metal")])).more(),
+        f("clearance", "form-play", Ctl::Gap(0.05, 0.6)).more(),
+        COLOR,
+    ], planetary_box),
     spec("add-spring", "design_spring", Does::Adds, "do-add-spring", &[
         f("kind", "form-spring-kind", Ctl::Choice(&[("coil", "spring-coil"), ("pull", "spring-pull"), ("zigzag", "spring-zigzag"), ("leaf", "spring-leaf")])),
         SPRING_OF,
@@ -804,6 +841,25 @@ pub const SPECS: &[Spec] = &[
         SCREW.more(),
         COLOR,
     ], coupler),
+    spec("add-printed-shaft", "add_printed_shaft", Does::Adds, "do-add-shaft", &[
+        f("kind", "form-shaft-shape", PRINTED_SHAFTS),
+        f("size", "form-print-shaft", Ctl::Mm(2.0, 100.0)),
+        STOCK,
+        f("lying", "form-shaft-lies", Ctl::Flag),
+        Field { when: Some(("kind", &["d", "double_d"])), ..SHAFT_FLAT },
+        COLOR,
+    ], |_, v| limit(gp_kernel::api::printed_shaft(&Value::Object(v.clone())).ok()?.limit())),
+    spec("add-crank", "add_crank", Does::Adds, "do-add-crank", &[
+        f("radius", "form-crank-reach", Ctl::Mm(5.0, 400.0)),
+        SHAFT,
+        f("knob", "form-crank-knob", Ctl::Mm(10.0, 100.0)),
+        f("knob_length", "form-crank-knob-long", Ctl::Mm(10.0, 200.0)),
+        f("thickness", "form-crank-arm", Ctl::Mm(4.0, 60.0)),
+        f("assembled", "form-together", Ctl::Flag),
+        SHAFT_SHAPE, SHAFT_FLAT, SHAFT_ROOM,
+        f("clearance", "form-play", Ctl::Gap(0.05, 0.6)).more(),
+        COLOR,
+    ], |_, v| limit(gp_kernel::api::crank(&Value::Object(v.clone())).ok()?.limit())),
     spec("add-hub", "add_hub", Does::Adds, "do-add-hub", &[
         SHAFT,
         SHAFT_FIT,
@@ -1087,6 +1143,10 @@ pub fn find(key: &str) -> Option<&'static Spec> {
 pub fn usual(key: &str) -> Value {
     match key {
         "add-planetary" => json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18, "planets": 3, "thickness": 8, "bore": 3, "rim": 4}),
+        "add-compound-gear" => json!({"teeth_1": 40, "teeth_2": 12, "teeth_3": 0, "module": 1.5, "width": 8, "bore": 5, "bore_kind": "round", "gap": 0.5}),
+        "add-planetary-gearbox" => json!({"sun_teeth": 12, "planet_teeth": 18, "planets": 3, "module": 1.5, "thickness": 8, "bore": 5, "bore_kind": "round", "output": 8, "output_kind": "d", "output_length": 15, "wall": 3, "pins": "printed", "clearance": 0.2, "fit": "slide", "assembled": true}),
+        "add-printed-shaft" => json!({"kind": "spline", "size": 10, "length": 60, "lying": true}),
+        "add-crank" => json!({"radius": 50, "bore": 8, "bore_kind": "round", "knob": 22, "knob_length": 40, "thickness": 8, "clearance": 0.2, "fit": "slide", "assembled": true}),
         "add-cam" => json!({"kind": "harmonic", "base_radius": 12, "lift": 5, "lobes": 1, "thickness": 6, "bore": 5}),
         "add-ratchet" => json!({"teeth": 16, "diameter": 40, "thickness": 6, "bore": 5}),
         "add-geneva" => json!({"slots": 6, "crank_radius": 15, "thickness": 5, "bore": 3, "clearance": 0.2, "fit": "slide"}),
@@ -1511,6 +1571,26 @@ fn planetary(_: &Document, v: &Values) -> Wrong {
         return say("sun_teeth", "err-planets-ring", f64::from(next));
     }
     bore_at_most(v, module * (f64::from(sun) - 2.5) - 1.0)
+}
+
+/// What a part that goes with gears is short of.
+fn limit(l: Option<gp_kernel::gear_parts::Limit>) -> Wrong {
+    let l = l?;
+    say(l.field, if !l.most { "form-at-least" } else if l.field == "bore" { "err-bore" } else { "err-case-most" }, l.number)
+}
+
+fn compound(_: &Document, v: &Values) -> Wrong {
+    // None, or a wheel.
+    let third = count(v, "teeth_3");
+    if third > 0 && third < 6 {
+        return say("teeth_3", "err-third-wheel", 6.0);
+    }
+    limit(gp_kernel::api::compound_gear(&Value::Object(v.clone())).ok()?.limit())
+}
+
+/// The teeth have to go together first, as without a housing.
+fn planetary_box(doc: &Document, v: &Values) -> Wrong {
+    planetary(doc, v).filter(|w| w.0 != "bore").or_else(|| limit(gp_kernel::api::planetary_gearbox(&Value::Object(v.clone())).ok()?.limit()))
 }
 
 /// The motor sits on a gear that turns others.

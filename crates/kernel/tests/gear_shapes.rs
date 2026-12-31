@@ -49,6 +49,12 @@ fn every_kind_is_one_closed_solid_in_many_sizes() {
     for (z, mate) in [(12, 48), (48, 12), (16, 20), (20, 20), (12, 24), (24, 12), (8, 24)] {
         specs.push(gear(GearKind::Bevel { mate_teeth: mate }, z));
     }
+    for (z, mate, spiral_deg) in [(12, 48, 35.0), (48, 12, 35.0), (20, 20, -45.0), (8, 24, 20.0)] {
+        specs.push(GearSpec { spiral_deg, ..gear(GearKind::Bevel { mate_teeth: mate }, z) });
+    }
+    for (z, mate) in [(40, 12), (30, 8), (60, 20), (120, 17), (200, 12)] {
+        specs.push(gear(GearKind::Crown { mate_teeth: mate }, z));
+    }
     specs.push(GearSpec { slant_deg: 20.0, ..gear(GearKind::Rack, 12) });
     for s in specs {
         let bore = if s.pitch_radius() < 9.0 { 2.0 } else { 5.0 };
@@ -91,6 +97,7 @@ fn gears_take_every_hole_hub_and_web() {
         GearKind::Helical { helix_deg: 20.0 },
         GearKind::Herringbone { helix_deg: 25.0 },
         GearKind::Bevel { mate_teeth: 40 },
+        GearKind::Crown { mate_teeth: 12 },
         GearKind::WormWheel { starts: 1, diameter_factor: 10.0 },
         GearKind::Worm { diameter_factor: 12.0, length: 30.0 },
     ] {

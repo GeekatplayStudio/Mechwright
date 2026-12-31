@@ -50,7 +50,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 /// Tools that take a kind of fit, and the input it stands for (per side).
 /// Teeth, threads and bolt holes are not in this list by a number: their
 /// input is not a gap per side, so they are set afterwards.
-const FITTED: [(&str, &str); 21] = [
+const FITTED: [(&str, &str); 23] = [
     ("add_geneva", "clearance"),
     ("add_pin_hinge", "clearance"),
     ("add_dovetail", "clearance"),
@@ -63,6 +63,8 @@ const FITTED: [(&str, &str); 21] = [
     ("add_chain_drive", "clearance"),
     ("add_cycloidal_drive", "clearance"),
     ("add_strain_wave_drive", "clearance"),
+    ("add_crank", "clearance"),
+    ("add_planetary_gearbox", "clearance"),
     ("cut_with_clearance", "clearance"),
     ("cut_connector", "clearance"),
     ("add_ball_joint", "clearance"),

@@ -959,6 +959,9 @@ impl Document {
     /// Place two gears already meshed, each on its own hinge, linked so that
     /// turning the first turns the second. Returns (driver joint, parts).
     pub fn add_gear_pair(&mut self, driver: GearSpec, driven: GearSpec, at: [f64; 3]) -> Result<(Id, [Id; 2])> {
+        if !driver.is_cylindrical() {
+            return self.add_gears_across(driver, driven, at);
+        }
         let m = gears::mesh_pair(&driver, &driven)?;
         let second = [at[0] + m.center_distance, at[1], at[2]];
         let a = self.add(Shape::Gear(driver), Fill::Solid, Transform::at(at));
@@ -971,6 +974,28 @@ impl Document {
         let jb = self.add_joint(b, JointKind::Hinge, second, [0.0, 0.0, 1.0]);
         self.links.push(Link::plain(ja, jb, m.ratio));
         Ok((ja, [a, b]))
+    }
+
+    /// A bevel or crown gear with the gear that stands across it. The second
+    /// is put roughly where it belongs and then matched like any other.
+    fn add_gears_across(&mut self, driver: GearSpec, driven: GearSpec, at: [f64; 3]) -> Result<(Id, [Id; 2])> {
+        let bad = |text: String| KernelError::InvalidDimension(text);
+        let (away, high, tilt) = match (driver.kind, driver.crown_place()) {
+            (_, Some((height, middle))) => (middle, height, 90.0),
+            (gears::GearKind::Bevel { .. }, _) => (driver.pitch_radius(), driver.cone_tip(), -driver.axes_deg),
+            _ => return Err(bad("automatic meshing needs a spur, helical, herringbone, bevel or crown gear".into())),
+        };
+        let mut doc = self.clone();
+        let a = doc.add(Shape::Gear(driver), Fill::Solid, Transform::at(at));
+        let place = Transform { pos: [at[0] + away, at[1], at[2] + high], rot_deg: [0.0, tilt, 0.0] };
+        let b = doc.add(Shape::Gear(driven), Fill::Solid, place);
+        let report = doc.match_gears(&[a, b], &crate::gear_train::MatchOptions::default())?;
+        let joint = report.gears[0].joint.filter(|_| report.matched() == 1);
+        let Some(joint) = joint else {
+            return Err(bad(report.gears[1].notes.first().map_or_else(|| "these two gears do not fit each other".into(), |n| n.text.clone())));
+        };
+        *self = doc;
+        Ok((joint, [a, b]))
     }
 
     pub fn to_json(&self) -> Result<String> {

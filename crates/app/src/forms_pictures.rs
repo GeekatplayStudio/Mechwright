@@ -147,7 +147,7 @@ pub fn show(ui: &mut Ui, skin: &Skin, key: &str, v: &Values, hot: &str) {
 }
 
 pub fn has(key: &str) -> bool {
-    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "add-coil-spring" | "add-pull-spring" | "add-torsion-spring" | "add-clock-spring" | "add-leaf-spring" | "add-disc-spring" | "add-wave-spring" | "add-zigzag-spring" | "add-snap-hook" | "add-snap-clip" | "add-living-hinge" | "joint-ball" | "add-belt-drive" | "add-chain-drive" | "add-cycloidal" | "add-strain-wave" | "add-gearbox") || WITH_COMPONENTS.contains(&key)
+    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "add-coil-spring" | "add-pull-spring" | "add-torsion-spring" | "add-clock-spring" | "add-leaf-spring" | "add-disc-spring" | "add-wave-spring" | "add-zigzag-spring" | "add-snap-hook" | "add-snap-clip" | "add-living-hinge" | "joint-ball" | "add-belt-drive" | "add-chain-drive" | "add-cycloidal" | "add-strain-wave" | "add-gearbox" | "add-compound-gear" | "add-planetary-gearbox" | "add-crank") || WITH_COMPONENTS.contains(&key)
 }
 
 /// The forms drawn in `components`.
@@ -450,6 +450,52 @@ fn draw(s: &Sheet, key: &str, kind: &str) {
             s.block(99.0, 40.0, 86.0, 14.0);
             s.name(s.at(44.0, 93.0), "motor_rpm", "picture-motor", Vec2::ZERO);
             s.name(s.at(142.0, 14.0), "output_rpm", "picture-output", Vec2::ZERO);
+        }
+        "add-compound-gear" => {
+            // Seen from the side: a wide wheel and a narrow one on it.
+            s.block(20.0, 62.0, 110.0, 22.0);
+            s.block(52.0, 36.0, 46.0, 26.0);
+            for i in 1..11 {
+                let x = 20.0 + 10.0 * i as f32;
+                s.painter.line_segment([s.at(x, 62.0), s.at(x, 84.0)], Stroke::new(1.0, s.skin.muted));
+            }
+            for i in 1..5 {
+                let x = 52.0 + 9.2 * i as f32;
+                s.painter.line_segment([s.at(x, 36.0), s.at(x, 62.0)], Stroke::new(1.0, s.skin.muted));
+            }
+            s.size("width", "form-tooth-width", (138.0, 62.0), (138.0, 84.0), RIGHT);
+            s.size("bore", "gear-bore", (68.0, 26.0), (82.0, 26.0), UP * 1.2);
+            s.points_to("teeth_2", "form-wheel-second", (150.0, 34.0), (98.0, 46.0));
+            s.points_to("teeth_1", "form-wheel-low", (40.0, 94.0), (30.0, 78.0));
+        }
+        "add-planetary-gearbox" => {
+            // Cut through: the motor below, the output on top.
+            s.block(40.0, 30.0, 100.0, 50.0);
+            s.block(36.0, 24.0, 108.0, 7.0);
+            s.painter.rect_filled(Rect::from_two_pos(s.at(48.0, 34.0), s.at(132.0, 74.0)), 0.0, s.skin.background);
+            s.block(52.0, 38.0, 76.0, 9.0);
+            s.block(83.0, 8.0, 14.0, 30.0);
+            s.block(80.0, 50.0, 20.0, 22.0);
+            s.block(52.0, 50.0, 26.0, 20.0);
+            s.block(102.0, 50.0, 26.0, 20.0);
+            s.block(86.0, 72.0, 8.0, 22.0);
+            s.points_to("output", "form-output-shaft", (150.0, 10.0), (97.0, 14.0));
+            s.points_to("bore", "form-motor-shaft", (142.0, 92.0), (94.0, 90.0));
+            s.points_to("planet_teeth", "form-planet-teeth", (24.0, 58.0), (60.0, 60.0));
+            s.points_to("sun_teeth", "form-sun-teeth", (40.0, 92.0), (84.0, 66.0));
+        }
+        "add-crank" => {
+            s.block(28.0, 70.0, 112.0, 10.0);
+            s.block(110.0, 56.0, 30.0, 14.0);
+            s.painter.rect_filled(Rect::from_two_pos(s.at(118.0, 55.0), s.at(132.0, 81.0)), 0.0, s.skin.background);
+            s.painter.add(Shape::line(vec![s.at(118.0, 56.0), s.at(118.0, 80.0)], s.pen()));
+            s.painter.add(Shape::line(vec![s.at(132.0, 56.0), s.at(132.0, 80.0)], s.pen()));
+            s.block(28.0, 20.0, 26.0, 48.0);
+            s.size("radius", "form-crank-reach", (41.0, 90.0), (125.0, 90.0), Vec2::ZERO);
+            s.size("knob", "form-crank-knob", (28.0, 12.0), (54.0, 12.0), Vec2::ZERO);
+            s.size("knob_length", "form-crank-knob-long", (62.0, 20.0), (62.0, 68.0), RIGHT);
+            s.size("bore", "form-on-shaft", (118.0, 48.0), (132.0, 48.0), UP);
+            s.size("thickness", "form-crank-arm", (148.0, 70.0), (148.0, 80.0), RIGHT);
         }
         "add-disc-spring" => {
             s.painter.add(Shape::dashed_line(&[s.at(80.0, 22.0), s.at(80.0, 78.0)], Stroke::new(1.0, s.skin.muted), 6.0, 4.0));

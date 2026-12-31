@@ -41,7 +41,7 @@ pub struct Note {
     pub text: String,
 }
 
-const NOTES: [(&str, &str); 37] = [
+const NOTES: [(&str, &str); 40] = [
     ("leans", "It leans by {0}° against the gear before it. With these teeth it would have to be turned level."),
     ("not-gear", "This is not a gear."),
     ("combined", "This gear has been joined with other shapes. Separate it first, then its teeth can be changed."),
@@ -64,6 +64,9 @@ const NOTES: [(&str, &str); 37] = [
     ("bevel-main", "{0} is not a bevel gear, and it is not changed. Choose Bevel as its kind first, then this gear can stand square to it."),
     ("bevel-parallel", "{0} is a bevel gear: it drives a gear that stands square to it."),
     ("bevel-kind", "A ring, a rack or a worm wheel cannot run with a bevel gear."),
+    ("crown-parallel", "{0} is a crown gear: it drives a spur gear that lies across it."),
+    ("crown-spur", "A crown gear runs with straight teeth only. Make {0} a spur gear first, then this one fits it."),
+    ("crown-ratio", "A crown gear of this size cannot run with a pinion of {0} teeth: it takes {1} teeth or more."),
     ("skew", "The two axes pass each other {0} mm apart. Bevel gears need axes that meet; for crossing axes use a worm."),
     ("angle", "The axes stand at {0}° to each other. These teeth need parallel axes."),
     ("bevel-angle", "{0} is cut for shafts at {1}° to each other, and these stand at {2}°."),
@@ -116,6 +119,8 @@ pub enum Situation {
     Shaft,
     Worm,
     Bevel,
+    /// A spur gear lying on the face of a crown gear.
+    Crown,
     Rack,
     /// Slanted teeth on shafts that pass each other at an angle.
     Crossed,
@@ -309,11 +314,15 @@ impl Gear {
         matches!(self.spec.kind, GearKind::Bevel { .. })
     }
 
+    fn is_crown(&self) -> bool {
+        matches!(self.spec.kind, GearKind::Crown { .. })
+    }
+
     /// The stretch along `axis` its teeth cover, with the hub if asked for.
     fn span(&self, axis: DVec3, with_hub: bool) -> (f64, f64) {
         let (mut lo, mut hi) = (0.0, self.spec.face());
         if let (true, Some(h)) = (with_hub, self.spec.hub) {
-            if self.is_bevel() { lo -= h.height } else { hi += h.height }
+            if self.is_bevel() || self.is_crown() { lo -= h.height } else { hi += h.height }
         }
         let (a, b) = ((self.base() + self.axis() * lo).dot(axis), (self.base() + self.axis() * hi).dot(axis));
         (a.min(b), a.max(b))
@@ -430,7 +439,7 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
         let high = v.dot(rack.up());
         let long = PI * rack.spec.transverse_module() * f64::from(rack.spec.teeth) / 2.0;
         let gap = (high - gear.radius()).abs() + (v.dot(rack.along()).abs() - long).max(0.0) + miss(rack.span(rack.axis(), false), gear.span(rack.axis(), false));
-        if gear.is_worm() || gear.is_wheel() || gear.is_bevel() && gear.id == d.id || gear.is_ring() {
+        if gear.is_worm() || gear.is_wheel() || (gear.is_bevel() || gear.is_crown()) && gear.id == d.id || gear.is_ring() {
             return (gap, Err(note("rack-kind", &[])));
         }
         if !parallel {
@@ -468,6 +477,8 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
                 Err(note("worm-kind", &[]))
             } else if other.is_bevel() && other.id == d.id {
                 Err(note("bevel-parallel", &[&d.name]))
+            } else if other.is_crown() && other.id == d.id {
+                Err(note("crown-parallel", &[&d.name]))
             } else if other.id == d.id && other.spec.helix() != 0.0 {
                 Err(note("ring-straight", &[]))
             } else {
@@ -483,6 +494,8 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
             Err(note("wheel-only", &[&d.name]))
         } else if d.is_bevel() {
             Err(note("bevel-parallel", &[&d.name]))
+        } else if d.is_crown() {
+            Err(note("crown-parallel", &[&d.name]))
         } else {
             Ok(Outside)
         });
@@ -542,6 +555,12 @@ fn relate(d: &Gear, g: &Gear) -> (f64, std::result::Result<Situation, Note>) {
         }
         if passing {
             return (loose, Err(note("skew", &[&short(skew)])));
+        }
+        if d.is_crown() {
+            return (loose, Ok(Crown));
+        }
+        if g.is_crown() && !d.is_bevel() {
+            return (loose, if d.spec.kind == GearKind::Spur { Ok(Crown) } else { Err(note("crown-spur", &[&d.name])) });
         }
         if !d.is_bevel() {
             return (loose, Err(note("bevel-main", &[&d.name])));
@@ -731,6 +750,7 @@ fn adopt(g: &mut GearSpec, d: &GearSpec, kind: GearKind, teeth: u32) {
     g.slant_deg = 0.0;
     g.left_hand = false;
     g.axes_deg = 90.0;
+    g.spiral_deg = 0.0;
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -994,10 +1014,11 @@ fn fit_bevel(d: &Gear, g: &mut Gear, ratio: Option<f64>) -> std::result::Result<
     if ratio.is_some_and(|r| !close((f64::from(teeth) * r).round(), f64::from(mate_teeth))) {
         return Err(note("ratio-fixed", &[&d.name]));
     }
-    let fits = g.spec.kind == (GearKind::Bevel { mate_teeth: teeth }) && g.spec.teeth == mate_teeth && close(g.spec.module, d.spec.module) && close(g.spec.pressure_angle_deg, d.spec.pressure_angle_deg) && close(g.spec.axes_deg, d.spec.axes_deg);
+    let fits = g.spec.kind == (GearKind::Bevel { mate_teeth: teeth }) && g.spec.teeth == mate_teeth && close(g.spec.module, d.spec.module) && close(g.spec.pressure_angle_deg, d.spec.pressure_angle_deg) && close(g.spec.axes_deg, d.spec.axes_deg) && close(g.spec.spiral_deg, -d.spec.spiral_deg);
     if !fits {
         adopt(&mut g.spec, &d.spec, GearKind::Bevel { mate_teeth: teeth }, mate_teeth);
         g.spec.axes_deg = d.spec.axes_deg;
+        g.spec.spiral_deg = -d.spec.spiral_deg;
     }
     let bad = |e: KernelError| Note { code: "", args: Vec::new(), text: e.to_string() };
     let (h1, h2) = (d.spec.bevel().map_err(bad)?.height, g.spec.bevel().map_err(bad)?.height);
@@ -1024,6 +1045,82 @@ fn fit_bevel(d: &Gear, g: &mut Gear, ratio: Option<f64>) -> std::result::Result<
         notes.push(note("face", &[&short(width)]));
     }
     Ok(Fit { distance: 0.0, toward: (out, back), notes })
+}
+
+/// A crown gear and the spur gear that lies across it. The crown gear is cut
+/// for one count of teeth, so the spur gear takes that; a spur gear that
+/// leads gets a crown gear cut for it.
+fn fit_crown(d: &Gear, g: &mut Gear, ratio: Option<f64>) -> std::result::Result<Fit, Note> {
+    let crown_leads = d.is_crown();
+    if let GearKind::Crown { mate_teeth } = d.spec.kind {
+        if ratio.is_some_and(|r| !close((f64::from(d.spec.teeth) * r).round(), f64::from(mate_teeth))) {
+            return Err(note("ratio-fixed", &[&d.name]));
+        }
+        let fits = g.spec.kind == GearKind::Spur && g.spec.teeth == mate_teeth && close(g.spec.module, d.spec.module) && close(g.spec.pressure_angle_deg, d.spec.pressure_angle_deg) && close(g.spec.profile_shift(), d.spec.profile_shift());
+        if !fits {
+            adopt(&mut g.spec, &d.spec, GearKind::Spur, mate_teeth);
+            g.spec.shift = d.spec.shift;
+        }
+    } else {
+        let kind = GearKind::Crown { mate_teeth: d.spec.teeth };
+        let cut = |g: &GearSpec| g.crown().is_ok();
+        let fits = ratio.is_none() && g.spec.kind == kind && close(g.spec.module, d.spec.module) && close(g.spec.pressure_angle_deg, d.spec.pressure_angle_deg) && close(g.spec.profile_shift(), d.spec.profile_shift()) && cut(&g.spec);
+        if !fits {
+            let teeth = match ratio {
+                Some(r) => for_ratio(d.spec.teeth, r, 12, 400)?,
+                None => whole(g.radius(), d.spec.module, 12, 400),
+            };
+            adopt(&mut g.spec, &d.spec, kind, teeth);
+            g.spec.shift = d.spec.shift;
+            // Thick enough for the taller teeth of a larger module.
+            g.spec.thickness = g.spec.thickness.max((4.0 * g.spec.module).max(2.5 * g.spec.module + 1.5));
+            if !cut(&g.spec) {
+                let more = (g.spec.teeth + 1..=400).find(|z| cut(&GearSpec { teeth: *z, ..g.spec.clone() }));
+                match more {
+                    Some(z) if ratio.is_some() => return Err(note("crown-ratio", &[&d.spec.teeth, &z])),
+                    Some(z) => g.spec.teeth = z,
+                    None => return Err(note("crown-ratio", &[&d.spec.teeth, &400])),
+                }
+            }
+        }
+    }
+    let place = |g: &Gear| g.spec.crown_place().ok_or_else(|| note("crown-ratio", &[&if crown_leads { g.spec.teeth } else { d.spec.teeth }, &g.spec.teeth]));
+    let (out, down);
+    if crown_leads {
+        let (height, far) = place(d)?;
+        // Straight out from the crown gear's axis, to where the other is.
+        let side = d.base() + d.axis() * height;
+        let v = g.middle() - side;
+        let v = v - d.axis() * v.dot(d.axis());
+        let along = g.axis() - d.axis() * g.axis().dot(d.axis());
+        let along = along.normalize_or(d.along());
+        out = if along.dot(v) < 0.0 { -along } else { along };
+        g.align(out);
+        g.put_middle(side + out * far);
+        down = -d.axis();
+    } else {
+        // It stands on the side it is on, and looks at the pinion.
+        let look = d.middle() - g.middle();
+        let look = (look - d.axis() * look.dot(d.axis())).normalize_or(d.along());
+        let up = (g.axis() - d.axis() * g.axis().dot(d.axis())).normalize_or(look);
+        // Its own direction counts, unless the teeth would face away.
+        let up = if up.dot(look) < 0.0 { -up } else { up };
+        g.align_exactly(up);
+        let (height, far) = place(g)?;
+        let side = if (g.middle() - d.middle()).dot(d.axis()) < 0.0 { -d.axis() } else { d.axis() };
+        g.shift(d.middle() + side * far - up * height - g.base());
+        out = -side;
+        down = -up;
+    }
+    // Teeth of one in the gaps of the other, seen where the pinion lies on
+    // the disc.
+    let (from, to) = if crown_leads { (out, down) } else { (down, out) };
+    let way = d.axis().cross(from).dot(g.axis().cross(to));
+    let lead = d.offset(d.axis(), from, d.middle(), false);
+    let want = lead * f64::from(d.spec.teeth) / f64::from(g.spec.teeth) * way;
+    let turn = near(want - g.offset(g.axis(), to, g.middle(), true), g.pitch_angle());
+    g.spin(g.axis(), turn);
+    Ok(Fit { distance: 0.0, toward: (from, to), notes: Vec::new() })
 }
 
 /// Slanted teeth on shafts that pass each other. Both are pressed against
@@ -1086,14 +1183,14 @@ fn convert(change: Change, d: &Gear, g: &Gear, free: bool, flip: bool, ratio: Op
     };
     match change {
         Change::Parallel => {
-            if d.is_worm() || d.is_wheel() || d.is_bevel() {
+            if d.is_worm() || d.is_wheel() || d.is_bevel() || d.is_crown() {
                 if !free {
                     return None;
                 }
                 let teeth = whole(d.radius(), d.spec.module, 8, 400);
                 become_kind(&mut a, GearKind::Spur, teeth);
             }
-            if g.is_worm() || g.is_wheel() || g.is_bevel() {
+            if g.is_worm() || g.is_wheel() || g.is_bevel() || g.is_crown() {
                 let teeth = whole(g.radius(), g.spec.module, 8, 400);
                 become_kind(&mut b, GearKind::Spur, teeth);
             }
@@ -1285,6 +1382,7 @@ fn fit_as(how: Situation, d: &Gear, g: &mut Gear, ratio: Option<f64>) -> std::re
         Situation::Inside => fit_inside(d, g, ratio),
         Situation::Worm => fit_worm(d, g, ratio),
         Situation::Bevel => fit_bevel(d, g, ratio),
+        Situation::Crown => fit_crown(d, g, ratio),
         Situation::Crossed => fit_crossed(d, g, ratio),
         Situation::Rack => fit_rack(d, g),
         Situation::Shaft => Ok(fit_shaft(d, g)),

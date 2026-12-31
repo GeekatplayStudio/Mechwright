@@ -76,13 +76,16 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 97] = [
+pub const THINGS: [Thing; 103] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
     thing("library-gears", "add-worm", icon::SCREWDRIVER, Make::Gear(GearKind::Worm { diameter_factor: 10.0, length: 30.0 })),
     thing("library-gears", "add-worm-wheel", icon::STEERING_WHEEL, Make::Gear(GearKind::WormWheel { starts: 1, diameter_factor: 10.0 })),
     thing("library-gears", "add-bevel", icon::GEAR_FINE, Make::Gear(GearKind::Bevel { mate_teeth: 20 })),
+    thing("library-gears", "add-spiral-bevel", icon::HURRICANE, Make::Gear(GearKind::Bevel { mate_teeth: 20 })),
+    thing("library-gears", "add-crown-gear", icon::CROWN_SIMPLE, Make::Gear(GearKind::Crown { mate_teeth: 12 })),
+    thing("library-gears", "add-compound-gear", icon::CAKE, Make::Form("add_compound_gear")),
     thing("library-gears", "add-planetary", icon::PLANET, Make::Form("add_planetary_gears")),
     thing("library-fasteners", "add-bolt", icon::PUSH_PIN, Make::Fastener(0)),
     thing("library-fasteners", "add-nut", icon::NUT, Make::Fastener(1)),
@@ -111,6 +114,7 @@ pub const THINGS: [Thing; 97] = [
     thing("library-drives", "add-cycloidal", icon::COOKIE, Make::Form("add_cycloidal_drive")),
     thing("library-drives", "add-strain-wave", icon::COIN_VERTICAL, Make::Form("add_strain_wave_drive")),
     thing("library-drives", "add-gearbox", icon::CIRCLES_THREE_PLUS, Make::Form("add_gearbox")),
+    thing("library-drives", "add-planetary-gearbox", icon::ATOM, Make::Form("add_planetary_gearbox")),
     thing("library-springs", "add-spring", icon::WAVE_SINE, Make::Form("design_spring")),
     thing("library-springs", "add-coil-spring", icon::ARROWS_IN_LINE_VERTICAL, Make::Form("add_coil_spring")),
     thing("library-springs", "add-pull-spring", icon::ARROWS_OUT_LINE_VERTICAL, Make::Form("add_pull_spring")),
@@ -162,6 +166,8 @@ pub const THINGS: [Thing; 97] = [
     thing("library-components", "add-collar", icon::LIFEBUOY, Make::Form("add_shaft_collar")),
     thing("library-components", "add-coupler", icon::PLUGS, Make::Form("add_coupler")),
     thing("library-components", "add-hub", icon::POKER_CHIP, Make::Form("add_hub")),
+    thing("library-components", "add-printed-shaft", icon::ASTERISK, Make::Form("add_printed_shaft")),
+    thing("library-components", "add-crank", icon::GLOBE_STAND, Make::Form("add_crank")),
     thing("library-components", "add-foot", icon::FOOTPRINTS, Make::Form("add_foot")),
     thing("library-components", "add-handle", icon::HANDBAG_SIMPLE, Make::Form("add_handle")),
     thing("library-components", "add-cable-clip", icon::PAPERCLIP_HORIZONTAL, Make::Form("add_cable_clip")),

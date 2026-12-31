@@ -8,7 +8,8 @@
 //! Involute gears follow ISO 53 (basic rack: tooth head 1 module, foot 1.25
 //! modules). Worm wheels and bevel gears are worked out as they are cut: the
 //! space between two teeth is all that the tool, a worm or a crown gear,
-//! passes through while both turn together.
+//! passes through while both turn together. The teeth of crown gears are cut
+//! the same way, by the spur gear they run with.
 
 use std::f64::consts::{PI, TAU};
 
@@ -21,6 +22,10 @@ use crate::mesh::{Solid, TriMesh};
 use crate::profile::ccw;
 use crate::shaft_bore::{Hub, Seat, Shaft, Web};
 use crate::{KernelError, Result, positive};
+
+#[path = "gear_crown.rs"]
+mod crown;
+pub use crown::CrownLimit;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum GearKind {
@@ -44,6 +49,9 @@ pub enum GearKind {
     /// Hollowed teeth that wrap round a worm with this many `starts` and
     /// this `diameter_factor`, which passes over the middle of the width.
     WormWheel { starts: u32, diameter_factor: f64 },
+    /// Teeth standing on the face of a disc, for a spur gear of `mate_teeth`
+    /// that lies across it, its axis straight out from the middle.
+    Crown { mate_teeth: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -82,6 +90,11 @@ pub struct GearSpec {
     /// runs with.
     #[serde(default = "square", skip_serializing_if = "is_square")]
     pub axes_deg: f64,
+    /// For a bevel gear: how far its teeth lean along the cone. They bend
+    /// round it and take over from each other softly. Positive is
+    /// left-handed; the gear it runs with has the other hand.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub spiral_deg: f64,
 }
 
 fn square() -> f64 {
@@ -118,6 +131,7 @@ impl Default for GearSpec {
             left_hand: false,
             slant_deg: 0.0,
             axes_deg: 90.0,
+            spiral_deg: 0.0,
         }
     }
 }
@@ -240,6 +254,7 @@ impl GearSpec {
             GearKind::Bevel { .. } => "bevel",
             GearKind::Ring { .. } => "ring",
             GearKind::WormWheel { .. } => "worm_wheel",
+            GearKind::Crown { .. } => "crown",
         }
     }
 
@@ -280,6 +295,7 @@ impl GearSpec {
             GearKind::Ring { rim, .. } => r + self.module * (1.25 + self.profile_shift()) + rim,
             GearKind::WormWheel { .. } => r + 1.5 * self.module,
             GearKind::Bevel { .. } => self.bevel().map_or(r, |b| b.height * b.tip.tan()),
+            GearKind::Crown { .. } => self.crown().map_or(r, |c| c.rim()),
             _ => self.tooth().map_or(r + self.module, |t| t.tip),
         }
     }
@@ -299,6 +315,8 @@ impl GearSpec {
             GearKind::Spur | GearKind::Helical { .. } | GearKind::Herringbone { .. } => self.shift.unwrap_or_else(|| self.auto_shift(self.teeth)).clamp(-1.0, 1.2),
             // The ring follows the smallest gear made for it.
             GearKind::Ring { smallest_mate, .. } => self.shift.unwrap_or_else(|| self.auto_shift(smallest_mate)).clamp(-1.0, 1.2),
+            // And a crown gear the pinion it is cut by.
+            GearKind::Crown { mate_teeth } => self.shift.unwrap_or_else(|| self.auto_shift(mate_teeth)).clamp(-1.0, 1.2),
             _ => 0.0,
         }
     }
@@ -361,6 +379,9 @@ impl GearSpec {
             if length > most {
                 return bad(format!("the worm is too long for so fine a thread: at most {} mm at this module", most.floor()));
             }
+        }
+        if matches!(self.kind, GearKind::Bevel { .. }) && !(-45.0..=45.0).contains(&self.spiral_deg) {
+            return bad("the teeth of a spiral bevel gear lean by at most 45 degrees");
         }
         if self.bore < 0.0 || self.backlash < 0.0 {
             return bad("bore and backlash cannot be negative");
@@ -454,6 +475,7 @@ impl GearSpec {
         let root = match self.kind {
             GearKind::Rack | GearKind::Ring { .. } => return f64::INFINITY,
             GearKind::Bevel { .. } => self.bevel().map_or(f64::INFINITY, |b| b.height * b.root.tan() * b.shrink()),
+            GearKind::Crown { .. } => self.crown().map_or(f64::INFINITY, |c| c.inner),
             _ => self.pitch_radius() - 1.25 * self.module,
         };
         1.6 * root
@@ -567,6 +589,7 @@ impl GearSpec {
             }
             GearKind::Ring { .. } => self.build_ring(),
             GearKind::WormWheel { .. } => self.build_wheel(),
+            GearKind::Crown { .. } => self.build_crown(),
             GearKind::Rack => {
                 let m = self.transverse_module();
                 let p = PI * m;
@@ -631,10 +654,14 @@ impl GearSpec {
             }
             GearKind::Bevel { .. } => {
                 let b = self.bevel()?;
-                let cs = CrossSection::new(vec![ccw(b.outline(self))]);
                 let s = b.shrink();
                 let top = b.face * b.delta.cos();
-                let mut body = Manifold::extrude(&cs.to_polygons(), top, 0, 0.0, Vec2::new(s, s));
+                let mut body = if self.spiral_deg == 0.0 {
+                    let cs = CrossSection::new(vec![ccw(b.outline(self))]);
+                    Manifold::extrude(&cs.to_polygons(), top, 0, 0.0, Vec2::new(s, s))
+                } else {
+                    loft(&b.spiral(self, top))?
+                };
                 // The hole does not get smaller with the teeth.
                 if self.bore > 0.0 && !self.is_dressed() {
                     let hole = CrossSection::square_vec2(Vec2::new(4.0 * b.height, 4.0 * b.height), true);
@@ -843,18 +870,45 @@ impl Bevel {
         widest
     }
 
-    /// Outline of the large end, in the plane across the axis.
-    fn outline(&self, gear: &GearSpec) -> Vec<Vec2> {
+    /// (cone angle, half angle of the tooth there) from root to tip.
+    fn flank(&self, gear: &GearSpec) -> Vec<(f64, f64)> {
         let n = gear.flank_points.clamp(8, 24) as usize;
         let step = PI / gear.teeth as f64;
-        let flank: Vec<(f64, f64, f64)> = (0..n)
+        (0..n)
             .map(|i| self.root + (self.tip - self.root) * i as f64 / (n - 1) as f64)
-            .map(|k| {
-                let h = (step - self.space(gear, k)).max(0.02 * step);
-                (self.height * k.tan(), -h, h)
-            })
-            .collect();
+            .map(|k| (k, (step - self.space(gear, k)).max(0.02 * step)))
+            .collect()
+    }
+
+    /// Outline of the large end, in the plane across the axis.
+    fn outline(&self, gear: &GearSpec) -> Vec<Vec2> {
+        let flank: Vec<(f64, f64, f64)> = self.flank(gear).into_iter().map(|(k, h)| (self.height * k.tan(), -h, h)).collect();
         toothed(gear.teeth, |_| flank.clone())
+    }
+
+    /// Outlines from the large end up to `top` of a gear whose teeth bend
+    /// round the cone. On every ball about the cone tip the teeth are those
+    /// of a straight bevel gear, turned on by an angle that depends on the
+    /// size of the ball alone. The other gear is turned back by as much on
+    /// the same ball, so the two still fit exactly.
+    fn spiral(&self, gear: &GearSpec, top: f64) -> Vec<(f64, Vec<Vec2>)> {
+        let flank = self.flank(gear);
+        let lean = gear.spiral_deg.to_radians().tan() / self.delta.sin();
+        let whole = (lean * self.shrink().ln()).abs().to_degrees();
+        let layers = ((whole / 2.0).ceil() as usize).clamp(6, 40);
+        (0..=layers)
+            .map(|i| {
+                let z = top * i as f64 / layers as f64;
+                let rows: Vec<(f64, f64, f64)> = flank
+                    .iter()
+                    .map(|&(k, h)| {
+                        let turn = lean * ((self.height - z) / k.cos() / self.cone).ln();
+                        ((self.height - z) * k.tan(), turn - h, turn + h)
+                    })
+                    .collect();
+                (z, toothed(gear.teeth, |_| rows.clone()))
+            })
+            .collect()
     }
 }
 
@@ -992,6 +1046,39 @@ pub fn mesh_pair(driver: &GearSpec, driven: &GearSpec) -> Result<Meshing> {
         // Driver has a tooth on the line of centres; the driven gear needs a gap.
         phase: PI - PI / z2,
     })
+}
+
+impl GearSpec {
+    /// The gear with `teeth` teeth that runs with this one on a shaft beside
+    /// or across it. A crown gear takes a spur gear, and one that is not cut
+    /// for this count is cut for it first: ask the first gear with
+    /// [`GearSpec::for_mate`].
+    pub fn mate(&self, teeth: u32) -> GearSpec {
+        let (kind, spiral_deg) = match self.kind {
+            // Leaning teeth on parallel shafts lean opposite ways.
+            GearKind::Helical { helix_deg } => (GearKind::Helical { helix_deg: -helix_deg }, 0.0),
+            GearKind::Herringbone { helix_deg } => (GearKind::Herringbone { helix_deg: -helix_deg }, 0.0),
+            GearKind::Bevel { .. } => (GearKind::Bevel { mate_teeth: self.teeth }, -self.spiral_deg),
+            GearKind::Crown { .. } => (GearKind::Spur, 0.0),
+            k => (k, 0.0),
+        };
+        GearSpec { teeth, kind, spiral_deg, ..self.clone() }
+    }
+
+    /// The same gear, cut for another one with this many teeth. Only bevel
+    /// and crown gears care.
+    pub fn for_mate(&self, teeth: u32) -> GearSpec {
+        let mut to = self.clone();
+        if let GearKind::Bevel { mate_teeth } | GearKind::Crown { mate_teeth } = &mut to.kind {
+            *mate_teeth = teeth;
+        }
+        to
+    }
+
+    /// Whether a second gear can be put beside this one at once.
+    pub fn takes_mate(&self) -> bool {
+        self.is_cylindrical() || matches!(self.kind, GearKind::Bevel { .. } | GearKind::Crown { .. })
+    }
 }
 
 /// Rotation of the driven gear for a driver rotation `theta`, when the driven

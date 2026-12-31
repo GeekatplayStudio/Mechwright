@@ -35,6 +35,21 @@ impl Answer {
     pub fn judge(&mut self, tone: Tone, text: String) {
         self.lines.push((Some(tone), text));
     }
+    /// What has to be bought for it, in a table of its own.
+    fn shopping(&mut self, v: &Value) {
+        let row = |b: &Value| {
+            let (key, wide) = match b["kind"].as_str() {
+                Some("magnet") => ("buy-magnet", "Ø"),
+                Some("screw") => ("buy-screw", "M"),
+                _ => ("buy-rod", "Ø"),
+            };
+            vec![tr(key), format!("{wide}{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()]
+        };
+        let rows: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten().map(row).collect();
+        if !rows.is_empty() {
+            self.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], rows));
+        }
+    }
 }
 
 fn n(v: &Value, name: &str) -> f64 {
@@ -99,12 +114,23 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             if v["latch_stretch_percent"].is_number() {
                 a.rows.push(vec![tr("answer-latch"), format!("{} %", short(n(v, "latch_stretch_percent")))]);
             }
-            let buy: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten()
-                .map(|b| vec![tr(if b["kind"] == "magnet" { "buy-magnet" } else { "buy-rod" }), format!("Ø{} × {} mm", short(n(b, "diameter")), short(n(b, "length"))), n(b, "count").to_string()])
-                .collect();
-            if !buy.is_empty() {
-                a.more = Some((tr("answer-to-buy"), vec![tr("answer-part"), tr("label-size"), tr("answer-count")], buy));
+            a.shopping(v);
+        }
+        "add_printed_shaft" => a.say(trf("answer-shaft-hole", &[&crate::fit_fields::mm(n(v, "hole_clearance_mm"))])),
+        "add_compound_gear" => {
+            a.head = vec![tr("answer-train-teeth"), tr("gear-module"), tr("form-outside"), tr("form-tooth-width")];
+            for w in v["wheels"].as_array().into_iter().flatten() {
+                a.rows.push(vec![n(w, "teeth").to_string(), short(n(w, "module")), format!("{} mm", short(n(w, "outer_diameter"))), format!("{} mm", short(n(w, "width_mm")))]);
             }
+            if v["needs_support"] == true {
+                a.judge(Tone::Warn, tr("answer-wheel-hangs"));
+            }
+        }
+        "add_crank" => a.shopping(v),
+        "add_planetary_gearbox" => {
+            a.say(trf("answer-planetary-box", &[&short(n(v, "input_turns_per_output_turn"))]));
+            a.rows = vec![vec![tr("answer-ring-teeth"), short(n(v, "ring_teeth"))], vec![tr("answer-outside"), format!("Ø{} × {} mm", short(n(v, "diameter_mm")), short(n(v, "height_mm")))]];
+            a.shopping(v);
         }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
         // Cutting beside the part takes nothing away.
