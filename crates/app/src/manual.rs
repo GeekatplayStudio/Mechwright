@@ -39,6 +39,7 @@ pictures![
     "caps.png",
     "case.png",
     "clamps.png",
+    "coffee.png",
     "combine.png",
     "components.png",
     "containers.png",

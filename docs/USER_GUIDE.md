@@ -453,6 +453,18 @@ Without a licence, exported models say "for personal, noncommercial use" in a no
 
 Without the window: `mechwright --licence KEY` adds a key, `mechwright --licence` shows the licence, and `mechwright --licence remove` takes it off the computer.
 
+### Buy me a coffee
+
+![The cup at the bottom of the window asks whether you would like to buy Vlad a coffee](images/manual/coffee.png)
+
+Mechwright Studio is made by Vladimir Chopine of Geekatplay Studio, and you can support it with a coffee. It is a gift, not a commercial licence. The program offers it in three places:
+
+- On the **card at the start**. Click anywhere or press Enter to go on; **Buy me a coffee** opens the page in your browser.
+- By the **cup** that walks along the bottom of the window when a file is opened, imported, exported or sent to a slicer. Click it and it stops and asks; click the balloon to open the page, or anywhere else to send it on its way. By itself it goes on after seven seconds. When your computer is set to show less movement, it stands in the corner for a moment instead.
+- In Help → **About**.
+
+With a commercial licence in place none of this appears. It comes back when the licence is removed or has ended.
+
 ### Finding any command
 
 ![The command search](images/manual/search.png)

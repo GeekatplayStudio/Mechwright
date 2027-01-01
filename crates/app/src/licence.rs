@@ -255,6 +255,13 @@ fn remove() -> Result<(), String> {
     }
 }
 
+impl State {
+    /// A commercial licence is in force.
+    pub fn held(&self) -> bool {
+        self.kept.as_ref().is_some_and(|k| k.ended.is_none())
+    }
+}
+
 /// In one line, for About.
 pub fn short(state: &State) -> String {
     match &state.kept {

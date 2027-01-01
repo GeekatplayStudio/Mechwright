@@ -2,7 +2,7 @@
 
 Engineering design for 3D printing: containers, brackets, gears, hinged assemblies. Every part is a closed solid measured in millimetres, so what you design is what prints.
 
-**Free for personal, noncommercial use.** If you sell what you design with it, or use it in a business, you need a [commercial licence](COMMERCIAL-LICENSE.md).
+**Free for personal, noncommercial use.** If you sell what you design with it, or use it in a business, you need a [commercial licence](COMMERCIAL-LICENSE.md). If it helps you, you can [buy me a coffee](https://geekatplay.gumroad.com/coffee).
 
 Written in Rust. For Windows, Mac and Linux; Windows is where it is used and tested most.
 

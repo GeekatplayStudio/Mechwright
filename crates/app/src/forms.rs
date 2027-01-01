@@ -807,6 +807,7 @@ pub fn apply(app: &mut App) {
     }
     match (&form.body, does) {
         (Body::Fields(_, v), Does::Writes) => {
+            crate::coffee::walk(app);
             app.toast(trf("form-written", &[&v.get("folder").and_then(Value::as_str).unwrap_or("")]), ToastKind::Good);
         }
         (Body::Match(_), _) => {

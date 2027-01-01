@@ -39,6 +39,7 @@ mod remake;
 mod library;
 mod library_pictures;
 mod licence;
+mod coffee;
 mod link;
 mod manual;
 mod mcp;
@@ -213,6 +214,7 @@ impl eframe::App for App {
         exporting::show(self, ui);
         outline::show(self, ui);
         steps::show(self, ui);
+        coffee::show(self, &ctx);
         variables::show(self, ui);
         library::dialogs(self, ui);
         settings::show(self, ui);

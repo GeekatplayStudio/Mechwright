@@ -587,6 +587,7 @@ pub struct App {
     /// The question about a newer version.
     pub updates: crate::update::Updates,
     pub licence: crate::licence::State,
+    pub coffee: crate::coffee::State,
     pub show_shortcuts: bool,
     pub settings_form: crate::settings::State,
     /// Parts copied with Ctrl+C, kept across project tabs.
@@ -898,6 +899,7 @@ impl App {
             show_about: false,
             updates: Default::default(),
             licence: Default::default(),
+            coffee: Default::default(),
             show_shortcuts: false,
             settings_form: Default::default(),
             clipboard: Vec::new(),
@@ -960,6 +962,8 @@ impl App {
                 // Nothing of the first start shows by itself; "start" and
                 // "guide" call the start screen and the guided part.
                 "notour" => app.start.quiet = true,
+                "coffee" => crate::coffee::pretend(&mut app, "card"),
+                "cup" => crate::coffee::pretend(&mut app, "cup"),
                 "start" => crate::start::call(&mut app),
                 "guide" => crate::start::begin_guide(&mut app),
                 other => {
@@ -1397,6 +1401,7 @@ impl App {
     }
 
     pub fn load(&mut self, path: &Path) {
+        crate::coffee::walk(self);
         let loaded = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
             .and_then(|s| Document::from_json(&s).map(|d| (d, s)).map_err(|e| e.to_string()));
@@ -1614,6 +1619,7 @@ impl App {
     }
 
     pub fn import_mesh_file(&mut self, path: &Path) {
+        crate::coffee::walk(self);
         if let Some(done) = self.api("import_mesh", serde_json::json!({ "path": path })) {
             self.selection = Self::added(&done);
             let mended = done["parts"].as_array().map_or(0, |a| a.iter().filter(|p| p["repaired"] == true).count());
@@ -1737,6 +1743,7 @@ impl App {
     pub fn open_in_slicer(&mut self, index: usize) {
         let Some(slicer) = self.slicers.get(index).cloned() else { return };
         let Some((meshes, finishes, broken)) = self.export_ready(None) else { return };
+        crate::coffee::walk(self);
         self.settings.print.slicer = slicer.name.to_owned();
         let dir = self.data_dir.join("handoff");
         let _ = std::fs::create_dir_all(&dir);

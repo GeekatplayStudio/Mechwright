@@ -121,6 +121,7 @@ fn ask(app: &mut App, choice: &Choice) {
 
 /// Write the files and say what was written and where.
 pub fn write(app: &mut App, choice: &Choice, target: &Path) {
+    crate::coffee::walk(app);
     let ids = choice.selected.then(|| app.selection.clone());
     if choice.format == BLENDER {
         return script(app, choice, ids, target);
