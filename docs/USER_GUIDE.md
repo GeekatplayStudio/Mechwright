@@ -1938,7 +1938,7 @@ For assistants and build scripts the commands are `add_test_print` and `compare_
 
 **Open in …** writes everything that is shown to a file for the slicer and starts it. The arrow beside it lists the other slicers found on this computer; the one you use is offered first the next time. The same list is under File → Open in slicer.
 
-Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca are found. Bambu Studio gets a [full project](#a-project-for-bambu-studio). The others get a 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. The file is a copy in the `handoff` folder next to the settings and is replaced the next time. To keep one, use Export. `mechwright --slicers` lists what was found.
+Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca are found. Bambu Studio, Creality Print, OrcaSlicer and PrusaSlicer get a [full project](#a-project-for-your-slicer) with your printer and filaments. If that is not possible, the design is opened with its colours only, and the message says why. The others get a 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. The file is a copy in the `handoff` folder next to the settings and is replaced the next time. To keep one, use Export. `mechwright --slicers` lists what was found.
 
 ## Saving and exporting
 
@@ -1973,17 +1973,36 @@ One file for each colour is for printers with one nozzle. The files are all in t
 | STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Curved surfaces become the narrow flat faces they are made of; only parts that are still a plain cylinder, cone or sphere, with nothing cut or joined, stay truly round. A gear or a thread makes a large file. |
 | Python script for Blender | Blender, to keep working on the design there | Builds the same parts again. See [below](#a-script-for-blender). |
 
-### A project for Bambu Studio
+### A project for your slicer
 
-The format "3MF for Bambu Studio" writes a Bambu Studio project instead of a plain 3MF. It opens in Bambu Studio without the notice "The 3mf is not from Bambu Lab", with:
+The formats "Project for Bambu Studio", "Project for Creality Print", "Project for OrcaSlicer" and "Project for PrusaSlicer" write a whole project instead of a plain 3MF. Each is listed when that program is found on this computer. The project holds:
 
-- the printer and print settings you last chose in Bambu Studio;
+- the printer and print settings you last chose in that slicer;
 - one filament for each colour and material in the design, in the part's colour;
-- the filament preset of the part's material for your printer: a part set to PETG gets a PETG filament, a part set to PLA a PLA one. A part with no material gets the first filament loaded in Bambu Studio.
+- the filament preset of the part's material for your printer: a part set to PETG gets a PETG filament, a part set to PLA a PLA one. A part with no material gets the first filament loaded in the slicer;
+- the parts where you put them, and every [plate](#more-than-one-plate) of the design;
+- a purge tower in a free corner of the plate when it has more than one filament.
 
-Give each part its material in the Materials panel first. Bambu Studio must be installed and have been started once, because Mechwright asks Bambu Studio itself to write the project (this takes a few seconds, with no window). Resin and powder materials cannot go into a Bambu Studio project. From the command line: `mechwright --bambu OUT.3mf --project FILE.gpb`.
+Before you export:
 
-**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use the format for Bambu Studio, which sets them. Give parts a material before exporting if you want it written.
+1. Start the slicer once and choose your printer, print settings and filament in it. Mechwright reads that choice and changes nothing in the slicer.
+2. Give each part its material in the Materials panel.
+3. In File → Export… choose the project for your slicer and click **Export…**.
+
+Look at the sliced preview before you print, as with any project.
+
+| Slicer | Good to know |
+|---|---|
+| Bambu Studio | Bambu Studio itself writes the project. This takes a few seconds and opens no window. |
+| Creality Print | The printer, settings and filaments come from Creality Print. Open the file in Creality Print; OrcaSlicer does not know all of its filament names. |
+| OrcaSlicer | PLA and PETG on one plate are refused by OrcaSlicer when it slices, because their temperatures are too far apart. Put them on separate plates. |
+| PrusaSlicer | Up to nine plates. On a printer that holds one filament, parts of one material become one filament, whatever their colours, and a design with two materials is not written: export each material for itself. |
+
+Resin and powder materials cannot go into these projects.
+
+From the command line: `mechwright --for bambu OUT.3mf --project FILE.gpb`, with `bambu`, `creality`, `orca` or `prusa`. Add `--program EXE` if the slicer is in an unusual place.
+
+**Colours and materials in 3MF.** A 3MF holds the parts as one assembly, so a slicer keeps them where you put them. Each part is written in its colour, and parts with the same colour and material share one filament: Bambu Studio and Orca Slicer open the file with every part already on its filament number, in that order. The material you gave a part (Materials panel) is in the filament's name, for example "PETG #1E88E5". A slicer chooses the filament's type from the filaments loaded in it, not from a plain 3MF, so check that filament 1, 2, 3 and so on are the materials named, or use the project for your slicer, which sets them. Give parts a material before exporting if you want it written.
 
 Every file for printing is tidied as it is written: what cutting and joining leaves behind (points a hair apart, triangles without area, films without thickness) is removed. Parts that touch are kept a hair apart in formats that would melt them together. 3MF, STL and OBJ files are then read back before they are saved. If a part would not come back closed, the app says so and writes nothing.
 
@@ -2029,7 +2048,7 @@ What finds no room on the plate goes onto the next one. The plates stand in a ro
 
 - **Move a part to another plate** by dragging it there. It belongs to the plate its middle is over.
 - **Ready to print** looks at each plate for itself: a part that stands over the edge of any of them is named.
-- **Open in Bambu Studio**, and the Bambu Studio project in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
+- **Open in** Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer, and the [project](#a-project-for-your-slicer) for one of them in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
 - **Export** has **One file for each plate** for the other formats.
 
 Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate. A project with many colours needs room for a purge tower on each plate: leave some, or spread the parts over one plate more.

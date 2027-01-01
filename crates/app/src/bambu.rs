@@ -11,23 +11,15 @@
 //! Studio. Each filament is the preset for that printer of the material the
 //! part was given, in the part's colour.
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use gp_kernel::export::Finish;
 use gp_kernel::scene::Plates;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-type Preset = Map<String, Value>;
-
-/// What was written, for telling the user.
-pub struct Written {
-    pub printer: String,
-    pub process: String,
-    /// One preset name for each filament, in filament order.
-    pub filaments: Vec<String>,
-}
+use crate::slicing::presets::{Preset, Presets, Want, bed, filament_type, read_json};
+use crate::slicing::{Job, Written};
 
 pub fn find_exe() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("MECHWRIGHT_BAMBU").map(PathBuf::from) {
@@ -46,138 +38,6 @@ fn settings_dir() -> Option<PathBuf> {
     base.map(|b| b.join("BambuStudio")).filter(|p| p.is_dir())
 }
 
-fn read_json(path: &Path) -> Option<Value> {
-    let text = std::fs::read_to_string(path).ok()?;
-    // Bambu Studio's own settings file ends in a checksum line after the JSON.
-    let end = text.rfind('}')?;
-    serde_json::from_str(&text[..=end]).ok()
-}
-
-/// The bambu filament type ("PLA", "PETG") of one of our material names.
-pub fn filament_type(material: &str) -> Option<&'static str> {
-    let name = material.to_ascii_uppercase();
-    if name.contains("RESIN") || name.contains("SLS") || name.contains("MJF") {
-        return None;
-    }
-    const KINDS: [(&str, &str); 16] = [
-        ("PLA-CF", "PLA-CF"),
-        ("PETG-CF", "PETG-CF"),
-        ("PA6-CF", "PA-CF"),
-        ("PA-CF", "PA-CF"),
-        ("PC-ABS", "PC"),
-        ("TPU", "TPU"),
-        ("PETG", "PETG"),
-        ("PLA", "PLA"),
-        ("ABS", "ABS"),
-        ("ASA", "ASA"),
-        ("HIPS", "HIPS"),
-        ("NYLON", "PA"),
-        ("POLYCARBONATE", "PC"),
-        ("POLYPROPYLENE", "PP"),
-        ("PVB", "PVB"),
-        ("PA", "PA"),
-    ];
-    KINDS.iter().find(|(word, _)| name.contains(word)).map(|k| k.1)
-}
-
-/// Every preset Bambu Studio knows: its own and the user's, by kind and name.
-struct Presets {
-    files: HashMap<(&'static str, String), PathBuf>,
-    read: HashMap<PathBuf, Option<Preset>>,
-}
-
-const KINDS: [&str; 3] = ["machine", "process", "filament"];
-
-impl Presets {
-    fn scan(exe: &Path) -> Presets {
-        fn walk(dir: &Path, kind: &'static str, files: &mut HashMap<(&'static str, String), PathBuf>, depth: usize) {
-            let Ok(entries) = std::fs::read_dir(dir) else { return };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    if depth < 4 {
-                        walk(&path, kind, files, depth + 1);
-                    }
-                } else if path.extension().is_some_and(|e| e == "json")
-                    && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
-                {
-                    files.insert((kind, stem.to_string()), path.clone());
-                }
-            }
-        }
-        let mut files = HashMap::new();
-        let mut roots = Vec::new();
-        if let Some(dir) = exe.parent() {
-            roots.push(dir.join("resources").join("profiles").join("BBL"));
-        }
-        // The user's own presets come last, so that they win over a system
-        // preset of the same name.
-        if let Some(users) = settings_dir().map(|d| d.join("user"))
-            && let Ok(entries) = std::fs::read_dir(users)
-        {
-            roots.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
-        }
-        for root in roots {
-            for kind in KINDS {
-                walk(&root.join(kind), kind, &mut files, 0);
-            }
-        }
-        Presets { files, read: HashMap::new() }
-    }
-
-    fn raw(&mut self, kind: &'static str, name: &str) -> Option<Preset> {
-        let path = self.files.get(&(kind, name.to_string()))?.clone();
-        self.read.entry(path.clone()).or_insert_with(|| read_json(&path).and_then(|v| v.as_object().cloned())).clone()
-    }
-
-    /// A preset with everything it inherits filled in.
-    fn flat(&mut self, kind: &'static str, name: &str, depth: usize) -> Option<Preset> {
-        let own = self.raw(kind, name)?;
-        let mut out = match own.get("inherits").and_then(Value::as_str).filter(|s| !s.is_empty() && depth < 12) {
-            Some(parent) => self.flat(kind, parent, depth + 1).unwrap_or_default(),
-            None => Preset::new(),
-        };
-        for include in own.get("include").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            if let Some(part) = self.raw(kind, include) {
-                out.extend(part.into_iter().filter(|(k, _)| k != "name" && k != "type"));
-            }
-        }
-        out.extend(own);
-        Some(out)
-    }
-
-    /// The filament preset for a printer and a filament type: one the user
-    /// has loaded now if there is one, else Bambu's basic one, else a
-    /// generic one, else any.
-    fn filament_for(&mut self, printer: &str, kind: Option<&str>, loaded: &[String]) -> Option<(String, Preset)> {
-        for name in loaded {
-            if let Some(preset) = presets_fit(self, name, printer, kind) {
-                return Some((name.clone(), preset));
-            }
-        }
-        let kind_name = kind.unwrap_or("PLA");
-        let mut names: Vec<String> = self.files.keys().filter(|k| k.0 == "filament" && k.1.contains(" @")).map(|k| k.1.clone()).collect();
-        let rank = |name: &str| {
-            let order = [format!("Bambu {kind_name} Basic "), format!("Generic {kind_name} "), "Bambu ".to_string()];
-            (order.iter().position(|start| name.starts_with(start.as_str())).unwrap_or(order.len()), name.len(), name.to_string())
-        };
-        names.sort_by_key(|n| rank(n));
-        let wanted = Some(kind_name);
-        names.into_iter().find_map(|name| {
-            let preset = presets_fit(self, &name, printer, wanted)?;
-            Some((name, preset))
-        })
-    }
-}
-
-fn presets_fit(presets: &mut Presets, name: &str, printer: &str, kind: Option<&str>) -> Option<Preset> {
-    let preset = presets.flat("filament", name, 0)?;
-    let first = preset.get("filament_type").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_str);
-    let usable = preset.get("instantiation").and_then(Value::as_str) != Some("false");
-    let printers = preset.get("compatible_printers").and_then(Value::as_array)?;
-    (usable && kind.is_none_or(|k| first == Some(k)) && printers.iter().any(|p| p.as_str() == Some(printer))).then_some(preset)
-}
-
 /// Turn the plain 3MF at `plain` into a Bambu Studio project at `out`.
 /// `filaments` are the colours and materials of the file's filaments, in
 /// order (see `gp_kernel::export::filaments`).
@@ -188,7 +48,16 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
     let process = chosen("process").ok_or("no print settings are chosen in Bambu Studio: start it and choose them")?;
     let loaded: Vec<String> = settings["presets"]["filaments"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
 
-    let mut presets = Presets::scan(exe);
+    let mut presets = Presets::default();
+    if let Some(dir) = exe.parent() {
+        presets.add_folder(&dir.join("resources").join("profiles").join("BBL"));
+    }
+    // The user's own come last, so that they win over one of the same name.
+    if let Some(dir) = settings_dir() {
+        presets.add_users(&dir.join("user"));
+    }
+    let printers = [printer.clone()];
+    let want = Want { printers: &printers, loaded: &loaded, order: &["Bambu {} Basic ", "Generic {} ", "Bambu "], open: false };
     let work = std::env::temp_dir().join(format!("mechwright-bambu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
@@ -199,8 +68,8 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
             std::fs::write(&path, Value::Object(preset).to_string()).map_err(|e| e.to_string())?;
             Ok(path)
         };
-        let machine = presets.flat("machine", &printer, 0).ok_or_else(|| format!("the printer preset \"{printer}\" was not found in Bambu Studio"))?;
-        let settings_preset = presets.flat("process", &process, 0).ok_or_else(|| format!("the print settings \"{process}\" were not found in Bambu Studio"))?;
+        let machine = presets.flat("machine", &printer).ok_or_else(|| format!("the printer preset \"{printer}\" was not found in Bambu Studio"))?;
+        let settings_preset = presets.flat("process", &process).ok_or_else(|| format!("the print settings \"{process}\" were not found in Bambu Studio"))?;
         // The plate in use decides which filaments are allowed: take the one
         // chosen in Bambu Studio, or else the printer's own.
         let plate = match settings["app"]["curr_bed_type"].as_str() {
@@ -222,7 +91,7 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
                 None => None,
             };
             let (name, mut preset) = presets
-                .filament_for(&printer, kind, &loaded)
+                .filament_for(kind, &want)
                 .ok_or_else(|| format!("Bambu Studio has no {} filament for the printer \"{printer}\"", kind.unwrap_or("PLA")))?;
             let hex = Value::Array(vec![Value::String(format!("#{:02X}{:02X}{:02X}", filament.color[0], filament.color[1], filament.color[2]))]);
             preset.insert("filament_colour".into(), hex.clone());
@@ -272,17 +141,6 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
     })();
     let _ = std::fs::remove_dir_all(&work);
     result
-}
-
-/// The least corner and the size of the printer's plate.
-fn bed(machine: &Preset) -> Option<[[f64; 2]; 2]> {
-    let corners: Vec<[f64; 2]> = machine.get("printable_area")?.as_array()?.iter().filter_map(|c| {
-        let (x, y) = c.as_str()?.split_once('x')?;
-        Some([x.parse().ok()?, y.parse().ok()?])
-    }).collect();
-    let reach = |i: usize| corners.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c[i]), b.max(c[i])));
-    let (x, y) = (reach(0), reach(1));
-    (x.1 > x.0 && y.1 > y.0).then_some([[x.0, y.0], [x.1 - x.0, y.1 - y.0]])
 }
 
 /// The value of `key="…"` in a piece of XML.
@@ -404,15 +262,14 @@ fn with_nozzles(project: &str, settings: &Value) -> Option<String> {
 
 /// Write the parts as a Bambu Studio project at `out`, each on the plate it
 /// stands on if there are several.
-pub fn export(parts: &[(String, &gp_kernel::TriMesh)], finishes: &[Finish], plates: Option<&Plates>, out: &Path) -> Result<Written, String> {
+pub fn export(job: &Job, out: &Path) -> Result<Written, String> {
     let exe = find_exe().ok_or("Bambu Studio was not found on this computer")?;
     let plain = std::env::temp_dir().join(format!("mechwright-plain-{}.3mf", std::process::id()));
-    let on = plates.map(|p| gp_kernel::export::plates_of(parts, p)).unwrap_or_default();
-    // All on one of them is like having one.
-    let plates = plates.filter(|_| on.iter().any(|p| *p != on[0]));
-    let bytes = gp_kernel::export::threemf_plates(parts, finishes, if plates.is_some() { &on } else { &[] }).map_err(|e| e.to_string())?;
+    let on = job.on();
+    let plates = job.plates.filter(|_| !on.is_empty());
+    let bytes = gp_kernel::export::threemf_plates(job.parts, job.finishes, &on).map_err(|e| e.to_string())?;
     std::fs::write(&plain, bytes).map_err(|e| e.to_string())?;
-    let result = write_project(&exe, &plain, &gp_kernel::export::filaments(parts, finishes), plates, out);
+    let result = write_project(&exe, &plain, &job.filaments(), plates, out);
     let _ = std::fs::remove_file(&plain);
     result
 }
@@ -439,15 +296,6 @@ mod tests {
         let mut done = one;
         done["extruder_nozzle_stats_new"] = serde_json::json!(["Standard#3"]);
         assert_eq!(made(done, none), None);
-    }
-
-    #[test]
-    fn materials_map_to_bambu_filament_types() {
-        for (name, kind) in [("PLA", "PLA"), ("PLA+ / tough PLA", "PLA"), ("PETG", "PETG"), ("PETG-CF (carbon fibre)", "PETG-CF"), ("Nylon PA6-CF (carbon fibre)", "PA-CF"), ("Nylon PA12", "PA"), ("TPU 95A", "TPU"), ("Polycarbonate (PC)", "PC"), ("PC-ABS", "PC"), ("ASA", "ASA")] {
-            assert_eq!(filament_type(name), Some(kind), "{name}");
-        }
-        assert_eq!(filament_type("Standard resin"), None);
-        assert_eq!(filament_type("SLS Nylon PA12"), None);
     }
 
     #[test]

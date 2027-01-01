@@ -50,6 +50,7 @@ mod skin;
 #[cfg(test)]
 mod house_rules;
 mod slicers;
+mod slicing;
 mod springs;
 mod start;
 mod running;
@@ -234,6 +235,9 @@ Usage:
                                 Write a project for Bambu Studio: your printer
                                 and settings from Bambu Studio, each part on a
                                 filament of its material and colour
+  mechwright --for SLICER OUT.3mf --project FILE.gpb [--program EXE]
+                                The same for bambu, creality, orca or prusa;
+                                --program where it is not in its usual place
   mechwright --tools               Print every tool with its JSON schema
   mechwright --api-docs            Print the API reference as Markdown
   mechwright --licence [KEY]       Show the licence, or add a commercial one
@@ -276,7 +280,7 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             Ok(())
         }
         "--slicers" => {
-            let list: Vec<_> = slicers::installed().iter().map(|s| serde_json::json!({"name": s.name, "program": s.exe, "full_project": s.project})).collect();
+            let list: Vec<_> = slicers::installed().iter().map(|s| serde_json::json!({"name": s.name, "program": s.exe, "full_project": s.project.map(slicing::Kind::id)})).collect();
             println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
             Ok(())
         }
@@ -302,13 +306,19 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
             Ok(())
         })(),
-        "--bambu" => (|| {
-            let out = args.get(1).filter(|a| !a.starts_with("--")).ok_or("--bambu needs the file to write")?;
+        option @ ("--bambu" | "--for") => (|| {
+            let named = option == "--for";
+            let kind = if named { args.get(1).and_then(|id| slicing::Kind::by_id(id)).ok_or("--for needs a slicer: bambu, creality, orca or prusa")? } else { slicing::Kind::Bambu };
+            let out = args.get(1 + usize::from(named)).filter(|a| !a.starts_with("--")).ok_or_else(|| format!("{option} needs the file to write"))?;
             let out = std::path::absolute(out).map_err(|e| e.to_string())?;
-            let s = session(Some(after("--project").ok_or("--bambu needs --project FILE.gpb")?))?;
+            let exe = match after("--program") {
+                Some(exe) => std::path::PathBuf::from(exe),
+                None => slicers::installed().into_iter().find(|s| s.project == Some(kind)).map(|s| s.exe).ok_or_else(|| format!("{} was not found on this computer", kind.program()))?,
+            };
+            let s = session(Some(after("--project").ok_or_else(|| format!("{option} needs --project FILE.gpb"))?))?;
             let (meshes, finishes) = s.print_parts().map_err(|e| e.to_string())?;
             let refs: Vec<(String, &gp_kernel::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-            let written = bambu::export(&refs, &finishes, s.doc.laid_on().as_ref(), &out)?;
+            let written = kind.write(&exe, &slicing::Job { parts: &refs, finishes: &finishes, plates: s.doc.laid_on().as_ref() }, &out)?;
             println!("{}", serde_json::json!({"path": out, "printer": written.printer, "process": written.process, "filaments": written.filaments}));
             Ok(())
         })(),

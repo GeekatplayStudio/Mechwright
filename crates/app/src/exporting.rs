@@ -15,12 +15,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, ToastKind};
 use crate::i18n::{tr, trf};
+use crate::slicing::Kind;
 use crate::terminal::Level;
 
-/// The choice that is not a mesh format: a whole Bambu Studio project.
-pub const BAMBU: &str = "bambu";
-
-/// A script that builds the design again in Blender, not a mesh either.
+/// A script that builds the design again in Blender, not a mesh.
 pub const BLENDER: &str = "blender";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +32,7 @@ pub enum Files {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Choice {
-    /// A file extension, `BAMBU` or `BLENDER`.
+    /// A file extension, the word for a slicer's project, or `BLENDER`.
     pub format: String,
     /// Only the selected parts.
     pub selected: bool,
@@ -54,9 +52,14 @@ impl Choice {
         Format::from_extension(&self.format).unwrap_or(Format::ThreeMf)
     }
 
+    /// The slicer a whole project is written for.
+    fn project(&self) -> Option<Kind> {
+        Kind::by_id(&self.format)
+    }
+
     /// A project or a script holds all the parts, so it is always one file.
     fn single(&self) -> bool {
-        self.format == BAMBU || self.format == BLENDER
+        self.project().is_some() || self.format == BLENDER
     }
 
     fn files(&self) -> Files {
@@ -65,8 +68,10 @@ impl Choice {
 
     /// The ending of the one file, and the name offered for it.
     fn one_file(&self, stem: &str) -> (&'static str, String) {
+        if let Some(kind) = self.project() {
+            return ("3mf", format!("{stem} - {}.3mf", kind.program()));
+        }
         match self.format.as_str() {
-            BAMBU => ("3mf", format!("{stem} - Bambu Studio.3mf")),
             BLENDER => ("py", format!("{stem} - Blender.py")),
             _ => (self.format().extension(), format!("{stem}.{}", self.format().extension())),
         }
@@ -122,15 +127,19 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
     }
     let Some((meshes, finishes, broken)) = app.export_ready(ids) else { return };
     let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-    if choice.format == BAMBU {
-        match crate::bambu::export(&refs, &finishes, app.doc.laid_on().as_ref(), target) {
+    if let Some(kind) = choice.project() {
+        let program = kind.program();
+        let Some(exe) = app.slicers.iter().find(|s| s.project == Some(kind)).map(|s| s.exe.clone()) else {
+            return app.fail(trf("toast-project-failed", &[&program, &tr("why-no-project")]));
+        };
+        match kind.write(&exe, &crate::slicing::Job { parts: &refs, finishes: &finishes, plates: app.doc.laid_on().as_ref() }, target) {
             Ok(written) => {
                 keep(app, choice, target);
                 let mut names = written.filaments.clone();
                 names.dedup();
-                app.toast(trf("toast-bambu-done", &[&written.printer, &written.filaments.len(), &names.join(", ")]), ToastKind::Good);
+                app.toast(trf("toast-project-done", &[&written.printer, &written.filaments.len(), &names.join(", "), &program]), ToastKind::Good);
             }
-            Err(e) => app.fail(trf("toast-bambu-failed", &[&e])),
+            Err(e) => app.fail(trf("toast-project-failed", &[&program, &e])),
         }
         return;
     }
@@ -233,8 +242,10 @@ fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finis
 
 /// What a format is called and what it is good for.
 fn format_name(id: &str) -> (String, String) {
+    if let Some(kind) = Kind::by_id(id) {
+        return (trf("format-project-name", &[&kind.program()]), tr("format-project"));
+    }
     match id {
-        BAMBU => (tr("format-bambu-name"), tr("format-bambu")),
         BLENDER => (tr("format-blender-name"), tr("format-blender")),
         _ => (id.to_uppercase(), tr(&format!("format-{id}"))),
     }
@@ -262,8 +273,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             .width(ui.available_width() - 8.0)
             .selected_text(format_name(&choice.format).0)
             .show_ui(ui, |ui| {
-                let bambu = app.slicers.iter().any(|s| s.project);
-                let list = FORMATS.iter().map(|f| f.1).take(1).chain(bambu.then_some(BAMBU)).chain(FORMATS.iter().map(|f| f.1).skip(1)).chain([BLENDER]);
+                let list = FORMATS.iter().map(|f| f.1).take(1).chain(app.slicers.iter().filter_map(|s| s.project).map(Kind::id)).chain(FORMATS.iter().map(|f| f.1).skip(1)).chain([BLENDER]);
                 for id in list {
                     let (name, about) = format_name(id);
                     ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);

@@ -1585,11 +1585,20 @@ impl App {
         let path = dir.join(format!("{} - {}.3mf", self.stem(), slicer.name));
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
         let plates = self.doc.laid_on().filter(|p| export::plates_of(&refs, p).iter().any(|n| *n > 0));
+        // Without a project the colours still go over, and why is said.
+        let mut without = None;
+        let project = slicer.project.is_some_and(|kind| match kind.write(&slicer.exe, &crate::slicing::Job { parts: &refs, finishes: &finishes, plates: plates.as_ref() }, &path) {
+            Ok(_) => true,
+            Err(e) => {
+                without = Some(e);
+                false
+            }
+        });
         // Other slicers have one plate for a file: each gets its own, and the
         // first one is opened.
         let (mut path, mut several) = (path, 0);
-        let written = if slicer.project {
-            crate::bambu::export(&refs, &finishes, plates.as_ref(), &path).map(|_| ())
+        let written = if project {
+            Ok(())
         } else if let Some(plates) = &plates {
             export::plate_files(export::Format::ThreeMf, &refs, &finishes, &[], plates).and_then(|files| {
                 several = files.len();
@@ -1607,6 +1616,7 @@ impl App {
             export::export_colored(&path, &refs, &finishes).map_err(|e| e.to_string())
         };
         match written.and_then(|()| crate::slicers::open(&slicer, &path).map_err(|e| trf("toast-slicer-failed", &[&slicer.name, &e]))) {
+            Ok(()) if broken.is_empty() && let Some(why) = without => self.toast(trf("toast-slicer-without", &[&slicer.name, &why]), ToastKind::Info),
             Ok(()) if broken.is_empty() && several > 1 => self.toast(trf("toast-slicer-plates", &[&several, &slicer.name, &dir.display()]), ToastKind::Good),
             Ok(()) if broken.is_empty() => self.toast(trf("toast-slicer-opened", &[&slicer.name]), ToastKind::Good),
             Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),

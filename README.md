@@ -99,7 +99,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
-- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and Export for Bambu Studio writes a ready project with your printer and a PLA, PETG or other filament for each part. For Blender the design can be written as a Python script. A printability check runs on every part.
+- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and a project for Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer comes with your printer and a PLA, PETG or other filament for each part. For Blender the design can be written as a Python script. A printability check runs on every part.
 - Split a model into its pieces and lay them out on the print plate in one step.
 - Control from AI assistants over MCP, and from scripts over the command line.
 - Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.

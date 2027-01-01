@@ -482,7 +482,7 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),
         "file-recent-clear" => (app.settings.recent.is_empty(), "why-no-recent"),
         "file-open-in-slicer" => (app.slicers.is_empty(), "file-slicer-none"),
-        "file-export-bambu" => (!app.slicers.iter().any(|s| s.project), "why-no-bambu"),
+        "file-export-project" => (!app.slicers.iter().any(|s| s.project.is_some()), "why-no-project"),
         _ => (false, ""),
     };
     blocked.then(|| tr(reason))
@@ -604,7 +604,14 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
         list.push(Entry::new(lang, "file-export", format!("file-export-pack:{ext}"), under("file-export-pack", upper), |a, _| open_with(a, ext, Files::PerPart, true)).why(why()));
     }
     list.push(Entry::new(lang, "file-export", "file-export-colours", |l| tr_in(l, "file-export-colours"), |a, _| open_with(a, "stl", Files::PerColour, false)).why(why_not(app, "file-export")));
-    list.push(Entry::new(lang, "file-export", "file-export-bambu", |l| tr_in(l, "file-export-bambu"), |a, _| open_with(a, crate::exporting::BAMBU, Files::One, false)).about(&tr_in(lang, "format-bambu")).why(why_not(app, "file-export-bambu")));
+    let kinds: Vec<_> = app.slicers.iter().filter_map(|s| s.project).collect();
+    for kind in &kinds {
+        let kind = *kind;
+        list.push(Entry::new(lang, "file-export", format!("file-export-project:{}", kind.id()), under("file-export-project", kind.program().to_owned()), move |a, _| open_with(a, kind.id(), Files::One, false)).about(&tr_in(lang, "format-project")).why(why_not(app, "file-export-project")));
+    }
+    if kinds.is_empty() {
+        list.push(Entry::new(lang, "file-export", "file-export-project", |l| tr_in(l, "file-export-project"), |_, _| {}).about(&tr_in(lang, "format-project")).why(why_not(app, "file-export-project")));
+    }
     list.push(Entry::new(lang, "file-export", "file-export-blender", |l| tr_in(l, "file-export-blender"), |a, _| open_with(a, crate::exporting::BLENDER, Files::One, false)).about(&tr_in(lang, "format-blender")).why(why_not(app, "file-export")));
 
     for kind in ViewKind::ALL {
@@ -1178,7 +1185,7 @@ pub mod tests {
         let ctx = egui::Context::default();
         let settings = crate::app::Settings { language: "en".into(), autosave: false, recent: vec!["/nowhere/clock.gpb".into()], ..Default::default() };
         let mut app = App::build(&ctx, false, dir, settings);
-        app.slicers = vec![crate::slicers::Slicer { name: "OrcaSlicer", exe: "orca".into(), project: false }];
+        app.slicers = vec![crate::slicers::Slicer { name: "OrcaSlicer", exe: "orca".into(), project: Some(crate::slicing::Kind::Orca) }];
         app.plugins = vec![crate::plugins::Plugin { name: "Honeycomb".into(), commands: vec![crate::plugins::Command { title: "Fill with cells".into(), ..Default::default() }], ..Default::default() }];
         (app, ctx)
     }

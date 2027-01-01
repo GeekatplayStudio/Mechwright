@@ -2,14 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::slicing::Kind;
+
 /// A slicing program that was found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slicer {
     pub name: &'static str,
     pub exe: PathBuf,
-    /// True when a full project (printer, filaments, colours) can be
-    /// written for it, not only a coloured 3MF.
-    pub project: bool,
+    /// How a full project (printer, filaments, colours) is written for it,
+    /// where it is more than a coloured 3MF.
+    pub project: Option<Kind>,
 }
 
 /// (name, folder under Program Files whose name starts with this, path
@@ -57,7 +59,7 @@ fn find_in(base: &Path, prefix: &str, inside: &str) -> Option<PathBuf> {
 pub fn installed() -> Vec<Slicer> {
     let mut out = Vec::new();
     if let Some(exe) = crate::bambu::find_exe() {
-        out.push(Slicer { name: "Bambu Studio", exe, project: true });
+        out.push(Slicer { name: Kind::Bambu.program(), exe, project: Some(Kind::Bambu) });
     }
     let mut bases: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].iter().filter_map(|v| std::env::var_os(v)).map(PathBuf::from).collect();
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
@@ -67,7 +69,7 @@ pub fn installed() -> Vec<Slicer> {
     for (name, prefix, inside) in KNOWN {
         if let Some(exe) = bases.iter().find_map(|b| find_in(b, prefix, inside)) {
             if !out.iter().any(|s: &Slicer| s.exe == exe) {
-                out.push(Slicer { name, exe, project: false });
+                out.push(Slicer { name, exe, project: Kind::of(name) });
             }
         }
     }

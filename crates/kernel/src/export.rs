@@ -79,7 +79,8 @@ impl Finish {
     }
 }
 
-fn xml(text: &str) -> String {
+/// Text as it may stand in XML.
+pub fn xml(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -118,6 +119,12 @@ pub fn filaments(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<Finis
     slots(&parts, finishes).0
 }
 
+/// The same with the filament of each part, from 0. For parts that all have
+/// something to them.
+pub fn slots_of(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> (Vec<Finish>, Vec<usize>) {
+    slots(&parts.iter().enumerate().collect::<Vec<_>>(), finishes)
+}
+
 /// 3MF without colours: every part grey, no material named.
 pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
     threemf_finished(parts, &[])
@@ -138,6 +145,28 @@ pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Re
 /// The same with an assembly for each plate, named "Plate 2". `plates` says
 /// which plate each part is on, from 0; without it there is one assembly.
 pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize]) -> Result<Vec<u8>> {
+    threemf(parts, finishes, plates, None)
+}
+
+/// What makes a 3MF a project of OrcaSlicer or one of its relatives.
+pub struct Project<'a> {
+    /// The program and version it is written for, as that program says it.
+    pub application: &'a str,
+    /// The printer, the print settings and the filaments, as JSON.
+    pub settings: &'a str,
+    /// The least corner and the size of the printer's plate.
+    pub bed: [[f64; 2]; 2],
+    /// The middle of each plate in the design, along X.
+    pub middle: &'a dyn Fn(usize) -> f64,
+}
+
+/// A project: the same with the settings, and with each assembly on a plate
+/// of its own. Without plates the parts are put in the middle of the one.
+pub fn threemf_project(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], project: &Project) -> Result<Vec<u8>> {
+    threemf(parts, finishes, plates, Some(project))
+}
+
+fn threemf(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], project: Option<&Project>) -> Result<Vec<u8>> {
     use std::fmt::Write as _;
     let parts: Vec<(usize, &(String, &TriMesh))> = parts.iter().enumerate().filter(|(_, p)| !p.1.tris.is_empty()).collect();
     if parts.is_empty() {
@@ -156,8 +185,12 @@ pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates:
     let assembly = |g: usize| parts.len() + 1 + g;
     let materials = assembly(groups.len());
 
-    let mut model = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n",
+    let (space, application, format) = match project {
+        Some(p) => (" xmlns:BambuStudio=\"http://schemas.bambulab.com/package/2021\"", xml(p.application), "<metadata name=\"BambuStudio:3mfVersion\">1</metadata>\n"),
+        None => ("", "Mechwright Studio".into(), ""),
+    };
+    let mut model = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"{space}>\n<metadata name=\"Application\">{application}</metadata>\n{format}",
     );
     let _ = writeln!(model, "<metadata name=\"Description\">{}</metadata>\n<resources>", xml(&licence::line()));
     let _ = writeln!(model, "<basematerials id=\"{materials}\">");
@@ -188,7 +221,7 @@ pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates:
         ));
     }
     let mut settings = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n");
-    let mut build = String::new();
+    let (mut build, mut laid) = (String::new(), String::new());
     for (g, (plate, members)) in groups.iter().enumerate() {
         let id = assembly(g);
         // A single assembly has no name, so a slicer shows the file's.
@@ -201,17 +234,41 @@ pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates:
         }
         model.push_str("</components></object>\n");
         settings.push_str("</object>\n");
-        let _ = write!(build, "<item objectid=\"{id}\"/>");
+        let Some(p) = project else {
+            let _ = write!(build, "<item objectid=\"{id}\"/>");
+            continue;
+        };
+        // These programs have their plates in rows from the top down, as many
+        // in a row as make a square, and a fifth of a plate between them.
+        let row = (groups.len() as f64).sqrt().ceil() as usize;
+        let reach = members.iter().flat_map(|k| &parts[*k].1.1.positions).fold([[f64::MAX; 3], [f64::MIN; 3]], |[a, b], v| [[a[0].min(v[0]), a[1].min(v[1]), a[2].min(v[2])], [b[0].max(v[0]), b[1].max(v[1]), b[2].max(v[2])]]);
+        let from = if plates.is_empty() { [(reach[0][0] + reach[1][0]) / 2.0, (reach[0][1] + reach[1][1]) / 2.0] } else { [(p.middle)(*plate), 0.0] };
+        let x = p.bed[0][0] + p.bed[1][0] * (0.5 + 1.2 * (g % row) as f64) - from[0];
+        let y = p.bed[0][1] + p.bed[1][1] * (0.5 - 1.2 * (g / row) as f64) - from[1];
+        let _ = write!(build, "<item objectid=\"{id}\" transform=\"1 0 0 0 1 0 0 0 1 {x} {y} {}\" printable=\"1\"/>", -reach[0][2]);
+        let _ = write!(
+            laid,
+            "<plate>\n<metadata key=\"plater_id\" value=\"{0}\"/>\n<metadata key=\"plater_name\" value=\"\"/>\n<metadata key=\"locked\" value=\"false\"/>\n<model_instance>\n<metadata key=\"object_id\" value=\"{id}\"/>\n<metadata key=\"instance_id\" value=\"0\"/>\n<metadata key=\"identify_id\" value=\"{1}\"/>\n</model_instance>\n</plate>\n",
+            g + 1,
+            100 + g
+        );
     }
+    settings.push_str(&laid);
     settings.push_str("</config>\n");
     let _ = writeln!(model, "</resources>\n<build>{build}</build>\n</model>");
 
+    let own = project.map(|p| ("Metadata/project_settings.config", p.settings));
+    archive(&[("3D/3dmodel.model", model.as_str()), ("Metadata/model_settings.config", &settings)].into_iter().chain(own).collect::<Vec<_>>())
+}
+
+/// A 3MF package of these files, the first of them the model.
+pub fn archive(files: &[(&str, &str)]) -> Result<Vec<u8>> {
     const TYPES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/><Default Extension=\"config\" ContentType=\"application/xml\"/></Types>\n";
     const RELS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>\n";
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (name, text) in [("[Content_Types].xml", TYPES), ("_rels/.rels", RELS), ("3D/3dmodel.model", &model), ("Metadata/model_settings.config", &settings)] {
-        zip.start_file(name, options).map_err(io)?;
+    for (name, text) in [("[Content_Types].xml", TYPES), ("_rels/.rels", RELS)].iter().chain(files) {
+        zip.start_file(*name, options).map_err(io)?;
         zip.write_all(text.as_bytes()).map_err(io)?;
     }
     Ok(zip.finish().map_err(io)?.into_inner())
