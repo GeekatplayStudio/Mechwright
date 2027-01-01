@@ -226,6 +226,14 @@ impl Sexp {
         (n.len() >= 2).then(|| DVec2::new(n[0], n[1]))
     }
 
+    /// The corners of a list of points: `(pts (xy 1 2) (xy 3 4) …)`.
+    fn corners(&self) -> Vec<DVec2> {
+        match self {
+            Sexp::List(items) => items.iter().filter(|i| i.head() == "xy").filter_map(|i| if let [x, y, ..] = i.numbers()[..] { Some(DVec2::new(x, y)) } else { None }).collect(),
+            Sexp::Atom(_) => Vec::new(),
+        }
+    }
+
     fn on_layer(&self, layer: &str) -> bool {
         self.child("layer").is_some_and(|l| matches!(l, Sexp::List(items) if items.iter().skip(1).any(|i| matches!(i, Sexp::Atom(a) if a == layer))))
     }
@@ -251,6 +259,13 @@ impl Sexp {
     }
 }
 
+/// Into how many straight lines a turn by `sweep` radians is cut: none is
+/// further than 0.02 mm from the arc, and a small arc still looks round.
+fn arc_steps(r: f64, sweep: f64) -> usize {
+    let each = if r > 0.04 { 2.0 * (1.0 - 0.02 / r).acos() } else { PI / 12.0 };
+    ((sweep.abs() / each.clamp(PI / 360.0, PI / 12.0)).ceil() as usize).clamp(2, 720)
+}
+
 /// Points along the arc through three points, ends included.
 fn arc_points(a: DVec2, m: DVec2, b: DVec2) -> Vec<DVec2> {
     let d = 2.0 * (a.x * (m.y - b.y) + m.x * (b.y - a.y) + b.x * (a.y - m.y));
@@ -269,7 +284,7 @@ fn arc_points(a: DVec2, m: DVec2, b: DVec2) -> Vec<DVec2> {
     } else {
         a1 = a0 - (a0 - a1).rem_euclid(TAU);
     }
-    let steps = (((a1 - a0).abs() / (PI / 12.0)).ceil() as usize).max(2);
+    let steps = arc_steps(r, a1 - a0);
     (0..=steps).map(|i| {
         let t = a0 + (a1 - a0) * i as f64 / steps as f64;
         c + DVec2::new(t.cos(), t.sin()) * r
@@ -328,7 +343,7 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
                     }
                     // Once round is all an arc can be; more only makes points.
                     let sweep = sweep.clamp(-360.0, 360.0);
-                    let steps = ((sweep.abs() / 15.0).ceil() as usize).clamp(2, 24);
+                    let steps = arc_steps((from - c).length(), sweep.to_radians());
                     chains.push((0..=steps).map(|i| {
                         let (s, co) = (sweep * i as f64 / steps as f64).to_radians().sin_cos();
                         let d = from - c;
@@ -341,18 +356,38 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
                     loops.push([a, DVec2::new(b.x, a.y), b, DVec2::new(a.x, b.y)].map(place).to_vec());
                 }
             }
+            // A curve with two handles, as KiCad 6 and later draw them.
+            "curve" => {
+                let pts: Vec<DVec2> = e.child("pts").map(|p| p.corners().into_iter().map(place).collect()).unwrap_or_default();
+                if let [a, b, c, d] = pts[..] {
+                    let long = (b - a).length() + (c - b).length() + (d - c).length();
+                    let steps = (long.clamp(0.0, 1e4) as usize * 2).clamp(12, 96);
+                    chains.push((0..=steps).map(|i| {
+                        let t = i as f64 / steps as f64;
+                        let u = 1.0 - t;
+                        a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t)
+                    }).collect());
+                }
+            }
             "circle" => {
                 if let (Some(c), Some(p)) = (e.point("center"), e.point("end")) {
                     let r = (p - c).length();
-                    loops.push((0..48).map(|i| place(c + DVec2::from_angle(TAU * f64::from(i) / 48.0) * r)).collect());
+                    let steps = arc_steps(r, TAU).max(48);
+                    loops.push((0..steps).map(|i| place(c + DVec2::from_angle(TAU * i as f64 / steps as f64) * r)).collect());
                 }
             }
             "poly" => {
                 if let Some(Sexp::List(items)) = e.child("pts") {
-                    let pts: Vec<DVec2> = items.iter().filter(|i| i.head() == "xy").filter_map(|i| {
-                        let n = i.numbers();
-                        (n.len() >= 2).then(|| place(DVec2::new(n[0], n[1])))
-                    }).collect();
+                    let mut pts: Vec<DVec2> = Vec::new();
+                    for i in items {
+                        // Corners, and since KiCad 7 arcs between them.
+                        if let (Some(a), Some(m), Some(b)) = (i.point("start"), i.point("mid"), i.point("end")) {
+                            pts.extend(arc_points(place(a), place(m), place(b)));
+                        } else if i.head() == "xy" && let [x, y, ..] = i.numbers()[..] {
+                            pts.push(place(DVec2::new(x, y)));
+                        }
+                    }
+                    pts.dedup_by(|a, b| (*a - *b).length() < 1e-6);
                     if pts.len() >= 3 {
                         loops.push(pts);
                     }
@@ -371,7 +406,7 @@ pub fn board_outline(text: &str, thickness: f64) -> Result<Board> {
                 break;
             }
             let Some(i) = chains.iter().position(|c| (c[0] - end).length() < NEAR || (c[c.len() - 1] - end).length() < NEAR) else {
-                return bad("the board outline on Edge.Cuts is not closed: a line or arc ends where no other begins. Curves (splines) are not read; draw the outline with lines and arcs");
+                return bad("the board outline on Edge.Cuts is not closed: a line, arc or curve ends where no other begins");
             };
             let mut next = chains.swap_remove(i);
             if (next[0] - end).length() >= NEAR {
@@ -643,6 +678,29 @@ mod tests {
         let area = 50.0 * 30.0 - (25.0 - PI * 25.0 / 4.0) - PI * 1.5 * 1.5;
         assert!((board.solid.volume() / 1.6 - area).abs() < 1.0, "{}", board.solid.volume() / 1.6);
         assert!(board_outline("(kicad_pcb (gr_line (start 0 0) (end 5 0) (layer \"Edge.Cuts\")))", 1.6).is_err());
+    }
+
+    #[test]
+    fn a_kicad_outline_may_have_curves_and_rounded_polygons() {
+        // A half circle drawn as two curves, the way drawing programs do it.
+        let k = 0.5522847498 * 20.0;
+        let file = format!(
+            r#"(kicad_pcb (version 20240108)
+            (gr_line (start 0 0) (end 40 0) (layer "Edge.Cuts"))
+            (gr_curve (pts (xy 40 0) (xy 40 {k}) (xy {} 20) (xy 20 20)) (stroke (width 0.05)) (layer "Edge.Cuts"))
+            (gr_curve (pts (xy 20 20) (xy {} 20) (xy 0 {k}) (xy 0 0)) (layer "Edge.Cuts"))
+            (gr_poly (pts (xy 15 4) (xy 25 4) (arc (start 25 4) (mid 29 8) (end 25 12)) (xy 15 12)) (layer "Edge.Cuts")))"#,
+            20.0 + k,
+            20.0 - k
+        );
+        let board = board_outline(&file, 2.0).unwrap();
+        assert!((board.size[0] - 40.0).abs() < 1e-6 && (board.size[1] - 20.0).abs() < 1e-6 && board.holes == 1, "{:?}", board.size);
+        let area = PI * 400.0 / 2.0 - (80.0 + PI * 16.0 / 2.0);
+        assert!((board.solid.volume() / 2.0 - area).abs() < 1.0, "{} {area}", board.solid.volume() / 2.0);
+        // A large arc keeps to its circle: 15 degrees a line were 0.9 mm off.
+        let round = arc_points(DVec2::new(100.0, 0.0), DVec2::new(0.0, 100.0), DVec2::new(-100.0, 0.0));
+        assert!(round.windows(2).all(|w| 100.0 - ((w[0] + w[1]) / 2.0).length() < 0.021) && round.len() < 200, "{}", round.len());
+        assert!(board_outline("(kicad_pcb (gr_curve (pts (xy 0 0) (xy 1 1)) (layer Edge.Cuts)))", 1.6).is_err());
     }
 
     #[test]

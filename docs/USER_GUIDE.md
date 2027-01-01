@@ -1640,7 +1640,7 @@ The first two are in Library → Openings, the bar in Springs and bars, the outl
 - **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Press the crosshair beside Middle and click the wall: the part and the way through are set too.
 - **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
 - **Bar along a path** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
-- **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too; curves other than arcs are not.
+- **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too, and so are curves and polygons with rounded corners. Round edges stay within 0.02 mm.
 - **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
 
 For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
@@ -2211,6 +2211,25 @@ What it leaves out:
 - At most twelve kinds of holes and roundings are listed, and steps that would be one line on the paper share a number. When something had no room, a line under the list says how many.
 - Threads, holes at an angle, and curved shapes that are not round are drawn but not measured.
 - Of many equal small holes close together, only some carry the letter. The list counts them all.
+
+### Files for publishing or selling
+
+![The form with name, author and tags beside three gears; More is open](images/manual/publish.png)
+
+File → **Files for publishing or selling…** writes everything a model page needs into one folder. Choose the folder, give the model a name, a sentence about it and some tags, and press **Write the files**. Under **More** are the description, advice for printing and the licence, and whether the moving pictures and the drawing are written.
+
+| In the folder | What it is |
+|---|---|
+| `LISTING.md` | The text, ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad: title, description, size, filament and time to print, every part with its size and weight, and your tags |
+| **You also need**, in that text | Screws, bearings, magnets, boards and other bought things, with how many of each |
+| `files` | The whole model as a 3MF with its colours, and one STL for each part |
+| `files/drawing.svg` | A [drawing](#drawing-sheet) with sizes. With more than four parts it has the sizes over all only |
+| `images` | Pictures from five sides, and with the parts pulled apart when there are several. `01_iso.png` makes a good cover |
+| `images/turntable.gif` | The model turning all the way round |
+| `images/at_work.gif` | The model at work, when it has joints: the one that moves the most others goes through its whole way |
+| `listing.json` | The same facts for scripts |
+
+Hidden parts are left out. What is bought is listed, but it is not among the files to print, and only the moving pictures show it. The text is in English, which these sites ask for. Weight and time are estimates with 15 % infill: put in the figures of your slicer, and add a photo of a real print.
 
 ### Bringing in a model from another program
 

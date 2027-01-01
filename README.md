@@ -57,7 +57,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved like in Blender, Fusion or Bambu Studio.
 - A scale bar in every view, so the real size of what is on screen can be read at a glance.
 - Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
-- Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides and a listing text ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
+- Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides, moving pictures, a drawing with sizes and a listing text with weights and what has to be bought, ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
 - Gears of nine kinds, among them crown gears and spiral bevels for turning a corner, double gears in one piece, ribbed shafts with holes that fit them, a hand crank, and a planetary gearbox in a closed housing.
 - Ready-made mechanisms: planetary gear sets, cams, ratchets, Geneva drives, print-in-place pin hinges, dovetail slides and screw bosses, each placed assembled with its joints.
 - A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, nothing colliding on its way, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.

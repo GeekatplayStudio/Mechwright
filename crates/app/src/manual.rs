@@ -97,6 +97,7 @@ pictures![
     "outline.png",
     "parts.png",
     "pieces.png",
+    "publish.png",
     "place-new.png",
     "planetary-gearbox.png",
     "plates.png",

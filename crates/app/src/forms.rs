@@ -905,6 +905,7 @@ fn help(key: &str) -> &'static str {
         "add-join-test" => return "splitting-a-big-part",
         "add-curve-cam" => return "cam-from-a-curve",
         "print-compare" => return "test-prints",
+        "file-publish" => return "files-for-publishing-or-selling",
         _ => {}
     }
     if key == crate::gear_match::MOUNT {

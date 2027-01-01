@@ -611,6 +611,8 @@ pub const SPECS: &[Spec] = &[
         f("description", "form-description", Ctl::LongText).more(),
         f("print_notes", "form-print-notes", Ctl::LongText).more(),
         f("license", "form-license", Ctl::Text).more(),
+        f("moving", "form-moving", Ctl::Flag).more(),
+        f("drawing", "form-with-drawing", Ctl::Flag).more(),
     ], fine),
     spec("add-belt-drive", "add_belt_drive", Does::Adds, "do-add-belt-drive", &[
         f("kind", "form-belt", Ctl::Choice(&[("gt2", "belt-gt2"), ("htd5m", "belt-htd5m"), ("round", "belt-round")])),
@@ -1330,6 +1332,7 @@ pub fn usual(key: &str) -> Value {
         "add-tray" => json!({"width": 120, "depth": 80, "height": 25, "columns": 3, "rows": 2, "lid": "none", "clearance": 0.2, "fit": "slide", "wall": 1.6, "radius": 3, "scoop": false, "label": false}),
         "add-case" => json!({"width": 110, "depth": 80, "height": 60, "lid_height": 20, "latch": "toggle", "latches": 0, "magnet": 6, "magnet_height": 3, "handle": false, "columns": 1, "rows": 1, "seal": 0, "padlock": false, "hinge": true, "clearance": 0.2, "fit": "slide", "pins": "printed", "pin": 3, "wall": 2.4, "radius": 8, "assembled": false}),
         "add-traced-tray" => json!({"sheet": "a4", "sensitivity": 50, "clearance": 0.8, "pocket_depth": 12, "make": "tray", "finger": 18, "border": 6, "floor": 1.6, "radius": 4}),
+        "file-publish" => json!({"moving": true, "drawing": true}),
         "add-drawer-bins" => json!({"width": 400, "depth": 300, "height": 50, "columns": 3, "rows": 2, "printer": [220, 220, 220], "label": false, "scoop": false, "gap": 0.4, "wall": 1.6, "radius": 4, "assembled": true}),
         "add-drawer-base" => json!({"width": 400, "depth": 300, "printer": [220, 220, 220], "strips": true, "middle": true, "magnets": false, "gap": 0.5, "assembled": true}),
         "add-nozzle" => json!({"hose": 32, "side": "over", "mouth": "slot", "width": 60, "height": 8, "bend": 0, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),

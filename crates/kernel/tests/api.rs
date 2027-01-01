@@ -118,6 +118,28 @@ fn a_model_is_checked_and_packaged_for_publishing() {
     assert_eq!(std::fs::read_dir(folder.join("files").join("parts")).unwrap().count(), 2);
     let listing = std::fs::read_to_string(folder.join("LISTING.md")).unwrap();
     assert!(listing.contains("# Test Knob") && listing.contains("| Knob |") && listing.contains("$3"));
+    assert!(listing.contains("- Filament: about ") && !listing.contains("You also need") && !listing.contains("at_work"), "{listing}");
+    assert!(folder.join("images/turntable.gif").exists() && !folder.join("images/at_work.gif").exists());
+    assert!(std::fs::read_to_string(folder.join("files/drawing.svg")).unwrap().contains("Test Knob"));
+    std::fs::remove_dir_all(&folder).ok();
+
+    // With joints it is shown at work, and what has to be bought is said.
+    let mut s = session();
+    let pair = ok(&mut s, "add_gear_pair", json!({"teeth": 20, "module": 2, "mate_teeth": 40}));
+    ok(&mut s, "set_joint", json!({"joint": pair["driver_joint"], "value": 30}));
+    for x in [60, 75] {
+        ok(&mut s, "add_fastener", json!({"kind": "bolt", "size": "M3", "length": 12, "position": [x, 60, 0], "name": "Screw | long"}));
+    }
+    let before = s.doc.clone();
+    let made = ok(&mut s, "export_package", json!({"folder": folder}));
+    assert!(s.doc == before, "the joints are where they were");
+    assert!(folder.join("images/at_work.gif").exists() && made["images"].as_array().unwrap().len() == 8, "{made}");
+    let listing = std::fs::read_to_string(folder.join("LISTING.md")).unwrap();
+    println!("{listing}");
+    assert_eq!(made["parts"], 4, "a screw made here is printed");
+    std::fs::remove_dir_all(&folder).ok();
+    let made = ok(&mut s, "export_package", json!({"folder": folder, "moving": false, "drawing": false}));
+    assert!(!folder.join("images/turntable.gif").exists() && !folder.join("files/drawing.svg").exists() && made["drawing"].is_null());
     std::fs::remove_dir_all(&folder).ok();
 }
 

@@ -77,6 +77,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("joint", "integer", "Joint to move. Left out, the model turns on a turntable instead.", false),
             ("from", "number", "Joint value in the first frame, degrees or mm. Default 0.", false),
             ("to", "number", "Joint value in the last frame. Default 360.", false),
+            ("there_and_back", "boolean", "For a joint recording: come back to the first position, so that it goes on without a jump. Default false.", false),
             ("frames", "integer", "Number of pictures, 2-120. Default 36.", false),
             ("frame_ms", "integer", "Time each picture is shown, ms. Default 80.", false),
             ("elevation", "number", "Height of the eye, degrees. Default 30.", false),
@@ -741,8 +742,14 @@ impl Session {
                 }
                 let (from, to) = (arg::<f64>(args, "from")?.unwrap_or(0.0), arg::<f64>(args, "to")?.unwrap_or(360.0));
                 let saved = self.doc.clone();
+                // There and back, or once round: the last picture is not the
+                // first again.
+                let back = arg::<bool>(args, "there_and_back")?.unwrap_or(false);
+                let round = !back && to - from == 360.0;
                 for i in 0..frames {
-                    self.doc.drive(joint, from + (to - from) * f64::from(i) / f64::from(frames - 1));
+                    let t = f64::from(i) / f64::from(if back || round { frames } else { frames - 1 });
+                    let t = if back { 1.0 - (2.0 * t - 1.0).abs() } else { t };
+                    self.doc.drive(joint, from + (to - from) * t);
                     pictures.push(render(&self.drawn(explode_by), &view));
                 }
                 self.doc = saved;

@@ -1,24 +1,62 @@
 //! A small animated GIF writer, for turntables and motion recordings.
 
-/// Colours per channel in the fixed palette: 6 x 7 x 6 = 252.
-const LEVELS: [u32; 3] = [6, 7, 6];
+/// The colours of a picture are counted in cells of this many bits a channel.
+const BITS: u32 = 5;
+const CELLS: usize = 1 << (3 * BITS);
 
-fn palette() -> Vec<u8> {
-    let mut out = Vec::with_capacity(768);
-    for r in 0..LEVELS[0] {
-        for g in 0..LEVELS[1] {
-            for b in 0..LEVELS[2] {
-                out.extend([(r * 255 / (LEVELS[0] - 1)) as u8, (g * 255 / (LEVELS[1] - 1)) as u8, (b * 255 / (LEVELS[2] - 1)) as u8]);
-            }
-        }
-    }
-    out.resize(768, 0);
-    out
+fn cell(rgb: &[u8]) -> usize {
+    rgb.iter().fold(0, |n, v| (n << BITS) | usize::from(v >> (8 - BITS)))
 }
 
-fn nearest(rgb: &[u8]) -> u8 {
-    let level = |v: u8, n: u32| (u32::from(v) * (n - 1) + 127) / 255;
-    (level(rgb[0], LEVELS[0]) * LEVELS[1] * LEVELS[2] + level(rgb[1], LEVELS[1]) * LEVELS[2] + level(rgb[2], LEVELS[2])) as u8
+/// The 256 colours that the pictures need most, and for each cell the one
+/// that is nearest to it.
+///
+/// All colours begin in one box. The box whose colours differ most is cut in
+/// two where the halves differ least, until there are enough.
+fn palette(frames: &[Vec<u8>]) -> (Vec<[u8; 3]>, Vec<u8>) {
+    /// How many pixels, the sum of their colours, and the cell.
+    type Count = (f64, [f64; 3], usize);
+    let mut counts = vec![(0u64, [0u64; 3]); CELLS];
+    for rgb in frames.iter().flat_map(|f| f.chunks_exact(3)) {
+        let c = &mut counts[cell(rgb)];
+        c.0 += 1;
+        for (sum, v) in c.1.iter_mut().zip(rgb) {
+            *sum += u64::from(*v);
+        }
+    }
+    let all: Vec<Count> = counts.iter().enumerate().filter(|(_, c)| c.0 > 0).map(|(i, c)| (c.0 as f64, c.1.map(|v| v as f64), i)).collect();
+    let middle = |b: &[Count]| {
+        let n: f64 = b.iter().map(|c| c.0).sum();
+        [0, 1, 2].map(|k| b.iter().map(|c| c.1[k]).sum::<f64>() / n.max(1.0))
+    };
+    // How far the colours of a box are from its middle, along each channel.
+    let spread = |b: &[Count]| {
+        let m = middle(b);
+        [0, 1, 2].map(|k| b.iter().map(|c| c.0 * (c.1[k] / c.0 - m[k]).powi(2)).sum::<f64>())
+    };
+    let mut boxes: Vec<(Vec<Count>, [f64; 3])> = vec![(all.clone(), spread(&all))];
+    while boxes.len() < 256 {
+        let worst = |s: &[f64; 3]| s[0].max(s[1]).max(s[2]);
+        let Some(i) = (0..boxes.len()).filter(|i| boxes[*i].0.len() > 1).max_by(|a, b| worst(&boxes[*a].1).total_cmp(&worst(&boxes[*b].1))) else { break };
+        let (mut low, s) = boxes.swap_remove(i);
+        let k = (0..3).max_by(|a, b| s[*a].total_cmp(&s[*b])).unwrap_or(0);
+        let m = middle(&low)[k];
+        low.sort_by(|a, b| (a.1[k] / a.0).total_cmp(&(b.1[k] / b.0)));
+        let at = low.partition_point(|c| c.1[k] / c.0 <= m).clamp(1, low.len() - 1);
+        let high = low.split_off(at);
+        for b in [low, high] {
+            let s = spread(&b);
+            boxes.push((b, s));
+        }
+    }
+    let colours: Vec<[u8; 3]> = boxes.iter().filter(|b| !b.0.is_empty()).map(|b| middle(&b.0).map(|v| v.round() as u8)).collect();
+    let mut near = vec![0u8; CELLS];
+    for c in &all {
+        let of = c.1.map(|v| v / c.0);
+        let far = |p: &[u8; 3]| (0..3).map(|k| (of[k] - f64::from(p[k])).powi(2)).sum::<f64>();
+        near[c.2] = (0..colours.len()).min_by(|a, b| far(&colours[*a]).total_cmp(&far(&colours[*b]))).unwrap_or(0) as u8;
+    }
+    (colours, near)
 }
 
 /// GIF's variable-width LZW, with 8-bit symbols.
@@ -80,7 +118,10 @@ pub fn animation(frames: &[Vec<u8>], width: u32, height: u32, delay_ms: u32) -> 
     out.extend((width as u16).to_le_bytes());
     out.extend((height as u16).to_le_bytes());
     out.extend([0xF7, 0, 0]); // global palette of 256 colours
-    out.extend(palette());
+    let (colours, near) = palette(frames);
+    let mut table: Vec<u8> = colours.into_iter().flatten().collect();
+    table.resize(768, 0);
+    out.extend(table);
     out.extend([0x21, 0xFF, 11]);
     out.extend(b"NETSCAPE2.0");
     out.extend([3, 1, 0, 0, 0]); // loop for ever
@@ -93,7 +134,7 @@ pub fn animation(frames: &[Vec<u8>], width: u32, height: u32, delay_ms: u32) -> 
         out.extend((height as u16).to_le_bytes());
         out.push(0);
         out.push(8); // LZW starts with 8-bit symbols
-        let indices: Vec<u8> = frame.chunks_exact(3).map(nearest).collect();
+        let indices: Vec<u8> = frame.chunks_exact(3).map(|rgb| near[cell(rgb)]).collect();
         for block in lzw(&indices).chunks(255) {
             out.push(block.len() as u8);
             out.extend(block);
@@ -170,6 +211,21 @@ mod tests {
         let frame = vec![200u8; 4 * 3 * 3];
         let file = animation(&[frame.clone(), frame], 4, 3, 80);
         assert!(file.starts_with(b"GIF89a") && file.ends_with(&[0x3B]));
-        assert_eq!(nearest(&[255, 255, 255]), 251);
+    }
+
+    #[test]
+    fn the_colours_are_those_of_the_picture() {
+        // Few colours stay as they are, however close they are together.
+        let few = [[46u8, 42, 51], [60, 60, 68], [184, 189, 198], [217, 164, 65]];
+        let frame: Vec<u8> = (0..4000).flat_map(|i| few[i % 97 % 4]).collect();
+        let (colours, near) = palette(&[frame]);
+        assert!(few.iter().all(|c| colours[usize::from(near[cell(c)])] == *c), "{colours:?}");
+        // Of many, each pixel finds one that is close to it.
+        let many: Vec<u8> = (0..60_000u32).flat_map(|i| [(i % 251) as u8, (i / 251 % 241) as u8, 90]).collect();
+        let (colours, near) = palette(std::slice::from_ref(&many));
+        assert_eq!(colours.len(), 256);
+        let off = many.chunks_exact(3).map(|p| (0..3).map(|k| p[k].abs_diff(colours[usize::from(near[cell(p)])][k])).max().unwrap()).max().unwrap();
+        assert!(off < 24, "{off}");
+        assert!(palette(&[]).0.is_empty());
     }
 }

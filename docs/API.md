@@ -56,7 +56,6 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`estimate_strength`](#estimate_strength) | no | Estimate whether a part carries a load: peak stress, safety factor, deflection, mass and cost, with suggestions (more infill, thicker walls, bigger section, other print orientation, other material) when it is too weak |
 | [`check_fit`](#check_fit) | no | Find parts that overlap at the current joint positions, and parts that are not print ready |
 | [`check_mesh`](#check_mesh) | no | Look for broken surfaces: holes (open edges), edges shared by more than two faces or wound both ways, faces with no area, and surfaces that are inside out |
-| [`export_package`](#export_package) | yes | Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, pictures from five sides, and a listing text (title, summary, description, parts table, sizes, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad |
 | [`measure_gap`](#measure_gap) | no | Smallest distance between the surfaces of two parts, in mm |
 | [`export`](#export) | yes | Write parts to a file; the extension of `path` chooses the format |
 | [`split_parts`](#split_parts) | yes | Prepare a model for printing piece by piece |
@@ -197,6 +196,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
 | [`check_motion`](#check_motion) | no | Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins |
 | [`ready_to_print`](#ready_to_print) | no | The last look before printing: runs every check (closed parts, printer size, collisions through the whole motion, surfaces that start in mid-air, gaps that would print shut, thin walls) and lists only the real problems, worst first, each with its place and what to do about it |
+| [`export_package`](#export_package) | yes | Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, a drawing with sizes (SVG), pictures from five sides, a moving picture of it turning round and, when it has joints, of it at work, and a listing text (title, summary, description, parts table, sizes, weight and time to print, what has to be bought, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad |
 | [`attach_spring`](#attach_spring) | yes | Let a spring push a joint |
 | [`detach_spring`](#detach_spring) | yes | Take a spring off its joint |
 | [`run_mechanism`](#run_mechanism) | no | Let a mechanism run by its springs, by gravity or by a steady push, and say whether it runs, how fast and for how long |
@@ -866,22 +866,6 @@ Look for broken surfaces: holes (open edges), edges shared by more than two face
 |---|---|---|---|
 | `ids` | [integer, …] |  | Parts to check. Default: every visible part. |
 
-## `export_package`
-
-Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, pictures from five sides, and a listing text (title, summary, description, parts table, sizes, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
-
-| Argument | Type | Required | Meaning |
-|---|---|---|---|
-| `author` | string |  | Designer or studio name. |
-| `description` | string |  | The full description. Left out, the listing holds a prompt to fill in. |
-| `folder` | string | yes | Absolute path of the folder to write. It is created if missing. |
-| `license` | string |  | Licence line. Default: personal use, no resale of the files. |
-| `price` | string |  | Price for a shop listing, such as "$6". Left out for free models. |
-| `print_notes` | string |  | Printer, material, layer height, supports and other advice for whoever prints it. |
-| `summary` | string |  | One sentence for the top of the listing. |
-| `tags` | array |  | Search tags. |
-| `title` | string |  | Name of the model as buyers see it. |
-
 ## `measure_gap`
 
 Smallest distance between the surfaces of two parts, in mm. 0 means they touch or overlap.
@@ -1203,6 +1187,7 @@ Record a GIF or MP4 of the model: a turntable all the way round, or one joint mo
 | `height` | integer |  | Pixels, 64-640. Default 300. |
 | `joint` | integer |  | Joint to move. Left out, the model turns on a turntable instead. |
 | `path` | string | yes | Absolute path ending in .gif, or in .mp4 when ffmpeg is installed. |
+| `there_and_back` | boolean |  | For a joint recording: come back to the first position, so that it goes on without a jump. Default false. |
 | `to` | number |  | Joint value in the last frame. Default 360. |
 | `width` | integer |  | Pixels, 64-640. Default 400. |
 
@@ -2964,6 +2949,24 @@ The last look before printing: runs every check (closed parts, printer size, col
 | `nozzle` | number |  | Nozzle diameter, mm. Default: the printer set in this session (usually 0.4). |
 | `printer` | [number, …] |  | Width, depth and height the printer can build, mm. Without it the size is not checked. |
 | `steps` | integer |  | Positions tried for each moving joint. Default 48. |
+
+## `export_package`
+
+Write everything needed to publish or sell a model into one folder: the model as a coloured 3MF, one STL per part, a drawing with sizes (SVG), pictures from five sides, a moving picture of it turning round and, when it has joints, of it at work, and a listing text (title, summary, description, parts table, sizes, weight and time to print, what has to be bought, tags, licence) ready to paste into MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `author` | string |  | Designer or studio name. |
+| `description` | string |  | The full description. Left out, the listing holds a prompt to fill in. |
+| `drawing` | boolean |  | Write the drawing with sizes. Default true. |
+| `folder` | string | yes | Absolute path of the folder to write. It is created if missing. |
+| `license` | string |  | Licence line. Default: personal use, no resale of the files. |
+| `moving` | boolean |  | Write the moving pictures (GIF). Default true. |
+| `price` | string |  | Price for a shop listing, such as "$6". Left out for free models. |
+| `print_notes` | string |  | Printer, material, layer height, supports and other advice for whoever prints it. |
+| `summary` | string |  | One sentence for the top of the listing. |
+| `tags` | array |  | Search tags. |
+| `title` | string |  | Name of the model as buyers see it. |
 
 ## `attach_spring`
 
