@@ -373,12 +373,15 @@ pub struct Document {
     /// Named numbers that sizes and places can follow.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<crate::variables::Variable>,
+    /// How sets of parts were made, to make them again with other numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipes: Vec<crate::recipe::Recipe>,
     pub next_id: Id,
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), variables: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), variables: Vec::new(), recipes: Vec::new(), next_id: 1 }
     }
 }
 
@@ -512,6 +515,7 @@ impl Document {
         self.links.retain(|l| !gone.contains(&l.driver) && !gone.contains(&l.driven));
         self.tidy_springs();
         self.tidy_groups();
+        self.tidy_recipes();
     }
 
     /// A copy made together with what it was attached to is attached to the
@@ -523,6 +527,7 @@ impl Document {
             }
             crate::follow::copied(part, |id| from.iter().position(|f| *f == id).and_then(|i| to.get(i).copied()));
         }
+        self.copy_recipes(from, to);
     }
 
     pub fn duplicate(&mut self, ids: &[Id], offset: [f64; 3]) -> Vec<Id> {
@@ -607,6 +612,8 @@ impl Document {
         let links = self.links.clone();
         let springs = self.springs.clone();
         let groups = self.groups.clone();
+        let recipes = self.recipes.clone();
+        let used: Vec<Id> = members.iter().map(|m| m.id).collect();
         self.remove(ids);
         let id = self.add(Shape::Group { op, children }, Fill::Solid, anchor);
         if let Some(p) = self.part_mut(id) {
@@ -642,6 +649,9 @@ impl Document {
         // And the springs that push it, if they are still there.
         self.springs = springs;
         self.tidy_springs();
+        self.recipes = recipes;
+        self.recipes_into(&used, id);
+        self.tidy_recipes();
         Ok(id)
     }
 
@@ -1096,7 +1106,7 @@ impl Document {
         self.carry();
     }
 
-    fn carry(&mut self) {
+    pub(crate) fn carry(&mut self) {
         // Chains are short; a bounded sweep also guards against link cycles.
         for _ in 0..self.links.len().min(64) {
             let mut changed = false;

@@ -750,8 +750,12 @@ fn again(doc: &mut Document, set: Id, tool: &str, args: &Value, gap: f64, writte
     }
     let (old, new) = (remake(tool, args)?, remake(tool, &fresh)?);
     let mut joints = doc.joints.clone();
+    let mut parts = Vec::new();
     for part in &mut doc.parts {
         let paths: Vec<Vec<usize>> = nodes(part).into_iter().filter(|n| matches!(n.made.map(|m| &m.how), Some(How::Piece { set: s, .. }) if *s == set)).map(|n| n.path).collect();
+        if !paths.is_empty() {
+            parts.push(part.id);
+        }
         for path in paths {
             let whole = path.is_empty();
             let Some(NodeMut { shape, transform, fits, made: Some(made) }) = node_mut(part, &path) else { continue };
@@ -777,6 +781,9 @@ fn again(doc: &mut Document, set: Id, tool: &str, args: &Value, gap: f64, writte
         }
     }
     doc.joints = joints;
+    let mut told: serde_json::Map<String, Value> = [(name.to_owned(), Value::from(gap)), ("fit".to_owned(), Value::from(written.fit.id()))].into_iter().collect();
+    told.extend(SHAFTS.iter().filter_map(|n| Some(((*n).to_owned(), fresh.get(*n)?.clone()))));
+    doc.gap_changed(tool, &parts, (&old, &new), &told);
     Ok(())
 }
 

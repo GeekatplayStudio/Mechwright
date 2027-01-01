@@ -27,6 +27,7 @@ use crate::forms_table::{Ctl, Does, Field, Spec, Values, explain, find, joints_f
 use crate::i18n::{tr, trf};
 use crate::library::{BoardDo, DeviceDialog, Make};
 use crate::model::Preview;
+use crate::variables::Sums;
 
 /// What is being set up.
 pub enum Body {
@@ -42,12 +43,24 @@ pub enum Body {
 /// Everything needed to do it, on the project or on a copy.
 #[derive(Clone, PartialEq)]
 pub enum Job {
-    /// A tool, what it is told, and the printer its gaps are for.
-    Tool(&'static str, Value, Conditions),
+    /// A tool, what it is told, the printer its gaps are for, and which of
+    /// its numbers follow variables from now on.
+    Tool(&'static str, Value, Conditions, Sums),
     Gear { spec: GearSpec, mate: Option<GearSpec>, at: [f64; 3], fit: Option<Fit>, shaft: Option<Fit> },
     Fastener(FastenerSpec, [f64; 3]),
     Board(BoardDo, [f64; 3]),
     Match(crate::gear_match::Order),
+}
+
+impl Job {
+    /// What the tool of the form is told.
+    pub fn asked(&self) -> Option<&Value> {
+        match self {
+            Job::Tool(crate::remake::TOOL, args, ..) => args.get("args"),
+            Job::Tool(_, args, ..) => Some(args),
+            _ => None,
+        }
+    }
 }
 
 struct Done {
@@ -88,6 +101,10 @@ pub struct Form {
     pub over: Option<(usize, crate::placing::Spot)>,
     /// It is being dragged.
     pub hold: Option<crate::placing::Hold>,
+    /// The numbers that follow variables, by their field.
+    pub sums: Sums,
+    /// It changes parts that are there instead of making new ones.
+    pub remake: Option<crate::remake::Remake>,
 }
 
 /// The name of the field that says where new parts go.
@@ -111,11 +128,15 @@ impl FontProvider for Fonts {
 fn perform(job: &Job, doc: &mut Document) -> Result<Value, String> {
     let before = doc.clone();
     let result = match job {
-        Job::Tool(tool, args, printer) => {
+        Job::Tool(tool, args, printer, sums) => {
             let mut session = gp_kernel::api::Session::new(Box::new(Fonts), fonts().names().map(str::to_owned).collect());
             session.doc = std::mem::take(doc);
             session.printer = printer.clone();
-            let answer = session.call(tool, args);
+            let answer = session.call(tool, args).and_then(|answer| match session.doc.parts.iter().find(|p| before.part(p.id).is_none()) {
+                _ if *tool == crate::remake::TOOL => Ok(crate::remake::said(answer)),
+                Some(new) if !sums.is_empty() => session.call(crate::remake::TOOL, &json!({"id": new.id, "formulas": sums})).map(|_| answer),
+                _ => Ok(answer),
+            });
             *doc = session.doc;
             answer.map_err(|e| e.to_string())
         }
@@ -225,7 +246,7 @@ pub fn open_with(app: &mut App, key: &'static str, given: &Value) {
     };
     app.library.open = false;
     let pick = if let (Body::Fields(spec, _), false) = (&body, placed) { crate::components::first_click(app, spec) } else { None };
-    app.form = Some(Form { key, body, at, placed, found: None, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false, sized: None, over: None, hold: None });
+    app.form = Some(Form { key, body, at, placed, found: None, pick, more: false, running: None, done: None, hot: "", fresh: true, focus: true, seated: None, framed: false, sized: None, over: None, hold: None, sums: Sums::new(), remake: None });
     app.settings.show_right_panel = true;
     if app.settings.dock.slot(Module::Form).collapsed {
         app.settings.dock.toggle_fold(Module::Form);
@@ -420,6 +441,9 @@ impl Form {
 
     /// Whether it makes new parts that need a place.
     pub fn has_place(&self) -> bool {
+        if self.remake.is_some() {
+            return false;
+        }
         match &self.body {
             // A follower goes to its cam, a bar follows its points.
             // Wheels go to their shafts.
@@ -432,6 +456,9 @@ impl Form {
     }
 
     fn does(&self) -> Does {
+        if self.remake.is_some() {
+            return Does::Changes;
+        }
         match &self.body {
             Body::Fields(s, _) => s.does,
             Body::Board(d) if d.what == crate::library::What::Fit => Does::Changes,
@@ -443,6 +470,9 @@ impl Form {
 
     /// What is missing or cannot work: the field and what to do.
     pub fn wrong(&self, app: &App) -> Option<(&'static str, String)> {
+        if let Some(wrong) = self.remake.as_ref().and_then(crate::remake::Remake::wrong) {
+            return Some(wrong);
+        }
         match &self.body {
             Body::Fields(s, v) => wrong(s, &app.doc, v).or_else(|| if s.key == "joint-ball" { ball_outside(app, v) } else { None }),
             Body::Board(d) => match d.picked {
@@ -464,6 +494,7 @@ impl Form {
 
     fn job(&self, app: &App) -> Option<Job> {
         Some(match &self.body {
+            Body::Fields(s, v) if self.remake.is_some() => crate::remake::job(app, self.remake.as_ref()?, s, v, &self.sums)?,
             Body::Fields(s, v) => {
                 let mut args = Values::new();
                 for f in s.fields.iter().filter(|f| s.shows(f, v)) {
@@ -485,7 +516,9 @@ impl Form {
                 if self.has_place() {
                     args.insert(WHERE.into(), json!(self.at));
                 }
-                Job::Tool(s.tool, Value::Object(args), app.settings.print.conditions())
+                // One that is hidden now has no say.
+                let sums = self.sums.iter().filter(|(k, _)| args.contains_key(k.as_str())).map(|(k, t)| (k.clone(), t.clone())).collect();
+                Job::Tool(s.tool, Value::Object(args), app.settings.print.conditions(), sums)
             }
             Body::Gear(d) => {
                 let mate = d.pairs().then(|| d.mate());
@@ -523,7 +556,7 @@ impl Form {
         }
         let (lo, hi) = self.shown()?.bounds()?;
         let was = match &self.done.as_ref()?.job {
-            Job::Tool(_, args, _) => serde_json::from_value(args.get(WHERE)?.clone()).ok()?,
+            Job::Tool(_, args, ..) => serde_json::from_value(args.get(WHERE)?.clone()).ok()?,
             Job::Gear { at, .. } | Job::Fastener(_, at) | Job::Board(_, at) => *at,
             Job::Match(_) => return None,
         };
@@ -590,6 +623,12 @@ pub fn tick(app: &mut App) {
     }
     let Some(mut form) = app.form.take() else { return };
     forget_gone(&app.doc, &mut form);
+    if !crate::remake::tick(app, &mut form) {
+        return;
+    }
+    if let Body::Fields(_, v) = &mut form.body {
+        crate::variables::work_out(&app.doc, &mut form.sums, v);
+    }
     seat_ball(app, &mut form);
     follow_printer(app, &mut form);
     crate::forms_chain::keep_prices(app, &mut form.body, form.done.as_ref().and_then(|d| d.result.as_ref().ok()).map(|r| &r.1));
@@ -714,7 +753,7 @@ pub fn apply(app: &mut App) {
         app.form = Some(form);
         return;
     };
-    if let Job::Tool(tool, args, _) = &job {
+    if let Job::Tool(tool, args, ..) = &job {
         app.log(crate::terminal::Level::Detail, "log-command", format!("{tool} {args}"));
     }
     let before = app.doc.clone();
@@ -739,15 +778,20 @@ pub fn apply(app: &mut App) {
     let changed: Vec<Id> = app.doc.parts.iter().filter(|p| before.part(p.id).is_some_and(|old| old != *p)).map(|p| p.id).collect();
     let pick = if new.is_empty() { changed } else { new };
     // Matched gears stay selected in their order.
-    if !pick.is_empty() && !matches!(form.body, Body::Match(_)) {
+    if form.remake.is_some() {
+        app.selection.retain(|id| app.doc.part(*id).is_some());
+    } else if !pick.is_empty() && !matches!(form.body, Body::Match(_)) {
         app.selection = pick;
     }
     if let Some(joint) = app.doc.joints.iter().find(|j| !before.joints.iter().any(|b| b.id == j.id)) {
         app.play_joint = Some(joint.id);
     }
+    for r in app.doc.recipes.iter_mut().filter(|r| !before.recipes.iter().any(|b| b.id == r.id)) {
+        r.form = Some(form.key.to_owned());
+    }
     let name = tr(form.key);
     // What comes together is listed together.
-    if form.key.starts_with("add-") {
+    if form.key.starts_with("add-") && form.remake.is_none() {
         crate::panels::group_from_form(app, &before, form.key);
     }
     match (&form.body, does) {
@@ -764,6 +808,7 @@ pub fn apply(app: &mut App) {
                 app.toast(trf("toast-not-matched", &[&count("skipped")]), ToastKind::Info);
             }
         }
+        _ if form.remake.is_some() => app.toast(trf("remake-done", &[&name.trim_end_matches('…')]), ToastKind::Good),
         (Body::Gear(d), _) if d.pairs() => app.toast(tr("toast-gears-added"), ToastKind::Good),
         _ => app.toast(trf("cmd-done", &[&name.trim_end_matches('…')]), ToastKind::Good),
     }
@@ -892,7 +937,10 @@ fn click_words(form: &Form) -> String {
 
 /// The card's heading.
 pub fn title(app: &App) -> String {
-    app.form.as_ref().map_or_else(|| tr("panel-form"), |f| tr(f.key).trim_end_matches('…').to_owned())
+    app.form.as_ref().map_or_else(|| tr("panel-form"), |f| {
+        let name = tr(f.key).trim_end_matches('…').to_owned();
+        if f.remake.is_some() { trf("remake-title", &[&name]) } else { name }
+    })
 }
 
 /// The section of the manual about a form.
@@ -950,7 +998,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     }
     let Some(mut form) = app.form.take() else { return };
     let skin = app.skin.clone();
-    let from_library = crate::library::group_of(form.key).is_some();
+    let from_library = form.remake.is_none() && crate::library::group_of(form.key).is_some();
     let key = form.key;
     let (mut back, mut look) = (false, None);
     let mut opening = |ui: &mut Ui| {
@@ -989,6 +1037,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         if low {
             opening(ui);
         }
+        if let Some(r) = &mut form.remake {
+            r.show(ui, &skin);
+        }
         // A form asked for by key is filled in by key: start at its first field.
         if ui.is_visible() && std::mem::take(&mut form.focus) && crate::access::by_key(ui.ctx()) {
             crate::access::first(ui);
@@ -996,13 +1047,15 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         match &mut form.body {
             Body::Fields(spec, v) => {
                 crate::forms_pictures::show(ui, &skin, spec.key, v, hot);
+                let (remake, sums) = (form.remake.as_ref(), &mut form.sums);
+                let left_out = |f: &Field| f.ctl == Ctl::Fixed || remake.is_some_and(|r| r.leaves_out(spec, f));
                 let mut rows = |ui: &mut Ui, v: &mut Values, more: bool| {
-                    for f in spec.fields.iter().filter(|f| f.more == more && f.ctl != Ctl::Fixed) {
+                    for f in spec.fields.iter().filter(|f| f.more == more && !left_out(f)) {
                         if !spec.shows(f, v) {
                             continue;
                         }
                         let say = problem.as_ref().filter(|p| p.0 == f.name).map(|p| p.1.as_str());
-                        if field(app, ui, f, spec.key, v, &mut pick, say) {
+                        if field(app, ui, f, spec.key, (v, sums), &mut pick, say) {
                             now_hot = f.name;
                         }
                     }
@@ -1012,8 +1065,8 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 if spec.fields.iter().any(|f| f.more && problem.as_ref().is_some_and(|p| p.0 == f.name)) {
                     more = true;
                 }
-                if spec.fields.iter().any(|f| f.more && f.ctl != Ctl::Fixed && spec.shows(f, v)) {
-                    let inside: Vec<&str> = spec.fields.iter().filter(|f| f.more && f.ctl != Ctl::Fixed && spec.shows(f, v)).map(|f| f.label).collect();
+                if spec.fields.iter().any(|f| f.more && !left_out(f) && spec.shows(f, v)) {
+                    let inside: Vec<&str> = spec.fields.iter().filter(|f| f.more && !left_out(f) && spec.shows(f, v)).map(|f| f.label).collect();
                     if crate::ui::fold_line(ui, more, &tr("form-more"), &crate::ui::names(&inside)) {
                         more = !more;
                     }
@@ -1074,6 +1127,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     }
 
     let label = match &mut form.body {
+        _ if form.remake.is_some() => "do-remake",
         Body::Fields(s, _) => s.button,
         Body::Gear(d) if d.pairs() => "gear-add-pair",
         Body::Gear(_) => "gear-add",
@@ -1163,7 +1217,7 @@ pub fn close_button(app: &mut App, ui: &mut Ui) {
 
 /// The section of the manual about the open form.
 pub fn help_section(app: &App) -> &'static str {
-    app.form.as_ref().map_or("forms", |f| help(f.key))
+    app.form.as_ref().map_or("forms", |f| if f.remake.is_some() { "changing-what-a-form-made" } else { help(f.key) })
 }
 
 fn close_to_library(app: &mut App) {
@@ -1236,8 +1290,11 @@ fn joint_name(doc: &Document, id: Id) -> String {
     doc.joints.iter().find(|j| j.id == id).map_or_else(String::new, |j| format!("{} · {}", part_name(doc, j.part), j.name))
 }
 
+/// The unit of what is counted: none.
+const COUNT: &str = "";
+
 /// One field: its name, its control, and what is wrong with it under it.
-fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mut Option<&'static str>, wrong: Option<&str>) -> bool {
+fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, &mut Sums), pick: &mut Option<&'static str>, wrong: Option<&str>) -> bool {
     let skin = &app.skin;
     let salt = (key, f.name);
     let hint_key = format!("{}-hint", f.label);
@@ -1255,6 +1312,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 value = if own { if let Some(n) = crate::trials::first(f.name, v) { json!((n * 10.0).round() / 10.0) } else if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
             }
             if !own {
+                sums.remove(f.name);
                 v.insert(f.name.into(), value);
                 return;
             }
@@ -1265,7 +1323,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             Ctl::Fixed => {}
             Ctl::Mm(from, to) => {
                 let mut n = number;
-                if ui.add(crate::number::mm(&mut n).speed(0.1).range(from..=to).max_decimals(2).suffix(" mm")).changed() {
+                if crate::variables::in_form(ui, f.name, sums, &mut n, (" mm", 0.1, 2), from..=to) {
                     value = json!(n);
                 }
             }
@@ -1286,15 +1344,16 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                 // Units that are words are said in the user's language.
                 let unit = &if unit.starts_with("unit-") { format!(" {}", tr(unit)) } else { unit.to_owned() };
                 let mut n = number;
-                if ui.add(crate::number::in_unit(&mut n, unit).speed(((to - from) / 500.0).clamp(0.01, 0.5)).range(from..=to).max_decimals(2).suffix(unit)).changed() {
+                if crate::variables::in_form(ui, f.name, sums, &mut n, (unit, ((to - from) / 500.0).clamp(0.01, 0.5), 2), from..=to) {
                     value = json!(n);
                 }
             }
             Ctl::Count(from, to) => {
-                let mut n = number as i64;
-                if ui.add(crate::number::plain(&mut n).speed(0.1).range(from..=to)).changed() {
-                    value = json!(n);
+                let mut n = number;
+                if crate::variables::in_form(ui, f.name, sums, &mut n, (COUNT, 0.1, 0), from as f64..=to as f64) {
+                    value = json!(n.round() as i64);
                 }
+                let n = number as i64;
                 if f.name == "seed" && crate::access::tip(ui.button(icon::DICE_FIVE), tr("form-seed-next")).clicked() {
                     value = json!(n % to + 1);
                 }
@@ -2314,7 +2373,7 @@ pub(crate) mod tests {
                         }
                         let args: Values = spec.fields.iter().filter(|f| spec.shows(f, &v)).filter_map(|f| Some((f.name.to_owned(), v.get(f.name)?.clone()))).collect();
                         let mut doc = doc.clone();
-                        match perform(&Job::Tool(spec.tool, Value::Object(args), Conditions::default()), &mut doc) {
+                        match perform(&Job::Tool(spec.tool, Value::Object(args), Conditions::default(), Sums::new()), &mut doc) {
                             Ok(_) => made += 1,
                             Err(e) => assert!(!explain(Some(spec), &e).0.is_empty(), "{}: {e} with {v:?}", spec.key),
                         }
@@ -2323,6 +2382,118 @@ pub(crate) mod tests {
                 });
             }
         });
+    }
+
+    /// What a form has made is opened in it again: the same form, with the
+    /// same numbers, and another number changes the parts where they are.
+    #[test]
+    fn what_every_form_made_can_be_changed_in_it() {
+        let specs: Vec<&'static Spec> = SPECS.iter().filter(|s| s.does == Does::Adds && !needs_file(s.key)).collect();
+        // Made from other parts, or from a file, or with sizes of its own.
+        const WITHOUT: [&str; 3] = ["add-cam-follower", "add-hull", "add-fit-test"];
+        // Another material or another bought part is all there is to choose.
+        const WITHOUT_NUMBERS: [&str; 11] = ["add-bend-test", "add-join-test", "add-break-test", "add-slide-test", "add-bearing", "add-linear-bearing", "add-servo", "add-gear-motor", "add-stepper", "add-magnet", "add-fit-test"];
+        let problems = std::sync::Mutex::new(Vec::new());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for worker in 0..8 {
+                let (specs, problems, next) = (&specs, &problems, &next);
+                scope.spawn(move || {
+                    while let Some(spec) = specs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        let say = |what: String| problems.lock().unwrap().push(format!("{}: {what}", spec.key));
+                        let (mut app, _) = crate::command::tests::app(&format!("again-{worker}"));
+                        app.doc = Document::default();
+                        open(&mut app, spec.key);
+                        settle(&mut app);
+                        if app.form.as_ref().unwrap().wrong(&app).is_some() {
+                            assert!(WITHOUT.contains(&spec.key), "{}", spec.key);
+                            continue;
+                        }
+                        apply(&mut app);
+                        let made: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
+                        // As it comes back from a file it is what it was.
+                        app.doc = Document::from_json(&serde_json::to_string(&app.doc).unwrap()).unwrap();
+                        if app.doc.recipes.iter().any(|r| !app.doc.changed_since(r).is_empty()) {
+                            say("from a file it seems changed by hand".into());
+                        }
+                        // All of it stands somewhere else now.
+                        let by = DVec3::new(7.0, -3.0, 11.0);
+                        for p in &mut app.doc.parts {
+                            p.transform.pos = (DVec3::from_array(p.transform.pos) + by).to_array();
+                        }
+                        for j in &mut app.doc.joints {
+                            j.origin = (DVec3::from_array(j.origin) + by).to_array();
+                        }
+                        app.selection = made.clone();
+                        crate::remake::open(&mut app);
+                        let Some(form) = app.form.as_ref().filter(|f| f.remake.is_some()) else {
+                            if !WITHOUT.contains(&spec.key) {
+                                say("cannot be opened again".into());
+                            }
+                            continue;
+                        };
+                        if form.key != spec.key {
+                            say(format!("opens {}", form.key));
+                        }
+                        settle(&mut app);
+                        let form = app.form.as_ref().unwrap();
+                        if let Some(why) = form.wrong(&app).map(|w| w.1).or(form.failed().cloned()) {
+                            say(format!("as it was it is refused: {why}"));
+                            continue;
+                        }
+                        let told = form.job(&app).unwrap();
+                        if told.asked().is_none_or(|a| a != &json!({})) {
+                            say(format!("without a change it tells {:?}", told.asked()));
+                        }
+                        let (before, after) = (&app.doc, &form.current(&app).unwrap().result.as_ref().unwrap().0);
+                        let near = |a: [f64; 3], b: [f64; 3]| DVec3::from_array(a).distance(DVec3::from_array(b)) < 1e-6;
+                        if before.parts.len() != after.parts.len() || before.parts.iter().zip(&after.parts).any(|(a, b)| a.id != b.id || a.name != b.name || a.color != b.color || a.parent != b.parent || a.group != b.group || a.material != b.material || !near(a.transform.pos, b.transform.pos) || !near(a.transform.rot_deg, b.transform.rot_deg)) {
+                            say("made again with the same numbers it is not the same".into());
+                        }
+                        if before.joints != after.joints || before.links != after.links {
+                            say("made again with the same numbers its joints are not the same".into());
+                        }
+                        let Body::Fields(_, v) = &form.body else { panic!() };
+                        let v = v.clone();
+                        let mut changed = false;
+                        let shown: Vec<&Field> = spec.fields.iter().filter(|f| spec.shows(f, &v) && !form.remake.as_ref().unwrap().leaves_out(spec, f)).collect();
+                        for f in shown {
+                            let Some(now) = v.get(f.name).and_then(Value::as_f64) else { continue };
+                            let other = match f.ctl {
+                                Ctl::Mm(..) | Ctl::Num(..) => json!(now * 1.1),
+                                Ctl::Count(..) => json!(now as i64 + 1),
+                                _ => continue,
+                            };
+                            set(&mut app, f.name, &other.to_string());
+                            settle(&mut app);
+                            let form = app.form.as_ref().unwrap();
+                            if form.wrong(&app).is_none() && form.failed().is_none() {
+                                changed = true;
+                                break;
+                            }
+                            set(&mut app, f.name, &v[f.name].to_string());
+                        }
+                        if !changed {
+                            if WITHOUT_NUMBERS.contains(&spec.key) {
+                                continue;
+                            }
+                            say("no number could be changed".into());
+                            continue;
+                        }
+                        let was = app.doc.clone();
+                        apply(&mut app);
+                        if app.doc.parts.len() == was.parts.len() && app.doc.parts.iter().zip(&was.parts).all(|(a, b)| a.shape == b.shape) {
+                            say("nothing came of another number".into());
+                        }
+                        if !made.iter().any(|id| app.doc.part(*id).is_some()) || app.doc.recipes.len() != 1 {
+                            say("the parts are others".into());
+                        }
+                    }
+                });
+            }
+        });
+        let problems = problems.into_inner().unwrap();
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
     #[test]

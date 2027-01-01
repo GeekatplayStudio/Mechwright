@@ -189,6 +189,50 @@ impl Book {
     }
 }
 
+/// The formulas that numbers of a form follow, by the name of the number.
+pub type Sums = std::collections::BTreeMap<String, String>;
+
+/// A number in a form. A name typed into it is kept, so that the number
+/// follows it. True when the number is another one now.
+pub fn in_form(ui: &mut Ui, name: &str, sums: &mut Sums, value: &mut f64, (unit, speed, decimals): (&str, f64, usize), range: std::ops::RangeInclusive<f64>) -> bool {
+    // Any field will do: the book has only this one.
+    let mut book = Book::of_one(Field::Wall, sums.get(name).map(String::as_str));
+    let changed = ui.push_id(name, |ui| {
+        book.show(ui, Field::Wall, |ui, formula, editing| {
+            let mut drag = number::in_unit(value, if decimals == 0 { "#" } else { unit }).speed(if formula.is_some() { 0.0 } else { speed }).range(range).max_decimals(decimals).suffix(unit);
+            if let Some(text) = formula {
+                let text = text.to_owned();
+                drag = drag.prefix("= ").custom_formatter(move |v, _| if editing { text.clone() } else { crate::panels::trimmed(v, decimals) });
+            }
+            ui.add(drag)
+        }).0.changed()
+    }).inner;
+    match book.taken() {
+        Some(Some(text)) => drop(sums.insert(name.to_owned(), text)),
+        Some(None) => drop(sums.remove(name)),
+        None => {}
+    }
+    changed
+}
+
+/// The numbers of a form that follow variables, as those are now.
+pub fn work_out(doc: &Document, sums: &mut Sums, v: &mut crate::forms_table::Values) {
+    if sums.is_empty() {
+        return;
+    }
+    let values = doc.values();
+    sums.retain(|name, text| match values.value(text, true).or_else(|_| values.value(text, false)) {
+        Ok(n) => {
+            if v.get(name).and_then(serde_json::Value::as_f64) != Some(n) {
+                v.insert(name.clone(), if n.fract() == 0.0 { serde_json::json!(n as i64) } else { serde_json::json!(n) });
+            }
+            true
+        }
+        // The variable is gone: the number stays.
+        Err(_) => false,
+    });
+}
+
 /// Once a frame: every number field knows the variables, and a name that was
 /// typed and is none is told.
 pub fn tick(app: &mut App) {
@@ -237,6 +281,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     let skin = app.skin.clone();
     let (values, followers) = (app.doc.values(), app.doc.followers());
+    let made = crate::remake::followers(&app.doc);
     let list = app.doc.variables.clone();
     let names: Vec<(Id, String)> = app.doc.parts.iter().map(|p| (p.id, p.name.clone())).collect();
     let mut state = std::mem::take(&mut app.variables);
@@ -311,10 +356,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                     });
                     cell(ui, 3, &mut |ui| {
-                        let mine: Vec<&Use> = followers.iter().filter(|u| uses(&u.text, &v.name)).collect();
-                        let mut told: Vec<String> = mine.iter().take(12).map(|u| {
-                            let part = names.iter().find(|n| n.0 == u.part).map_or("", |n| n.1.as_str());
-                            format!("{part}: {} = {}", called(u.field), u.text)
+                        let own = followers.iter().filter(|u| uses(&u.text, &v.name)).map(|u| (u.part, called(u.field), u.text.as_str()));
+                        let mine: Vec<(Id, String, &str)> = own.chain(made.iter().filter(|m| uses(&m.2, &v.name)).map(|m| (m.0, m.1.clone(), m.2.as_str()))).collect();
+                        let mut told: Vec<String> = mine.iter().take(12).map(|(id, field, text)| {
+                            let part = names.iter().find(|n| n.0 == *id).map_or("", |n| n.1.as_str());
+                            format!("{part}: {field} = {text}")
                         }).collect();
                         if mine.len() > 12 {
                             told.push("…".into());
@@ -323,7 +369,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         if told.is_empty() {
                             ui.label(RichText::new(tr("var-unused")).color(skin.muted).small());
                         } else if ui.add_enabled(!mine.is_empty(), egui::Button::new(trf("var-uses", &[&told.len().max(mine.len())])).truncate()).on_hover_text(format!("{}\n{}", told.join("\n"), tr("var-select"))).on_disabled_hover_text(told.join("\n")).clicked() {
-                            ask = Some(Ask::Select(mine.iter().map(|u| u.part).collect()));
+                            ask = Some(Ask::Select(mine.iter().map(|m| m.0).collect()));
                         }
                     });
                     let button = ui.add(egui::Button::new(icon::TRASH).frame(false));
@@ -369,7 +415,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.selection.dedup();
             None
         }
-        Some(Ask::Value(name, text)) => Some(app.doc.set_variable(&name, &text, &app.fonts).map(drop)),
+        Some(Ask::Value(name, text)) => {
+            let before = app.doc.clone();
+            let done = app.doc.set_variable(&name, &text, &app.fonts).map(drop);
+            crate::remake::tell_left(app, &before);
+            Some(done)
+        }
         Some(Ask::Name(name, to)) => Some(app.doc.rename_variable(&name, &to)),
         Some(Ask::Delete(name)) => Some(app.doc.remove_variable(&name).map(drop)),
         Some(Ask::Add) => Some(match app.doc.variable(&state.new_name) {

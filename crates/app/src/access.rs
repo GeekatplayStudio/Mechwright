@@ -1701,6 +1701,74 @@ pub mod tests {
         assert_eq!((bench.app.doc.followers().len(), bench.app.doc.part(ids[0]).unwrap().transform.pos[0]), (1, 4.0));
     }
 
+    /// What a form made is opened in it again, and a name typed in a form is
+    /// followed.
+    #[test]
+    fn what_a_form_made_is_changed_in_the_form() {
+        let mut bench = Bench::new("remade");
+        bench.app.run_command("set_variable", json!({"name": "base", "value": "40"})).unwrap();
+        let wait = |bench: &mut Bench| {
+            for _ in 0..400 {
+                let nodes = bench.settle();
+                if bench.app.form.as_ref().is_none_or(|f| f.answer(&bench.app).is_some() || f.failed().is_some() || f.wrong(&bench.app).is_some()) {
+                    return nodes;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("no answer");
+        };
+        let typed = |bench: &mut Bench, name: &str, text: &str| {
+            let nodes = wait(bench);
+            click(bench, number_named(&nodes, name));
+            bench.press(egui::Modifiers::COMMAND, Key::A);
+            bench.frame(vec![Event::Text(text.into())]);
+            bench.press(NONE, Key::Enter);
+            wait(bench);
+        };
+        let wide = |bench: &Bench| bench.app.scene.bounds(&bench.app.doc, Some(&[bench.app.doc.parts[0].id])).map(|(lo, hi)| (hi.x - lo.x).round()).unwrap();
+        crate::forms::open(&mut bench.app, "add-tray");
+        typed(&mut bench, "Width", "base*2");
+        crate::forms::apply(&mut bench.app);
+        bench.settle();
+        assert_eq!((wide(&bench), bench.app.doc.recipes[0].formulas.len()), (80.0, 1));
+        bench.app.run_command("set_variable", json!({"name": "base", "value": "50"})).unwrap();
+        bench.settle();
+        assert_eq!((wide(&bench), crate::remake::followers(&bench.app.doc)), (100.0, vec![(bench.app.doc.parts[0].id, "Width".to_owned(), "base*2".to_owned())]));
+        // Back into the form by the button, and another number.
+        let id = bench.app.doc.parts[0].id;
+        bench.app.selection = vec![id];
+        let nodes = bench.settle();
+        let b = nodes.iter().find(|n| n.1.label().is_some_and(|l| l.contains(&tr("modify-made")))).expect("the button").1.bounds().unwrap();
+        click(&mut bench, egui::pos2((b.x0 + b.x1) as f32 / 2.0, (b.y0 + b.y1) as f32 / 2.0));
+        wait(&mut bench);
+        assert_eq!(crate::forms::title(&bench.app), "Change: Tray with compartments");
+        let steps = bench.app.undo_steps();
+        typed(&mut bench, "Width", "70");
+        crate::forms::apply(&mut bench.app);
+        bench.settle();
+        assert_eq!((wide(&bench), bench.app.doc.recipes[0].formulas.len(), bench.app.undo_steps(), bench.app.doc.parts[0].id), (70.0, 0, steps + 1, id));
+        bench.app.undo();
+        bench.settle();
+        assert_eq!((wide(&bench), bench.app.doc.recipes[0].formulas.len()), (100.0, 1));
+        // Changed by hand it asks first, and a variable leaves it alone.
+        bench.app.run_command("chamfer_edges", json!({"id": id, "distance": 0.5, "edges": [0]})).unwrap();
+        bench.settle();
+        bench.app.selection = vec![id];
+        crate::remake::open(&mut bench.app);
+        wait(&mut bench);
+        assert!(bench.app.form.as_ref().unwrap().wrong(&bench.app).is_some());
+        crate::forms::close(&mut bench.app);
+        let before = bench.app.doc.clone();
+        bench.app.doc.set_variable("base", "60", &bench.app.fonts).unwrap();
+        crate::remake::tell_left(&mut bench.app, &before);
+        assert_eq!(wide(&bench), 100.0);
+        assert!(crate::terminal::whole(&bench.app).contains("changed by hand"));
+        // What was not made by a form has no such button.
+        bench.boxes(1);
+        bench.app.selection = vec![bench.app.doc.parts.last().unwrap().id];
+        assert!(crate::command::why_not(&bench.app, "modify-made").is_some());
+    }
+
     /// A name typed for the teeth of a gear fits the gear it runs with again.
     #[test]
     fn gears_and_scale_and_bend_follow_a_name() {

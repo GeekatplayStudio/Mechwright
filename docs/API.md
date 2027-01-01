@@ -166,6 +166,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`change_piece`](#change_piece) | yes | Change one piece of a combined part without taking it apart: another size, another place, left out or back in |
 | [`copy_piece`](#copy_piece) | yes | Copy one piece of a combined part: a second hole like the first, say |
 | [`take_out_piece`](#take_out_piece) | yes | Make one piece of a combined part a part of its own again, where it is |
+| [`change_made`](#change_made) | yes | Change the numbers of parts that one call made, such as a container, a case, a pulley, a spring or a whole drive, and make them again in their place |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2418,6 +2419,17 @@ Make one piece of a combined part a part of its own again, where it is. The othe
 |---|---|---|---|
 | `id` | integer | yes | Id of the combined part. |
 | `piece` | [integer, …] | yes | The path of the piece from `list_pieces`, such as [1], or [0, 2] for the third piece of the first. |
+
+## `change_made`
+
+Change the numbers of parts that one call made, such as a container, a case, a pulley, a spring or a whole drive, and make them again in their place. They keep their ids, names, colours, joints and links; parts that are needed as well are added, those no longer needed are removed. `get_part` shows under `made_by` the tool and its arguments. Pockets and openings that were cut with a tool of their own are cut again. Refused when a part was changed by hand since, unless `anyway`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `anyway` | boolean |  | Also when a part was changed by hand since it was made: that is lost. Default false. With this and nothing else, the parts become again what they were made as. |
+| `args` | object |  | The arguments that change, by the names of the tool that made the parts, such as {"width": 80, "columns": 3}. null leaves one to the tool. Not `position` and `color`: those are changed on the parts. |
+| `formulas` | object |  | Numbers that follow variables from now on, such as {"width": "box*2"}: when a variable changes, the parts are made again. An empty text lets go of one. |
+| `id` | integer | yes | One of the parts. |
 
 ## `add_traced_tray`
 

@@ -1017,6 +1017,7 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             }
         });
     }
+    crate::remake::button(app, ui);
     if let [id] = ids[..] {
         own_fields(app, ui, &mut book, id);
         crate::pieces::section(app, ui, id);

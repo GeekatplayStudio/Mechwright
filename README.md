@@ -83,6 +83,8 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - An illustrated manual built into the program, with question marks that open it at the right section.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. Lines can be bent into arcs, and holes keep their distance to the edges. Sums and inches work in every number field: `40/2`, `1in`.
 - Variables: give a wall thickness or a shaft diameter a name, let sizes in any number of parts follow it, also as sums such as `wall*2`, and change them all in one place.
+- Change what a form made, later and in the same form: a box gets another compartment, a hinge more room. The parts stay where they are and keep their names, colours and joints, and the numbers can follow variables.
+- Linked copies: parts that share one shape, so that a change of one is a change of all.
 - Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.

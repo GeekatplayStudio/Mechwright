@@ -34,6 +34,7 @@ mod plugins;
 mod plugs;
 mod print;
 mod proven;
+mod remake;
 mod library;
 mod library_pictures;
 mod licence;

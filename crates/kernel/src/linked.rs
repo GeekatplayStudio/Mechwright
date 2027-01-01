@@ -110,6 +110,7 @@ impl Document {
     pub fn let_go(&mut self, ids: &[Id]) -> usize {
         let mut n = 0;
         for id in ids {
+            self.recipe_for(*id);
             let Some(set) = self.part_mut(*id).and_then(|p| p.alike.take()) else { continue };
             n += 1;
             let rest: Vec<Id> = self.parts.iter().filter(|p| p.alike == Some(set)).map(|p| p.id).collect();

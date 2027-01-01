@@ -71,13 +71,16 @@ impl Session {
     fn list_variables(&self) -> Value {
         let values = self.doc.values();
         let all = self.doc.followers();
+        let made = self.doc.recipe_followers();
         let list: Vec<Value> = self.doc.variables.iter().map(|v| {
             let uses = |text: &str| crate::formula::names(text).iter().any(|n| crate::formula::same(n, &v.name));
             let mut out = json!({
                 "name": v.name,
                 "typed": v.text,
                 "value": values.get(&v.name).map(round),
-                "followed_by": all.iter().filter(|u| uses(&u.text)).map(|u| used(&self.doc, u)).collect::<Vec<_>>(),
+                "followed_by": all.iter().filter(|u| uses(&u.text)).map(|u| used(&self.doc, u)).chain(made.iter().filter(|(_, f)| uses(&f.text)).map(|(id, f)| {
+                    json!({"part": id, "name": self.doc.part(*id).map(|p| p.name.as_str()), "made_with": f.field, "formula": f.text})
+                })).collect::<Vec<_>>(),
             });
             let others: Vec<&str> = self.doc.variables.iter().filter(|o| uses(&o.text)).map(|o| o.name.as_str()).collect();
             if !others.is_empty() {

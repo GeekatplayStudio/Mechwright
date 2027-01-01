@@ -53,6 +53,7 @@ pub mod plugs;
 pub mod printcheck;
 pub mod printed;
 pub mod profile;
+pub mod recipe;
 pub mod reducers;
 pub mod run;
 pub mod scene;

@@ -113,6 +113,7 @@ pictures![
     "properties.png",
     "proven.png",
     "reducers.png",
+    "remake.png",
     "ring.png",
     "run-spring.png",
     "run.png",

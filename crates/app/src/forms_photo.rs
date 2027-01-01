@@ -49,7 +49,7 @@ pub fn dropped(app: &mut App, path: &Path) {
 
 /// Keep what was found, to draw it on the photo.
 pub fn keep(v: &mut Values, job: &Job, answer: Option<&Value>) {
-    let Job::Tool(_, asked, _) = job else { return };
+    let Some(asked) = job.asked() else { return };
     if asked.get("photo") != v.get("photo") {
         return;
     }

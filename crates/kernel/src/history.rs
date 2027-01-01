@@ -114,7 +114,7 @@ pub fn without(before: &Document, after: &Document, now: &Document, fonts: &dyn 
     let mut out: Document = serde_json::from_value(merged).map_err(|_| Why::Unbuilt)?;
     // A size cannot follow what is no longer there, nor a variable another.
     let values = out.values();
-    if out.variables.iter().any(|v| values.get(&v.name).is_none()) || out.followers().iter().any(|u| values.value(&u.text, u.field.is_length()).is_err()) {
+    if out.variables.iter().any(|v| values.get(&v.name).is_none()) || out.followers().iter().any(|u| values.value(&u.text, u.field.is_length()).is_err()) || out.recipe_followers().iter().any(|(_, f)| values.value(&f.text, true).or(values.value(&f.text, false)).is_err()) {
         return Err(Why::Needed);
     }
     out.settle();
@@ -124,6 +124,7 @@ pub fn without(before: &Document, after: &Document, now: &Document, fonts: &dyn 
     let whole = out.parts.iter().all(|p| p.parent.is_none_or(there) && p.group.is_none_or(|g| out.groups.iter().any(|x| x.id == g)) && p.belt.iter().all(|b| b.wheels.iter().all(|w| there(w.part))))
         && out.joints.iter().all(|j| there(j.part))
         && out.links.iter().all(|l| joint(l.driver) && joint(l.driven));
+    out.tidy_recipes();
     let mut tidy = out.clone();
     tidy.tidy_springs();
     if !whole || tidy.springs != out.springs {

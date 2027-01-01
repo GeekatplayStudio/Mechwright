@@ -367,6 +367,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Item | What it does |
 |---|---|
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
+| Change how it was made | Opens the form the part was made with, with its numbers. See [Changing what a form made](#changing-what-a-form-made). |
 | Edit outline | Corners, lines, sizes and rules of a part you have drawn. See [Outlines with rules](#outlines-with-rules). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
 | Group, Ungroup | Lists the selected parts under one name in the Parts panel, or takes them out again. See [Groups](#groups). |
@@ -640,6 +641,7 @@ A field that follows something shows `=` before its number, in the accent colour
 | X, Y and Z, and the rotation | Position |
 | Every number of Scale and bend | Scale and bend |
 | The length, angle or distance that is set for lines and corners, holes, rounded corners | [Edit outline…](#outlines-with-rules) |
+| The numbers of a form, for all parts it made | [Change how it was made…](#changing-what-a-form-made) |
 | The same for one piece of a [combined part](#changing-a-piece-of-a-combined-part) | Made of … pieces |
 
 In the window:
@@ -662,7 +664,7 @@ A name starts with a letter and has letters, digits and `_`; letters of any lang
 - **Scale and bend** counts as its fields show it: in percent and in degrees. A name worth 120 makes a part 120 % as wide.
 - **In an outline** the rule list shows what a number follows, such as `= wide*2`. When several numbers of one outline change, they change together.
 
-In the fields of a form, such as those of a new gear, a name stands for the value it has now: the number is taken, and does not change later.
+In the fields of a form a name works too, and what the form makes [follows it](#changing-what-a-form-made). Forms that change or copy parts you already have take the value the name has now, and do not change later.
 
 ### Outlines with rules
 
@@ -1327,6 +1329,27 @@ What a form is about to make can be handled in the views before it is added.
 | Type **Size, times** in the form | The same, as a number. 1 is the size it had at first. |
 
 The size stands at the pointer. It is the numbers in the form that change, so you see what you get: a gear gets a larger module and keeps its number of teeth and its shaft hole, a screw goes to a size that is sold. Walls, gaps, and holes for shafts stay as they are. Things with one size, such as a board or a Gridfinity bin that is counted in units, can only be moved.
+
+### Changing what a form made
+
+![The form of a box with a sliding lid, opened again for a box in the project; its new height is shown in the view](images/manual/remake.png)
+
+What a form has made can be changed in the same form later: a box gets a third compartment, a bracket another screw, a hinge more room.
+
+1. Select one of the parts and press **Change how it was made…** in Properties → Size, or choose it in the Modify menu.
+2. The form opens with the numbers the parts were made with. Change what you like. The views show the parts as they will be.
+3. Press **Change**. All parts that were made together are made again, as one step of Undo.
+
+The parts stay where you have put them, each for itself. They keep their names, colours, materials, joints and groups. Openings for connectors, pockets and seats that were cut into them afterwards are cut again at the same place. When the new numbers need fewer parts, those left over are taken out; when they need more, those are added.
+
+| The form says | What it means |
+|---|---|
+| Nobody gave these, so the usual ones are shown | A script made the parts and left these numbers out |
+| Changed by hand since it was made | You have given this part another shape, in Edit mode for example. Made again, it loses that. Tick **Make it again anyway** if that is fine. |
+
+**With variables.** Type a name or a sum into a field of the form, and the parts follow it from then on: change `width` in the window [Variables](#variables), and the box and its lid are made again. A part that was changed by hand does not go along. A message says so.
+
+**What cannot be changed this way.** The button is missing for parts that were drawn, imported or pasted, for parts that were made from other parts in the project (a belt on your shafts, the follower of your cam, a component let into a wall), and for parts in projects from before this button existed. Parts that you have joined with others or cut something out of keep the button: what the form made is changed inside the combined part.
 
 ### Forms that answer a question
 

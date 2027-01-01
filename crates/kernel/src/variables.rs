@@ -421,6 +421,7 @@ impl Document {
                 ids.push(part.id);
             }
         }
+        ids.extend(self.remake_followers(fonts)?);
         Ok(ids)
     }
 
@@ -450,6 +451,9 @@ impl Document {
                 texts(p, &path, &mut |text| *text = formula::replace(text, name, by));
             }
         }
+        for f in self.recipes.iter_mut().flat_map(|r| &mut r.formulas) {
+            f.text = formula::replace(&f.text, name, by);
+        }
     }
 
     /// Take a variable away. What used it keeps the value it has now.
@@ -474,6 +478,11 @@ impl Document {
                     count += before - s.follows.len();
                 }
             }
+        }
+        for r in &mut self.recipes {
+            let before = r.formulas.len();
+            r.formulas.retain(|f| formula::has_names(&f.text));
+            count += before - r.formulas.len();
         }
         Ok(count)
     }

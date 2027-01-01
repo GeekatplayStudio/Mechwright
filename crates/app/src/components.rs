@@ -49,6 +49,11 @@ pub fn form_of(c: &Component) -> &'static str {
 }
 
 /// A list of components to choose from, searched by typing when it is long.
+/// Whether a component is of one of these kinds.
+pub fn is_one_of(id: &str, kinds: &[&str]) -> bool {
+    kernel::library().iter().any(|c| c.id == id && kinds.contains(&c.kind()))
+}
+
 pub fn chooser(ui: &mut Ui, skin: &crate::skin::Skin, salt: (&str, &str), kinds: &[&str], value: &mut Value) {
     let now = value.as_str().unwrap_or("").to_owned();
     let all: Vec<&Component> = kernel::library().iter().filter(|c| kinds.contains(&c.kind())).collect();

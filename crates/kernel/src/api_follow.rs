@@ -49,6 +49,7 @@ impl Session {
         if matches!(tool, "new_project" | "open_project" | "batch" | "run_script") || self.doc == *before {
             return;
         }
+        self.doc.keep_recipe(before, tool, args, &self.printer);
         self.settle(out);
         // A part that gets a shape and a place in one call is moved alone;
         // its linked copies take only the shape.

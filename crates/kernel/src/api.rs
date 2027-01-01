@@ -57,6 +57,9 @@ mod shaped;
 mod named;
 #[path = "api_pieces.rs"]
 mod made_of;
+#[path = "api_recipe.rs"]
+mod again;
+pub(crate) use again::make_fresh;
 #[path = "api_clamps.rs"]
 mod clamped;
 pub use clamped::pipe_clamp;
@@ -574,6 +577,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(plugged::tools());
     all.extend(drawn::tools());
     all.extend(made_of::tools());
+    all.extend(again::tools());
     all.extend(traced::tools());
     all.extend(formed::tools());
     all.extend(drive::tools());
@@ -1124,6 +1128,9 @@ impl Session {
             }
         }
         if full {
+            if let Some(r) = self.doc.recipe_of(part.id) {
+                v["made_by"] = self.told_recipe(r);
+            }
             v["shape"] = serde_json::to_value(&part.shape).unwrap_or(Value::Null);
             v["fill"] = serde_json::to_value(part.fill).unwrap_or(Value::Null);
             if !part.formulas.is_empty() {
@@ -2390,6 +2397,7 @@ impl Session {
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))
+                    .or_else(|| self.dispatch_recipe(other, args))
                     .or_else(|| self.dispatch_lines(other, args))
                     .or_else(|| self.dispatch_traced(other, args))
                     .or_else(|| self.dispatch_form(other, args))
