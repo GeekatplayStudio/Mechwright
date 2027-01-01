@@ -42,6 +42,8 @@ pub use pieces::split;
 mod hoses;
 #[path = "api_trace.rs"]
 mod traced;
+#[path = "api_cables.rs"]
+mod cable_tools;
 #[path = "api_plugs.rs"]
 mod plugged;
 #[path = "api_cams.rs"]
@@ -575,6 +577,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(following::tools());
     all.extend(curved::tools());
     all.extend(plugged::tools());
+    all.extend(cable_tools::tools());
     all.extend(drawn::tools());
     all.extend(made_of::tools());
     all.extend(again::tools());
@@ -2395,6 +2398,7 @@ impl Session {
                     .or_else(|| self.dispatch_follow(other, args))
                     .or_else(|| self.dispatch_cams(other, args))
                     .or_else(|| self.dispatch_plugs(other, args))
+                    .or_else(|| self.dispatch_cables(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))

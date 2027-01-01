@@ -67,6 +67,9 @@ Motor gear ⇒ Шестерня мотора
 Output gear ⇒ Выходная шестерня
 Output plate ⇒ Выходной диск
 Oval plug ⇒ Овальный кулак
+Cable ⇒ Кабель
+Hole for a cable ⇒ Отверстие для кабеля
+Room for plugs ⇒ Место для штекеров
 Pawl ⇒ Собачка
 Planet gear ⇒ Сателлит
 Planet pin ⇒ Ось сателлита

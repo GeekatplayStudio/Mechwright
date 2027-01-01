@@ -105,6 +105,16 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, tr(if back { "answer-follower-back" } else { "answer-follower-steep" }));
             }
         }
+        "lay_cable" => {
+            a.say(trf("cable-buy", &[&format!("{:.0}", n(v, "buy_mm")), &short(num(asked, "diameter"))]));
+            a.rows = vec![vec![tr("answer-cable-long"), crate::measure!("{} mm", short(n(v, "length_mm")))]];
+            if n(v, "tightest_bend_mm") < 1000.0 {
+                a.rows.push(vec![tr("answer-cable-bend"), crate::measure!("{} mm", short(n(v, "tightest_bend_mm")))]);
+            }
+            if v["warning"].is_string() {
+                a.judge(Tone::Warn, tr("answer-cable-tight"));
+            }
+        }
         "add_geneva" => a.say(trf("answer-geneva", &[&short(360.0 / num(asked, "slots").max(1.0))])),
         "add_belt_drive" | "add_chain_drive" => belt_answer(&mut a, tool == "add_chain_drive", asked, v),
         "add_cycloidal_drive" => {
@@ -518,6 +528,8 @@ pub fn to_buy(row: &Value) -> (String, String) {
             Ok(Kind::Chain(c)) => trf("list-chain", &[&c.name, &count]),
             _ => tr("list-round-belt"),
         };
+    } else if let Some(cable) = gp_kernel::cables::Cable::from_id(&key) {
+        name = trf("list-cable", &[&short(cable.diameter)]);
     } else if let Ok(spring) = serde_json::from_value::<gp_kernel::springs::SpringSpec>(row["spring"].clone()) {
         name = crate::springs::to_buy(&spring);
         if spring.kind.coiled() {

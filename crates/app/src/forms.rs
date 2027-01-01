@@ -302,6 +302,7 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
     }
     crate::running::from_selection(app, spec.key, v);
     crate::trials::from_selection(app, spec.key, v);
+    crate::cables::from_selection(app, spec.key, v);
     let bounds = |name: &str| v.get(name).and_then(Value::as_u64).and_then(|id| app.scene.bounds(&app.doc, Some(&[id])));
     let round = |p: DVec3| p.to_array().map(|c| (c * 100.0).round() / 100.0);
     let set = match spec.key {
@@ -447,7 +448,7 @@ impl Form {
         match &self.body {
             // A follower goes to its cam, a bar follows its points.
             // Wheels go to their shafts.
-            Body::Fields(s, v) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar", "add-gusset"].contains(&s.key) && v.get("shafts").and_then(Value::as_array).is_none_or(Vec::is_empty),
+            Body::Fields(s, v) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar", "add-gusset", crate::cables::KEY].contains(&s.key) && v.get("shafts").and_then(Value::as_array).is_none_or(Vec::is_empty),
             Body::Board(d) => d.what != crate::library::What::Fit,
             Body::Strength => false,
             Body::Match(_) => false,
@@ -839,7 +840,7 @@ pub fn wants_wall(app: &App) -> bool {
 pub fn wants_face(app: &App) -> bool {
     app.form.as_ref().is_some_and(|f| match (&f.body, f.pick) {
         (Body::Strength, _) => true,
-        (Body::Fields(spec, _), Some(name)) => spec.fields.iter().any(|f| f.name == name && f.ctl == Ctl::Chain),
+        (Body::Fields(spec, _), Some(name)) => spec.fields.iter().any(|f| f.name == name && matches!(f.ctl, Ctl::Chain | Ctl::CableEnd)),
         _ => false,
     })
 }
@@ -878,6 +879,7 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
                         }
                     }
                 }
+                (Ctl::CableEnd, _) => drop(v.insert(name.into(), crate::cables::picked(&app.doc, point, part, normal))),
                 (Ctl::Chain, Some(id)) => {
                     // The first click says where from and which way.
                     match crate::forms_chain::clicked(v, name, point, normal, app.doc.part(id).map_or("", |p| p.name.as_str())) {
@@ -953,6 +955,7 @@ fn help(key: &str) -> &'static str {
         "add-join-test" => return "splitting-a-big-part",
         "add-curve-cam" => return "cam-from-a-curve",
         "print-compare" => return "test-prints",
+        crate::cables::KEY => return "cables-between-boards",
         "file-publish" => return "files-for-publishing-or-selling",
         _ => {}
     }
@@ -1281,6 +1284,20 @@ pub(crate) fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static 
 
 const WAYS: [([f64; 3], &str); 6] = [([1.0, 0.0, 0.0], "way-right"), ([-1.0, 0.0, 0.0], "way-left"), ([0.0, 1.0, 0.0], "way-back"), ([0.0, -1.0, 0.0], "way-front"), ([0.0, 0.0, 1.0], "way-up"), ([0.0, 0.0, -1.0], "way-down")];
 
+/// The list of the six directions. Gives the one that was chosen.
+pub(crate) fn way_list(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, now: [f64; 3]) -> (egui::Response, Option<[f64; 3]>) {
+    let shown = WAYS.iter().find(|w| w.0 == now).map_or_else(|| tr("way-other"), |w| tr(w.1));
+    let mut chosen = None;
+    let list = egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+        for (way, name) in WAYS {
+            if ui.selectable_label(way == now, tr(name)).clicked() {
+                chosen = Some(way);
+            }
+        }
+    });
+    (list.response, chosen)
+}
+
 /// The name of a part, for a list that people choose from.
 fn part_name(doc: &Document, id: Id) -> String {
     doc.part(id).map_or_else(String::new, |p| p.name.clone())
@@ -1459,16 +1476,11 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
                     value = json!(room);
                 }
             }
+            Ctl::CableEnd => crate::cables::end(&app.doc, ui, f.name, &tr(f.label), &mut value, |ui| pick_button(ui, skin, f.name, pick, &crate::access::of(&tr(f.label), &tr("cable-pick")), "cable-pick")),
             Ctl::Way => {
-                let now: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
-                let shown = WAYS.iter().find(|w| w.0 == now).map_or_else(|| tr("way-other"), |w| tr(w.1));
-                egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
-                    for (way, name) in WAYS {
-                        if ui.selectable_label(way == now, tr(name)).clicked() {
-                            value = json!(way);
-                        }
-                    }
-                });
+                if let Some(way) = way_list(ui, salt, serde_json::from_value(value.clone()).unwrap_or_default()).1 {
+                    value = json!(way);
+                }
             }
             Ctl::Axis => {
                 for (axis, name) in [([1.0, 0.0, 0.0], "X"), ([0.0, 1.0, 0.0], "Y"), ([0.0, 0.0, 1.0], "Z")] {
@@ -1638,7 +1650,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
     let top = ui.cursor().min;
-    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Drawer | Ctl::Sheet | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    let over = if matches!(f.ctl, Ctl::Point | Ctl::CableEnd | Ctl::Chain | Ctl::Motion | Ctl::Drawer | Ctl::Sheet | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
     // A bar beside the field; the words are at the button.
     if wrong.is_some() {
         let bar = egui::Rect::from_min_max(top - egui::vec2(5.0, 0.0), egui::pos2(top.x - 2.0, ui.min_rect().bottom()));
@@ -2390,7 +2402,7 @@ pub(crate) mod tests {
     fn what_every_form_made_can_be_changed_in_it() {
         let specs: Vec<&'static Spec> = SPECS.iter().filter(|s| s.does == Does::Adds && !needs_file(s.key)).collect();
         // Made from other parts, or from a file, or with sizes of its own.
-        const WITHOUT: [&str; 3] = ["add-cam-follower", "add-hull", "add-fit-test"];
+        const WITHOUT: [&str; 4] = ["add-cam-follower", "add-hull", "add-fit-test", "add-cable"];
         // Another material or another bought part is all there is to choose.
         const WITHOUT_NUMBERS: [&str; 11] = ["add-bend-test", "add-join-test", "add-break-test", "add-slide-test", "add-bearing", "add-linear-bearing", "add-servo", "add-gear-motor", "add-stepper", "add-magnet", "add-fit-test"];
         let problems = std::sync::Mutex::new(Vec::new());

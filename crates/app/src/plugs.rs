@@ -49,7 +49,7 @@ fn look(app: &App, id: Id, dev: &Device, turn: Turn) -> Result<Vec<Found>, Strin
         .parts
         .iter()
         .filter(|p| p.id != id && p.visible && plugs::shown(&p.shape).is_none())
-        .filter(|p| !matches!(&p.shape, Shape::Device(k) if Strand::from_id(k).is_some()))
+        .filter(|p| !matches!(&p.shape, Shape::Device(k) if Strand::from_id(k).is_some()) && gp_kernel::cables::Cable::of(&p.shape).is_none())
         .filter_map(|p| Some((p.id, app.scene.built(p.id)?.solid.as_ref().ok()?.transformed(&app.doc.pose(p)), plugs::is_metal(&p.shape))))
         .collect();
     let others: Vec<Other> = solids.iter().map(|(id, solid, metal)| Other { id: *id, solid, metal: *metal }).collect();
@@ -70,6 +70,28 @@ fn line(app: &App, rooms: &[plugs::Room], f: &Found) -> String {
     }
 }
 
+/// The list of ways in which a cable can leave its plug. Gives the one that
+/// was chosen when it is another.
+pub fn turn_list(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, turn: Turn, about: Option<&str>) -> Option<Turn> {
+    let words = WORDS.map(tr);
+    let mut pick = turn;
+    ui.horizontal(|ui| {
+        let label = ui.label(tr("plug-turned"));
+        let now = &words[Turn::ALL.iter().position(|t| *t == turn).unwrap_or(0)];
+        let combo = egui::ComboBox::from_id_salt(salt).width(ui.available_width().min(200.0)).selected_text(now).show_ui(ui, |ui| {
+            for (t, word) in Turn::ALL.into_iter().zip(&words) {
+                ui.selectable_value(&mut pick, t, word);
+            }
+        });
+        let list = match about {
+            Some(about) => combo.response.accessible_name(crate::access::of(about, &tr("plug-turned"))),
+            None => combo.response.labelled_by(label.id),
+        };
+        list.on_hover_text(tr("plug-turned-hint"));
+    });
+    (pick != turn).then_some(pick)
+}
+
 /// With the sizes of a board: whether its plugs go in.
 pub fn section(app: &mut App, ui: &mut Ui, id: Id) {
     let Some(dev) = board(app, id) else { return };
@@ -86,19 +108,7 @@ pub fn section(app: &mut App, ui: &mut Ui, id: Id) {
         crate::ui::help_button(ui, "room-for-plugs", &tr("plug-room"));
     });
     if rooms.iter().any(|r| r.need == Need::Plug) {
-        let words = WORDS.map(tr);
-        let mut pick = turn;
-        ui.horizontal(|ui| {
-            let label = ui.label(tr("plug-turned"));
-            let now = &words[Turn::ALL.iter().position(|t| *t == turn).unwrap_or(0)];
-            let combo = egui::ComboBox::from_id_salt("plug-turned").width(ui.available_width().min(200.0)).selected_text(now).show_ui(ui, |ui| {
-                for (t, word) in Turn::ALL.into_iter().zip(&words) {
-                    ui.selectable_value(&mut pick, t, word);
-                }
-            });
-            combo.response.labelled_by(label.id).on_hover_text(tr("plug-turned-hint"));
-        });
-        if pick != turn {
+        if let Some(pick) = turn_list(ui, "plug-turned", turn, None) {
             app.plugs.turn = Some((id, pick));
             if app.doc.plug_room(id).is_some() && let Err(why) = app.doc.show_plug_room(id, pick, &tr("plug-room")) {
                 app.toast(why.to_string(), ToastKind::Bad);

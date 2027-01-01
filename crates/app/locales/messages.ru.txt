@@ -2,6 +2,27 @@
 # {0}, {1}… stand for names and numbers, {0|деталь|детали|деталей} for the
 # word that goes with a count. A test names the sentences that are missing.
 
+this cable has no way or no thickness ⇒ у этого кабеля нет пути или толщины
+an end of a cable is `board` with `connector`, or `point` with `way` ⇒ конец кабеля задаётся парой `board` и `connector` или парой `point` и `way`
+the `way` of a cable has no direction ⇒ у `way` кабеля нет направления
+there is no part with id {0} for the cable to begin at ⇒ нет детали с номером {0}, от которой шёл бы кабель
+a cable begins at a board from the library, or at a `point` ⇒ кабель начинается у платы из библиотеки или в точке `point`
+{0} has no connector for a cable ⇒ у «{0}» нет разъёма для кабеля
+`connector` is one of these of {0}: {1} ⇒ `connector` — один из разъёмов «{0}»: {1}
+a cable is 0.3 to 50 mm thick ⇒ толщина кабеля от 0,3 до 50 мм
+the tightest bend is at least half the thickness of the cable and at most 500 mm ⇒ самый крутой изгиб — не меньше половины толщины кабеля и не больше 500 мм
+the room beside a cable is 0 to 50 mm ⇒ зазор вокруг кабеля от 0 до 50 мм
+both ends of the cable are in the same place ⇒ оба конца кабеля в одном месте
+`cable` is a part that lay_cable made ⇒ `cable` — деталь, которую сделала команда lay_cable
+`{0}` is an object with `board` and `connector`, or with `point` and `way` ⇒ `{0}` — объект с `board` и `connector` или с `point` и `way`
+`{0}` is missing: where the cable begins and ends ⇒ не хватает `{0}`: где кабель начинается и заканчивается
+a cable goes only through printed parts that are not locked ⇒ кабель проходит только сквозь печатаемые детали без замка
+the cable has no room where it begins: something is nearer than {0} mm to its middle ⇒ кабелю тесно в начале: что-то ближе {0} мм к его середине
+the cable has no room where it ends: something is nearer than {0} mm to its middle ⇒ кабелю тесно в конце: что-то ближе {0} мм к его середине
+there is no free way for this cable: {0} would need a hole. Name it in `through`, or lay a thinner cable ⇒ свободного пути для кабеля нет: нужно отверстие в «{0}». Укажите деталь в `through` или возьмите кабель тоньше
+there is no free way for this cable: lay a thinner one, or make room ⇒ свободного пути для кабеля нет: возьмите кабель тоньше или освободите место
+there is no free way for this cable, not even through the printed parts ⇒ свободного пути для кабеля нет, даже сквозь печатаемые детали
+in one place the cable bends to {0} mm, tighter than the {1} mm allowed: give it more room there, or lay a thinner cable ⇒ в одном месте радиус изгиба кабеля {0} мм, а можно не меньше {1} мм: освободите там место или возьмите кабель тоньше
 `turned` is straight, up, down, left or right ⇒ `turned` — одно из: straight, up, down, left, right
 `{0}` is not an axis; use x, y or z ⇒ `{0}` — не ось; выберите x, y или z
 `{0}` is not a process; use fdm, resin or sls ⇒ `{0}` — не способ печати; выберите: филамент, смола или порошок

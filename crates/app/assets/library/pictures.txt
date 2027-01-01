@@ -15,6 +15,7 @@ add-standoff
 add-boss
 add-insert
 add-device
+add-cable
 add-connector
 add-fan
 add-pin-hinge

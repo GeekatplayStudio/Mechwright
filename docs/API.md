@@ -163,6 +163,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`check_plug_room`](#check_plug_room) | no | Find what keeps plugs, cards and jumper leads from going into a board: a wall without an opening, an opening that lets the metal tongue of a plug through but not its body (so the plug stays out by the thickness of the wall), something that stands where the cable goes, a lid too low above the pins, and metal beside an antenna |
 | [`cut_plug_room`](#cut_plug_room) | yes | Cut openings as large as the plugs into what keeps them out, as check_plug_room finds it |
 | [`show_plug_room`](#show_plug_room) | yes | Show the room that the plugs, cards and leads of a board need as a see-through part that goes with the board and is never printed |
+| [`lay_cable`](#lay_cable) | yes | Lay a cable from one connector to another, or from any place to any other: it finds a free way round all visible parts, bends no tighter than it is allowed to where there is room, and says how long a cable to buy |
 | [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners, arcs, mirrored sides |
 | [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: bend lines into arcs, add rules, give them other numbers, move corners |
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
@@ -2365,6 +2366,22 @@ Show the room that the plugs, cards and leads of a board need as a see-through p
 | `board` | integer | yes | The board. |
 | `show` | boolean |  | false: take it away again. Default true. |
 | `turned` | string |  | For right-angled plugs: where their cable goes, seen from outside with the top of the board up. straight, up, down, left or right. Default: as show_plug_room shows it, else straight. |
+
+## `lay_cable`
+
+Lay a cable from one connector to another, or from any place to any other: it finds a free way round all visible parts, bends no tighter than it is allowed to where there is room, and says how long a cable to buy. The cable is a stand-in: never printed, on the list of what to buy. Parts named in `through` get a hole where the shortest way goes through them; each of those gets a new id (returned). Give `cable` to lay one again after parts moved, with the inputs it had unless others are given.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `bend` | number |  | Tightest bend allowed, mm to the middle of the cable. Default 4 times its thickness. |
+| `cable` | integer |  | Lay this cable again instead of adding one. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `diameter` | number |  | Thickness of the cable, mm. Default 4. |
+| `from` | object |  | Where it begins: {"board": id, "connector": "USB-C power"}, with "turned": "up", "down", "left" or "right" for a right-angled plug; or {"point": [x, y, z], "way": [0, 0, 1]}, where `way` is the direction in which it leaves. Required for a new cable. |
+| `gap` | number |  | Room between the cable and everything else, mm. Default 0.5. |
+| `name` | string |  | Name shown in the parts list. |
+| `through` | [integer, …] |  | Printed parts it may go through. |
+| `to` | object |  | Where it ends, in the same manner. `way` points away from what it is fixed to there too. Required for a new cable. |
 
 ## `add_sketch`
 

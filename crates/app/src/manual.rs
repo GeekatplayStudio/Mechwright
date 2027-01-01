@@ -35,6 +35,7 @@ pictures![
     "boards.png",
     "bolts.png",
     "case-form.png",
+    "cables.png",
     "caps.png",
     "case.png",
     "clamps.png",

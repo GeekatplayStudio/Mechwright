@@ -647,6 +647,14 @@ impl Session {
                 Shape::Spring(s) => serde_json::to_string(&SpringSpec { shown_length: 0.0, travel: 0.0, moved: 0.0, ..s.clone() }).unwrap_or_default(),
                 _ => continue,
             };
+            if let Some(c) = crate::cables::Cable::from_id(&key) {
+                let key = c.kind().id();
+                match rows.iter_mut().find(|r| r.0 == key) {
+                    Some(row) => row.3.push(part.id),
+                    None => rows.push((key, format!("cable, {} mm thick", round(c.diameter)), format!("{}", round(c.to_buy())), vec![part.id])),
+                }
+                continue;
+            }
             // Belts too, wherever they run.
             let belt = Strand::from_id(&key);
             let key = belt.as_ref().map_or(key, |b| Strand { wheels: Vec::new(), ..b.clone() }.id());

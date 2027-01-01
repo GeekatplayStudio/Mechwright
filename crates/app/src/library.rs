@@ -78,7 +78,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 114] = [
+pub const THINGS: [Thing; 115] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -97,6 +97,7 @@ pub const THINGS: [Thing; 114] = [
     thing("library-fasteners", "add-insert", icon::THERMOMETER, Make::Form("add_boss")),
     thing("library-boards", "add-device", icon::CPU, Make::Board),
     thing("library-boards", "add-board-outline", icon::CIRCUITRY, Make::Form("import_board_outline")),
+    thing("library-boards", "add-cable", icon::PLUG_CHARGING, Make::Form("lay_cable")),
     thing("library-openings", "add-connector", icon::USB, Make::Form("cut_connector")),
     thing("library-openings", "add-fan", icon::FAN, Make::Form("cut_fan_mount")),
     thing("library-slides", "add-pin-hinge", icon::DOOR_OPEN, Make::Form("add_pin_hinge")),
@@ -339,6 +340,11 @@ pub fn accuracy_key(a: Accuracy) -> &'static str {
 pub fn device_facts(ui: &mut Ui, id: &str) {
     if let Some(belt) = gp_kernel::drives::Strand::from_id(id) {
         ui.label(RichText::new(crate::forms_answers::belt_to_buy(&belt)).strong());
+        ui.label(RichText::new(tr("belt-stand-in")).weak().small());
+        return;
+    }
+    if let Some(cable) = gp_kernel::cables::Cable::from_id(id) {
+        ui.label(RichText::new(crate::cables::to_buy(&cable)).strong());
         ui.label(RichText::new(tr("belt-stand-in")).weak().small());
         return;
     }

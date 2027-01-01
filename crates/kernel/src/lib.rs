@@ -12,6 +12,7 @@ pub mod bought;
 pub mod clamps;
 pub mod clash;
 pub mod components;
+pub mod cables;
 pub mod cams;
 mod caps;
 pub mod cases;

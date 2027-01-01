@@ -276,6 +276,9 @@ impl Shape {
                 if let Some((component, length)) = crate::components::resolve(id) {
                     return Ok(component.solid(length)?.0);
                 }
+                if let Some(cable) = crate::cables::Cable::from_id(id) {
+                    return Ok(cable.solid()?.0);
+                }
                 if let Some((device, turn)) = crate::plugs::of_key(id) {
                     return Ok(crate::plugs::solid(device, turn)?.0);
                 }

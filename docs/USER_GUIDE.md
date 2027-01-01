@@ -1634,6 +1634,21 @@ For a case you draw yourself, select the board. Its Properties say under **Room 
 
 The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one.
 
+### Cables between boards
+
+![The form of a cable, and the cable it will lay: from a board in a case round a wall to a second board](images/manual/cables.png)
+
+To see where a cable will run and how long it has to be, click one board, Ctrl-click the other, and open Library → Boards and displays → **Cable…**. The cable is shown before you add it. It goes round everything that is visible and leaves each plug straight before it bends.
+
+- **Begins at** and **Ends at** list the connectors of all boards. With the target button beside the list you can also click a connector in the view, or any other spot where the cable is fixed.
+- **Plugs** says whether the plug is straight or right-angled, as in [Room for plugs](#room-for-plugs).
+- **May go through**: if the only way is through a wall, the form names the part in the way. Select that part in the view, click **Take the selected**, and it gets a hole where the cable passes. Only printed parts that are not locked can be cut.
+- Under **More**: the **Tightest bend** (4 times the thickness unless you enter your own; the maker of the cable may ask for more), the **Room around it**, and the colour.
+
+The form shows the length from connector to connector, and the shortest cable to buy. Take a longer one if you want to open the case without unplugging it. Where there is too little room for the bend, the form and Properties say so: make room there, or use a thinner cable.
+
+A cable is never printed. It is on the list of what to buy, and the collision check sees it. It does not follow when you move a board: select the cable and click **Lay again** in Properties. **Change…** opens the form with its ends and sizes. The plugs themselves are not drawn.
+
 ## Bolts, nuts and threads
 
 ![The form of a bolt](images/manual/bolts.png)

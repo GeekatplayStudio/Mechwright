@@ -46,6 +46,8 @@ pub enum Ctl {
     /// Words with commas between them.
     Tags,
     Point,
+    /// Where a cable begins or ends: a connector, or a place.
+    CableEnd,
     /// One of the six directions.
     Way,
     /// One of the three axes.
@@ -437,6 +439,16 @@ pub const SPECS: &[Spec] = &[
         f("cut_from", "form-channel", Ctl::Part).more().auto(),
         COLOR,
     ], fine),
+    spec("add-cable", "lay_cable", Does::Adds, "do-lay-cable", &[
+        f("from", "form-cable-from", Ctl::CableEnd),
+        f("to", "form-cable-to", Ctl::CableEnd),
+        f("diameter", "form-cable-thick", Ctl::Mm(0.3, 50.0)),
+        f("through", "form-cable-through", Ctl::Parts).auto(),
+        f("bend", "form-cable-bend", Ctl::Mm(0.2, 500.0)).more().auto(),
+        f("gap", "form-cable-gap", Ctl::Mm(0.0, 50.0)).more(),
+        f("cable", "form-cable-from", Ctl::Fixed).auto(),
+        COLOR,
+    ], cable),
     spec("add-hull", "add_hull", Does::Adds, "do-add-shape", &[
         f("points", "label-points", Ctl::Points(4)),
         COLOR,
@@ -1332,6 +1344,7 @@ pub fn usual(key: &str) -> Value {
         "add-snap-hook" => json!({"material": "petg", "length": 20, "thickness": 2, "width": 8, "depth": 1.2, "hold": 90, "lead": 30, "taper": true, "catch": false, "clearance": 0.2, "fit": "slide"}),
         "add-snap-clip" => json!({"material": "petg", "bar": 10, "wall": 1.6, "mouth": 9.2, "width": 8}),
         "add-living-hinge" => json!({"material": "pp", "length": 40, "leaf": 20, "web": 0.4, "gap": 4, "angle": 90, "thickness": 2}),
+        "add-cable" => json!({"from": {"point": [0, 0, 10], "way": [1, 0, 0]}, "to": {"point": [70, 40, 30], "way": [-1, 0, 0]}, "diameter": 4, "gap": 0.5}),
         "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
@@ -1479,6 +1492,12 @@ fn coupler(_: &Document, v: &Values) -> Wrong {
     let bends = v.get("kind").and_then(Value::as_str) == Some("flexible");
     let (outer, length) = gp_kernel::printed::coupler_least(&bore_of(v, "bore_1")?, &bore_of(v, "bore_2")?, bends, v.get("screw")?.as_str()?).ok()?;
     at_least(v, "outer", "form-at-least", outer).or_else(|| at_least(v, "length", "form-at-least", length))
+}
+
+/// It cannot bend tighter than round its own side.
+fn cable(_: &Document, v: &Values) -> Wrong {
+    v.get("bend").filter(|b| b.is_number())?;
+    at_least(v, "bend", "form-at-least", num(v, "diameter") / 2.0)
 }
 
 /// The legs hold their screws, and the hand goes between them.

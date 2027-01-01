@@ -125,6 +125,37 @@ pub struct Room {
 }
 
 impl Room {
+    /// Where the cable leaves the plug, which way, and how far that is from
+    /// the connector along the plug.
+    pub(crate) fn leaves(&self, turn: Turn) -> (DVec3, DVec3, f64) {
+        let (lo, hi) = (DVec3::from_array(self.body[0]), DVec3::from_array(self.body[1]));
+        let (axis, up) = self.way;
+        let outward = DVec3::AXES[axis] * if up { 1.0 } else { -1.0 };
+        // In line with the connector: the tongue knows its middle.
+        let mut at = (DVec3::from_array(self.tongue[0]) + DVec3::from_array(self.tongue[1])) / 2.0;
+        let end = |way: DVec3| {
+            let i = way.abs().max_position();
+            if way[i] > 0.0 { hi[i] } else { lo[i] }
+        };
+        let side = match turn {
+            _ if self.need != Need::Plug => None,
+            Turn::Straight => None,
+            Turn::Up => Some(DVec3::Z),
+            Turn::Down => Some(DVec3::NEG_Z),
+            Turn::Right => Some(DVec3::Z.cross(outward)),
+            Turn::Left => Some(outward.cross(DVec3::Z)),
+        };
+        let Some(side) = side else {
+            at[axis] = end(outward);
+            return (at, outward, hi[axis] - lo[axis]);
+        };
+        at[axis] = (lo[axis] + hi[axis]) / 2.0;
+        let i = side.abs().max_position();
+        let before = at[i];
+        at[i] = end(side);
+        (at, side, (hi[axis] - lo[axis]) / 2.0 + (at[i] - before).abs())
+    }
+
     /// How far from the mouth a stretch of space begins and ends.
     fn from_mouth(&self, lo: DVec3, hi: DVec3) -> (f64, f64) {
         let (axis, up) = self.way;

@@ -81,7 +81,7 @@ impl Session {
             .parts
             .iter()
             .filter(|p| p.id != board && p.visible && plugs::shown(&p.shape).is_none())
-            .filter(|p| !matches!(&p.shape, Shape::Device(k) if drives::Strand::from_id(k).is_some()))
+            .filter(|p| !matches!(&p.shape, Shape::Device(k) if drives::Strand::from_id(k).is_some()) && crate::cables::Cable::of(&p.shape).is_none())
             .map(|p| Ok((p.id, self.placed(p.id)?, plugs::is_metal(&p.shape))))
             .collect::<Result<_>>()?;
         let others: Vec<Other> = solids.iter().map(|(id, solid, metal)| Other { id: *id, solid, metal: *metal }).collect();
