@@ -71,11 +71,22 @@ pub struct Child {
     pub fits: Vec<crate::fits::FitNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made: Option<crate::fits::Made>,
+    /// What it was called and looked like as a part of its own. Files from
+    /// before do not say.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    /// Left out for now: kept, but the part is built without it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 impl Child {
     pub fn new(shape: Shape, fill: Fill, transform: Transform) -> Child {
-        Child { shape, fill, transform, fits: Vec::new(), made: None }
+        Child { shape, fill, transform, fits: Vec::new(), made: None, name: String::new(), color: None, material: None, off: false }
     }
 }
 
@@ -268,7 +279,7 @@ impl Shape {
             Shape::Formed { base, fill, form } => form.apply(&build(base, fill, fonts)?)?.0,
             Shape::Group { op, children } => {
                 let mut parts = Vec::with_capacity(children.len());
-                for c in children {
+                for c in children.iter().filter(|c| !c.off) {
                     parts.push(build(&c.shape, &c.fill, fonts)?.transformed(&c.transform.matrix()).0);
                 }
                 if parts.is_empty() {

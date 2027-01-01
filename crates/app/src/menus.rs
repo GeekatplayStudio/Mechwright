@@ -58,6 +58,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
     ("menu-edit", &[
         Do("edit-undo"),
         Do("edit-redo"),
+        Do("edit-steps"),
         Line,
         Do("edit-cut"),
         Do("edit-copy"),

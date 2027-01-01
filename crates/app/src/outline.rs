@@ -7,6 +7,8 @@ use eframe::egui::{self, Align, Layout, Pos2, Rect, RichText, Sense, Stroke, Ui,
 use egui_phosphor::regular as icon;
 use gp_kernel::profile::Pt;
 use gp_kernel::scene::Id;
+use gp_kernel::pieces;
+use gp_kernel::shape::Shape;
 use gp_kernel::sketch::{self, Rule, Sketch};
 
 use crate::app::App;
@@ -49,8 +51,9 @@ struct Drag {
 
 #[derive(Default)]
 pub struct State {
-    /// The part whose outline is open.
+    /// The part whose outline is open, or that of a piece of it.
     pub of: Option<Id>,
+    piece: Vec<usize>,
     pub chosen: Vec<Thing>,
     /// Why the last change was refused.
     pub refused: Option<String>,
@@ -60,12 +63,18 @@ pub struct State {
 /// The part whose outline would be opened.
 pub fn candidate(app: &App) -> Option<Id> {
     let [id] = app.selection[..] else { return None };
-    app.doc.part(id).filter(|p| sketch::of(&p.shape).is_some()).map(|p| p.id)
+    let piece = crate::pieces::chosen(app).map(|c| c.1).unwrap_or_default();
+    sketch::of(shape_of(&app.doc.part(id)?.shape, &piece)?).map(|_| id)
+}
+
+/// The shape of a part, or of a piece of it.
+fn shape_of<'a>(shape: &'a Shape, piece: &[usize]) -> Option<&'a Shape> {
+    if piece.is_empty() { Some(shape) } else { pieces::get(shape, piece).map(|c| &c.shape) }
 }
 
 pub fn open(app: &mut App) {
     if let Some(id) = candidate(app) {
-        app.outline = State { of: Some(id), ..State::default() };
+        app.outline = State { of: Some(id), piece: crate::pieces::chosen(app).map(|c| c.1).unwrap_or_default(), ..State::default() };
     }
 }
 
@@ -76,17 +85,21 @@ pub fn close(app: &mut App) {
 /// Give the part another outline, or keep the old one and say why.
 pub fn change(app: &mut App, next: gp_kernel::Result<Sketch>) -> bool {
     let Some(part) = app.outline.of.and_then(|id| app.doc.parts.iter_mut().find(|p| p.id == id)) else { return false };
-    let Some((old, width)) = sketch::of(&part.shape) else { return false };
+    let piece = &app.outline.piece;
+    let Some((old, width)) = shape_of(&part.shape, piece).and_then(sketch::of) else { return false };
     let tried = next.and_then(|s| {
         let mut shape = part.shape.clone();
-        sketch::put(&mut shape, s, width);
+        match piece[..] {
+            [] => sketch::put(&mut shape, s, width),
+            _ => pieces::get_mut(&mut shape, piece).into_iter().for_each(|c| sketch::put(&mut c.shape, s.clone(), width)),
+        };
         // What cannot be built, such as a hollow without room, is refused.
         gp_kernel::guarded(|| gp_kernel::shape::build(&shape, &part.fill, &app.fonts)).map(|_| shape)
     });
     match tried {
         Ok(shape) => {
             app.outline.refused = None;
-            let corners = sketch::of(&shape).map_or(0, |s| s.0.points.len());
+            let corners = shape_of(&shape, piece).and_then(sketch::of).map_or(0, |s| s.0.points.len());
             if corners != old.points.len() {
                 app.outline.chosen.clear();
             }
@@ -185,9 +198,12 @@ enum Ask {
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(id) = app.outline.of else { return };
-    let Some((s, width)) = app.doc.part(id).and_then(|p| sketch::of(&p.shape)) else { return close(app) };
+    let Some((s, width)) = app.doc.part(id).and_then(|p| sketch::of(shape_of(&p.shape, &app.outline.piece)?)) else { return close(app) };
     let locked = app.doc.part(id).is_some_and(|p| p.locked);
-    let title = app.doc.part(id).map_or_else(String::new, |p| p.name.clone());
+    let title = app.doc.part(id).map_or_else(String::new, |p| match pieces::get(&p.shape, &app.outline.piece) {
+        Some(c) if !c.name.is_empty() => format!("{}, {}", p.name, c.name),
+        _ => p.name.clone(),
+    });
     app.outline.chosen.retain(|t| match t {
         Line(l) => *l < s.lines(),
         Corner(c) => *c < s.points.len(),

@@ -1018,6 +1018,7 @@ pub mod tests {
         app.library.open = false;
         app.export_form = None;
         crate::outline::close(app);
+        app.show_steps = false;
         (app.show_about, app.show_shortcuts, app.licence.open) = (false, false, false);
         (app.command.open, app.command.form) = (false, None);
         (app.pie, app.flyout, app.confirm_discard) = (None, None, None);
@@ -1074,6 +1075,11 @@ pub mod tests {
         ("export", |b| {
             select(b, 1);
             crate::exporting::open(&mut b.app);
+        }),
+        ("steps", |b| {
+            b.app.run_command("add_box", json!({"width": 10, "depth": 10, "height": 10})).unwrap();
+            b.frame(Vec::new());
+            b.app.show_steps = true;
         }),
         ("outline", |b| {
             let made = b.app.run_command("add_extrusion", json!({"rect": [40, 30], "corner_radius": 4, "height": 5})).unwrap();

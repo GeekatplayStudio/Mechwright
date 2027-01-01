@@ -41,6 +41,8 @@ mod manual;
 mod mcp;
 mod model;
 mod outline;
+mod pieces;
+mod steps;
 mod number;
 mod panels;
 mod menus;
@@ -123,8 +125,9 @@ impl eframe::App for App {
         // Build what changed before anything draws it.
         let grid = mix_grid(&skin);
         forms::tick(self);
+        let piece = pieces::tick(self);
         let options = DrawOptions {
-            preview: forms::preview(self),
+            preview: forms::preview(self).or(piece),
             paint: strength::shown(self),
             selection: self.selection.clone(),
             hover: self.hover,
@@ -202,6 +205,7 @@ impl eframe::App for App {
         }
         exporting::show(self, ui);
         outline::show(self, ui);
+        steps::show(self, ui);
         library::dialogs(self, ui);
         settings::show(self, ui);
         self.settings.zoom = ctx.zoom_factor();

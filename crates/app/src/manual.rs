@@ -130,6 +130,8 @@ pictures![
     "toolbar.png",
     "traced-tray.png",
     "outline.png",
+    "pieces.png",
+    "steps.png",
     "typing.png",    "update.png",
     "views.png",
     "window.png",

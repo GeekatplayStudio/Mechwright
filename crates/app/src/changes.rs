@@ -3,6 +3,9 @@
 //! and after Undo and Redo.
 
 use gp_kernel::glam::DVec3;
+use gp_kernel::mesh::BoolOp;
+use gp_kernel::pieces;
+use gp_kernel::shape::Shape;
 use gp_kernel::scene::{Document, Id, Joint, JointKind, Part};
 
 use crate::i18n::{tr, trf};
@@ -37,19 +40,75 @@ fn triple(v: [f64; 3]) -> String {
     v.map(number).join(", ")
 }
 
+/// The sizes of a shape that are others now.
+fn sizes(old: &Shape, new: &Shape) -> Option<String> {
+    let before = crate::panels::numbers(old);
+    let after = crate::panels::numbers(new);
+    let sizes: Vec<String> = after
+        .iter()
+        .filter_map(|(key, now)| before.iter().find(|b| b.0 == *key).filter(|b| (b.1 - now).abs() > 1e-9).map(|b| format!("{} {} → {}", tr(key), number(b.1), number(*now))))
+        .collect();
+    (!sizes.is_empty()).then(|| sizes.join(", "))
+}
+
+/// What happened to the pieces of a combined part, when they are the same
+/// ones still.
+fn in_pieces(old: &Shape, new: &Shape) -> Option<String> {
+    let (was, is) = (pieces::list(old), pieces::list(new));
+    if was.iter().map(|p| &p.path).ne(is.iter().map(|p| &p.path)) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, (a, b)) in was.iter().zip(&is).enumerate() {
+        let (a, b) = (a.child, b.child);
+        // One that has pieces itself is told by them.
+        let holds = is.iter().any(|p| p.path.len() > is[i].path.len() && p.path.starts_with(&is[i].path));
+        let what = if a.off != b.off {
+            tr(if b.off { "change-left-out" } else { "change-back-in" })
+        } else if a.shape != b.shape && !holds {
+            sizes(&a.shape, &b.shape).unwrap_or_else(|| tr("change-shape"))
+        } else if a.transform.rot_deg != b.transform.rot_deg {
+            trf("change-turned", &[&triple(b.transform.rot_deg)])
+        } else if a.transform != b.transform {
+            trf("change-moved", &[&triple((DVec3::from_array(b.transform.pos) - DVec3::from_array(a.transform.pos)).to_array())])
+        } else {
+            continue;
+        };
+        out.push(if b.name.is_empty() { what } else { format!("{}: {what}", b.name) });
+    }
+    (!out.is_empty()).then(|| out.join(", "))
+}
+
+/// Parts that have become one: said as what was done, not as parts that
+/// went and came.
+fn combined(old: &Document, new: &Document) -> Option<String> {
+    let mut added = new.parts.iter().filter(|p| old.part(p.id).is_none());
+    let (Some(one), None) = (added.next(), added.next()) else { return None };
+    let Shape::Group { op, children } = &one.shape else { return None };
+    let mut gone = old.parts.iter().filter(|p| new.part(p.id).is_none()).map(|p| p.name.as_str()).collect::<Vec<_>>();
+    let mut made: Vec<&str> = children.iter().map(|c| c.name.as_str()).collect();
+    let all = made.clone();
+    gone.sort_unstable();
+    made.sort_unstable();
+    if gone != made {
+        return None;
+    }
+    let (body, rest) = all.split_first()?;
+    Some(match op {
+        BoolOp::Subtract => trf("change-cut", &[&names(rest.iter().copied()), body]),
+        BoolOp::Add => trf("change-joined", &[&names(rest.iter().copied()), body]),
+        BoolOp::Intersect => trf("change-overlap", &[&names(all.iter().copied())]),
+    })
+}
+
 /// What happened to one part.
 fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
     if old.name != new.name {
         out.push(trf("change-renamed", &[&new.name]));
     }
     if old.shape != new.shape {
-        let before = crate::panels::numbers(&old.shape);
-        let after = crate::panels::numbers(&new.shape);
-        let sizes: Vec<String> = after
-            .iter()
-            .filter_map(|(key, now)| before.iter().find(|b| b.0 == *key).filter(|b| (b.1 - now).abs() > 1e-9).map(|b| format!("{} {} → {}", tr(key), number(b.1), number(*now))))
-            .collect();
-        out.push(if sizes.is_empty() { tr("change-shape") } else { sizes.join(", ") });
+        let what = sizes(&old.shape, &new.shape).or_else(|| in_pieces(&old.shape, &new.shape));
+        out.push(what.unwrap_or_else(|| tr("change-shape")));
     }
     if old.fill != new.fill {
         out.push(tr("change-fill"));
@@ -90,7 +149,10 @@ fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
 /// when it has been built.
 pub fn between(old: &Document, new: &Document, size: &dyn Fn(Id) -> Option<[f64; 3]>) -> Vec<String> {
     let mut out = Vec::new();
-    let added: Vec<&Part> = new.parts.iter().filter(|p| old.part(p.id).is_none()).collect();
+    let combined = combined(old, new);
+    let told = combined.is_some();
+    out.extend(combined);
+    let added: Vec<&Part> = new.parts.iter().filter(|p| old.part(p.id).is_none() && !told).collect();
     match &added[..] {
         [] => {}
         [one] => out.push(match size(one.id) {
@@ -99,7 +161,7 @@ pub fn between(old: &Document, new: &Document, size: &dyn Fn(Id) -> Option<[f64;
         }),
         many => out.push(trf("change-added", &[&names(many.iter().map(|p| p.name.as_str()))])),
     }
-    let gone: Vec<&str> = old.parts.iter().filter(|p| new.part(p.id).is_none()).map(|p| p.name.as_str()).collect();
+    let gone: Vec<&str> = old.parts.iter().filter(|p| new.part(p.id).is_none() && !told).map(|p| p.name.as_str()).collect();
     if !gone.is_empty() {
         out.push(trf("change-removed", &[&names(gone.into_iter())]));
     }
@@ -149,7 +211,7 @@ pub fn between(old: &Document, new: &Document, size: &dyn Fn(Id) -> Option<[f64;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gp_kernel::shape::{Fill, Shape, Transform};
+    use gp_kernel::shape::{Fill, Transform};
 
     fn boxed(doc: &mut Document, name: &str) -> Id {
         let id = doc.add(Shape::Box { size: [40.0, 30.0, 20.0] }, Fill::Solid, Transform::default());
@@ -188,6 +250,29 @@ mod tests {
         assert_eq!(said(&doc, &old), ["Joint removed from tray"]);
         doc.remove(&ids);
         assert_eq!(said(&old, &doc)[0], "Removed 5 parts (foot 0, foot 1, foot 2 …)");
+    }
+
+    #[test]
+    fn combining_is_said_as_what_was_done_and_a_piece_by_its_name() {
+        crate::i18n::set_language("en");
+        let mut doc = Document::default();
+        let (a, b, c) = (boxed(&mut doc, "plate"), boxed(&mut doc, "slot"), boxed(&mut doc, "rib"));
+        let old = doc.clone();
+        let cut = doc.combine(&[a, b], BoolOp::Subtract).unwrap();
+        assert_eq!(said(&old, &doc), ["slot cut out of plate"]);
+        let old = doc.clone();
+        let id = doc.combine(&[cut, c], BoolOp::Add).unwrap();
+        assert_eq!(said(&old, &doc), ["rib joined to plate"]);
+        let old = doc.clone();
+        let slot = |d: &mut Document, f: &dyn Fn(&mut gp_kernel::shape::Child)| f(pieces::get_mut(&mut d.part_mut(id).unwrap().shape, &[0, 1]).unwrap());
+        slot(&mut doc, &|c| c.shape = Shape::Box { size: [40.0, 12.0, 20.0] });
+        assert_eq!(said(&old, &doc), ["plate: slot: Depth 30 → 12"]);
+        let old = doc.clone();
+        slot(&mut doc, &|c| c.transform.pos[0] = 3.0);
+        assert_eq!(said(&old, &doc), ["plate: slot: moved by 3, 0, 0 mm"]);
+        let old = doc.clone();
+        slot(&mut doc, &|c| c.off = true);
+        assert_eq!(said(&old, &doc), ["plate: slot: left out"]);
     }
 
     #[test]

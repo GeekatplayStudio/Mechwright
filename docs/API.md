@@ -149,6 +149,9 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners |
 | [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: add rules, give them other numbers, move corners |
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
+| [`list_pieces`](#list_pieces) | no | The pieces a part made with `combine` (or by cutting holes) consists of: the path of each, its name, what it does (body, joined, cut, shared), its shape with all sizes, its place in the part, and whether it is left out for now |
+| [`change_piece`](#change_piece) | yes | Change one piece of a combined part without taking it apart: another size, another place, left out or back in |
+| [`take_out_piece`](#take_out_piece) | yes | Make one piece of a combined part a part of its own again, where it is |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2198,6 +2201,7 @@ Change the outline of a part made with `add_sketch`, or of any part drawn as an 
 |---|---|---|---|
 | `id` | integer | yes | Id of the part. |
 | `move` | array |  | Corners to move: [{"corner": 2, "to": [40, 30]}, ...], in mm. They go as far as the rules let them. |
+| `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
 | `remove_corner` | integer |  | Take this corner away, with the rules about it and its two lines. |
 | `remove_rules` | [integer, …] |  | Rules to take away, by their number in `sketch_info`. |
 | `rounds` | [[x, y], …] |  | Corners to round as [[corner, radius in mm], ...]; radius 0 makes it sharp again. |
@@ -2212,6 +2216,39 @@ The outline of a part drawn as an outline, a wall or a sketch: its corners, its 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `id` | integer | yes | Id of the part. |
+| `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
+
+## `list_pieces`
+
+The pieces a part made with `combine` (or by cutting holes) consists of: the path of each, its name, what it does (body, joined, cut, shared), its shape with all sizes, its place in the part, and whether it is left out for now.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the combined part. |
+
+## `change_piece`
+
+Change one piece of a combined part without taking it apart: another size, another place, left out or back in. The part is built anew with the other pieces as they were. For a drawn outline use `change_sketch` with `piece`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the combined part. |
+| `left_out` | boolean |  | true: build the part without this piece, but keep it. false: bring it back. |
+| `name` | string |  | A name for the piece. |
+| `piece` | [integer, …] | yes | The path of the piece from `list_pieces`, such as [1], or [0, 2] for the third piece of the first. |
+| `position` | [number, …] |  | Where the piece is in the part, [x, y, z] in mm from the part's own zero point along its axes. |
+| `rotation` | [number, …] |  | How the piece is turned, [x, y, z] in degrees. |
+| `shape` | object |  | New shape parameters, in the form `list_pieces` returns. |
+| `wall` | number |  | Wall thickness, mm; 0 makes it solid. |
+
+## `take_out_piece`
+
+Make one piece of a combined part a part of its own again, where it is. The others stay combined. To take the whole apart use `separate`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the combined part. |
+| `piece` | [integer, …] | yes | The path of the piece from `list_pieces`, such as [1], or [0, 2] for the third piece of the first. |
 
 ## `add_traced_tray`
 

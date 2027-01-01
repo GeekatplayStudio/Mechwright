@@ -186,6 +186,8 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             app.export_form = None;
         } else if app.outline.of.is_some() {
             crate::outline::close(app);
+        } else if app.show_steps {
+            app.show_steps = false;
         } else if app.licence.open {
             app.licence.open = false;
         } else if app.show_about || app.show_shortcuts {

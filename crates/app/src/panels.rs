@@ -7,7 +7,6 @@ use eframe::egui::{self, Align, Layout, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::form::Form;
 use gp_kernel::materials;
-use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Document, Id, JointKind, Part};
 use gp_kernel::shape::{Fill, Shape};
@@ -642,7 +641,7 @@ mod closed {
 
 /// How a number is typed and shown.
 #[derive(Clone, Copy)]
-struct Look {
+pub struct Look {
     unit: &'static str,
     speed: f64,
     low: f64,
@@ -651,8 +650,8 @@ struct Look {
 }
 
 const MM: Look = Look { unit: "", speed: 0.1, low: 0.0, high: 100_000.0, decimals: 3 };
-const PLACE: Look = Look { unit: "", speed: 0.1, low: -1.0e9, high: 1.0e9, decimals: 3 };
-const TURN: Look = Look { unit: "°", speed: 1.0, low: -1.0e9, high: 1.0e9, decimals: 3 };
+pub const PLACE: Look = Look { unit: "", speed: 0.1, low: -1.0e9, high: 1.0e9, decimals: 3 };
+pub const TURN: Look = Look { unit: "°", speed: 1.0, low: -1.0e9, high: 1.0e9, decimals: 3 };
 const COUNT: Look = Look { unit: " ", speed: 0.1, low: 3.0, high: 360.0, decimals: 0 };
 
 /// One number for every selected part: the value when they agree, a dash
@@ -716,7 +715,7 @@ fn side_by_side(ui: &mut Ui, n: usize, unit: &str, mut field: impl FnMut(&mut Ui
 }
 
 /// X, Y and Z of every selected part in one row.
-fn xyz(ui: &mut Ui, values: &[[f64; 3]], look: Look, unit: &str) -> Option<(usize, f64)> {
+pub fn xyz(ui: &mut Ui, values: &[[f64; 3]], look: Look, unit: &str) -> Option<(usize, f64)> {
     let mut changed = None;
     side_by_side(ui, 3, unit, |ui, axis, width| {
         let all: Vec<f64> = values.iter().map(|v| v[axis]).collect();
@@ -881,6 +880,31 @@ pub fn numbers(shape: &Shape) -> Vec<(&'static str, f64)> {
     NUMS.iter().filter_map(|n| Some((n.keys().0, n.of(shape)?))).collect()
 }
 
+/// The sizes of one shape, to be typed.
+pub fn sizes_of(ui: &mut Ui, shape: &mut Shape) {
+    let nums: Vec<Num> = NUMS.into_iter().filter(|n| n.of(shape).is_some()).collect();
+    let main: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Main).collect();
+    if !main.is_empty() {
+        side_by_side(ui, main.len(), "mm", |ui, i, width| {
+            let (name, letter) = main[i].keys();
+            let old = main[i].of(shape).unwrap_or_default();
+            if let Some(v) = shared(ui, width, &[old], MM, &tr(letter), &tr(name)) {
+                main[i].set(shape, v);
+            }
+        });
+    }
+    for num in nums.into_iter().filter(|n| n.rank() == Rank::Named) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr(num.keys().0)).weak());
+            let look = num.look();
+            let look = if look.unit.is_empty() { Look { unit: " mm", ..look } } else { look };
+            if let Some(v) = shared(ui, 96.0, &[num.of(shape).unwrap_or_default()], look, "", "") {
+                num.set(shape, v);
+            }
+        });
+    }
+}
+
 fn shared_nums(doc: &Document, ids: &[Id]) -> Vec<Num> {
     let shapes: Vec<&Shape> = ids.iter().filter_map(|id| doc.part(*id)).map(|p| &p.shape).collect();
     NUMS.into_iter().filter(|n| !shapes.is_empty() && shapes.iter().all(|s| n.of(s).is_some())).collect()
@@ -1012,7 +1036,8 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
     if let [id] = ids[..] {
         own_fields(app, ui, id);
-        if crate::outline::candidate(app) == Some(id) && ui.button(format!("{}  {}", icon::BEZIER_CURVE, tr("modify-outline"))).clicked() {
+        crate::pieces::section(app, ui, id);
+        if crate::pieces::chosen(app).is_none() && crate::outline::candidate(app) == Some(id) && ui.button(format!("{}  {}", icon::BEZIER_CURVE, tr("modify-outline"))).clicked() {
             crate::outline::open(app);
         }
         crate::gear_match::of_part(app, ui, id);
@@ -1106,14 +1131,6 @@ fn own_fields(app: &mut App, ui: &mut Ui, id: Id) {
         Shape::Mesh(mesh) => {
             quiet(ui, format!("{}: {}", tr("props-mesh"), trf("props-mesh-counts", &[&mesh.vertices().len(), &mesh.edges().len(), &mesh.faces().len()])));
             ui.label(RichText::new(tr("props-mesh-hint")).weak().small());
-        }
-        Shape::Group { op, children } => {
-            let key = match op {
-                BoolOp::Add => "bool-union",
-                BoolOp::Subtract => "bool-subtract",
-                BoolOp::Intersect => "bool-intersect",
-            };
-            quiet(ui, format!("{}: {} · {}", tr("props-combined"), tr(key), children.len()));
         }
         _ => {}
     }

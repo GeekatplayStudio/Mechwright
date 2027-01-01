@@ -557,6 +557,10 @@ impl Document {
                     transform: to_transform(&(inv * p.transform.matrix())),
                     fits: if plain { p.fits.clone() } else { Vec::new() },
                     made: p.made.clone().filter(|_| plain),
+                    name: p.name.clone(),
+                    color: Some(p.color),
+                    material: p.material.clone(),
+                    off: false,
                 }
             })
             .collect();
@@ -932,16 +936,8 @@ impl Document {
         let out: Vec<Id> = children
             .into_iter()
             .map(|c| {
-                let (shape, fill, form) = match c.shape {
-                    Shape::Formed { base, fill, form } => (*base, fill, form),
-                    shape => (shape, c.fill, crate::form::Form::default()),
-                };
-                let id = self.add(shape, fill, to_transform(&(base * c.transform.matrix())));
-                if let Some(p) = self.part_mut(id) {
-                    p.form = form;
-                    (p.fits, p.made) = (c.fits, c.made);
-                }
-                id
+                let at = base * c.transform.matrix();
+                self.add_piece(c, at)
             })
             .collect();
         // What was listed under a group stays there when taken apart.

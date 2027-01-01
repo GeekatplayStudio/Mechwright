@@ -82,6 +82,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
 - An illustrated manual built into the program, with question marks that open it at the right section.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, lengths, angles and distances. Sums and inches work in every number field: `40/2`, `1in`.
+- Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
 - Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.

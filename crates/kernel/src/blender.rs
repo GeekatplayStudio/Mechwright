@@ -193,7 +193,7 @@ fn outside(shape: &Shape, fonts: &dyn FontProvider) -> Result<Step> {
             pulled(outlines, *height, top_scale.clamp(0.0, 4.0), *twist_deg)
         }
         Shape::Group { op, children } => {
-            let steps = children.iter().map(|c| child(c, fonts)).collect::<Result<Vec<_>>>()?;
+            let steps = children.iter().filter(|c| !c.off).map(|c| child(c, fonts)).collect::<Result<Vec<_>>>()?;
             Step::Combined(*op, steps)
         }
         _ => plain(build(shape, &Fill::Solid, fonts)?.mesh()),

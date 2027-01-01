@@ -332,7 +332,7 @@ New, Open, Save and [Import model](#bringing-in-a-model-from-another-program); E
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo, copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
@@ -779,6 +779,38 @@ The first part you select is the main one, shown in a stronger tint. Ctrl-click 
 | Separate (Ctrl+Shift+U) | Takes a combined part apart again |
 
 Combined parts keep their ingredients, so Separate always works, even after saving.
+
+### Changing a piece of a combined part
+
+![A plate with two holes: the right hole is chosen in Properties, its cylinder shows in the view, and its size and place can be typed](images/manual/pieces.png)
+
+A hole that turned out too small does not have to be cut again. Select the part: under **Made of … pieces** in Properties stand all the pieces it was combined from, with their names and sizes. Pieces that were combined themselves have theirs listed under them.
+
+Click a piece. It appears in the view, also where it only takes something away, and its numbers stand below the list:
+
+| Number or button | What it does |
+|---|---|
+| The sizes | Diameter, height, width and so on, as the piece was drawn |
+| Place in the part, Rotation | Where the piece is, counted from the part's own zero point. Moving the whole part does not change it. |
+| Edit outline… | For a drawn piece: its [corners, lines and rules](#outlines-with-rules) |
+| Leave out | Builds the part without this piece, but keeps it, so you can bring it back or compare |
+| Take out | Makes the piece a part of its own again, where it is. The others stay combined. |
+
+The part is built anew at once, with the other pieces as they were. Each change is one step of Undo. Click the piece again to put it away.
+
+The piece the others were cut out of cannot be left out or taken out: without it nothing would be left to cut. A part whose edges you have rounded or whose faces you have moved in [Edit shape](#edit-mode-points-edges-and-faces) is one free-form piece from then on. To change a piece of it, go back to the step before in [the list of steps](#the-list-of-steps).
+
+### The list of steps
+
+![The window Steps with what was done so far; the later steps are grey](images/manual/steps.png)
+
+Edit → **Steps…** lists everything done since the project was opened, in words: what was added, moved, resized, cut. The step you are at is lit.
+
+- **Click a step** to go back to how things were after it. The later steps turn grey and stay in the list, and clicking one of them goes forward again. They are dropped when you change something, as with Undo.
+- **The arrow beside a step** takes back only that one and keeps everything after it: the move you regret five steps later, say, without losing the five steps. That is a new step itself, so Undo brings it back.
+- A step cannot be taken back alone when later steps changed the same thing, or need what it made. A message says so, and nothing changes.
+
+The last 200 steps are kept while the project is open. They are not saved in the file; the pieces of combined parts are.
 
 ### Whole parts and Edit shape
 

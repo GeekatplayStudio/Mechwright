@@ -193,7 +193,7 @@ fn inside(shape: &Shape, at: glam::DMat4, out: &mut Vec<(GearSpec, glam::DMat4)>
     match shape {
         Shape::Gear(g) => out.push((g.clone(), at)),
         Shape::Group { op, children } => {
-            for c in children.iter().take(if *op == BoolOp::Add { usize::MAX } else { 1 }) {
+            for c in children.iter().take(if *op == BoolOp::Add { usize::MAX } else { 1 }).filter(|c| !c.off) {
                 inside(&c.shape, at * c.transform.matrix(), out);
             }
         }

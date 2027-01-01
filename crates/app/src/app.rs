@@ -23,6 +23,12 @@ use crate::terminal::Level;
 pub const FILE_EXT: &str = "gpb";
 const UNDO_LIMIT: usize = 200;
 
+/// The project on the other side of a step, and what the step did.
+struct Step {
+    doc: Document,
+    said: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
     Select,
@@ -404,8 +410,8 @@ pub struct Tab {
     pub uid: u64,
     pub doc: Document,
     committed: Document,
-    undo: Vec<Document>,
-    redo: Vec<Document>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     pub path: Option<PathBuf>,
     pub dirty: bool,
     selection: Vec<Id>,
@@ -465,8 +471,8 @@ impl GearDialog {
 pub struct App {
     pub doc: Document,
     committed: Document,
-    undo: Vec<Document>,
-    redo: Vec<Document>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     changes: u64,
     pub path: Option<PathBuf>,
     pub dirty: bool,
@@ -533,6 +539,8 @@ pub struct App {
     /// The Export window, while it is open.
     pub export_form: Option<crate::exporting::Choice>,
     pub outline: crate::outline::State,
+    pub pieces: crate::pieces::State,
+    pub show_steps: bool,
     /// Where this project was exported to, for doing it again.
     pub exported_to: Option<(PathBuf, crate::exporting::Choice)>,
     pub writing: Option<crate::exporting::Writing>,
@@ -843,6 +851,8 @@ impl App {
             print: Default::default(),
             export_form: None,
             outline: crate::outline::State::default(),
+            pieces: crate::pieces::State::default(),
+            show_steps: false,
             exported_to: None,
             writing: None,
             command: Default::default(),
@@ -1054,14 +1064,8 @@ impl App {
         if !busy && !same_design(&self.doc, &self.committed) {
             crate::follows::go_along(self);
             let said = crate::changes::between(&self.committed, &self.doc, &|id| self.scene.built(id).map(|b| b.report.size));
-            for line in said {
-                self.log(Level::Info, "log-design", line);
-            }
-            self.undo.push(std::mem::replace(&mut self.committed, self.doc.clone()));
-            if self.undo.len() > UNDO_LIMIT {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+            let next = self.doc.clone();
+            self.record(next, said);
             self.changes += 1;
             self.dirty = true;
             self.autosave_due = true;
@@ -1146,16 +1150,56 @@ impl App {
         !self.redo.is_empty()
     }
 
+    /// One more step that can be undone, and a line about it in the terminal.
+    fn record(&mut self, next: Document, said: Vec<String>) {
+        let words = if said.is_empty() { tr("steps-other") } else { said.join("\n") };
+        for line in said {
+            self.log(Level::Info, "log-design", line);
+        }
+        self.undo.push(Step { doc: std::mem::replace(&mut self.committed, next), said: words });
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
     pub fn undo(&mut self) {
+        if let Some(at) = self.undo.len().checked_sub(1) {
+            self.stepped("edit-undo", &self.undo[at].doc.clone());
+            self.go_to_step(at);
+        }
+    }
+
+    /// What was done, in order, and how many of these steps stand.
+    pub fn steps(&self) -> (Vec<String>, usize) {
+        (self.undo.iter().chain(self.redo.iter().rev()).map(|s| s.said.clone()).collect(), self.undo.len())
+    }
+
+    /// The project as it was when so many steps stood.
+    pub fn go_to_step(&mut self, at: usize) {
         self.marks.clear();
-        if let Some(prev) = self.undo.pop() {
-            self.stepped("edit-undo", &prev);
-            self.redo.push(std::mem::replace(&mut self.committed, prev.clone()));
-            self.doc = prev;
+        let before = self.undo.len();
+        while self.undo.len() > at && let Some(Step { doc, said }) = self.undo.pop() {
+            self.redo.push(Step { doc: std::mem::replace(&mut self.committed, doc), said });
+        }
+        while self.undo.len() < at && let Some(Step { doc, said }) = self.redo.pop() {
+            self.undo.push(Step { doc: std::mem::replace(&mut self.committed, doc), said });
+        }
+        if self.undo.len() != before {
+            self.doc = self.committed.clone();
             self.dirty = true;
             self.autosave_due = true;
             self.last_change = self.wake.input(|i| i.time);
         }
+    }
+
+    /// Take back one step alone. That is a new step itself.
+    pub fn take_back(&mut self, at: usize) -> Result<(), gp_kernel::history::Why> {
+        let Some(step) = self.undo.get(at) else { return Ok(()) };
+        let after = self.undo.get(at + 1).map_or(&self.committed, |s| &s.doc);
+        self.doc = gp_kernel::history::without(&step.doc, after, &self.committed, &self.fonts)?;
+        self.marks.clear();
+        Ok(())
     }
 
     /// Say what a step back or forward does.
@@ -1170,15 +1214,8 @@ impl App {
     pub fn take_change(&mut self, doc: Document) {
         self.marks.clear();
         let said = crate::changes::between(&self.committed, &doc, &|_| None);
-        for line in said {
-            self.log(Level::Info, "log-design", line);
-        }
         if !same_design(&self.committed, &doc) || self.committed.plates != doc.plates {
-            self.undo.push(std::mem::replace(&mut self.committed, doc.clone()));
-            if self.undo.len() > UNDO_LIMIT {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+            self.record(doc.clone(), said);
             self.changes += 1;
             self.dirty = true;
             self.autosave_due = true;
@@ -1188,14 +1225,9 @@ impl App {
     }
 
     pub fn redo(&mut self) {
-        self.marks.clear();
-        if let Some(next) = self.redo.pop() {
-            self.stepped("edit-redo", &next);
-            self.undo.push(std::mem::replace(&mut self.committed, next.clone()));
-            self.doc = next;
-            self.dirty = true;
-            self.autosave_due = true;
-            self.last_change = self.wake.input(|i| i.time);
+        if let Some(next) = self.redo.last() {
+            self.stepped("edit-redo", &next.doc.clone());
+            self.go_to_step(self.undo.len() + 1);
         }
     }
 
