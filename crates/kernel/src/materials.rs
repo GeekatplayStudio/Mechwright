@@ -83,6 +83,15 @@ pub enum StrengthKind {
     Ultimate,
 }
 
+/// The bed temperatures of two filaments that do not go together on one
+/// plate: no temperature suits both, of the bed or of the nozzle that is
+/// changed in between. None when they do, or when nothing is known.
+pub fn too_different(a: &Material, b: &Material) -> Option<[[f64; 2]; 2]> {
+    let apart = |x: [f64; 2], y: [f64; 2]| (y[0] - x[1]).max(x[0] - y[1]);
+    let (bed, nozzle) = ((a.bed_c?, b.bed_c?), (a.nozzle_c?, b.nozzle_c?));
+    (apart(bed.0, bed.1) >= 5.0 || apart(nozzle.0, nozzle.1) >= 20.0).then_some([bed.0, bed.1])
+}
+
 /// One printing material. Values are typical datasheet figures; real printed
 /// parts differ with printer, settings and moisture.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -264,9 +264,22 @@ fn a_rack_slides_along_two_posts() {
     let out = mount(&mut s, json!({"gears": [pinion]}));
     assert_eq!(out["mounted"], 2, "{out:#}");
     let g = &out["gears"][1];
-    assert_eq!((g["posts"].as_u64(), g["codes"][0][0].as_str()), (Some(2), Some("travel")));
+    assert_eq!((g["posts"].as_u64(), g["codes"][0][0].as_str()), (Some(2), Some("stops")));
     let most: f64 = g["codes"][0][1][0].as_str().unwrap().parse().unwrap();
     assert!(most > 25.0, "{g}");
+    assert!(out["touching"].as_array().unwrap().is_empty(), "{out:#}");
+    // The pinion turns as far as the rack slides, and no farther.
+    let (pin, bar) = (s.doc.joints.iter().find(|j| j.part == pinion).unwrap(), s.doc.joints.iter().find(|j| j.part == rack).unwrap());
+    assert!(pin.limited && bar.limited && (bar.min + most).abs() < 1e-6 && (bar.max - most).abs() < 1e-6, "{bar:?}");
+    assert!((pin.max.to_radians() * 20.0 - most).abs() < 1e-3, "{pin:?}");
+    // A millimetre past its end it runs into a post.
+    let hits = |s: &Session, by: f64| {
+        let me = solid(s, rack).transformed(&gp_kernel::glam::DMat4::from_translation(DVec3::X * by));
+        me.intersection_opt(&solid(s, out["base"].as_u64().unwrap())).map_or(0.0, |x| x.volume())
+    };
+    for sign in [-1.0, 1.0] {
+        assert!(hits(&s, sign * (most + 1.0)) > 1.0 && hits(&s, sign * most) < 1e-3, "{sign}");
+    }
     // As far as it is said to be held, both posts are still behind it.
     let j = s.doc.links[0].driver;
     for to in [-most, 0.0, most] {
@@ -285,11 +298,34 @@ fn a_rack_slides_along_two_posts() {
 }
 
 #[test]
+fn a_rack_keeps_its_own_limits_and_a_short_board_stops_it_nowhere() {
+    let mut s = session();
+    let pinion = gear(&mut s, json!({"teeth": 20, "module": 2, "position": [0, 0, 8]}));
+    let rack = gear(&mut s, json!({"teeth": 16, "module": 2, "kind": "rack", "position": [0, -40, 8]}));
+    call(&mut s, "match_gears", json!({"ids": [pinion, rack]}));
+    let before = s.doc.clone();
+    // Under both posts, but not at the ends of the way.
+    let board = call(&mut s, "add_box", json!({"width": 90, "depth": 120, "height": 6, "position": [0, 0, 0]}))["id"].as_u64().unwrap();
+    let out = mount(&mut s, json!({"gears": [pinion], "board": board}));
+    let codes: Vec<&str> = out["gears"][1]["codes"].as_array().unwrap().iter().map(|c| c[0].as_str().unwrap()).collect();
+    assert_eq!(codes, ["travel", "no-stop"], "{out:#}");
+    // Its own limits stay; without stops nothing is limited.
+    s.doc = before.clone();
+    let j = s.doc.joints.iter_mut().find(|j| j.part == rack).unwrap();
+    (j.limited, j.min, j.max) = (true, -5.0, 7.0);
+    mount(&mut s, json!({"gears": [pinion]}));
+    assert!(s.doc.joints.iter().any(|j| j.part == rack && (j.min, j.max) == (-5.0, 7.0)));
+    s.doc = before;
+    let out = mount(&mut s, json!({"gears": [pinion], "stops": false}));
+    assert!(out["gears"][1]["codes"][0][0] == "travel" && s.doc.joints.iter().all(|j| !j.limited));
+}
+
+#[test]
 fn rings_and_racks_stand_on_a_board() {
     for (pins, side) in [("printed", -1.0), ("metal", 1.0)] {
         let mut s = session();
         // In front of a wall that stands up, on either side of it.
-        let wall = call(&mut s, "add_box", json!({"width": 260, "depth": 8, "height": 200, "position": [40, -side * 4.0, 0]}))["id"].as_u64().unwrap();
+        let wall = call(&mut s, "add_box", json!({"width": 340, "depth": 8, "height": 200, "position": [60, -side * 4.0, 0]}))["id"].as_u64().unwrap();
         let turn = json!([-90.0 * side, 0, 0]);
         let at = |x: f64, z: f64| json!([x, side * 3.0, z]);
         let a = gear(&mut s, json!({"teeth": 16, "module": 2, "position": at(0.0, 100.0), "rotation": turn}));
@@ -301,6 +337,7 @@ fn rings_and_racks_stand_on_a_board() {
         let out = mount(&mut s, json!({"gears": [a, ring, b, rack], "board": wall, "pins": pins}));
         assert_eq!(out["mounted"], 4, "{out:#}");
         assert_eq!(out["base"].as_u64(), Some(wall));
+        assert_eq!(out["gears"][3]["codes"][0][0], "stops", "{out:#}");
     }
     // A board that ends inside the ring cannot hold it.
     let mut s = session();

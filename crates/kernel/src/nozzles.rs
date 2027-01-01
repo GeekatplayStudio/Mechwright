@@ -668,6 +668,11 @@ impl Nozzle {
         Ok(out)
     }
 
+    /// How thick the plastic is that the screw goes through to the hose.
+    pub fn screw_wall(&self) -> Option<f64> {
+        (self.hold == Hold::Screw).then(|| self.low().widest() + PAD[1] - self.hose / 2.0)
+    }
+
     fn screw_height(&self) -> f64 {
         (self.cuff / 2.0).max(6.0).max(self.wall + 1.5)
     }

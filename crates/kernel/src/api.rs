@@ -1858,14 +1858,18 @@ impl Session {
                 let assembled = arg(args, "assembled")?.unwrap_or(false);
                 let with_board = arg(args, "with_board")?.unwrap_or(true) && assembled;
                 let (parts, board, report) = self.doc.add_enclosure(dev, &options, arg(args, "position")?.unwrap_or_default(), assembled, with_board)?;
-                Ok(json!({"parts": parts, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report}))
+                let mut buy = Vec::new();
+                self.doc.parts.iter().filter(|p| parts.contains(&p.id)).for_each(|p| crate::bought::add(&mut buy, &p.needs));
+                let buy: Vec<Value> = buy.iter().map(crate::bought::Bought::json).collect();
+                Ok(json!({"parts": parts, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report, "buy": buy}))
             }
             "fit_device" => {
                 let dev = device(args)?;
                 let options = enclosure_options(args)?;
                 let (id, board, report) = self.doc.fit_device(need(args, "id")?, dev, &options, arg(args, "resize")?.unwrap_or(false), arg(args, "with_board")?.unwrap_or(true), self.fonts.as_ref())?;
                 self.solid(self.part(id)?)?;
-                Ok(json!({"id": id, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report}))
+                let buy: Vec<Value> = report.buy.iter().map(crate::bought::Bought::json).collect();
+                Ok(json!({"id": id, "board": board, "accuracy": dev.accuracy, "source": dev.source, "layout": report, "buy": buy}))
             }
             "list_materials" => {
                 let process = arg::<String>(args, "process")?.map(|p| parse_process(&p)).transpose()?;

@@ -66,6 +66,7 @@ use manifold_rust::manifold::Manifold;
 use manifold_rust::types::OpType;
 use serde::{Deserialize, Serialize};
 
+use crate::bought::{self, Bought};
 use crate::mesh::Solid;
 use crate::profile::Profile;
 use crate::shape::Transform;
@@ -793,6 +794,11 @@ fn pilot_diameter(screw: f64) -> f64 {
         .unwrap_or(screw * 0.83)
 }
 
+/// A nut of this size, mm.
+fn nut_thickness(screw: f64) -> f64 {
+    crate::fasteners::MetricSize::from_diameter(screw).map_or(0.8 * screw, |s| crate::fasteners::info(s).nut_thickness)
+}
+
 fn clearance_diameter(screw: f64) -> f64 {
     screw + 0.4
 }
@@ -872,6 +878,9 @@ pub struct FitReport {
     /// has fewer than three mounting holes.
     pub rails: bool,
     pub cutouts: Vec<CutoutPlan>,
+    /// The screws, and nuts, that hold the board on the posts.
+    #[serde(skip)]
+    pub buy: Vec<Bought>,
     /// Things the user should know; one sentence each.
     pub warnings: Vec<String>,
 }
@@ -983,6 +992,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
     let mut add = Vec::new();
     let mut holes = Vec::new();
     let mut posts = Vec::new();
+    let mut buy = Vec::new();
     let peg_rise = (top + 0.2).min(1.0);
     let mut too_small = false;
     let mut trimmed = 0;
@@ -1065,6 +1075,12 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
                 let peg_top = if covered { t - (t / 2.0).min(0.1) } else { t + peg_rise };
                 add.push(cylinder(x, y, peg_d / 2.0, standoff - ROOT.min(standoff / 2.0), standoff + peg_top));
             }
+        }
+        match style {
+            PostStyle::PilotHole => bought::add(&mut buy, &[bought::tapping(screw, t, standoff + (opts.floor - SKIN).max(0.0), 1)]),
+            // Through the board, the post and the floor, into a nut below.
+            PostStyle::ThroughHoleForBolt => bought::add(&mut buy, &bought::bolted(screw, t + standoff + opts.floor + nut_thickness(screw), 1)),
+            PostStyle::PegSnap => {}
         }
         posts.push(PostPlan {
             x,
@@ -1183,6 +1199,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
             posts,
             rails,
             cutouts,
+            buy,
             warnings,
         },
         add,
@@ -1308,6 +1325,8 @@ pub struct Enclosure {
     /// The layout, relative to the inner floor centre, which is at
     /// `[0, 0, floor]` in the base's coordinates.
     pub layout: FitReport,
+    /// The screws that hold the lid.
+    pub lid_screws: Vec<Bought>,
 }
 
 /// Build a case around `device`: a tray with a post under every mounting
@@ -1459,5 +1478,6 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
         inner: [iw, idp, ih],
         outer: [ow, od, outer_h],
         layout: report,
+        lid_screws: if lid_screws { vec![bought::tapping(lid_screw, fl, lug_depth, lug_at.len())] } else { Vec::new() },
     })
 }

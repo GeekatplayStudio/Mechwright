@@ -1307,7 +1307,7 @@ The form lists the gears in that order, and each shows its number in the view. T
 
 A gear that cannot be matched is left out, and the form says why. It also says when two gears that are not neighbours in the list touch and would stop each other.
 
-Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in "Motion and fit" to watch the train turn. A rack has no end stops of its own; set limits on its joint.
+Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in "Motion and fit" to watch the train turn. A rack has no end stops of its own: set limits on its joint, or let [Mount gears](#gears-on-pins) build posts that stop it.
 
 ### Gears at an angle
 
@@ -1342,7 +1342,7 @@ Matched gears turn on the screen, but in your hand they would fall apart. Modify
 | They stand against a plate or a wall | Select that part together with the gears, or choose it under **On a board**. The pins grow out of it, and it becomes a plain mesh. |
 | A shaft lies across, as with a worm or a bevel gear | The frame gets posts that hold that shaft |
 | A ring, with teeth on the inside | Three round posts about its rim. It lies on their shelves and turns between them. |
-| A rack | Two round posts behind its back. It slides along them, and its gear keeps it against them. |
+| A rack | Two round posts behind its back. It slides along them, and its gear keeps it against them. Two more posts stop it at the ends of its way. |
 
 **Pins** decides the sizes:
 
@@ -1355,9 +1355,9 @@ Every gear runs on a small shoulder, so it does not rub on the frame. **Caps on 
 
 The form says how thick each pin and how wide each hole will be, and names what would be in the way in a full turn. When the gears stand on the plate they are lifted so that the frame fits under them; when they touch the board they are moved away from it by a millimetre at most.
 
-![Left: a planetary set whose ring turns between three posts. Right: a rack that slides along two posts behind its back](images/manual/gear-outside.png)
+![Left: a planetary set whose ring turns between three posts. Right: a rack that slides along two posts behind its back, with a post at each end of its way](images/manual/gear-outside.png)
 
-**A rack** must be matched with its gear first. The form says how far it can slide each way before it leaves one of its posts; a longer rack slides farther. Nothing stops it at the end. A ring or a rack is held only when it lies flat on the frame or the board.
+**A rack** must be matched with its gear first. The form says how far it can slide each way before it leaves one of its posts; a longer rack slides farther. A post at each end of its way stops it, and its joint and the gear that drives it get the same limits. Clear **End stops for a rack** to leave the posts out. On a board they stand only where the board reaches. A ring or a rack is held only when it lies flat on the frame or the board.
 
 **Planets that a carrier takes round** get their pins on the carrier. Give the carrier a joint about the middle, attach the planets to it, then choose it under **On a board**. Pins and caps go round with it.
 
@@ -1771,7 +1771,7 @@ Give the shaft as you bought it, in millimetres. The hole is made larger by the 
 
 Print → **Weight, time and parts list** keeps two tables: what you print, with its weight, and what you buy, counted by kind and size. Equal parts share a row: "Pipe clamp × 4" gives the size of one, and the weight and cost of all four. In the saved table each colour has its own row. Boards, belts, chains and metal springs are in it as well.
 
-So is what goes into the printed parts and is not drawn as a part of its own: the magnets of a [case](#cases-that-close), a hose coupling or a [split model](#splitting-a-big-part), the bolts, nuts and washers of a [clamp](#pipe-clamps) for two pipes, the screws of a crank or a closed gearbox, steel pins cut to length. They belong to the part they go into: with a second clamp there are twice as many bolts, and with the clamp hidden there are none. Wood screws that hold something on a wall are not counted, as their length depends on the wall.
+So is what goes into the printed parts and is not drawn as a part of its own: the magnets of a [case](#cases-that-close), a hose coupling or a [split model](#splitting-a-big-part), the bolts, nuts and washers of a [clamp](#pipe-clamps) for two pipes, the screws of a crank or a closed gearbox, steel pins cut to length. Set screws are listed for the hub of a gear, a pulley, a collar, a coupler or a knob, in the longest usual length that does not stand out. A [case for a board](#a-case-for-a-circuit-board) brings the screws for the posts and the lid, with a length that holds well and does not touch the end of its hole, or bolts and nuts when the posts are made for them. All of it belongs to the part it goes into: with a second clamp there are twice as many bolts, and with the clamp hidden there are none. Wood screws that hold something on a wall are not counted, as their length depends on the wall.
 
 **Copy the table** copies both tables. The [assembly sheet](#the-assembly-sheet) lists the same things.
 
@@ -1920,6 +1920,7 @@ Things to know:
 - Two parts that touch and do not move are taken for one piece in two colours. That is not a problem.
 - A locked part is not moved or changed. Its buttons are grey until you unlock it.
 - Steep overhangs are mentioned, but not counted: many print well enough.
+- Two materials that need different temperatures, such as PLA and PETG, are mentioned when they stand on the same plate. Put them on [separate plates](#more-than-one-plate), unless they are meant to be printed together.
 - Weight and time come from the parts' volume, with 15 % infill. The slicer's own figures are better.
 
 ### Fits

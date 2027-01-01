@@ -229,6 +229,11 @@ const MOST_STARTS: u32 = 8;
 const MOST_TURNS: f64 = 400.0;
 
 impl GearSpec {
+    /// The set screw in its hub.
+    pub fn set_screw(&self) -> Option<crate::bought::Bought> {
+        Seat { size: self.bore, shaft: self.shaft, hub: self.hub, web: self.web }.set_screw()
+    }
+
     fn alpha(&self) -> f64 {
         self.pressure_angle_deg.to_radians()
     }

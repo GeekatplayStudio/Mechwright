@@ -9,6 +9,7 @@ use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::{Vec2, Vec3};
 use manifold_rust::manifold::Manifold;
 
+use crate::bought::{self, Bought, set_screw};
 use crate::components::{bore_shape, boxy, circle_of, disc, pull, rod, rounded};
 use crate::drives::{GT2, pulley_profile, pulley_radius};
 use crate::fasteners::{MetricSize, info};
@@ -69,6 +70,11 @@ impl Bore {
         2.0 * self.how.reach(self.shaft)
     }
 
+    /// From the middle to where the set screw meets the shaft.
+    fn towards_screw(&self) -> f64 {
+        crate::shaft_bore::reach_along(&self.shape(), 90.0)
+    }
+
     pub fn shape(&self) -> CrossSection {
         // Checked when it was made.
         self.how.section(self.shaft).unwrap_or_default().rotate(90.0)
@@ -117,8 +123,8 @@ pub struct Pulley {
     pub ease: f64,
 }
 
-/// A pulley and the diameter its belt runs at.
-pub fn pulley(p: &Pulley) -> Result<(Solid, f64)> {
+/// A pulley, the diameter its belt runs at, and its set screw.
+pub fn pulley(p: &Pulley) -> Result<(Solid, f64, Option<Bought>)> {
     let screw = metric(&p.screw)?;
     check("hub", p.hub, 0.0, 60.0)?;
     if p.hub > 0.0 && p.hub < screw.diameter + 2.0 {
@@ -192,16 +198,18 @@ pub fn pulley(p: &Pulley) -> Result<(Solid, f64)> {
     };
     let mut body = body;
     let mut top = height;
+    let mut buy = None;
     if p.hub > 0.0 {
         let wide = (p.bore.size() + 2.0 * (screw.diameter * 1.3).max(3.0)).max(rim.min(p.bore.size() * 2.2));
         body = body.union(&rod(wide, height - 0.01, height + p.hub));
         top += p.hub;
         body = body.difference(&pull(&p.bore.shape(), -1.0, top + 1.0));
         body = body.difference(&radial(screw.tap_drill, wide, height + p.hub / 2.0, 90.0));
+        buy = Some(set_screw(screw.diameter, wide / 2.0 - p.bore.towards_screw(), 1));
     } else {
         body = body.difference(&pull(&p.bore.shape(), -1.0, top + 1.0));
     }
-    Ok((done(body)?, runs_at))
+    Ok((done(body)?, runs_at, buy))
 }
 
 /// Refuse a hole that leaves less than 1.2 mm of material.
@@ -296,6 +304,26 @@ pub enum Hold {
     Shaft(Bore),
 }
 
+/// The narrowest way across a knob between its grips.
+fn knob_inside(d: f64, edge: f64, grips: u32) -> f64 {
+    if grips > 0 { d - (PI * d / f64::from(grips) * 0.55).min(d * 0.3) } else { d - 2.0 * edge }
+}
+
+/// The width of the round edge of a knob.
+fn knob_edge(d: f64, h: f64) -> f64 {
+    (d * 0.04).clamp(0.6, 2.0).min(h / 4.0)
+}
+
+/// What a knob of these sizes takes: its nut, or the set screw that holds it
+/// on a shaft without a flat.
+pub fn knob_takes(diameter: f64, height: f64, grips: u32, hold: &Hold) -> Result<Option<Bought>> {
+    Ok(match hold {
+        Hold::Nut(size) => Some(Bought::new(bought::Kind::Nut, metric(size)?.diameter, 0.0, 1)),
+        Hold::Shaft(b) if matches!(b.how.shape, BoreShape::Round | BoreShape::Keyway) => Some(set_screw(3.0, knob_inside(diameter, knob_edge(diameter, height), grips) / 2.0 - b.towards_screw(), 1)),
+        Hold::Shaft(_) => None,
+    })
+}
+
 pub fn knob(diameter: f64, height: f64, grips: u32, hold: &Hold) -> Result<Solid> {
     let (d, h) = (check("diameter", diameter, 10.0, 150.0)?, check("height", height, 5.0, 100.0)?);
     if grips != 0 && !(3..=40).contains(&grips) {
@@ -309,13 +337,13 @@ pub fn knob(diameter: f64, height: f64, grips: u32, hold: &Hold) -> Result<Solid
         let at = d + hollow * 0.55;
         face = face.difference(&circle_of(&disc(hollow), at, grips));
     }
-    let edge = (d * 0.04).clamp(0.6, 2.0).min(h / 4.0);
+    let edge = knob_edge(d, h);
     let small = |by: f64| face.offset_with_params(-by, 1, 2.0, 16);
     let mut body = pull(&face, edge, h - edge);
     for (z0, z1, by) in [(0.0, edge / 2.0, edge), (edge / 2.0, edge, edge / 2.0), (h - edge, h - edge / 2.0, edge / 2.0), (h - edge / 2.0, h, edge)] {
         body = body.union(&pull(&small(by), z0 - if z0 > 0.0 { 0.01 } else { 0.0 }, z1 + if z1 < h { 0.01 } else { 0.0 }));
     }
-    let inside = if grips > 0 { d - (PI * d / f64::from(grips) * 0.55).min(d * 0.3) } else { d - 2.0 * edge };
+    let inside = knob_inside(d, edge, grips);
     match hold {
         Hold::Nut(size) => {
             let i = metric(size)?;
@@ -359,6 +387,29 @@ pub fn coupler_least(first: &Bore, second: &Bore, flexible: bool, screw: &str) -
     Ok((tenth_up(outer), (2.0 * (i.diameter * 2.0 + 2.0) + if flexible { 14.0 } else { 0.0 }).ceil()))
 }
 
+/// What holds a collar: a screw and nut across its slit, or a set screw.
+pub fn collar_takes(bore: &Bore, outer: f64, clamp: bool, screw: &str) -> Result<Vec<Bought>> {
+    let i = metric(screw)?;
+    Ok(if clamp { bought::bolted(i.diameter, 2.0 * ear_thick(&i) + SLIT, 1).to_vec() } else { vec![set_screw(i.diameter, outer / 2.0 - bore.towards_screw(), 1)] })
+}
+
+/// The thickness of each ear beside the slit of a collar.
+fn ear_thick(i: &crate::fasteners::FastenerInfo) -> f64 {
+    i.nut_thickness + 2.4
+}
+
+/// The set screws of a coupler: two at each end.
+pub fn coupler_takes(first: &Bore, second: &Bore, outer: f64, screw: &str) -> Result<Vec<Bought>> {
+    let i = metric(screw)?;
+    let mut all = Vec::new();
+    for bore in [first, second] {
+        for turn in [90.0, 180.0] {
+            bought::add(&mut all, &[set_screw(i.diameter, outer / 2.0 - crate::shaft_bore::reach_along(&bore.shape(), turn), 1)]);
+        }
+    }
+    Ok(all)
+}
+
 /// A ring held on a shaft: by a set screw, or slit and clamped with a screw
 /// and nut.
 pub fn collar(bore: &Bore, outer: f64, width: f64, clamp: bool, screw: &str) -> Result<Solid> {
@@ -375,7 +426,7 @@ pub fn collar(bore: &Bore, outer: f64, width: f64, clamp: bool, screw: &str) -> 
     if clamp {
         // Two ears beside a slit, with the screw across them.
         let out = outer / 2.0 + ear;
-        let thick = i.nut_thickness + 2.4;
+        let thick = ear_thick(&i);
         let across = 2.0 * thick + SLIT;
         body = body.union(&boxy(out, across).translate(Vec2::new(out / 2.0, 0.0)));
         body = body.difference(&boxy(out + 1.0, SLIT).translate(Vec2::new((out + 1.0) / 2.0, 0.0)));
@@ -434,6 +485,13 @@ pub struct Hub {
     pub bore: Bore,
     pub screws: u32,
     pub screw: String,
+}
+
+impl Hub {
+    /// The set screw in its neck.
+    pub fn set_screw(&self) -> Bought {
+        set_screw(3.0, self.hub / 2.0 - self.bore.towards_screw(), 1)
+    }
 }
 
 /// A hub with a flange to screw a wheel or an arm to. Returns the solid and

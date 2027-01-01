@@ -259,8 +259,10 @@ impl Session {
     fn add_crank(&mut self, args: &Value) -> Result<Value> {
         let c = crank(args)?;
         let mut out = self.add_items(c.parts()?, args, "Crank")?;
-        // The screw goes into the arm, the first part.
-        out["buy"] = self.put_in(&[(added(&out)[0], Bought::new(Bit::Screw, 3.0, c.screw(), 1))]);
+        // The screws go into the arm, the first part.
+        let arm = added(&out)[0];
+        let buy: Vec<_> = [Bought::new(Bit::Screw, 3.0, c.screw(), 1)].into_iter().chain(c.set_screw()).map(|b| (arm, b)).collect();
+        out["buy"] = self.put_in(&buy);
         out["reach_mm"] = json!(round(c.radius));
         Ok(out)
     }

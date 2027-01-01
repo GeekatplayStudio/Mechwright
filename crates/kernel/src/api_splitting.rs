@@ -345,7 +345,7 @@ impl Session {
         let head = format!("<tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>", words[1], words[2], words[3], words[4], words[8]);
         // What goes into the parts has no number: it is not in the picture.
         let mut inside = Vec::new();
-        parts.iter().for_each(|(p, _)| bought::add(&mut inside, &p.needs));
+        parts.iter().for_each(|(p, _)| bought::add(&mut inside, &p.bought()));
         let bought = inside.iter().fold(list(true), |mut s, b| {
             let name = if russian { b.kind.russian() } else { b.kind.name() };
             let _ = write!(s, "<tr><td></td><td>{name}</td><td>{}</td><td>{}</td><td class=\"box\"></td></tr>\n", b.size(), b.count);

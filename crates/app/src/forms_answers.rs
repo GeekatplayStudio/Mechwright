@@ -248,9 +248,12 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 }
             }
             a.say(trf(if costs["typical_prices"] == true { "price-total-typical" } else { "price-total" }, &[&sum(&costs["total"]), &of.join(", ")]));
-            let open: Vec<String> = costs["without_a_price"].as_array().into_iter().flatten().filter_map(Value::as_str)
+            let mut open: Vec<String> = costs["without_a_price"].as_array().into_iter().flatten().filter_map(Value::as_str)
                 .map(|name| v["to_buy"].as_array().into_iter().flatten().find(|b| b["name"] == name).map_or_else(|| name.to_owned(), |b| to_buy(b).0))
                 .collect();
+            // Screws of several lengths are one thing to look up.
+            let mut seen = std::collections::BTreeSet::new();
+            open.retain(|name| seen.insert(name.clone()));
             if !open.is_empty() {
                 a.judge(Tone::Warn, trf("price-missing", &[&open.join(", ")]));
             }
@@ -413,7 +416,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                     let code = note[0].as_str().unwrap_or("");
                     // Another hole is in the table already.
                     if code != "hole" {
-                        a.judge(if code == "travel" { Tone::Plain } else { Tone::Warn }, format!("{name}: {}", trf(&format!("mount-note-{code}"), &shown)));
+                        a.judge(if matches!(code, "travel" | "stops") { Tone::Plain } else { Tone::Warn }, format!("{name}: {}", trf(&format!("mount-note-{code}"), &shown)));
                     }
                 }
                 let posts = g["posts"].as_u64().unwrap_or(0);
@@ -465,13 +468,15 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
     a
 }
 
-/// A magnet, screw, nut, washer or rod: its name and its size.
+/// A magnet, screw, nut, washer or rod, for instance: its name and its size.
 fn small_thing(b: &Value) -> (String, String) {
     let (key, wide) = match b["kind"].as_str() {
         Some("magnet") => ("buy-magnet", "Ø"),
         Some("screw") => ("buy-screw", "M"),
         Some("nut") => ("buy-nut", "M"),
         Some("washer") => ("buy-washer", "M"),
+        Some("setscrew") => ("buy-set-screw", "M"),
+        Some("tapping") => ("buy-tapping", "M"),
         _ => ("buy-rod", "Ø"),
     };
     let wide = format!("{wide}{}", short(n(b, "diameter")));

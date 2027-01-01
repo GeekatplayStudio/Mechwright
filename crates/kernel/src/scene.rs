@@ -160,9 +160,18 @@ impl Part {
     /// Take a finished solid as the shape. What was done to the old one is
     /// in it already.
     pub fn become_solid(&mut self, solid: &Solid) {
+        self.needs = self.bought();
         self.shape = Shape::from_solid(solid);
         self.fill = Fill::Solid;
         self.form = crate::form::Form::default();
+    }
+
+    /// All that is bought and goes into it: what was noted when it was made,
+    /// and what its sizes say.
+    pub fn bought(&self) -> Vec<crate::bought::Bought> {
+        let mut all = self.needs.clone();
+        crate::bought::add(&mut all, &crate::bought::inside(&self.shape));
+        all
     }
 
     /// The part's colour and the name of its material, for export.
@@ -789,6 +798,12 @@ impl Document {
             }
             ids.push(id);
         }
+        // The board is screwed to the base, the lid is screwed down.
+        for (id, buy) in ids.iter().zip([&case.layout.buy, &case.lid_screws]) {
+            if let Some(p) = self.part_mut(*id) {
+                crate::bought::add(&mut p.needs, buy);
+            }
+        }
         let board = with_board.then(|| {
             let mut t = case.board;
             for i in 0..3 {
@@ -868,6 +883,7 @@ impl Document {
         }
         if let Some(p) = self.part_mut(id) {
             p.name = name;
+            crate::bought::add(&mut p.needs, &features.report.buy);
         }
         let board = with_board.then(|| {
             let local = floor + DVec3::from_array(features.report.board.pos);
@@ -881,6 +897,7 @@ impl Document {
     /// be typed; its points, edges and faces can be moved instead.
     pub fn set_mesh(&mut self, id: Id, mesh: crate::edit::EditMesh) -> Result<()> {
         let part = self.part_mut(id).ok_or_else(|| KernelError::InvalidDimension("there is no such part".into()))?;
+        part.needs = part.bought();
         part.shape = Shape::Mesh(mesh);
         part.fill = Fill::Solid;
         part.form = crate::form::Form::default();

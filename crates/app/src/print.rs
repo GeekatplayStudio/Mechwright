@@ -803,6 +803,31 @@ pub fn say_plates(app: &mut App, done: &Value) {
     }
 }
 
+/// Pairs of materials that stand on one plate and need different
+/// temperatures: their names and how warm each wants the bed.
+fn temperatures(app: &App) -> Vec<(String, String, [[f64; 2]; 2])> {
+    let plates = app.doc.laid_on();
+    let mut on: Vec<(usize, &gp_kernel::materials::Material)> = Vec::new();
+    for p in app.doc.parts.iter().filter(|p| is_printed(p)) {
+        let Some(m) = gp_kernel::materials::find(p.material.as_deref().unwrap_or(&app.settings.print.material)) else { continue };
+        let plate = plates.map_or(0, |plates| app.scene.bounds(&app.doc, Some(&[p.id])).map_or(0, |(lo, hi)| plates.at((lo.x + hi.x) / 2.0)));
+        if !on.iter().any(|o| o.0 == plate && o.1.id == m.id) {
+            on.push((plate, m));
+        }
+    }
+    let mut out: Vec<(String, String, [[f64; 2]; 2])> = Vec::new();
+    for (i, (plate, a)) in on.iter().enumerate() {
+        for (_, b) in on[i + 1..].iter().filter(|o| o.0 == *plate) {
+            if let Some(beds) = gp_kernel::materials::too_different(a, b)
+                && !out.iter().any(|o| [&o.0, &o.1].into_iter().all(|n| *n == a.name || *n == b.name))
+            {
+                out.push((a.name.clone(), b.name.clone(), beds));
+            }
+        }
+    }
+    out
+}
+
 /// How many plates have something on them, counted from the first, and how
 /// far apart they are.
 pub fn plates_used(app: &App) -> (usize, f64) {
@@ -1366,6 +1391,13 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             ui.add(egui::Label::new(RichText::new(trf("print-steep", &[&app.print.steep.round()])).color(skin.muted)).wrap());
         });
     }
+    for (a, b, beds) in temperatures(app) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icon::INFO).color(skin.muted).size(skin.sized(16.0)));
+            let words = trf("print-temperatures", &[&a, &b, &beds[0][0], &beds[0][1], &beds[1][0], &beds[1][1]]);
+            ui.add(egui::Label::new(RichText::new(words).color(skin.muted)).wrap()).on_hover_text(tr("print-temperatures-hint"));
+        });
+    }
     for (name, percent, scale) in app.print.seen.shrinks.iter().filter(|_| fresh) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(icon::INFO).color(skin.muted).size(skin.sized(16.0)));
@@ -1738,6 +1770,29 @@ mod tests {
         app.settings.print.size = [300.0, 300.0, 180.0];
         arrange(&mut app);
         assert!(app.doc.plates.is_none());
+    }
+
+    /// PLA and PETG on one plate are mentioned, on two plates they are not.
+    #[test]
+    fn materials_of_different_temperature_are_mentioned_when_they_share_a_plate() {
+        let (mut app, _ctx) = crate::command::tests::app("temperatures");
+        for x in [0.0, 60.0, 120.0] {
+            app.run_command("add_box", json!({"width": 20, "depth": 20, "height": 10, "position": [x, 0, 0]})).unwrap();
+        }
+        app.build_parts();
+        assert!(temperatures(&app).is_empty());
+        app.doc.parts[1].material = Some("petg".into());
+        app.doc.parts[2].material = Some("petg".into());
+        let found = temperatures(&app);
+        assert!(found.len() == 1 && found[0].0 == "PLA" && found[0].1 == "PETG", "{found:?}");
+        // Each on its own plate.
+        let plates = gp_kernel::scene::Plates::of_width(256.0);
+        app.doc.plates = Some(gp_kernel::scene::Plates { count: 2, ..plates });
+        for p in &mut app.doc.parts[1..] {
+            p.transform.pos[0] += plates.step;
+        }
+        app.build_parts();
+        assert!(temperatures(&app).is_empty());
     }
 
     /// A print in two colours has a corner free for the purge tower, if that

@@ -283,6 +283,16 @@ impl Crank {
         self.knob_length - self.hollow() + 2.0 * LEVEL
     }
 
+    fn seat(&self) -> Seat {
+        let screw = if matches!(self.shaft.shape, BoreShape::Round | BoreShape::D | BoreShape::DoubleD | BoreShape::Keyway) { 3.0 } else { 0.0 };
+        Seat { size: self.bore, shaft: self.shaft, hub: Some(Hub { diameter: self.hub(), height: CRANK_HUB, screw }), web: Web::Solid }
+    }
+
+    /// The set screw in its hub, for a shaft one can press on.
+    pub fn set_screw(&self) -> Option<crate::bought::Bought> {
+        self.seat().set_screw()
+    }
+
     /// The longest screw that does not come out of the arm.
     pub fn screw(&self) -> f64 {
         let room = CAP + self.high() + self.thickness - 1.2;
@@ -313,8 +323,7 @@ impl Crank {
         let lean = ((big - small) / self.radius).acos();
         let arc = |x: f64, r: f64, from: f64, to: f64| (0..=32).map(move |i| PI + from + (to - from) * f64::from(i) / 32.0).map(move |a| Vec2::new(x + r * a.cos(), r * a.sin()));
         let face = CrossSection::new(vec![arc(-self.radius, small, -lean, lean).chain(arc(0.0, big, lean, TAU - lean)).collect()]);
-        let seat = Seat { size: self.bore, shaft: self.shaft, hub: Some(Hub { diameter: 2.0 * big, height: CRANK_HUB, screw: if matches!(self.shaft.shape, BoreShape::Round | BoreShape::D | BoreShape::DoubleD | BoreShape::Keyway) { 3.0 } else { 0.0 } }), web: Web::Solid };
-        let arm = seat.finish(Solid::checked(pull(&face, 0.0, t))?, 0.0, t, big, 0.0, false)?;
+        let arm = self.seat().finish(Solid::checked(pull(&face, 0.0, t))?, 0.0, t, big, 0.0, false)?;
         let foot = Vec3::new(-self.radius, 0.0, 0.0);
         let arm = arm.0.union(&rod(post, t / 2.0, t + high).translate(foot)).difference(&pull(&hole_disc(screw.tap_drill), (t + high + CAP - self.screw() - 1.0).max(1.0), t + high + 1.0).translate(foot));
 

@@ -214,6 +214,21 @@ fn pull(cs: &CrossSection, from: f64, to: f64) -> Manifold {
     Manifold::extrude(&cs.to_polygons(), to - from, 0, 0.0, Vec2::new(1.0, 1.0)).translate(Vec3::new(0.0, 0.0, from))
 }
 
+/// How far an outline round the origin reaches in one direction, degrees.
+pub(crate) fn reach_along(outline: &CrossSection, deg: f64) -> f64 {
+    let turned = outline.rotate(-deg).to_polygons();
+    let mut far: f64 = 0.0;
+    for ring in &turned {
+        for (i, a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
+            if (a.y > 0.0) != (b.y > 0.0) {
+                far = far.max(a.x + (b.x - a.x) * a.y / (a.y - b.y));
+            }
+        }
+    }
+    far
+}
+
 /// The hole a set screw of this thread cuts its own thread in.
 fn screw_hole(thread: f64) -> f64 {
     crate::fasteners::MetricSize::from_diameter(thread).map_or(thread * 0.83, |s| crate::fasteners::info(s).tap_drill)
@@ -230,6 +245,13 @@ pub struct Seat {
 }
 
 impl Seat {
+    /// The set screw in the hub, with the length that goes in there.
+    pub fn set_screw(&self) -> Option<crate::bought::Bought> {
+        let h = self.hub.filter(|h| h.screw > 0.0)?;
+        let shaft = if self.size > 0.0 { reach_along(&self.shaft.section(self.size).ok()?, 0.0) } else { 0.0 };
+        Some(crate::bought::set_screw(h.screw, h.diameter / 2.0 - shaft, 1))
+    }
+
     /// Finish a body that lies between `bottom` and `top` and is solid out
     /// to `solid_radius`: put the hub on, lighten the web and cut the hole.
     /// `rim` is how much must stay whole inside `solid_radius`. The hub

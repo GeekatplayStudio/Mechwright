@@ -298,6 +298,15 @@ impl Session {
         Ok(out)
     }
 
+    /// The same for a part that is held by something bought.
+    fn add_held(&mut self, solid: Solid, name: &str, tool: &str, bore: Option<Bore>, takes: &[Bought], args: &Value) -> Result<Value> {
+        let mut out = self.add_printed(solid, name, tool, bore, args)?;
+        if let (Some(id), false) = (out["id"].as_u64(), takes.is_empty()) {
+            out["buy"] = self.put_in(&takes.iter().map(|b| (id, *b)).collect::<Vec<_>>());
+        }
+        Ok(out)
+    }
+
     /// Tools defined in this file; `None` when the name is not one of them.
     pub(super) fn dispatch_parts(&mut self, tool: &str, args: &Value) -> Option<Result<Value>> {
         let screw = |usual: &str| -> Result<String> { Ok(arg::<String>(args, "screw")?.unwrap_or_else(|| usual.into())) };
@@ -337,8 +346,10 @@ impl Session {
                     }
                     other => return Err(bad(format!("`{other}` is not a way to hold a knob; use nut or shaft"))),
                 };
-                let solid = printed::knob(mm("diameter", 30.0)?, mm("height", 15.0)?, arg(args, "grips")?.unwrap_or(7), &hold)?;
-                self.add_printed(solid, "Knob", tool, bore, args)
+                let (wide, high, grips) = (mm("diameter", 30.0)?, mm("height", 15.0)?, arg(args, "grips")?.unwrap_or(7));
+                let solid = printed::knob(wide, high, grips, &hold)?;
+                let takes: Vec<Bought> = printed::knob_takes(wide, high, grips, &hold)?.into_iter().collect();
+                self.add_held(solid, "Knob", tool, bore, &takes, args)
             })(),
             "add_shaft_collar" => (|| {
                 let bore = self.bore(args, "bore", 8.0)?;
@@ -347,8 +358,9 @@ impl Session {
                     "set_screw" => false,
                     other => return Err(bad(format!("`{other}` is not a kind of collar; use clamp or set_screw"))),
                 };
-                let solid = printed::collar(&bore, mm("outer", 20.0)?, mm("width", 10.0)?, clamp, &screw("M3")?)?;
-                self.add_printed(solid, "Shaft collar", tool, Some(bore), args)
+                let (outer, screw) = (mm("outer", 20.0)?, screw("M3")?);
+                let solid = printed::collar(&bore, outer, mm("width", 10.0)?, clamp, &screw)?;
+                self.add_held(solid, "Shaft collar", tool, Some(bore), &printed::collar_takes(&bore, outer, clamp, &screw)?, args)
             })(),
             "add_coupler" => (|| {
                 let (first, second) = (self.bore(args, "bore_1", 5.0)?, self.bore(args, "bore_2", 8.0)?);
@@ -357,13 +369,14 @@ impl Session {
                     "flexible" => true,
                     other => return Err(bad(format!("`{other}` is not a kind of coupler; use rigid or flexible"))),
                 };
-                let solid = printed::coupler(&first, &second, mm("outer", 20.0)?, mm("length", 36.0)?, flexible, &screw("M3")?)?;
-                self.add_printed(solid, "Coupler", tool, Some(first), args)
+                let (outer, screw) = (mm("outer", 20.0)?, screw("M3")?);
+                let solid = printed::coupler(&first, &second, outer, mm("length", 36.0)?, flexible, &screw)?;
+                self.add_held(solid, "Coupler", tool, Some(first), &printed::coupler_takes(&first, &second, outer, &screw)?, args)
             })(),
             "add_hub" => (|| {
                 let hub = printed::Hub { flange: mm("flange", 36.0)?, thickness: mm("thickness", 4.0)?, hub: mm("hub", 16.0)?, height: mm("height", 14.0)?, bore: self.bore(args, "bore", 8.0)?, screws: arg(args, "screws")?.unwrap_or(4), screw: screw("M3")? };
                 let (solid, circle) = printed::hub(&hub)?;
-                let mut out = self.add_printed(solid, "Hub", tool, Some(hub.bore), args)?;
+                let mut out = self.add_held(solid, "Hub", tool, Some(hub.bore), &[hub.set_screw()], args)?;
                 out["screw_circle"] = json!(round(circle));
                 Ok(out)
             })(),
@@ -503,9 +516,10 @@ impl Session {
             screw: arg::<String>(args, "screw")?.unwrap_or_else(|| "M3".into()),
             ease: arg(args, "ease")?.unwrap_or(0.1),
         };
-        let (solid, runs_at) = printed::pulley(&p)?;
+        let (solid, runs_at, screw) = printed::pulley(&p)?;
         let name = if p.kind == "gt2" { format!("GT2 pulley {}T", p.teeth) } else { "Belt pulley".to_string() };
-        let mut out = self.add_printed(solid, &name, "add_pulley", Some(bore), args)?;
+        let screw: Vec<Bought> = screw.into_iter().collect();
+        let mut out = self.add_held(solid, &name, "add_pulley", Some(bore), &screw, args)?;
         out["pitch_diameter"] = json!(round(runs_at));
         Ok(out)
     }
@@ -617,7 +631,7 @@ impl Session {
         // What goes into printed parts: how many, and what it is.
         let mut inside: Vec<(String, u32, Bought)> = Vec::new();
         for part in self.doc.parts.iter().filter(|p| given.contains(&p.id)) {
-            for b in &part.needs {
+            for b in &part.bought() {
                 let key = b.key();
                 match inside.iter_mut().find(|r| r.0 == key) {
                     Some(r) => r.1 += b.count,
@@ -666,7 +680,7 @@ impl Session {
                 let more = inside.iter().find(|i| i.0 == key);
                 let mut row = json!({"component": key, "name": name, "size": size, "count": ids.len() as u32 + more.map_or(0, |m| m.1), "ids": ids});
                 if let Some((_, _, b)) = more {
-                    row["goes_into"] = self.doc.parts.iter().filter(|p| given.contains(&p.id) && p.needs.iter().any(|n| n.key() == key)).map(|p| p.id).collect();
+                    row["goes_into"] = self.doc.parts.iter().filter(|p| given.contains(&p.id) && p.bought().iter().any(|n| n.key() == key)).map(|p| p.id).collect();
                     row["item"] = json!({"kind": b.kind.id(), "diameter": b.diameter, "length": b.length});
                 }
                 // A spring has no id: it is all in its sizes.

@@ -251,6 +251,9 @@ impl Session {
                 let made = n.build()?;
                 let mut out = self.add_for_hose(vec![piece("Nozzle", made.solid.clone(), [0.0; 3])], args)?;
                 flow(&mut out, &made, Some(n.long()));
+                if let (Some(wall), Some(id)) = (n.screw_wall(), out["id"].as_u64()) {
+                    out["buy"] = self.put_in(&[(id, crate::bought::pressing(3.0, wall))]);
+                }
                 Ok(out)
             })(),
             "add_hose_branch" => (|| {

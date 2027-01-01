@@ -273,7 +273,7 @@ impl Gear {
         self.at.z_axis.truncate().normalize()
     }
 
-    fn along(&self) -> DVec3 {
+    pub(crate) fn along(&self) -> DVec3 {
         self.at.x_axis.truncate().normalize()
     }
 
