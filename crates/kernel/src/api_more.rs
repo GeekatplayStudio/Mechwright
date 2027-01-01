@@ -94,7 +94,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("thickness", "number", "Thickness, mm. Default 6.", false),
             ("bore", "number", "Shaft hole diameter, mm. Default 5; 0 for none.", false),
         ]), false),
-        t("add_ratchet", "Add a ratchet wheel with its pawl, each on its own hinge. The wheel turns freely anticlockwise seen from above; the pawl stops it turning back.", placed(&[
+        t("add_ratchet", "Add a ratchet wheel with its pawl, each on its own hinge. The wheel turns freely anticlockwise seen from above; the pawl stops it turning back. The pawl is linked to the wheel: it climbs each tooth and falls in behind it.", placed(&[
             ("teeth", "integer", "Number of teeth, 6-120.", true),
             ("diameter", "number", "Outside diameter of the wheel, mm.", true),
             ("tooth_depth", "number", "Depth of the teeth, mm. Default: 0.3 of the tooth spacing.", false),
@@ -337,9 +337,7 @@ impl Session {
             "add_geneva" => (|| {
                 let crank: f64 = need(args, "crank_radius")?;
                 let pieces = mechanisms::geneva(need(args, "slots")?, crank, arg(args, "pin_diameter")?.unwrap_or(crank / 5.0), arg(args, "thickness")?.unwrap_or(5.0), arg(args, "bore")?.unwrap_or(3.0), arg(args, "clearance")?.unwrap_or(0.2))?;
-                let mut out = self.add_pieces(pieces, args)?;
-                out["note"] = json!("The wheel moves in steps, so the two joints are not linked: set each by hand, or use `link_joints` with a rocking term for a rough preview.");
-                Ok(out)
+                self.add_pieces(pieces, args)
             })(),
             "add_pin_hinge" => (|| {
                 let pieces = mechanisms::pin_hinge(need(args, "length")?, arg(args, "leaf_width")?.unwrap_or(15.0), arg(args, "thickness")?.unwrap_or(3.0), arg(args, "knuckles")?.unwrap_or(5), arg(args, "pin_diameter")?.unwrap_or(3.0), arg(args, "clearance")?.unwrap_or(0.3))?;

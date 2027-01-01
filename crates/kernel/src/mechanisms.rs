@@ -119,7 +119,6 @@ pub fn ratchet(teeth: u32, outer_diameter: f64, tooth_depth: Option<f64>, thickn
         pts.push(Vec2::new(big * a.cos(), big * a.sin()));
         pts.push(Vec2::new(small * b.cos(), small * b.sin()));
     }
-    let wheel = Solid::checked(pull(&bored(CrossSection::new(vec![pts]), bore), t))?;
     // The pawl rests in the gullet beside the wall at angle 0 and leans back.
     let lean = 40.0f64.to_radians();
     let length = (2.5 * depth).max(0.6 * big);
@@ -132,12 +131,70 @@ pub fn ratchet(teeth: u32, outer_diameter: f64, tooth_depth: Option<f64>, thickn
         Vec2::new(pivot.x + boss * a.cos(), pivot.y + boss * a.sin())
     }));
     let pawl_cs = CrossSection::hull_points(&hull).difference(&disc_at((boss * 0.45).min(1.6), pivot.x, pivot.y));
-    let pawl = Solid::checked(pull(&pawl_cs, t))?;
+    let ride = pawl_rides(&pts, teeth, &pawl_cs, pivot, (3.0 * depth / length).to_degrees().min(80.0));
+    // They begin where the pawl has just fallen in.
+    let wheel = Solid::checked(pull(&bored(CrossSection::new(vec![pts]).rotate(ride.start), bore), t))?;
+    let pawl = Solid::checked(pull(&lifted(&pawl_cs, pivot, ride.low), t))?;
     let mut wheel = piece("Ratchet wheel", wheel);
     wheel.joint = Some(([0.0; 3], [0.0, 0.0, 1.0], false));
     let mut pawl = piece("Pawl", pawl);
     pawl.joint = Some(([pivot.x, pivot.y, 0.0], [0.0, 0.0, 1.0], false));
+    pawl.ratio = Some(0.0);
+    pawl.curve = ride.curve;
     Ok(vec![wheel, pawl])
+}
+
+/// How a pawl goes on its wheel.
+struct Ride {
+    /// Where the wheel is when the pawl has just fallen in, degrees.
+    start: f64,
+    /// How far the pawl is lifted there, degrees.
+    low: f64,
+    /// How far it turns from there through one turn of the wheel, degrees.
+    curve: Vec<f64>,
+}
+
+/// A pawl lifted off its wheel by this many degrees.
+fn lifted(pawl: &CrossSection, pivot: Vec2, by: f64) -> CrossSection {
+    pawl.translate(-pivot).rotate(-by).translate(pivot)
+}
+
+/// The pawl climbs the back of each tooth and falls in behind it.
+fn pawl_rides(wheel: &[Vec2], teeth: u32, pawl: &CrossSection, pivot: Vec2, most: f64) -> Ride {
+    const AIR: f64 = 0.05;
+    const TRIES: u32 = 40;
+    let steps = (720 / teeth).max(24);
+    let turn = 360.0 / f64::from(teeth);
+    // The teeth the pawl can reach, held together by the middle.
+    let reach = 4.min(teeth as i64 / 2 - 1);
+    let mut near = vec![Vec2::new(0.0, 0.0)];
+    near.extend((-2 * reach..2 * reach).map(|i| wheel[i.rem_euclid(wheel.len() as i64) as usize]));
+    let near = CrossSection::new(vec![near]).offset(AIR);
+    let height = |at: f64| {
+        let wheel = near.rotate(at);
+        let free = |lift: f64| wheel.intersection(&lifted(pawl, pivot, lift)).area() < 1e-6;
+        // It comes from above, so what is under something in its way is out
+        // of reach.
+        let down = |i: u32| most * f64::from(TRIES - i) / f64::from(TRIES);
+        let Some(stuck) = (0..=TRIES).find(|i| !free(down(*i))) else { return 0.0 };
+        let (mut low, mut high) = (down(stuck), down(stuck.saturating_sub(1)));
+        for _ in 0..12 {
+            let middle = (low + high) / 2.0;
+            if free(middle) { high = middle } else { low = middle }
+        }
+        high
+    };
+    // Between two steps the motion is a straight line: each takes the
+    // highest of what is beside it, or the pawl would cut a corner.
+    let fine: Vec<f64> = (0..2 * steps).map(|i| height(turn * f64::from(i) / f64::from(2 * steps))).collect();
+    let one: Vec<f64> = (0..steps as usize).map(|i| {
+        let n = fine.len();
+        (0..5).map(|k| fine[(2 * i + n + k - 2) % n]).fold(0.0, f64::max)
+    }).collect();
+    let first = (0..one.len()).min_by(|a, b| one[*a].total_cmp(&one[*b])).unwrap_or(0);
+    let low = one[first];
+    let curve = (0..one.len() * teeth as usize).map(|i| low - one[(first + i) % one.len()]).collect();
+    Ride { start: turn * first as f64 / f64::from(steps), low, curve }
 }
 
 /// A Geneva drive: each full turn of the driver moves the wheel on by one
@@ -409,6 +466,36 @@ mod tests {
             printable(&pieces);
             assert_eq!(pieces.len(), 2, "{name}");
             assert!(overlap(&pieces) < 1e-6, "{name}: pieces overlap by {} mm3", overlap(&pieces));
+        }
+    }
+
+    /// The pawl climbs each tooth and falls in behind it, and is never in
+    /// the wheel.
+    #[test]
+    fn a_pawl_rides_on_its_ratchet() {
+        for (teeth, wide, depth, bore) in [(16, 40.0, None, 4.0), (6, 30.0, None, 4.0), (6, 40.0, Some(9.0), 4.0), (40, 60.0, Some(3.0), 5.0), (120, 80.0, None, 8.0), (12, 25.0, Some(1.0), 3.0)] {
+            let pieces = ratchet(teeth, wide, depth, 5.0, bore).unwrap();
+            let name = format!("{teeth} teeth, {wide} mm, {depth:?}");
+            let deep = depth.unwrap_or(PI * wide / f64::from(teeth) * 0.3);
+            let (pivot, curve) = (pieces[1].joint.unwrap().0, &pieces[1].curve);
+            let link = crate::scene::Link { driver: 1, driven: 2, ratio: 0.0, offset: 0.0, swing: 0.0, cycles: 0.0, phase: 0.0, curve: curve.clone() };
+            let (mut lowest, mut highest) = (f64::MAX, 0.0f64);
+            let count = 97;
+            for i in 0..count {
+                let at = 360.0 / f64::from(teeth) * 2.0 * f64::from(i) / f64::from(count);
+                let lift = link.at(at);
+                let wheel = pieces[0].solid.transformed(&glam::DMat4::from_rotation_z(at.to_radians()));
+                let p = glam::DVec3::from_array(pivot);
+                let pawl = pieces[1].solid.transformed(&(glam::DMat4::from_translation(p) * glam::DMat4::from_rotation_z(lift.to_radians()) * glam::DMat4::from_translation(-p)));
+                let inside = wheel.intersection_opt(&pawl).map_or(0.0, |s| s.volume());
+                assert!(inside < 1e-4, "{name}: {inside} mm3 at {at}");
+                lowest = lowest.min(-lift);
+                highest = highest.max(-lift);
+                assert!(wheel.min_gap(&pawl, 5.0) < 0.3 + 0.35 * deep, "{name}: {} mm away at {at}", wheel.min_gap(&pawl, 5.0));
+            }
+            // It falls most of the way down the wall, all of it unless the teeth are deep and close.
+            let far = (pieces[1].solid.bounds().1.y - pivot[1]).hypot(pieces[1].solid.bounds().0.x - pivot[0]);
+            assert!(lowest < 1e-9 && highest.to_radians() * far > deep * 0.6 && highest < 60.0, "{name}: {lowest} to {highest}");
         }
     }
 

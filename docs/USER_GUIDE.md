@@ -1670,7 +1670,7 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 |---|---|
 | Planetary gears | Sun, planets and ring, meshed. Turning the sun turns everything else at the right rate. |
 | Cam | A plate cam on a hinge: round and off-centre, smooth rise and fall, or slow rise with a sudden drop. |
-| Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. |
+| Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. Turn the wheel's joint anticlockwise and the pawl climbs each tooth and drops in behind it. Turning it clockwise shows the same motion backwards; the printed wheel stops at the pawl. |
 | Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. Turn the driver's joint and the wheel goes on and stops as the real one does. |
 | Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
 | Dovetail slide | A rail and the block that slides along it. |

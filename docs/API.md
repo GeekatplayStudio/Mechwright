@@ -1232,7 +1232,7 @@ Add a plate cam: `eccentric` (a round disc off its centre), `harmonic` (smooth r
 
 ## `add_ratchet`
 
-Add a ratchet wheel with its pawl, each on its own hinge. The wheel turns freely anticlockwise seen from above; the pawl stops it turning back.
+Add a ratchet wheel with its pawl, each on its own hinge. The wheel turns freely anticlockwise seen from above; the pawl stops it turning back. The pawl is linked to the wheel: it climbs each tooth and falls in behind it.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
