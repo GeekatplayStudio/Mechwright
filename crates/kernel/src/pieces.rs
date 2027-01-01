@@ -170,19 +170,25 @@ impl Document {
         if op == BoolOp::Subtract && *last == 0 {
             return Err(bad("the others are cut out of this piece: take them out first"));
         }
-        let taken = children.remove(*last);
+        let mut taken = children.remove(*last);
         if children.iter().all(|c| c.off) {
             return Err(bad("one piece has to stay"));
         }
         let (group, parent) = (part.group, part.parent);
+        // What is painted on this piece goes with it.
+        let inside = Child { transform: to_transform(&(part.transform.matrix().inverse() * world)), ..taken.clone() };
+        let (goes, stays) = crate::surfaces::taken_apart(&part.surfaces, std::slice::from_ref(&inside));
+        taken.surfaces.extend(goes.into_iter().flatten());
         let new = self.add_piece(taken, world);
         // One that is left alone is no longer a combined part.
         let whole = self.part_mut(id).ok_or_else(gone)?;
-        whole.shape = shape;
+        (whole.shape, whole.surfaces) = (shape, stays);
         // A form of the whole would bend it about another point.
         if whole.form.is_plain() && let Shape::Group { children, .. } = &mut whole.shape && children.len() == 1 {
             let one = children.remove(0);
             whole.transform = to_transform(&(whole.transform.matrix() * one.transform.matrix()));
+            let back = one.transform.matrix().inverse();
+            whole.surfaces = one.surfaces.iter().cloned().chain(whole.surfaces.iter().map(|s| s.mapped(&back))).collect();
             (whole.shape, whole.fill, whole.form) = match one.shape {
                 Shape::Formed { base, fill, form } => (*base, fill, form),
                 shape => (shape, one.fill, Form::default()),
@@ -212,6 +218,7 @@ impl Document {
             }
             p.color = c.color.unwrap_or(p.color);
             p.material = c.material.or(p.material.take());
+            p.surfaces = c.surfaces;
         }
         id
     }

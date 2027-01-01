@@ -122,12 +122,14 @@ impl Session {
         if source.shape.is_bought() {
             return Err(bad("this is a bought part: it cannot be split"));
         }
+        let whole = self.solid(&source)?.mesh();
         let made = how.build(&self.placed(id)?)?;
         let back = self.doc.pose(&source).inverse();
         let jointed = self.doc.joints.iter().any(|j| j.part == id);
         let mut ids = Vec::new();
         for (i, bit) in made.bits.iter().enumerate() {
             let own = bit.solid.transformed(&back);
+            let surfaces = crate::surfaces::carry_over(&source.surfaces, &whole, &own.mesh(), &DMat4::IDENTITY);
             let new = if i == 0 {
                 if let Some(part) = self.doc.part_mut(id) {
                     part.become_solid(&own);
@@ -141,6 +143,7 @@ impl Session {
                 part.name = format!("{} {}", source.name, bit.number);
                 part.color = source.color;
                 part.material = source.material.clone();
+                part.surfaces = surfaces;
                 // A part on a joint takes its pieces along.
                 part.parent = if jointed && new != id { Some(id) } else { source.parent };
             }

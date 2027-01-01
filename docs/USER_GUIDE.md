@@ -2225,16 +2225,35 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 ![The Materials step: filaments, and the selected gear](images/manual/materials.png)
 
-Choose **Materials** at the top, or press Ctrl+3. The list shows what the design is made of. Each row is a **filament**: a colour and a material, as on the spool, with the number of parts made of it.
+Choose **Materials** at the top, or press Ctrl+3. The list shows what the design is made of. Each row is a **filament**: a colour and a material, as on the spool, with what is made of it.
 
 1. Select one part or several, in the view or in the Parts list.
 2. Click a row. The selected parts are made of it from now on.
 
 **New filament** adds a row in a colour that is not there yet. Selected parts get it at once; without a selection it waits in the list.
 
-Below the list stands the filament that is lit, with its colour and material. **A change there goes to everything made of it**: to print all black parts in white, click the black row and pick another colour. The line under it says how many parts that are, and Ctrl+Z takes it back.
+Below the list stands the filament that is lit, with its colour and material. **A change there goes to everything made of it**: to print all black parts in white, click the black row and pick another colour. Painted surfaces of that filament change too. Ctrl+Z takes it back.
 
 Under that is what the material can do: the pull at which it breaks, its stiffness, and the heat at which it softens. The list covers common filaments, resins and powder-bed nylons. A part without a choice says "(as set)": it is taken to be what the Print step says is in the printer.
+
+#### Single surfaces in another filament
+
+![A box and a block with painted surfaces; the top of the block is lit before the click](images/manual/surfaces.png)
+
+For a label, a soft grip or a coloured lid on one part:
+
+1. Choose **Surfaces** above the list.
+2. Click a filament, or make a **New filament**.
+3. Point at a surface in the view. It lights up in that colour, all of it up to its edges. Click to paint it, and go on with the next.
+4. Press Esc when done, or choose **Whole parts**.
+
+**As the part**, the first row, takes the paint off again. A locked part must be unlocked first.
+
+The paint stays on its surface when the part is moved, turned or changed. If a change takes the surface away, a line under the list says so, and **Forget it** clears it.
+
+Painted surfaces go into 3MF files, slicer projects, GLB and Blender. STL, OBJ, PLY and STEP have no place for them, and the Export window says so. **Strength** takes the whole part to be of its own material.
+
+#### Which material?
 
 **Recommend a material…** asks what the part has to stand, sun, heat, bending or food, and names the best ones first.
 

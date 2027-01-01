@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use gp_kernel::TriMesh;
-use gp_kernel::export::{Finish, archive, slots_of, xml};
+use gp_kernel::export::{Finish, Slots, archive, paint_code, slots_of, xml};
 use serde_json::Value;
 
 use super::presets::filament_type;
@@ -108,7 +108,8 @@ pub fn write(exe: &Path, base: &Path, job: &Job, out: &Path) -> Result<Written, 
     }
     let own: Vec<(String, &TriMesh)> = parts.iter().map(|(_, p)| (*p).clone()).collect();
     let finishes: Vec<Finish> = parts.iter().map(|(i, _)| job.finishes.get(*i).cloned().unwrap_or_else(|| Finish::new(Finish::GREY, None))).collect();
-    let (mut wanted, mut slot_of) = slots_of(&own, &finishes);
+    let mut slots = slots_of(&own, &finishes);
+    let mut wanted = std::mem::take(&mut slots.filaments);
     let many = loaded.len().max(1);
     if wanted.len() > many {
         // One filament cannot be two materials, but it can stand for colours.
@@ -116,7 +117,8 @@ pub fn write(exe: &Path, base: &Path, job: &Job, out: &Path) -> Result<Written, 
             return Err(format!("the design is printed in {} filaments and the printer \"{printer}\" has room for {many}", wanted.len()));
         }
         wanted.truncate(1);
-        slot_of.fill(0);
+        slots.of.fill(0);
+        slots.painted.fill(None);
     }
     let mut filaments = Vec::new();
     for i in 0..many {
@@ -141,7 +143,7 @@ pub fn write(exe: &Path, base: &Path, job: &Job, out: &Path) -> Result<Written, 
     config.remove("compatible_printers");
     let own_job = Job { parts: &own, finishes: &finishes, plates: job.plates };
     let found = (wanted.len() > 1).then(|| towers(&own_job, &config)).flatten().unwrap_or_default();
-    let bytes = project(&own, &slot_of, job, &parts.iter().map(|p| p.0).collect::<Vec<_>>(), &config, &found)?;
+    let bytes = project(&own, &slots, job, &parts.iter().map(|p| p.0).collect::<Vec<_>>(), &config, &found)?;
     gp_kernel::licence::write(out, &bytes).map_err(|e| e.to_string())?;
     filaments.truncate(wanted.len());
     Ok(Written { printer, process, filaments, crowded: found.crowded })
@@ -160,9 +162,12 @@ fn towers(job: &Job, config: &Settings) -> Option<Places> {
     bed(config).map(|bed| tower::places(job, bed, &Tower::of_prusa(number), &[]))
 }
 
+/// A surface can be painted with this many filaments.
+const PAINTS: usize = 15;
+
 /// The file: an object for each plate, its parts as pieces of one mesh, and
 /// the settings as comments.
-fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[usize], config: &Settings, towers: &Places) -> Result<Vec<u8>, String> {
+fn project(parts: &[(String, &TriMesh)], slots: &Slots, job: &Job, index: &[usize], config: &Settings, towers: &Places) -> Result<Vec<u8>, String> {
     let [least, size] = bed(config).ok_or("PrusaSlicer does not say how large the plate of this printer is")?;
     let gap = (size[0].hypot(size[1]) * 0.3).min(100.0);
     let on = job.on();
@@ -175,8 +180,11 @@ fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[
     if plates.len() > PLATES {
         return Err(format!("the design is on {} plates and PrusaSlicer has {PLATES}", plates.len()));
     }
+    let slot_of = &slots.of;
+    // How painted triangles are written, for those that have any.
+    let painted = if slots.painted.iter().any(Option::is_some) { "<metadata name=\"slic3rpe:MmPaintingVersion\">1</metadata>\n" } else { "" };
     let title = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    let mut model = format!("{title}<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" xmlns:slic3rpe=\"http://schemas.slic3r.org/3mf/2017/06\">\n<metadata name=\"slic3rpe:Version3mf\">1</metadata>\n<metadata name=\"Description\">{}</metadata>\n<metadata name=\"Application\">PrusaSlicer-2.9.0</metadata>\n<resources>\n", xml(&gp_kernel::licence::line()));
+    let mut model = format!("{title}<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" xmlns:slic3rpe=\"http://schemas.slic3r.org/3mf/2017/06\">\n<metadata name=\"slic3rpe:Version3mf\">1</metadata>\n{painted}<metadata name=\"Description\">{}</metadata>\n<metadata name=\"Application\">PrusaSlicer-2.9.0</metadata>\n<resources>\n", xml(&gp_kernel::licence::line()));
     let (mut pieces, mut build) = (format!("{title}<config>\n"), String::new());
     for (k, plate) in plates.iter().enumerate() {
         let id = k + 1;
@@ -192,9 +200,11 @@ fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[
             for p in &mesh.positions {
                 let _ = writeln!(model, "<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>", p[0], p[1], p[2]);
             }
-            for t in &mesh.tris {
+            for (k, t) in mesh.tris.iter().enumerate() {
                 let [a, b, c] = t.map(|v| v as usize + point);
-                let _ = writeln!(triangles, "<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>");
+                let code = slots.of_triangle(i, k).map(|slot| slot + 1).filter(|n| *n <= PAINTS).and_then(paint_code);
+                let code = code.map_or_else(String::new, |code| format!(" slic3rpe:mmu_segmentation=\"{code}\""));
+                let _ = writeln!(triangles, "<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"{code}/>");
             }
             let last = first + mesh.tris.len() - 1;
             let _ = write!(pieces, "<volume firstid=\"{first}\" lastid=\"{last}\">\n<metadata type=\"volume\" key=\"name\" value=\"{}\"/>\n<metadata type=\"volume\" key=\"volume_type\" value=\"ModelPart\"/>\n<metadata type=\"volume\" key=\"extruder\" value=\"{}\"/>\n</volume>\n", xml(name), slot_of[i] + 1);
@@ -245,13 +255,17 @@ mod tests {
         let plates = gp_kernel::scene::Plates { count: 2, step: 120.0 };
         let job = Job { parts: &parts, finishes: &[], plates: Some(&plates) };
         let config = read("bed_shape = 0x0,100x0,100x80,0x80\nlayer_height = 0.2\n");
-        let file = project(&parts, &[0, 1], &job, &[0, 1], &config, &towers(&job, &config).unwrap()).unwrap();
+        let slots = Slots { of: vec![0, 1], painted: vec![None, Some([2, 1].repeat(6))], ..Slots::default() };
+        let file = project(&parts, &slots, &job, &[0, 1], &config, &towers(&job, &config).unwrap()).unwrap();
         let text = |name: &str| gp_kernel::export::text_in_zip(&file, name).unwrap();
         // The second plate is one plate and 0.3 of its diagonal to the right.
         let model = text("3D/3dmodel.model");
         let places: Vec<f64> = model.split("<item ").skip(1).map(|i| i.split("transform=\"").nth(1).unwrap().split(' ').nth(9).unwrap().parse().unwrap()).collect();
         let gap = 100f64.hypot(80.0) * 0.3;
         assert!((places[0] - 50.0).abs() < 1e-9 && (places[1] - (50.0 + 100.0 + gap - 120.0)).abs() < 1e-9, "{places:?}");
+        // Every other triangle of the second has the third filament.
+        assert_eq!(model.matches("slic3rpe:mmu_segmentation=\"0C\"/>").count(), 6);
+        assert!(model.contains("MmPaintingVersion") && model.matches("mmu_segmentation").count() == 6);
         let pieces = text("Metadata/Slic3r_PE_model.config");
         assert!(pieces.contains("value=\"A &amp; B\"") && pieces.contains("firstid=\"0\" lastid=\"11\"") && pieces.contains("key=\"extruder\" value=\"2\""), "{pieces}");
         assert!(text("Metadata/Slic3r_PE.config").contains("; layer_height = 0.2\n"));

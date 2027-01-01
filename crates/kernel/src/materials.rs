@@ -337,6 +337,11 @@ pub fn find(id: &str) -> Option<&'static Material> {
     library().iter().find(|m| m.id == id)
 }
 
+/// What a material is called, for files: one that is not known by its id.
+pub fn name_of(id: Option<&String>) -> Option<String> {
+    id.map(|id| find(id).map_or_else(|| id.clone(), |m| m.name.clone()))
+}
+
 /// Like [`find`], with a sentence to show when the id is unknown.
 pub fn require(id: &str) -> Result<&'static Material> {
     find(id).ok_or_else(|| bad(format!("there is no material with the id \"{id}\"")))

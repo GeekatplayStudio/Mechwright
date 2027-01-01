@@ -1098,6 +1098,7 @@ impl App {
     /// Called once per frame: when an edit has settled, record it for undo
     /// and save a recovery copy.
     pub fn end_frame(&mut self, ctx: &egui::Context) {
+        crate::filaments::settle(self, ctx);
         let busy = ctx.input(|i| i.pointer.any_down()) || self.drag.is_some() || self.handle_drag.is_some();
         // A group whose last part went goes with it, as part of the same step.
         self.doc.tidy_groups();
@@ -1557,8 +1558,8 @@ impl App {
             if !mesh.report().is_printable() {
                 broken.push(part.name.clone());
             }
+            colors.push(part.finish_on(&mesh, &self.doc.pose(part)));
             meshes.push((part.name.clone(), mesh));
-            colors.push(part.finish());
         }
         (meshes, colors, broken)
     }
@@ -1862,6 +1863,7 @@ impl App {
                 new.name = part.name;
                 new.color = part.color;
                 new.material = part.material;
+                new.surfaces = part.surfaces;
                 new.form = part.form;
             }
             if let Some(group) = part.group {

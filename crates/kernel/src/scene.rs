@@ -33,6 +33,9 @@ pub struct Part {
     /// Id of the material the part is printed in (see `materials`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
+    /// Surfaces with a filament of their own (see `surfaces`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surfaces: Vec<crate::surfaces::Surface>,
     /// The part this one is attached to. It follows every joint of that
     /// part and of the parts above it, the way a foot follows a thigh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -180,10 +183,10 @@ impl Part {
         all
     }
 
-    /// The part's colour and the name of its material, for export.
+    /// The part's colour and the name of its material, for export. What is
+    /// painted on single surfaces is in `finish_on`.
     pub fn finish(&self) -> crate::export::Finish {
-        let material = self.material.as_ref().map(|id| crate::materials::find(id).map_or_else(|| id.clone(), |m| m.name.clone()));
-        crate::export::Finish { color: self.color, material }
+        crate::export::Finish::new(self.color, crate::materials::name_of(self.material.as_ref()).as_deref())
     }
 }
 
@@ -449,6 +452,7 @@ impl Document {
             locked: false,
             see_through: false,
             material: None,
+            surfaces: Vec::new(),
             parent: None,
             group: None,
             fits: Vec::new(),
@@ -575,7 +579,8 @@ impl Document {
         let inv = anchor.matrix().inverse();
         let children = members
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(i, p)| {
                 let (shape, fill) = p.body();
                 // Fits are measured on the plain shape: one that was bent has none.
                 let plain = p.form.is_plain();
@@ -588,12 +593,17 @@ impl Document {
                     name: p.name.clone(),
                     color: Some(p.color),
                     material: p.material.clone(),
+                    surfaces: if i == 0 { Vec::new() } else { p.surfaces.clone() },
                     off: false,
                     formulas: if plain { crate::variables::without_places(&p.formulas) } else { Vec::new() },
                 }
             })
             .collect();
         let (name, color, material) = (members[0].name.clone(), members[0].color, members[0].material.clone());
+        // What is painted on the first stays where it is; like its colour,
+        // that of the others comes back when they are parts again.
+        let map = inv * members[0].transform.matrix();
+        let surfaces = members[0].surfaces.iter().map(|s| s.mapped(&map)).collect();
         // What was attached to a member stays attached to the result, and
         // the result stays attached to what the body was attached to.
         // Not to what hangs under a member either: that will hang under the
@@ -623,6 +633,7 @@ impl Document {
             p.name = name;
             p.color = color;
             p.material = material;
+            p.surfaces = surfaces;
             p.parent = parent;
             p.group = group;
             p.needs = needs;
@@ -988,10 +999,18 @@ impl Document {
         let group = self.groups.iter().find(|g| Some(g.id) == part.group).cloned();
         self.remove(&[id]);
         let base = part.transform.matrix();
+        let (mut painted, rest) = crate::surfaces::taken_apart(&part.surfaces, &children);
+        // What is on none of them stays with the first, where it is missed.
+        if let (Some(first), Some(c)) = (painted.first_mut(), children.first()) {
+            let back = c.transform.matrix().inverse();
+            first.extend(rest.iter().map(|s| s.mapped(&back)));
+        }
         let out: Vec<Id> = children
             .into_iter()
-            .map(|c| {
+            .zip(painted)
+            .map(|(mut c, painted)| {
                 let at = base * c.transform.matrix();
+                c.surfaces.extend(painted);
                 self.add_piece(c, at)
             })
             .collect();

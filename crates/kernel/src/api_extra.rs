@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use glam::DVec3;
+use glam::{DMat4, DVec3};
 use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_color, r3, round, schema};
@@ -13,7 +13,7 @@ use crate::mesh::{BoolOp, Solid};
 use crate::scene::{Id, JointKind, Link};
 use crate::shape::{Fill, Shape, Transform};
 use crate::profile::Profile;
-use crate::{Result, extras, linkage, sweep};
+use crate::{Result, extras, linkage, surfaces, sweep};
 
 const OPENING: [Field; 3] = [
     ("body", "integer", "Part to cut the opening into.", true),
@@ -431,6 +431,7 @@ impl Session {
         let normal = DVec3::from_array(arg(args, "normal")?.unwrap_or([0.0, 0.0, 1.0])).try_normalize().ok_or_else(|| bad("`normal` has no length"))?;
         let offset: f64 = need(args, "offset")?;
         let source = self.part(id)?.clone();
+        let whole = self.solid(&source)?.mesh();
         let pose = self.doc.pose(&source);
         let (front, behind) = self.placed(id)?.split(normal, offset);
         let (Some(front), Some(behind)) = (front, behind) else {
@@ -438,8 +439,10 @@ impl Session {
         };
         let back = pose.inverse();
         let (a, b) = (front.transformed(&back), behind.transformed(&back));
+        let [of_a, of_b] = [&a, &b].map(|piece| surfaces::carry_over(&source.surfaces, &whole, &piece.mesh(), &DMat4::IDENTITY));
         if let Some(part) = self.doc.part_mut(id) {
             part.become_solid(&b);
+            part.surfaces = of_b;
         }
         // Half of it is another part now, which its copies would not get.
         self.doc.let_go(&[id]);
@@ -449,6 +452,7 @@ impl Session {
             part.name = format!("{} (cut)", source.name);
             part.color = source.color;
             part.material = source.material.clone();
+            part.surfaces = of_a;
             // A part on a joint takes its cut-off piece along.
             part.parent = if jointed { Some(id) } else { source.parent };
             part.group = source.group;

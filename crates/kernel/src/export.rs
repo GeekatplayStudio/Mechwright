@@ -6,6 +6,7 @@
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::mesh::{Solid, TriMesh};
 use crate::step::Exact;
@@ -68,6 +69,18 @@ pub fn stl_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
 pub struct Finish {
     pub color: [u8; 3],
     pub material: Option<String>,
+    /// Single surfaces that are printed otherwise.
+    pub painted: Option<Arc<Paint>>,
+}
+
+/// What is painted on the surfaces of one mesh (see `surfaces`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Paint {
+    /// The filaments that are painted with.
+    pub with: Vec<Finish>,
+    /// For each triangle 0 where it is as the part, or which of them it has,
+    /// counted from 1.
+    pub of: Vec<usize>,
 }
 
 impl Finish {
@@ -75,7 +88,12 @@ impl Finish {
     pub const GREY: [u8; 3] = [185, 190, 198];
 
     pub fn new(color: [u8; 3], material: Option<&str>) -> Self {
-        Finish { color, material: material.map(str::to_string) }
+        Finish { color, material: material.map(str::to_string), painted: None }
+    }
+
+    /// Only the filament of the part itself.
+    fn plain(&self) -> Finish {
+        Finish { painted: None, ..self.clone() }
     }
 }
 
@@ -95,33 +113,75 @@ pub fn xml(text: &str) -> String {
     out
 }
 
-/// One filament for each colour and material in use, in order of first
-/// use, and the filament of each part.
-fn slots(parts: &[(usize, &(String, &TriMesh))], finishes: &[Finish]) -> (Vec<Finish>, Vec<usize>) {
-    let grey = Finish { color: Finish::GREY, material: None };
-    let mut filaments: Vec<Finish> = Vec::new();
-    let mut slot_of = Vec::with_capacity(parts.len());
-    for (i, _) in parts {
-        let finish = finishes.get(*i).unwrap_or(&grey);
-        let slot = filaments.iter().position(|f| f == finish).unwrap_or_else(|| {
-            filaments.push(finish.clone());
-            filaments.len() - 1
-        });
-        slot_of.push(slot);
+/// The filaments a file is written with and what each is used for, all
+/// counted from 0.
+#[derive(Debug, Default)]
+pub struct Slots {
+    pub filaments: Vec<Finish>,
+    /// The filament of each part.
+    pub of: Vec<usize>,
+    /// For a part with painted surfaces the filament of each triangle.
+    pub painted: Vec<Option<Vec<usize>>>,
+}
+
+impl Slots {
+    fn add(&mut self, finish: &Finish) -> usize {
+        self.filaments.iter().position(|f| f == finish).unwrap_or_else(|| {
+            self.filaments.push(finish.clone());
+            self.filaments.len() - 1
+        })
     }
-    (filaments, slot_of)
+
+    /// The filament of a triangle that has another than its part.
+    pub fn of_triangle(&self, part: usize, triangle: usize) -> Option<usize> {
+        self.painted[part].as_ref().map(|p| p[triangle]).filter(|slot| *slot != self.of[part])
+    }
+}
+
+/// One filament for each colour and material in use, in order of first
+/// use: that of a part before those painted on it.
+fn slots(parts: &[(usize, &(String, &TriMesh))], finishes: &[Finish]) -> Slots {
+    let grey = Finish::new(Finish::GREY, None);
+    let mut out = Slots::default();
+    for (i, (_, mesh)) in parts {
+        let finish = finishes.get(*i).unwrap_or(&grey);
+        let own = out.add(&finish.plain());
+        // Paint is for the triangles of one mesh and no other.
+        let paint = finish.painted.as_ref().filter(|p| p.of.len() == mesh.tris.len());
+        let painted = paint.map(|p| {
+            let with: Vec<Option<usize>> = (0..p.with.len()).map(|k| p.of.contains(&(k + 1)).then(|| out.add(&p.with[k]))).collect();
+            p.of.iter().map(|n| n.checked_sub(1).and_then(|k| *with.get(k)?).unwrap_or(own)).collect()
+        });
+        out.of.push(own);
+        out.painted.push(painted);
+    }
+    out
+}
+
+/// What the slicers write for a whole triangle that is painted with filament
+/// `n`, counted from 1. Two bits of a hex digit say that the triangle is not
+/// divided, the other two the filament; from the third on they are both set
+/// and another digit follows, with 15 for "and so many more". The digits
+/// stand in reverse. More than 32 filaments no slicer has.
+pub fn paint_code(n: usize) -> Option<String> {
+    match n {
+        1 | 2 => Some((n * 4).to_string()),
+        3..=17 => Some(format!("{:X}C", n - 3)),
+        18..=32 => Some(format!("{:X}FC", n - 18)),
+        _ => None,
+    }
 }
 
 /// The filaments a 3MF of these parts is written with, in the file's order:
 /// filament 1 first.
 pub fn filaments(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<Finish> {
     let parts: Vec<(usize, &(String, &TriMesh))> = parts.iter().enumerate().filter(|(_, p)| !p.1.tris.is_empty()).collect();
-    slots(&parts, finishes).0
+    slots(&parts, finishes).filaments
 }
 
-/// The same with the filament of each part, from 0. For parts that all have
-/// something to them.
-pub fn slots_of(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> (Vec<Finish>, Vec<usize>) {
+/// The same with what each is used for. For parts that all have something to
+/// them.
+pub fn slots_of(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Slots {
     slots(&parts.iter().enumerate().collect::<Vec<_>>(), finishes)
 }
 
@@ -138,6 +198,8 @@ pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
 /// `Metadata/model_settings.config`, which is what Bambu Studio and Orca
 /// Slicer go by. Parts of one colour and material share a filament; the
 /// material's name is in the base material's name ("PETG #1E88E5").
+/// A painted surface has both on each of its triangles, the second as
+/// `paint_color`.
 pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
     threemf_plates(parts, finishes, &[])
 }
@@ -172,7 +234,8 @@ fn threemf(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], 
     if parts.is_empty() {
         return Err(KernelError::Empty);
     }
-    let (filaments, slot_of) = slots(&parts, finishes);
+    let slots = slots(&parts, finishes);
+    let (filaments, slot_of) = (&slots.filaments, &slots.of);
     let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
     for (k, (i, _)) in parts.iter().enumerate() {
         let plate = plates.get(*i).copied().unwrap_or(0);
@@ -211,8 +274,15 @@ fn threemf(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], 
             let _ = writeln!(model, "<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>", p[0], p[1], p[2]);
         }
         model.push_str("</vertices><triangles>\n");
-        for t in &mesh.tris {
-            let _ = writeln!(model, "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>", t[0], t[1], t[2]);
+        for (i, t) in mesh.tris.iter().enumerate() {
+            let _ = write!(model, "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"", t[0], t[1], t[2]);
+            if let Some(slot) = slots.of_triangle(k, i) {
+                let _ = write!(model, " pid=\"{materials}\" p1=\"{slot}\"");
+                if let Some(code) = paint_code(slot + 1) {
+                    let _ = write!(model, " paint_color=\"{code}\"");
+                }
+            }
+            model.push_str("/>\n");
         }
         model.push_str("</triangles></mesh></object>\n");
         own.push(format!(
@@ -349,9 +419,10 @@ pub fn ply_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
     Ok(out.into_bytes())
 }
 
-/// Binary glTF (GLB): one mesh a part, each in its colour. glTF is in
-/// metres with Y up, so points are scaled and turned to match.
-pub fn glb_bytes(parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec<u8>> {
+/// Binary glTF (GLB): one mesh a part, each in its colour, with one more
+/// piece for each colour painted on it. glTF is in metres with Y up, so
+/// points are scaled and turned to match.
+pub fn glb_bytes(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
     use serde_json::json;
     if parts.is_empty() {
         return Err(KernelError::Empty);
@@ -373,25 +444,30 @@ pub fn glb_bytes(parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec
                 bin.extend_from_slice(&q[k].to_le_bytes());
             }
         }
-        let middle = bin.len();
-        for t in &m.tris {
-            for index in t {
-                bin.extend_from_slice(&index.to_le_bytes());
+        let points = accessors.len();
+        accessors.push(json!({"bufferView": views.len(), "componentType": 5126, "count": m.positions.len(), "type": "VEC3", "min": lo, "max": hi}));
+        views.push(json!({"buffer": 0, "byteOffset": start, "byteLength": bin.len() - start, "target": 34962}));
+        let used = slots(&[(i, &parts[i])], finishes);
+        let mut primitives = Vec::new();
+        for (slot, filament) in used.filaments.iter().enumerate() {
+            let from = bin.len();
+            for (_, t) in m.tris.iter().enumerate().filter(|(k, _)| used.of_triangle(0, *k).unwrap_or(0) == slot) {
+                t.iter().for_each(|index| bin.extend_from_slice(&index.to_le_bytes()));
             }
+            // All of the part is painted over.
+            if bin.len() == from {
+                continue;
+            }
+            // Colours are stored linear, not as the screen shows them.
+            let linear = filament.color.map(|v| (f64::from(v) / 255.0).powf(2.2));
+            let called = if slot == 0 { name.clone() } else { format!("{name} #{:02X}{:02X}{:02X}", filament.color[0], filament.color[1], filament.color[2]) };
+            primitives.push(json!({"attributes": {"POSITION": points}, "indices": accessors.len(), "material": materials.len()}));
+            materials.push(json!({"name": called, "pbrMetallicRoughness": {"baseColorFactor": [linear[0], linear[1], linear[2], 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.8}}));
+            accessors.push(json!({"bufferView": views.len(), "componentType": 5125, "count": (bin.len() - from) / 4, "type": "SCALAR"}));
+            views.push(json!({"buffer": 0, "byteOffset": from, "byteLength": bin.len() - from, "target": 34963}));
         }
-        let view = views.len();
-        views.push(json!({"buffer": 0, "byteOffset": start, "byteLength": middle - start, "target": 34962}));
-        views.push(json!({"buffer": 0, "byteOffset": middle, "byteLength": bin.len() - middle, "target": 34963}));
-        let accessor = accessors.len();
-        accessors.push(json!({"bufferView": view, "componentType": 5126, "count": m.positions.len(), "type": "VEC3", "min": lo, "max": hi}));
-        accessors.push(json!({"bufferView": view + 1, "componentType": 5125, "count": m.tris.len() * 3, "type": "SCALAR"}));
-        let c = colors.get(i).copied().unwrap_or(Finish::GREY);
-        // Colours are stored linear, not as the screen shows them.
-        let linear = c.map(|v| (f64::from(v) / 255.0).powf(2.2));
-        let material = materials.len();
-        materials.push(json!({"name": name, "pbrMetallicRoughness": {"baseColorFactor": [linear[0], linear[1], linear[2], 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.8}}));
         let mesh = meshes.len();
-        meshes.push(json!({"name": name, "primitives": [{"attributes": {"POSITION": accessor}, "indices": accessor + 1, "material": material}]}));
+        meshes.push(json!({"name": name, "primitives": primitives}));
         nodes.push(json!({"name": name, "mesh": mesh}));
     }
     if meshes.is_empty() {
@@ -514,6 +590,11 @@ impl Format {
         path.extension().and_then(|e| e.to_str()).and_then(Format::from_extension).unwrap_or(Format::ThreeMf)
     }
 
+    /// Whether a surface can have another colour than its part in it.
+    pub fn keeps_paint(self) -> bool {
+        matches!(self, Format::ThreeMf | Format::Glb)
+    }
+
     pub fn extension(self) -> &'static str {
         FORMATS.iter().find(|f| f.0 == self).map_or("3mf", |f| f.1)
     }
@@ -533,7 +614,7 @@ pub fn bytes_exact(format: Format, parts: &[(String, &TriMesh)], finishes: &[Fin
         Format::Stl => stl_bytes(&merged()),
         Format::ThreeMf => threemf_finished(parts, finishes),
         Format::Obj => obj_bytes(parts),
-        Format::Glb => glb_bytes(parts, &finishes.iter().map(|f| f.color).collect::<Vec<_>>()),
+        Format::Glb => glb_bytes(parts, finishes),
         Format::Ply => ply_bytes(&merged()),
         Format::Step => crate::step::bytes(parts, finishes, exacts),
     }?;
@@ -666,7 +747,8 @@ pub fn pack(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish]) -
     pack_bytes(&part_files(format, parts, finishes, &[])?)
 }
 
-/// The parts of one colour and material.
+/// The parts of one colour and material. Painted surfaces stay with the part
+/// they are on.
 pub struct ColourGroup {
     pub finish: Finish,
     /// Which of the parts, by their place in the list.
@@ -680,13 +762,13 @@ pub fn colour_groups(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Vec<C
     let mut groups: Vec<ColourGroup> = Vec::new();
     for (i, ((_, mesh), finish)) in parts.iter().zip(finishes).enumerate() {
         let (low, high) = mesh.positions.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
-        match groups.iter_mut().find(|g| g.finish == *finish) {
+        match groups.iter_mut().find(|g| g.finish == finish.plain()) {
             Some(g) => {
                 g.members.push(i);
                 g.from_z = g.from_z.min(low);
                 g.to_z = g.to_z.max(high);
             }
-            None => groups.push(ColourGroup { finish: finish.clone(), members: vec![i], from_z: low, to_z: high }),
+            None => groups.push(ColourGroup { finish: finish.plain(), members: vec![i], from_z: low, to_z: high }),
         }
     }
     groups
@@ -709,6 +791,9 @@ pub fn colour_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Fi
         notes.push_str(&format!("{file}\n  colour #{colour}, {material}\n  used from Z {:.2} to {:.2} mm\n  parts: {}\n\n", g.from_z, g.to_z, names.join(", ")));
         let exacts: Vec<Option<Exact>> = g.members.iter().map(|i| exacts.get(*i).copied().flatten()).collect();
         files.push((file, bytes_exact(format, &own, &finishes, &exacts)?));
+    }
+    if !format.keeps_paint() && finishes.iter().any(|f| f.painted.is_some()) {
+        notes.push_str("Some surfaces are painted in another colour. They are not in these files: each part is whole, in its own colour. A 3MF keeps them.\n\n");
     }
     notes.push_str("With one nozzle and no filament changer, colours can only be swapped by height: pause at the height where the next colour starts. Colours whose heights overlap need a changer or separate prints.\n");
     files.push(("colours.txt".into(), notes.into_bytes()));

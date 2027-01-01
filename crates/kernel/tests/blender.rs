@@ -111,6 +111,35 @@ fn shapes() -> Document {
     doc
 }
 
+/// Parts with painted surfaces: made from steps, cut, round, and kept as a
+/// surface.
+fn painted() -> Document {
+    let mut s = session();
+    let cube = ok(&mut s, "add_box", json!({"width": 20, "depth": 20, "height": 10}))["id"].clone();
+    ok(&mut s, "paint_surface", json!({"id": cube, "side": "top", "color": "#ff0000", "material": "petg"}));
+    ok(&mut s, "paint_surface", json!({"id": cube, "side": "left", "color": "#0000ff"}));
+    let drum = ok(&mut s, "add_cylinder", json!({"diameter": 16, "height": 12, "position": [40, 0, 0]}))["id"].clone();
+    ok(&mut s, "paint_surface", json!({"id": drum, "point": [48, 0, 5], "color": "#ff0000"}));
+    let body = ok(&mut s, "add_box", json!({"width": 30, "depth": 30, "height": 10, "position": [80, 0, 0]}))["id"].clone();
+    let hole = ok(&mut s, "add_cylinder", json!({"diameter": 10, "height": 30, "position": [80, 0, -5]}))["id"].clone();
+    let holed = ok(&mut s, "combine", json!({"ids": [body, hole], "operation": "cut"}))["id"].clone();
+    ok(&mut s, "paint_surface", json!({"id": holed, "side": "top", "color": "#00ff00"}));
+    ok(&mut s, "paint_surface", json!({"id": holed, "point": [85, 0, 5], "color": "#ffff00"}));
+    let ball = ok(&mut s, "add_sphere", json!({"diameter": 18, "position": [120, 0, 0]}))["id"].clone();
+    ok(&mut s, "paint_surface", json!({"id": ball, "side": "top", "color": "#00ffff"}));
+    ok(&mut s, "mirror_parts", json!({"ids": [ball], "normal": [0, 0, 1], "keep_original": false}));
+    s.doc.clone()
+}
+
+#[test]
+fn painted_surfaces_go_along() {
+    let doc = painted();
+    let w = blender::script(&doc, "Painted", None, &fonts()).unwrap();
+    assert_eq!(w.text.matches("{\"on\": ").count(), 6);
+    assert!(w.text.contains("\"looks\": (0, 0, 1), \"color\": \"#ff0000\", \"material\": \"petg\"}"));
+    assert_eq!(w.text.matches("\"painted\": [").count(), 4);
+}
+
 /// Designs that move.
 fn moving() -> Vec<(&'static str, Document)> {
     let made = |calls: &[(&str, Value)]| {
@@ -286,7 +315,14 @@ fn expected(doc: &Document) -> Value {
                 let solid = p.solid(&fonts()).ok()?;
                 let pose = doc.pose(p);
                 let (lo, hi) = solid.mesh().positions.iter().map(|v| pose.transform_point3(DVec3::from_array(*v))).fold((DVec3::MAX, DVec3::MIN), |(l, h), v| (l.min(v), h.max(v)));
-                Some((p.id.to_string(), json!({"volume": solid.volume(), "area": if by == 0.0 { surface(&solid.print_mesh()) } else { 0.0 }, "low": lo.to_array(), "high": hi.to_array()})))
+                let mesh = solid.print_mesh();
+                let mut painted = std::collections::BTreeMap::<String, f64>::new();
+                let all = gp_kernel::surfaces::finishes(p);
+                for (t, of) in mesh.tris.iter().zip(gp_kernel::surfaces::per_triangle(p, &mesh).unwrap_or_default()).filter(|x| x.1 > 0) {
+                    let [r, g, b] = all[of].color;
+                    *painted.entry(format!("#{r:02x}{g:02x}{b:02x}")).or_default() += (mesh.p(t[1]) - mesh.p(t[0])).cross(mesh.p(t[2]) - mesh.p(t[0])).length() / 2.0;
+                }
+                Some((p.id.to_string(), json!({"painted": painted, "volume": solid.volume(), "area": if by == 0.0 { surface(&solid.print_mesh()) } else { 0.0 }, "low": lo.to_array(), "high": hi.to_array()})))
             })
             .collect();
         let joints: serde_json::Map<String, Value> = doc.joints.iter().map(|j| (j.id.to_string(), json!(j.value))).collect();
@@ -307,6 +343,7 @@ fn blender_builds_the_same() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut all: Vec<(String, Document)> = moving().into_iter().map(|(n, d)| (n.to_string(), d)).collect();
     all.push(("shapes".into(), shapes()));
+    all.push(("painted".into(), painted()));
     if let Some(folder) = std::env::var_os("MECHWRIGHT_PROJECTS") {
         for file in std::fs::read_dir(folder).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "gpb")) {
             all.push((file.path().file_stem().unwrap().to_string_lossy().into_owned(), Document::from_json(&std::fs::read_to_string(file.path()).unwrap()).unwrap()));

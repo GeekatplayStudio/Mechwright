@@ -180,6 +180,16 @@ pub(super) fn explode(meshes: &mut [(TriMesh, [u8; 3])], factor: f64) {
     }
 }
 
+/// Painted surfaces in their own colours, for a picture: a mesh for each
+/// colour of a part. `finishes` has one for every mesh.
+pub(super) fn in_colours(meshes: Vec<(TriMesh, [u8; 3])>, finishes: &[export::Finish]) -> Vec<(TriMesh, [u8; 3])> {
+    meshes.into_iter().zip(finishes).flat_map(|((mesh, color), finish)| {
+        let Some(paint) = &finish.painted else { return vec![(mesh, color)] };
+        let of = |n: usize| TriMesh { positions: mesh.positions.clone(), tris: mesh.tris.iter().zip(&paint.of).filter(|t| *t.1 == n).map(|t| *t.0).collect() };
+        std::iter::once(color).chain(paint.with.iter().map(|f| f.color)).enumerate().map(|(n, c)| (of(n), c)).filter(|m| !m.0.tris.is_empty()).collect()
+    }).collect()
+}
+
 /// Write the pictures as an MP4 with ffmpeg, which must be installed and
 /// on the PATH. The pictures go to it as raw pixels; nothing else is read.
 fn video_file(path: &std::path::Path, pictures: &[Vec<u8>], width: u32, height: u32, frame_ms: u32) -> Result<u64> {
@@ -285,9 +295,14 @@ impl Session {
 
     /// The parts as they are drawn: meshes in world position with colours.
     pub(super) fn drawn(&self, explode_by: f64) -> Vec<(TriMesh, [u8; 3])> {
-        let mut out: Vec<(TriMesh, [u8; 3])> = self.doc.parts.iter().filter(|p| p.visible).filter_map(|p| Some((self.solid(p).ok()?.transformed(&self.doc.pose(p)).mesh(), p.color))).collect();
+        let (mut out, finishes): (Vec<_>, Vec<_>) = self.doc.parts.iter().filter(|p| p.visible).filter_map(|p| {
+            let (solid, pose) = (self.solid(p).ok()?, self.doc.pose(p));
+            let mesh = solid.transformed(&pose).mesh();
+            let finish = p.finish_on(&mesh, &pose);
+            Some(((mesh, p.color), finish))
+        }).unzip();
         explode(&mut out, explode_by);
-        out
+        in_colours(out, &finishes)
     }
 
     /// Tools defined in this file; `None` when the name is not one of them.
@@ -647,7 +662,7 @@ impl Session {
         let usual = arg::<String>(args, "material")?.unwrap_or_else(|| self.printer.material.clone());
         let mut rows = Vec::new();
         let mut by_colour: Vec<(String, String, f64, f64)> = Vec::new();
-        let (mut grams, mut printed_all) = (0.0, 0.0);
+        let (mut grams, mut printed_all, mut painted) = (0.0, 0.0, false);
         for part in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()) {
             let Ok(solid) = self.solid(part) else { continue };
             let material = part.material.as_deref().and_then(crate::materials::find);
@@ -659,12 +674,17 @@ impl Session {
             let weight = printed * density / 1000.0;
             let (lo, hi) = solid.transformed(&self.doc.pose(part)).bounds();
             let (colour, name) = (hex(part.color), material.map_or_else(|| "not set".to_string(), |m| m.name.clone()));
-            rows.push(json!({
+            let mut row = json!({
                 "id": part.id, "name": part.name, "size": r3((hi - lo).to_array()),
                 "volume_mm3": round(volume), "material": name, "colour": colour,
                 "weight_g": (weight * 10.0).round() / 10.0,
                 "filament_m": (printed / (std::f64::consts::PI * 0.875 * 0.875) / 100.0).round() / 10.0,
-            }));
+            });
+            if !part.surfaces.is_empty() {
+                painted = true;
+                row["painted_surfaces"] = json!(self.told_surfaces(part, &solid.mesh()));
+            }
+            rows.push(row);
             match by_colour.iter_mut().find(|c| c.0 == colour && c.1 == name) {
                 Some(c) => {
                     c.2 += weight;
@@ -688,7 +708,7 @@ impl Session {
             "total_weight_g": (grams * 10.0).round() / 10.0,
             "print_time_hours": (hours * 10.0).round() / 10.0,
             "assumed": {"infill_percent": infill * 100.0, "wall_mm": wall, "flow_mm3_per_s": flow, "material_when_not_set": usual},
-            "note": "Estimates from volume and surface area. Colour changes, supports and a purge tower are not counted; the slicer's figures replace these once the model is sliced.",
+            "note": format!("Estimates from volume and surface area. Colour changes, supports and a purge tower are not counted; the slicer's figures replace these once the model is sliced.{}", if painted { " Painted surfaces are counted with the filament of their part: how much of their own they take is not worked out." } else { "" }),
         }))
     }
 
@@ -707,7 +727,11 @@ impl Session {
             .zip(&written)
             .map(|(g, (name, _))| json!({"file": folder.join(name), "colour": hex(g.finish.color), "material": g.finish.material, "parts": g.members.len(), "from_z": round(g.from_z), "to_z": round(g.to_z)}))
             .collect();
-        Ok(json!({"folder": folder, "files": files, "notes": folder.join("colours.txt"), "units": "mm"}))
+        let mut out = json!({"folder": folder, "files": files, "notes": folder.join("colours.txt"), "units": "mm"});
+        if self.doc.parts.iter().any(|p| p.visible && p.shape.is_printed() && !p.surfaces.is_empty()) {
+            out["note"] = json!("Painted surfaces are not split off: each part is whole, in the file of its own colour. 3MF keeps them.");
+        }
+        Ok(out)
     }
 
     fn animate(&mut self, args: &Value) -> Result<Value> {

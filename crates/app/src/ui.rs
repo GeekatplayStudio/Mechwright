@@ -214,6 +214,7 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             app.set_tool(Tool::Select);
         } else if app.form.is_some() {
             crate::forms::close(app);
+        } else if crate::filaments::escape(app) {
         } else {
             // A copy that is being dragged goes back first.
             app.drag = None;
@@ -1083,6 +1084,9 @@ pub fn hint_key(app: &App) -> String {
     use gp_kernel::edit::ElementKind;
     if app.form.as_ref().is_some_and(|f| f.pick.is_some()) {
         return "form-click".into();
+    }
+    if crate::filaments::brushing(app) {
+        return "hint-surfaces".into();
     }
     match (&app.draft, app.tool) {
         (Draft::Pull { .. }, _) => "hint-pull".into(),

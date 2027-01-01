@@ -269,30 +269,103 @@ pub fn face_at(mesh: &TriMesh, point: DVec3, normal: Option<DVec3>) -> Vec<usize
 
 /// The triangles of the face that this one belongs to, itself first.
 pub fn face_of(mesh: &TriMesh, first: usize) -> Vec<usize> {
-    let mut sides: HashMap<(u32, u32), usize> = HashMap::new();
-    for (i, t) in mesh.tris.iter().enumerate() {
-        for k in 0..3 {
-            sides.insert((t[k], t[(k + 1) % 3]), i);
+    Faces::new(mesh).of(first)
+}
+
+/// A mesh with what is beside each side of its triangles, to find many of
+/// its faces without looking at all of it each time.
+pub struct Faces<'a> {
+    pub mesh: &'a TriMesh,
+    pub normals: Vec<DVec3>,
+    beside: Vec<[u32; 3]>,
+}
+
+/// No triangle on that side.
+const ALONE: u32 = u32::MAX;
+/// A triangle lower than this is no more than a line, mm. Cutting leaves
+/// such ones in flat faces, and their normal means nothing.
+const LINE: f64 = 1e-6;
+
+impl<'a> Faces<'a> {
+    pub fn new(mesh: &'a TriMesh) -> Self {
+        // Both directions of an edge stand together when sorted.
+        let mut sides: Vec<(u32, u32, u32, u8)> = Vec::with_capacity(mesh.tris.len() * 3);
+        for (i, t) in mesh.tris.iter().enumerate() {
+            for k in 0..3u8 {
+                let (a, b) = (t[usize::from(k)], t[(usize::from(k) + 1) % 3]);
+                sides.push((a.min(b), a.max(b), i as u32, k));
+            }
         }
-    }
-    let least = SMOOTH_DEG.to_radians().cos();
-    let mut seen = vec![false; mesh.tris.len()];
-    let mut face = vec![first];
-    seen[first] = true;
-    let mut next = 0;
-    while next < face.len() {
-        let t = mesh.tris[face[next]];
-        next += 1;
-        for k in 0..3 {
-            if let Some(&other) = sides.get(&(t[(k + 1) % 3], t[k])) {
-                if !seen[other] && mesh.face_normal(t).dot(mesh.face_normal(mesh.tris[other])) > least {
-                    seen[other] = true;
-                    face.push(other);
+        sides.sort_unstable();
+        let mut beside = vec![[ALONE; 3]; mesh.tris.len()];
+        for edge in sides.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            let starts = |s: &(u32, u32, u32, u8)| mesh.tris[s.2 as usize][usize::from(s.3)];
+            for s in edge {
+                if let Some(other) = edge.iter().rfind(|o| starts(o) != starts(s)) {
+                    beside[s.2 as usize][usize::from(s.3)] = other.2;
                 }
             }
         }
+        let normals = mesh.tris.iter().map(|t| {
+            let (a, b, c) = (mesh.p(t[0]), mesh.p(t[1]), mesh.p(t[2]));
+            let cross = (b - a).cross(c - a);
+            let longest = (b - a).length().max((c - b).length()).max((a - c).length());
+            if cross.length() <= LINE * longest { DVec3::ZERO } else { cross.normalize_or_zero() }
+        }).collect();
+        Self { mesh, normals, beside }
     }
-    face
+
+    /// The triangles of the face that this one belongs to, itself first.
+    pub fn of(&self, first: usize) -> Vec<usize> {
+        self.grow(first, &mut vec![false; self.mesh.tris.len()])
+    }
+
+    fn grow(&self, first: usize, seen: &mut [bool]) -> Vec<usize> {
+        let least = SMOOTH_DEG.to_radians().cos();
+        // What is only a line looks as the one before it does.
+        let mut face = vec![(first, self.normals[first])];
+        seen[first] = true;
+        let mut next = 0;
+        while next < face.len() {
+            let (at, normal) = face[next];
+            next += 1;
+            for other in self.beside[at].into_iter().filter(|o| *o != ALONE).map(|o| o as usize) {
+                let own = self.normals[other];
+                let own = if own == DVec3::ZERO { normal } else { own };
+                if !seen[other] && normal.dot(own) > least {
+                    seen[other] = true;
+                    face.push((other, own));
+                }
+            }
+        }
+        face.into_iter().map(|f| f.0).collect()
+    }
+
+    /// Every face of the mesh, as its triangles.
+    pub fn all(&self) -> Vec<Vec<usize>> {
+        let mut seen = vec![false; self.mesh.tris.len()];
+        (0..self.mesh.tris.len()).filter_map(|i| (!seen[i]).then(|| self.grow(i, &mut seen))).collect()
+    }
+
+    /// The triangle nearest to a point among those that look this way, with
+    /// their normals turned no further from it than `cos` says, and how far
+    /// away it is. Nothing when none is within `reach`.
+    pub fn nearest(&self, point: DVec3, normal: DVec3, cos: f64, reach: f64) -> Option<(usize, f64)> {
+        let mut best: Option<(usize, f64)> = None;
+        for (i, n) in self.normals.iter().enumerate() {
+            let limit = best.map_or(reach, |b| b.1);
+            let t = self.mesh.tris[i];
+            // Further from its plane than that is further from it, too.
+            if n.dot(normal) < cos || (point - self.mesh.p(t[0])).dot(*n).abs() > limit {
+                continue;
+            }
+            let far = distance(point, t.map(|v| self.mesh.p(v)));
+            if far <= limit && best.is_none_or(|b| far < b.1) {
+                best = Some((i, far));
+            }
+        }
+        best
+    }
 }
 
 /// The faces under several points, each triangle once.

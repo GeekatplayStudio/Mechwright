@@ -469,6 +469,17 @@ impl Script {
         if let Some(j) = carrier(doc, part.id) {
             let _ = write!(t, ", \"moves_with\": {j}");
         }
+        // Blender finds the faces again by a point on each: its own are
+        // others where it cuts and joins the steps anew.
+        let spots: Vec<String> = crate::surfaces::marks(part, whole).into_iter().zip(&part.surfaces).filter_map(|(mark, s)| {
+            let (tri, at) = mark?;
+            let [r, g, b] = s.color;
+            let material = s.material.as_ref().map(|m| format!(", \"material\": {}", quoted(m))).unwrap_or_default();
+            Some(format!("            {{\"on\": {}, \"looks\": {}, \"color\": \"#{r:02x}{g:02x}{b:02x}\"{material}}},\n", tuple(&at.to_array(), exact), tuple(&whole.face_normal(whole.tris[tri]).to_array(), exact)))
+        }).collect();
+        if !spots.is_empty() {
+            let _ = write!(t, ",\n        \"painted\": [\n{}        ]", spots.concat());
+        }
         for (on, word) in [(!part.visible, "hidden"), (part.see_through, "see_through"), (is_surface, "is_surface")] {
             if on {
                 let _ = write!(t, ", \"{word}\": True");
@@ -638,6 +649,7 @@ import zlib
 
 import bpy
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
 # ---- Settings -------------------------------------------------------------

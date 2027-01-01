@@ -339,6 +339,39 @@ def _material(part, made):
     return made[key]
 
 
+def _paint(mesh, points, faces, part, materials, notes):
+    """Gives the painted surfaces of a part a material of their own. Each is
+    known by a point on it, and goes as far as no edge is sharper than 28
+    degrees."""
+    normals, beside = [p.normal.copy() for p in mesh.polygons], {}
+    for i, face in enumerate(faces):
+        for a, b in zip(face, face[1:] + face[:1]):
+            beside.setdefault((min(a, b), max(a, b)), []).append(i)
+    tree, flat = BVHTree.FromPolygons(points, faces), math.cos(math.radians(28.0))
+    for spot in part["painted"]:
+        looks = Vector(spot["looks"])
+        near = [(far, i) for _, _, i, far in tree.find_nearest_range(Vector(spot["on"]), 0.05) if normals[i].dot(looks) > 0.94]
+        if not near:
+            notes.append("%s: a painted surface was not found, it has the colour of the part." % part["name"])
+            continue
+        material = _material({**part, **spot}, materials)
+        slot = mesh.materials.find(material.name)
+        if slot < 0:
+            slot = len(mesh.materials)
+            mesh.materials.append(material)
+        first = min(near)[1]
+        face, todo = {first}, [first]
+        while todo:
+            i = todo.pop()
+            mesh.polygons[i].material_index = slot
+            for a, b in zip(faces[i], faces[i][1:] + faces[i][:1]):
+                for other in beside[min(a, b), max(a, b)]:
+                    # One without an area looks no way: it goes along.
+                    if other not in face and (normals[other].length < 0.5 or normals[i].length < 0.5 or normals[i].dot(normals[other]) > flat):
+                        face.add(other)
+                        todo.append(other)
+
+
 def _rest(joint, k):
     """Where a joint is before it moves: its own Z is the axis."""
     x, y, z = joint["axis"]
@@ -507,6 +540,8 @@ def build():
         mesh.from_pydata([(x * k, y * k, z * k) for x, y, z in points], [], faces)
         mesh.materials.append(_material(part, materials))
         mesh.update()
+        if part.get("painted"):
+            _paint(mesh, points, faces, part, materials, notes)
         thing = bpy.data.objects.new(part["name"], mesh)
         thing[TAG], thing["mechwright_part"] = TITLE, number
         (_collection(part["group"], top) if part.get("group") else top).objects.link(thing)

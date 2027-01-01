@@ -723,6 +723,9 @@ fn material_row(app: &mut App, ui: &mut Ui) {
             }
         });
     });
+    if app.stress.part.and_then(|id| app.doc.part(id)).is_some_and(|p| p.surfaces.iter().any(|s| s.material.is_some())) {
+        ui.add(egui::Label::new(RichText::new(tr("surfaces-strength")).color(app.skin.muted).small()).wrap());
+    }
 }
 
 fn by_faces(app: &mut App, ui: &mut Ui) {

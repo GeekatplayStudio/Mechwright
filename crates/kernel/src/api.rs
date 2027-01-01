@@ -46,6 +46,8 @@ mod traced;
 mod cable_tools;
 #[path = "api_heat.rs"]
 mod heat;
+#[path = "api_surfaces.rs"]
+mod painted;
 #[path = "api_plugs.rs"]
 mod plugged;
 #[path = "api_cams.rs"]
@@ -252,7 +254,7 @@ pub fn tools() -> Vec<ToolSpec> {
         t("open_project", "Load a .gpb project file.", schema(&[("path", "string", "Absolute path of the .gpb file.", true)]), false),
         t("save_project", "Save the project as a .gpb file. Without `path`, saves where it was opened from or last saved.", schema(&[("path", "string", "Absolute path to write.", false)]), false),
         t("list_parts", "List every part with its id, name, kind, position, size and whether it is print ready.", schema(&[]), true),
-        t("get_part", "Full details of one part: parameters, placement, measured size, volume, triangle count and printability.", schema(&[id]), true),
+        t("get_part", "Full details of one part: parameters, placement, measured size, volume, triangle count, printability and painted surfaces.", schema(&[id]), true),
         t("add_box", "Add a box resting on Z = 0 at `position`.", with_place(&[
             ("width", "number", "Size along X, mm.", true),
             ("depth", "number", "Size along Y, mm.", true),
@@ -585,6 +587,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(plugged::tools());
     all.extend(cable_tools::tools());
     all.extend(heat::tools());
+    all.extend(painted::tools());
     all.extend(drawn::tools());
     all.extend(outline_tools::tools());
     all.extend(path_tools::tools());
@@ -651,8 +654,8 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("spring_info", "kind") => list("coil spiral leaf"),
         ("cut_connector", "kind") => crate::extras::CONNECTORS.iter().map(|c| c.0.to_string()).collect(),
         ("estimate_strength" | "spring_info" | "add_beam" | "add_gearbox", "material") => materials().collect(),
-        ("set_material", "material") => std::iter::once(String::new()).chain(materials()).collect(),
-        _ => match [parts::choices(tool, field), storage::choices(tool, field), pieces::choices(tool, field), hoses::choices(tool, field), clamped::choices(tool, field), curved::choices(tool, field), traced::choices(tool, field), drive::choices(tool, field)].concat().as_str() {
+        ("set_material" | "paint_surface", "material") => std::iter::once(String::new()).chain(materials()).collect(),
+        _ => match [parts::choices(tool, field), storage::choices(tool, field), pieces::choices(tool, field), hoses::choices(tool, field), clamped::choices(tool, field), curved::choices(tool, field), traced::choices(tool, field), drive::choices(tool, field), painted::choices(tool, field)].concat().as_str() {
             "" => spring::choices(tool, field).unwrap_or_else(|| [fitted::choices(tool, field), geared::choices(tool, field)].concat()),
             own => list(own),
         },
@@ -1045,8 +1048,8 @@ impl Session {
             if !mesh.report().is_printable() {
                 return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", part.id, part.name)));
             }
+            finishes.push(part.finish_on(&mesh, &self.doc.pose(part)));
             meshes.push((part.name.clone(), mesh));
-            finishes.push(part.finish());
         }
         if meshes.is_empty() {
             return Err(KernelError::Empty);
@@ -1123,10 +1126,17 @@ impl Session {
         if part.alike.is_some() {
             v["linked_with"] = json!(self.doc.linked_with(part.id));
         }
+        if !part.surfaces.is_empty() {
+            v["painted_surfaces"] = json!(part.surfaces.len());
+        }
         match self.solid(part) {
             Ok(solid) => {
                 let world = solid.transformed(&self.doc.pose(part));
-                let report = solid.mesh().report();
+                let mesh = solid.mesh();
+                let report = mesh.report();
+                if full && !part.surfaces.is_empty() {
+                    v["painted_surfaces"] = json!(self.told_surfaces(part, &mesh));
+                }
                 let (lo, hi) = world.bounds();
                 v["size"] = json!(r3((hi - lo).to_array()));
                 v["print_ready"] = json!(report.is_printable());
@@ -2089,13 +2099,16 @@ impl Session {
                 for id in &ids {
                     let part = self.part(*id)?.clone();
                     // Where the part really is, also when it sits on another part.
-                    let world = self.solid(&part)?.transformed(&self.doc.pose(&part)).translated(-point);
+                    let (solid, pose) = (self.solid(&part)?, self.doc.pose(&part));
+                    let world = solid.transformed(&pose).translated(-point);
                     let flipped = Solid(world.0.mirror(manifold_rust::linalg::Vec3::new(normal.x, normal.y, normal.z))).translated(point);
+                    let surfaces = crate::surfaces::carry_over(&part.surfaces, &solid.mesh(), &flipped.mesh(), &(painted::mirror(point, normal) * pose));
                     let copy = self.doc.add(Shape::from_solid(&flipped), Fill::Solid, Transform::default());
                     if let Some(p) = self.doc.part_mut(copy) {
                         p.name = format!("{} mirrored", part.name);
                         p.color = part.color;
                         p.material = part.material.clone();
+                        p.surfaces = surfaces;
                         p.group = part.group;
                     }
                     new.push(copy);
@@ -2163,9 +2176,10 @@ impl Session {
                 };
                 let cut_at = arg::<f64>(args, "cut_at")?.unwrap_or(0.0);
                 let above = arg::<bool>(args, "cut_keep_above")?.unwrap_or(false);
-                let mut drawn = Vec::new();
+                let (mut drawn, mut finishes) = (Vec::new(), Vec::new());
                 for id in ids {
                     let part = self.part(id)?;
+                    let whole = if part.surfaces.is_empty() { None } else { self.solid(part).ok().map(|s| s.mesh()) };
                     let Ok(mut solid) = self.solid(part).map(|s| s.transformed(&self.doc.pose(part))) else { continue };
                     if let Some(axis) = cut {
                         // A block far larger than any part, covering the side that is kept.
@@ -2179,14 +2193,26 @@ impl Session {
                             Err(_) => continue,
                         }
                     }
-                    drawn.push((solid.mesh(), part.color));
+                    let (mesh, pose) = (solid.mesh(), self.doc.pose(part));
+                    finishes.push(match whole {
+                        // Of a part cut open only what is left of its surfaces.
+                        Some(whole) if cut.is_some() => {
+                            let own = solid.transformed(&pose.inverse()).mesh();
+                            let left = crate::surfaces::carry_over(&part.surfaces, &whole, &own, &glam::DMat4::IDENTITY);
+                            crate::scene::Part { surfaces: left, ..part.clone() }.finish_on(&mesh, &pose)
+                        }
+                        _ => part.finish_on(&mesh, &pose),
+                    });
+                    drawn.push((mesh, part.color));
                 }
                 if drawn.is_empty() {
                     return Err(bad("there is nothing to draw"));
                 }
                 more::explode(&mut drawn, arg::<f64>(args, "explode")?.unwrap_or(0.0));
+                let parts = drawn.len();
+                let drawn = more::in_colours(drawn, &finishes);
                 let file = png(&render(&drawn, &view), view.width, view.height);
-                let mut out = json!({"width": view.width, "height": view.height, "parts": drawn.len(), "azimuth": view.azimuth_deg, "elevation": view.elevation_deg});
+                let mut out = json!({"width": view.width, "height": view.height, "parts": parts, "azimuth": view.azimuth_deg, "elevation": view.elevation_deg});
                 if let Some(path) = arg::<String>(args, "path")? {
                     let path = PathBuf::from(path);
                     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
@@ -2258,15 +2284,15 @@ impl Session {
                 };
                 let (mut meshes, mut colors) = (Vec::new(), Vec::new());
                 let mut exacts = Vec::new();
-                for id in ids {
+                for &id in &ids {
                     let part = self.part(id)?;
                     exacts.push(crate::step::exact(&part.at_rest(), self.doc.pose(part)));
                     let mesh = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part)).print_mesh();
                     if !mesh.report().is_printable() {
                         return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", id, part.name)));
                     }
+                    colors.push(part.finish_on(&mesh, &self.doc.pose(part)));
                     meshes.push((part.name.clone(), mesh));
-                    colors.push(part.finish());
                 }
                 if meshes.is_empty() {
                     return Err(KernelError::Empty);
@@ -2274,6 +2300,13 @@ impl Session {
                 let refs: Vec<(String, &crate::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
                 let triangles: usize = meshes.iter().map(|m| m.1.tris.len()).sum();
                 let separate = arg::<bool>(args, "separate")?.unwrap_or(false);
+                // What a file cannot hold is said with it.
+                let say = |format: export::Format, mut out: Value| {
+                    if let Some(note) = self.paint_lost(&ids, format) {
+                        out["note"] = json!(note);
+                    }
+                    Ok(out)
+                };
                 if is_pack {
                     if separate {
                         return Err(bad("a .zip pack already holds one file per part; leave `separate` out"));
@@ -2281,8 +2314,9 @@ impl Session {
                     let name = arg::<String>(args, "format")?.unwrap_or_else(|| "3mf".to_string());
                     let format = export::Format::from_extension(&name).ok_or_else(|| bad(format!("`{name}` is not a format; use 3mf, stl, obj, glb, ply or step")))?;
                     licence::write(&path, &export::pack_bytes(&export::part_files(format, &refs, &colors, &exacts)?)?)?;
-                    return Ok(json!({"path": path, "pack_of": format.extension(), "parts": meshes.len(), "triangles": triangles, "units": "mm"}));
+                    return say(format, json!({"path": path, "pack_of": format.extension(), "parts": meshes.len(), "triangles": triangles, "units": "mm"}));
                 }
+                let format = export::Format::from_path(&path);
                 if arg::<String>(args, "format")?.is_some() {
                     return Err(bad("`format` is only for a .zip pack; otherwise the extension of `path` chooses the format"));
                 }
@@ -2295,18 +2329,18 @@ impl Session {
                         licence::write(&file, &export::bytes_exact(export::Format::from_path(&file), std::slice::from_ref(part), &colors[i..=i], &exacts[i..=i])?)?;
                         files.push(file);
                     }
-                    return Ok(json!({"files": files, "parts": meshes.len(), "units": "mm"}));
+                    return say(format, json!({"files": files, "parts": meshes.len(), "units": "mm"}));
                 }
                 if arg::<bool>(args, "quads")?.unwrap_or(false) {
-                    if export::Format::from_path(&path) != export::Format::Obj {
+                    if format != export::Format::Obj {
                         return Err(bad("`quads` is only for .obj files"));
                     }
                     let (bytes, quads) = export::obj_quads_bytes(&refs)?;
                     licence::write(&path, &bytes)?;
-                    return Ok(json!({"path": path, "parts": meshes.len(), "quads": quads, "triangles_left": triangles - 2 * quads, "units": "mm"}));
+                    return say(format, json!({"path": path, "parts": meshes.len(), "quads": quads, "triangles_left": triangles - 2 * quads, "units": "mm"}));
                 }
-                licence::write(&path, &export::bytes_exact(export::Format::from_path(&path), &refs, &colors, &exacts)?)?;
-                Ok(json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
+                licence::write(&path, &export::bytes_exact(format, &refs, &colors, &exacts)?)?;
+                say(format, json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
             }
             "check_mesh" => {
                 let ids: Vec<Id> = match arg(args, "ids")? {
@@ -2369,7 +2403,8 @@ impl Session {
                 let (mut out, mut split) = (Vec::new(), 0usize);
                 for id in ids {
                     let part = self.part(id)?.clone();
-                    let mut pieces = self.solid(&part)?.pieces();
+                    let whole = self.solid(&part)?;
+                    let mut pieces = whole.pieces();
                     if pieces.len() < 2 {
                         out.push(id);
                         continue;
@@ -2380,10 +2415,12 @@ impl Session {
                     for (i, piece) in pieces.iter().enumerate() {
                         // The pieces already have the part's walls; they must not be hollowed again.
                         let new = self.doc.add(Shape::from_solid(piece), Fill::Solid, part.transform);
+                        let surfaces = crate::surfaces::carry_over(&part.surfaces, &whole.mesh(), &piece.mesh(), &glam::DMat4::IDENTITY);
                         if let Some(p) = self.doc.part_mut(new) {
                             p.name = format!("{} {}", part.name, i + 1);
                             p.color = part.color;
                             p.material = part.material.clone();
+                            p.surfaces = surfaces;
                             p.parent = part.parent;
                             p.group = part.group;
                         }
@@ -2413,6 +2450,7 @@ impl Session {
                     .or_else(|| self.dispatch_plugs(other, args))
                     .or_else(|| self.dispatch_cables(other, args))
                     .or_else(|| self.dispatch_heat(other, args))
+                    .or_else(|| self.dispatch_surfaces(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_outlines(other, args))
                     .or_else(|| self.dispatch_paths(other, args))

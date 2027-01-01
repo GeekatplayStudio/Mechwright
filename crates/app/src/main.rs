@@ -138,11 +138,12 @@ impl eframe::App for App {
         // Build what changed before anything draws it.
         let grid = mix_grid(&skin);
         flow::tick(self);
+        filaments::tick(self);
         forms::tick(self);
         let piece = pieces::tick(self);
         let options = DrawOptions {
             preview: forms::preview(self).or(piece),
-            paint: strength::shown(self),
+            paint: strength::shown(self).or_else(|| filaments::shown(self)),
             selection: self.selection.clone(),
             hover: self.hover,
             lit: panels::take_lit(self),

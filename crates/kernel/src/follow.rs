@@ -298,6 +298,7 @@ pub fn follow(before: &Document, doc: &mut Document, fonts: &dyn FontProvider) -
         }
         out.extend(alike(crate::linked::follow(&between, doc)));
     }
+    crate::surfaces::settle(before, doc, fonts);
     out
 }
 

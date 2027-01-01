@@ -72,5 +72,12 @@ for name in names:
                 bad("%s: %s has %.3f mm3, not %.3f" % (name, thing.name, volume, want["volume"]))
             if area > 1.002 * want["area"] or area < 0.9 * want["area"]:
                 bad("%s: %s has %.3f mm2, not %.3f" % (name, thing.name, area, want["area"]))
+            got = {}
+            for face in thing.data.polygons:
+                if face.material_index:
+                    color = thing.data.materials[face.material_index].name.split("#")[1][:6]
+                    got["#" + color] = got.get("#" + color, 0.0) + face.area / k / k
+            if set(got) != set(want["painted"]) or any(abs(got[c] - want["painted"][c]) > 0.01 * want["painted"][c] for c in got):
+                bad("%s: %s is painted %s, not %s" % (name, thing.name, got, want["painted"]))
 print("ALL THE SAME" if wrong == 0 else "%d WRONG" % wrong)
 sys.stdout.flush()

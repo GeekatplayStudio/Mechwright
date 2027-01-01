@@ -185,7 +185,12 @@ impl Session {
             self.doc = doc;
             let made = self.dispatch("export", &json!({"path": path, "ids": args["ids"]}));
             self.doc = keep.clone();
-            files.push(json!({"variant": name, "path": path, "parts": made?["parts"]}));
+            let made = made?;
+            let mut file = json!({"variant": name, "path": path, "parts": made["parts"]});
+            if !made["note"].is_null() {
+                file["note"] = made["note"].clone();
+            }
+            files.push(file);
         }
         Ok(json!({"files": files, "units": "mm"}))
     }

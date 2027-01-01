@@ -109,6 +109,7 @@ pictures![
     "path-bar.png",
     "path-close.png",
     "materials.png",
+    "surfaces.png",
     "menu-test.png",
     "steps.png",
     "test.png",

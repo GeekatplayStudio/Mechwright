@@ -790,9 +790,10 @@ pub fn plate(app: &App) -> Value {
     let [width, depth, _] = app.settings.print.size;
     let (mut finishes, mut height) = (Vec::new(), 0.0_f64);
     for p in app.doc.parts.iter().filter(|p| is_printed(p)) {
-        let finish = p.finish();
-        if !finishes.contains(&finish) {
-            finishes.push(finish);
+        for finish in gp_kernel::surfaces::finishes(p) {
+            if !finishes.contains(&finish) {
+                finishes.push(finish);
+            }
         }
         height = height.max(app.scene.bounds(&app.doc, Some(&[p.id])).map_or(0.0, |(lo, hi)| hi.z - lo.z));
     }

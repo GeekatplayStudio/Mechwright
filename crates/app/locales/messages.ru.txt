@@ -1141,3 +1141,15 @@ say with `outline_of` which drawn part's outline it is ⇒ укажите в `ou
 this path has {0} slices, counted from 1 ⇒ у этого пути сечений: {0}, счёт с 1
 `id` is a part that was drawn and pulled up, and is not scaled or bent ⇒ `id` — это деталь, которую нарисовали и вытянули, без масштаба и изгиба
 this path is only a line: give it a shape first ⇒ этот путь — только линия: сначала задайте ему форму
+the part has no surface that looks this way ⇒ у детали нет поверхности, обращённой в эту сторону
+no surface of the part is at this point: the nearest one is {0} mm away ⇒ в этой точке нет поверхности детали: до ближайшей {0} мм
+two surfaces meet at this point: say with `normal` which way the one you mean looks ⇒ в этой точке сходятся две поверхности: укажите в `normal`, куда обращена нужная
+`normal` goes with `point` ⇒ `normal` указывают вместе с `point`
+give `point` or `side`, not both ⇒ укажите `point` или `side`, но не то и другое
+no surface of the part looks to this side: give a `point` on it ⇒ в эту сторону не обращена ни одна поверхность детали: укажите точку на ней в `point`
+this is a bought part: its surfaces cannot be painted ⇒ это покупная деталь: её поверхности нельзя красить
+give a `color`, a `material`, or both ⇒ укажите `color`, `material` или и то и другое
+say which surface: give a `point` on it, or a `side` ⇒ укажите поверхность: точку на ней в `point` или сторону в `side`
+no surface of this part is painted ⇒ у этой детали нет окрашенных поверхностей
+`gone` is for the whole part: leave the place out ⇒ `gone` относится ко всей детали: место указывать не нужно
+this surface is not painted ⇒ эта поверхность не окрашена

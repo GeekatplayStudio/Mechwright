@@ -13,7 +13,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`open_project`](#open_project) | yes | Load a .gpb project file |
 | [`save_project`](#save_project) | yes | Save the project as a .gpb file |
 | [`list_parts`](#list_parts) | no | List every part with its id, name, kind, position, size and whether it is print ready |
-| [`get_part`](#get_part) | no | Full details of one part: parameters, placement, measured size, volume, triangle count and printability |
+| [`get_part`](#get_part) | no | Full details of one part: parameters, placement, measured size, volume, triangle count, printability and painted surfaces |
 | [`add_box`](#add_box) | yes | Add a box resting on Z = 0 at `position` |
 | [`add_cylinder`](#add_cylinder) | yes | Add a cylinder, or a cone when `top_diameter` differs from `diameter` (0 gives a point) |
 | [`add_sphere`](#add_sphere) | yes | Add a sphere or, with `size`, an ellipsoid |
@@ -165,6 +165,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`show_plug_room`](#show_plug_room) | yes | Show the room that the plugs, cards and leads of a board need as a see-through part that goes with the board and is never printed |
 | [`lay_cable`](#lay_cable) | yes | Lay a cable from one connector to another, or from any place to any other: it finds a free way round all visible parts, bends no tighter than it is allowed to where there is room, and says how long a cable to buy |
 | [`check_heat`](#check_heat) | no | Find printed parts that stand too close to something hot for their material: a motor, a lamp, a heat sink, or one component of a board |
+| [`paint_surface`](#paint_surface) | yes | Give one surface of a part a filament of its own: another colour, another material, or both |
+| [`clear_surfaces`](#clear_surfaces) | yes | Take the filament of its own off a surface, so that it is printed like its part again |
 | [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners, arcs, mirrored sides |
 | [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: bend lines into arcs, add rules, give them other numbers, move corners |
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, what it follows of other parts, and how many sizes are still free (0: the outline is fully set) |
@@ -212,7 +214,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`stress_analysis`](#stress_analysis) | no | Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks |
 | [`tolerance_stack`](#tolerance_stack) | no | Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square) |
 | [`export_parts_list`](#export_parts_list) | yes | Write the parts list with its costs as a table for spreadsheets (CSV) |
-| [`export_blender_script`](#export_blender_script) | yes | Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours, groups, joints and links |
+| [`export_blender_script`](#export_blender_script) | yes | Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours (of painted surfaces too), groups, joints and links |
 | [`match_gears`](#match_gears) | yes | Make gears work together |
 | [`optimize_gear_train`](#optimize_gear_train) | yes | Lay out the gears between two gears again |
 | [`mount_gears`](#mount_gears) | yes | Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on |
@@ -260,7 +262,7 @@ No arguments.
 
 ## `get_part`
 
-Full details of one part: parameters, placement, measured size, volume, triangle count and printability.
+Full details of one part: parameters, placement, measured size, volume, triangle count, printability and painted surfaces.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -2416,6 +2418,31 @@ Find printed parts that stand too close to something hot for their material: a m
 | `point` | [number, …] |  | Only this place gets hot, and the gap is measured from it, [x, y, z] in mm: for a chip that the library does not know. |
 | `temperature` | number | yes | How hot its surface gets, °C: 30 to 400. |
 
+## `paint_surface`
+
+Give one surface of a part a filament of its own: another colour, another material, or both. A surface is everything around a point up to the edges that are drawn. 3MF files and slicer projects keep it, so that a printer with several filaments prints it; GLB and Blender show it. It stays on the part when that is moved, copied or gets another size. What was painted there before is replaced; what is left out of colour and material stays as it was, and is else that of the part.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `color` | string |  | Colour of the filament as #rrggbb. |
+| `id` | integer | yes | Part id. |
+| `material` | string |  | Material id from list_materials, for example petg. An empty text: that of the part. |
+| `normal` | [number, …] |  | With `point`: the way the surface looks, outward. Needed where two surfaces meet. |
+| `point` | [number, …] |  | A point on the surface, [x, y, z] in mm, where the part stands now. |
+| `side` | string |  | Instead of `point`: the outermost surface on this side of the part as it stands now: top, bottom, left, right, front or back. |
+
+## `clear_surfaces`
+
+Take the filament of its own off a surface, so that it is printed like its part again. Without a place, off all surfaces of the part.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `gone` | boolean |  | Only forget painted surfaces that the part no longer has. Default false. |
+| `id` | integer | yes | Part id. |
+| `normal` | [number, …] |  | With `point`: the way the surface looks, outward. Needed where two surfaces meet. |
+| `point` | [number, …] |  | A point on the surface, [x, y, z] in mm, where the part stands now. |
+| `side` | string |  | Instead of `point`: the outermost surface on this side of the part as it stands now: top, bottom, left, right, front or back. |
+
 ## `add_sketch`
 
 Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners, arcs, mirrored sides. Rough corners are enough: they are moved as little as it takes for all rules to hold. Later changes with `change_sketch` keep the rules.
@@ -3210,7 +3237,7 @@ Write the parts list with its costs as a table for spreadsheets (CSV).
 
 ## `export_blender_script`
 
-Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours, groups, joints and links. The script compares what it built with the volume, surface and size here. The user runs it in Blender's Scripting tab. To look at the design in Blender at once, a .glb from `export` is quicker.
+Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours (of painted surfaces too), groups, joints and links. The script compares what it built with the volume, surface and size here. The user runs it in Blender's Scripting tab. To look at the design in Blender at once, a .glb from `export` is quicker.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|

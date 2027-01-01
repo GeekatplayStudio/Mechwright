@@ -77,6 +77,7 @@ pub mod drawers;
 pub mod splitting;
 pub mod springs;
 pub mod sweep;
+pub mod surfaces;
 pub mod text;
 pub mod trace;
 pub mod traced_tray;

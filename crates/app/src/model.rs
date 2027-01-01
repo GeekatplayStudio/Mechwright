@@ -30,6 +30,9 @@ pub struct Built {
     pub report: MeshReport,
     /// The middle of its box, in the part's own axes.
     pub centre: DVec3,
+    /// The triangles of each surface with a filament of its own, and for
+    /// which surfaces they were looked up.
+    painted: (u64, Vec<Option<Vec<usize>>>),
 }
 
 impl Built {
@@ -37,6 +40,20 @@ impl Built {
     pub fn key(&self) -> u64 {
         self.key
     }
+
+    /// The triangles of each painted surface; none for one that is gone.
+    pub fn painted(&self) -> &[Option<Vec<usize>>] {
+        &self.painted.1
+    }
+}
+
+/// The colour of each painted triangle.
+fn paints(part: &Part, painted: &[Option<Vec<usize>>]) -> HashMap<usize, Color32> {
+    let on = |(s, tris): (&gp_kernel::surfaces::Surface, &Option<Vec<usize>>)| {
+        let [r, g, b] = s.color;
+        tris.iter().flatten().map(move |t| (*t, Color32::from_rgb(r, g, b))).collect::<Vec<_>>()
+    };
+    part.surfaces.iter().zip(painted).flat_map(on).collect()
 }
 
 fn hash_of(value: &impl serde::Serialize) -> u64 {
@@ -82,7 +99,7 @@ impl Preview {
     /// be built.
     pub fn between(before: &Document, after: &Document, fonts: &dyn FontProvider) -> Result<Preview, String> {
         static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let same = |p: &Part| before.part(p.id).is_some_and(|old| old.shape == p.shape && old.fill == p.fill && old.form == p.form && old.color == p.color && before.pose(old) == after.pose(p));
+        let same = |p: &Part| before.part(p.id).is_some_and(|old| old.shape == p.shape && old.fill == p.fill && old.form == p.form && old.color == p.color && old.surfaces == p.surfaces && before.pose(old) == after.pose(p));
         let (mut tris, mut edges) = (Vec::new(), Vec::new());
         let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
         for part in after.parts.iter().filter(|p| p.visible && !same(p)) {
@@ -90,7 +107,12 @@ impl Preview {
             let pose = after.pose(part);
             let mut color = rgba(Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
             color[3] = 0.5;
-            for t in &mesh.tris {
+            let painted = paints(part, &gp_kernel::surfaces::found(part, &mesh));
+            for (i, t) in mesh.tris.iter().enumerate() {
+                let color = painted.get(&i).map_or(color, |c| {
+                    let c = rgba(*c);
+                    [c[0], c[1], c[2], color[3]]
+                });
                 let p = t.map(|i| pose.transform_point3(mesh.p(i)));
                 let normal = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
                 for v in p {
@@ -201,7 +223,11 @@ impl Scene {
         self.built.retain(|id, _| doc.part(*id).is_some());
         for part in &doc.parts {
             let key = hash_of(&(&part.shape, &part.fill, &part.form));
-            if self.built.get(&part.id).is_some_and(|b| b.key == key) {
+            let surfaces = if part.surfaces.is_empty() { 0 } else { hash_of(&part.surfaces) };
+            if let Some(b) = self.built.get_mut(&part.id).filter(|b| b.key == key) {
+                if b.painted.0 != surfaces {
+                    b.painted = (surfaces, gp_kernel::surfaces::found(part, &b.mesh));
+                }
                 continue;
             }
             let began = std::time::Instant::now();
@@ -213,7 +239,8 @@ impl Scene {
             let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
             let took = began.elapsed().as_secs_f64() * 1000.0;
             self.news.push((part.id, took));
-            self.built.insert(part.id, Built { key, took, solid, skin: OnceLock::new(), mesh, edges, report, centre });
+            let painted = (surfaces, gp_kernel::surfaces::found(part, &mesh));
+            self.built.insert(part.id, Built { key, took, solid, skin: OnceLock::new(), mesh, edges, report, centre, painted });
         }
     }
 
@@ -279,25 +306,30 @@ impl Scene {
             let main = opts.selection.first() == Some(&part.id) && opts.selection.len() > 1;
             let clashing = self.clashes.iter().any(|c| c.a == part.id || c.b == part.id);
             let base = Color32::from_rgb(part.color[0], part.color[1], part.color[2]);
-            let face = if main {
-                crate::skin::mix(base, opts.colors.selected, 0.5)
-            } else if selected {
-                crate::skin::mix(base, opts.colors.selected, 0.28)
-            } else if lit {
-                crate::skin::mix(base, opts.colors.hover, 0.3)
-            } else if opts.hover == Some(part.id) {
-                crate::skin::mix(base, opts.colors.hover, 0.12)
-            } else {
-                base
+            let shade = |base: Color32| {
+                let face = if main {
+                    crate::skin::mix(base, opts.colors.selected, 0.5)
+                } else if selected {
+                    crate::skin::mix(base, opts.colors.selected, 0.28)
+                } else if lit {
+                    crate::skin::mix(base, opts.colors.hover, 0.3)
+                } else if opts.hover == Some(part.id) {
+                    crate::skin::mix(base, opts.colors.hover, 0.12)
+                } else {
+                    base
+                };
+                let mut color = rgba(face);
+                if ghost {
+                    // Washed out toward the grid colour and mostly transparent.
+                    color = rgba(crate::skin::mix(base, opts.colors.grid_major, 0.7));
+                    color[3] = 0.16;
+                } else if part.see_through {
+                    color[3] = if selected { 0.45 } else { 0.28 };
+                }
+                color
             };
-            let mut color = rgba(face);
-            if ghost {
-                // Washed out toward the grid colour and mostly transparent.
-                color = rgba(crate::skin::mix(base, opts.colors.grid_major, 0.7));
-                color[3] = 0.16;
-            } else if part.see_through {
-                color[3] = if selected { 0.45 } else { 0.28 };
-            }
+            let color = shade(base);
+            let painted = paints(part, &b.painted.1);
             let out = if ghost || part.see_through { &mut g.ghosts } else { &mut g.tris };
             let paint = opts.paint.as_ref().filter(|p| p.part == part.id && !ghost);
             if let Some(all) = paint.and_then(|p| p.all.as_ref()) {
@@ -310,7 +342,8 @@ impl Scene {
                 for (i, t) in b.mesh.tris.iter().enumerate() {
                     let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
                     let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-                    let color = paint.and_then(|p| p.faces.get(&i)).map_or(color, |c| rgba(*c));
+                    let own = || painted.get(&i).map_or(color, |c| shade(*c));
+                    let color = paint.and_then(|p| p.faces.get(&i)).map_or_else(own, |c| rgba(*c));
                     out.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
                 }
             }

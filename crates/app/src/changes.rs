@@ -143,6 +143,9 @@ fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
     if old.material != new.material {
         out.push(trf("change-material", &[&new.material.as_deref().and_then(gp_kernel::materials::find).map_or_else(|| tr("material-none"), |m| m.name.clone())]));
     }
+    if !gp_kernel::surfaces::same_paint(old, new) {
+        out.push(tr(if new.surfaces.len() < old.surfaces.len() { "change-surface-plain" } else { "change-surface" }));
+    }
     for (was, is, on, off) in [(old.visible, new.visible, "change-shown", "change-hidden"), (old.locked, new.locked, "change-locked", "change-unlocked"), (old.see_through, new.see_through, "change-see-through", "change-not-see-through")] {
         if was != is {
             out.push(tr(if is { on } else { off }));
@@ -306,6 +309,19 @@ mod tests {
         let old = doc.clone();
         slot(&mut doc, &|c| c.off = true);
         assert_eq!(said(&old, &doc), ["plate: slot: left out"]);
+    }
+
+    #[test]
+    fn a_painted_surface_is_said() {
+        crate::i18n::set_language("en");
+        let mut doc = Document::default();
+        let a = boxed(&mut doc, "tray");
+        let plain = doc.clone();
+        let mesh = doc.part(a).unwrap().solid(&gp_kernel::text::NoFonts).unwrap().mesh();
+        let (at, down) = ([0.0; 3], [0.0, 0.0, -1.0]);
+        assert!(gp_kernel::surfaces::paint(doc.part_mut(a).unwrap(), &mesh, at, down, [255, 0, 0], None));
+        assert_eq!(said(&plain, &doc), ["tray: surface painted"]);
+        assert_eq!(said(&doc, &plain), ["tray: surface as the part again"]);
     }
 
     #[test]

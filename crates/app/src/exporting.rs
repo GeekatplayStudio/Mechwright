@@ -289,6 +289,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 .response
                 .labelled_by(label);
             ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
+            if matches!(choice.format.as_str(), "stl" | "obj" | "ply" | "step") && app.doc.parts.iter().any(|p| !p.surfaces.is_empty()) {
+                ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::WARNING, tr("surfaces-not-in-file"))).color(skin.warning)).wrap());
+            }
             ui.add_space(6.0);
             head(ui, "export-what");
             // A script carries the whole design, what is not printed too.

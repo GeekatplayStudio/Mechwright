@@ -79,6 +79,10 @@ pub struct Child {
     pub color: Option<[u8; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
+    /// What was painted on it as a part of its own. For the first of its
+    /// group that is kept with the whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surfaces: Vec<crate::surfaces::Surface>,
     /// Left out for now: kept, but the part is built without it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
@@ -89,7 +93,7 @@ pub struct Child {
 
 impl Child {
     pub fn new(shape: Shape, fill: Fill, transform: Transform) -> Child {
-        Child { shape, fill, transform, fits: Vec::new(), made: None, name: String::new(), color: None, material: None, off: false, formulas: Vec::new() }
+        Child { shape, fill, transform, fits: Vec::new(), made: None, name: String::new(), color: None, material: None, surfaces: Vec::new(), off: false, formulas: Vec::new() }
     }
 }
 

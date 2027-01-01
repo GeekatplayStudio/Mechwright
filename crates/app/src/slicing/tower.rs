@@ -2,6 +2,7 @@
 //! there is room for it. The slicers leave it where it was last, or where
 //! their presets have it, and do not look whether it fits there.
 
+use gp_kernel::export::Finish;
 use serde_json::{Map, Value};
 
 use super::Job;
@@ -271,18 +272,13 @@ pub fn places(job: &Job, [least, size]: [[f64; 2]; 2], tower: &Tower, shut: &[[[
                 }));
             }
         }
-        let mut finishes: Vec<_> = Vec::new();
-        for i in own.iter().filter(|i| !job.parts[**i].1.tris.is_empty()) {
-            let finish = job.finishes.get(*i);
-            if !finishes.contains(&finish) {
-                finishes.push(finish);
-            }
-        }
+        let (parts, finishes): (Vec<_>, Vec<_>) = own.iter().map(|i| (job.parts[*i].clone(), job.finishes.get(*i).cloned().unwrap_or_else(|| Finish::new(Finish::GREY, None)))).unzip();
+        let filaments = gp_kernel::export::filaments(&parts, &finishes).len();
         let height = (high - low).max(0.0);
-        let (size, beyond) = (tower.size(finishes.len(), height), tower.beyond(finishes.len(), height));
+        let (size, beyond) = (tower.size(filaments, height), tower.beyond(filaments, height));
         let (at, fits) = field.place([size[0] + 2.0 * beyond[0], size[1] + 2.0 * beyond[1]]);
         // One filament needs no tower, wherever it is put.
-        if !fits && finishes.len() > 1 {
+        if !fits && filaments > 1 {
             out.crowded.push(plate);
         }
         out.at.push([0, 1].map(|i| at[i] + beyond[i] + tower.brim));

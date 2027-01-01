@@ -846,6 +846,16 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         return;
     }
 
+    // In the Materials step a filament can be held like a brush.
+    if crate::filaments::brushing(app) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        app.hover = None;
+        let (o, d) = cam.ray(rect, at);
+        let hit = app.scene.pick_face(&app.doc, o, d, true);
+        crate::filaments::pointer(app, hit, response.clicked_by(primary));
+        return;
+    }
+
     // What the open form is about to make is moved and scaled right there.
     if handle_at(app, index, rect, at).is_none() && crate::placing::tools(app, ui, rect, index, response, at) {
         app.hover = None;

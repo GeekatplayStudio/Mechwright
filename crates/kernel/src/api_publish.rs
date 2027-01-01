@@ -74,7 +74,7 @@ impl Session {
         let tags: Vec<String> = arg(args, "tags")?.unwrap_or_default();
         let (moving, drawn_up) = (arg::<bool>(args, "moving")?.unwrap_or(true), arg::<bool>(args, "drawing")?.unwrap_or(true));
 
-        let (mut rows, mut meshes, mut colors, mut drawn, mut solids) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut rows, mut meshes, mut colors, mut drawn, mut looks, mut solids) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let (mut lo, mut hi, mut volume) = (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN), 0.0);
         let mut shades = BTreeSet::new();
         for part in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()) {
@@ -89,10 +89,13 @@ impl Session {
             volume += world.volume();
             let shade = format!("#{:02x}{:02x}{:02x}", part.color[0], part.color[1], part.color[2]);
             shades.insert(shade.clone());
+            shades.extend(part.surfaces.iter().map(|s| format!("#{:02x}{:02x}{:02x}", s.color[0], s.color[1], s.color[2])));
             rows.push(json!({"id": part.id, "name": part.name, "size_mm": r3((b - a).to_array()), "color": shade, "material": part.material.clone().unwrap_or_default()}));
-            drawn.push((world.mesh(), part.color));
+            let seen = world.mesh();
+            looks.push(part.finish_on(&seen, &self.doc.pose(part)));
+            drawn.push((seen, part.color));
+            colors.push(part.finish_on(&mesh, &self.doc.pose(part)));
             meshes.push((part.name.clone(), mesh));
-            colors.push(part.finish());
             solids.push(world);
         }
         if meshes.is_empty() {
@@ -124,6 +127,13 @@ impl Session {
             licence::write(&files.join("drawing.svg"), sheet.svg.as_bytes())?;
         }
 
+        // The parts pushed apart, to show how it goes together.
+        let apart = (drawn.len() > 1).then(|| {
+            let mut apart = drawn.clone();
+            more::explode(&mut apart, 0.6);
+            more::in_colours(apart, &looks)
+        });
+        let drawn = more::in_colours(drawn, &looks);
         let mut images = Vec::new();
         for (i, name) in ["iso", "front", "right", "back", "top"].iter().enumerate() {
             let (az, el) = View::named(name).unwrap_or((35.0, 25.0));
@@ -132,10 +142,7 @@ impl Session {
             export::write_atomic(&file, &png(&render(&drawn, &view), view.width, view.height))?;
             images.push(file);
         }
-        if drawn.len() > 1 {
-            // The parts pushed apart, to show how it goes together.
-            let mut apart = drawn.clone();
-            more::explode(&mut apart, 0.6);
+        if let Some(apart) = apart {
             let view = View { width: 1024, height: 768, ..View::default() };
             let file = pictures.join("06_exploded.png");
             export::write_atomic(&file, &png(&render(&apart, &view), view.width, view.height))?;
@@ -195,7 +202,7 @@ impl Session {
             md += &format!("| {} | {:.1} x {:.1} x {:.1} | {} | {} | {} |\n", cell(&r["name"]), s[0], s[1], s[2], cell(&r["color"]), cell(&r["material"]), cell(&r["weight_g"]));
         }
         md += "\nWeight and time are worked out from the shapes with 15 % infill. Put in the figures of your slicer.\n";
-        md += &format!("\n## In this package\n\n- `files/{slug}.3mf`: the whole model with colours, for slicers\n- `files/parts/`: one STL per part\n");
+        md += &format!("\n## In this package\n\n- `files/{slug}.3mf`: the whole model with colours, for slicers\n- `files/parts/`: one STL per part{}\n", if looks.iter().any(|l| l.painted.is_some()) { ", without the colours of single surfaces" } else { "" });
         if sheet.is_some() {
             md += "- `files/drawing.svg`: a drawing with sizes, to open in a browser and print\n";
         }
