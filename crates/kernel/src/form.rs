@@ -6,6 +6,7 @@ use glam::{DMat4, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 
 use crate::mesh::{Solid, TriMesh};
+use crate::profile::Profile;
 use crate::shape::Shape;
 use crate::{KernelError, Result};
 
@@ -248,6 +249,36 @@ impl Shape {
             }
             _ => by,
         }
+    }
+
+    /// The shape `by` times as large along each axis, when its own sizes can
+    /// say so, outlines of a drawn piece included. None when they cannot.
+    pub fn resized(&self, by: [f64; 3]) -> Option<Shape> {
+        let mut to = self.clone();
+        if let Shape::Extrude { profile, height, twist_deg, .. } = &mut to {
+            let round = (by[0] - by[1]).abs() < 1e-9;
+            if !round && *twist_deg != 0.0 {
+                return None;
+            }
+            *height *= by[2];
+            match profile {
+                Profile::Rect { w, h, radius } => {
+                    *w *= by[0];
+                    *h *= by[1];
+                    *radius = if round { *radius * by[0] } else { radius.min(w.min(*h) / 2.0) };
+                }
+                Profile::Ellipse { rx, ry } => {
+                    *rx *= by[0];
+                    *ry *= by[1];
+                }
+                Profile::Ngon { radius, .. } if round => *radius *= by[0],
+                Profile::Polygon { points } => points.iter_mut().for_each(|p| *p = [p[0] * by[0], p[1] * by[1]]),
+                _ if by[0] == 1.0 && by[1] == 1.0 => {}
+                _ => return None,
+            }
+            return Some(to);
+        }
+        to.stretch(by).iter().all(|f| (f - 1.0).abs() < 1e-9).then_some(to)
     }
 }
 

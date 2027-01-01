@@ -7,13 +7,14 @@ use gp_kernel::fasteners::FastenerKind;
 use gp_kernel::form::{Form, can_be_formed, can_be_scaled};
 use gp_kernel::gears::GearSpec;
 use gp_kernel::glam::{DMat4, DVec3};
-use gp_kernel::scene::Id;
+use gp_kernel::scene::{Document, Id};
 use gp_kernel::shaft_bore::Web;
 use gp_kernel::shape::{Shape, Transform};
 
 use crate::app::App;
 use crate::camera::Camera;
 use crate::i18n::trf;
+use crate::pieces::Held;
 use crate::viewport::AXES;
 
 /// The cube in the middle, where the sides are 0, 1, 2 for X, Y, Z.
@@ -35,6 +36,8 @@ pub struct Stretch {
     size: f64,
     from: Pos2,
     parts: Vec<(Id, Shape, Form)>,
+    /// The piece that is pulled, with the shape it had, in place of parts.
+    piece: Option<(Held, Shape, usize)>,
     /// The amount, as it is said beside the handles.
     pub says: String,
 }
@@ -42,6 +45,10 @@ pub struct Stretch {
 /// The axes the cubes stand on: those of the part when there is one, so
 /// that a turned box still grows along its own sides.
 fn ways(app: &App) -> [DVec3; 3] {
+    if let Some(held) = crate::pieces::held(app) {
+        let pose = held.base * held.original.matrix();
+        return AXES.map(|a| pose.transform_vector3(a).normalize_or(a));
+    }
     match app.selection[..] {
         [id] => app.doc.part(id).map_or(AXES, |p| {
             let pose = app.doc.pose(p);
@@ -53,10 +60,6 @@ fn ways(app: &App) -> [DVec3; 3] {
 
 /// Every cube and where it is in the world.
 pub fn cubes(app: &App, pivot: DVec3, len: f64) -> Vec<(usize, DVec3)> {
-    // The sizes of a piece stand in Properties.
-    if crate::pieces::held(app).is_some() {
-        return Vec::new();
-    }
     let ways = ways(app);
     let mut out = vec![(MIDDLE, pivot)];
     for (i, way) in ways.into_iter().enumerate() {
@@ -73,10 +76,24 @@ pub fn seen(cam: &Camera, rect: Rect, pivot: DVec3, cube: usize, at: DVec3) -> O
     (cube == MIDDLE || a.distance(b) > 24.0).then_some(b)
 }
 
+/// A piece of a combined part, so many times as large at this cube. What is
+/// round stays round: its whole width is pulled.
+fn resized(shape: &Shape, cube: usize, by: f64) -> Option<Shape> {
+    let one = |i: usize| std::array::from_fn(|k| if k == i { by } else { 1.0 });
+    match cube % FAR {
+        MIDDLE => shape.resized([by; 3]),
+        2 => shape.resized(one(2)),
+        i => shape.resized(one(i)).or_else(|| shape.resized([by, by, 1.0])),
+    }
+}
+
 /// Whether everything selected can be scaled by a cube. A gear is made
 /// larger by its teeth, or wider along its shaft; a screw goes from one size
 /// that is sold to the next.
 pub fn possible(app: &App, cube: usize) -> bool {
+    if let Some(held) = crate::pieces::held(app) {
+        return held.child(app).is_some_and(|c| resized(&c.shape, cube, 1.5).is_some());
+    }
     let alone = app.selection.len() == 1;
     app.selection.iter().filter_map(|id| app.doc.part(*id)).all(|p| match &p.shape {
         shape if can_be_formed(shape) => true,
@@ -105,6 +122,18 @@ fn size_of(shape: &Shape, middle: bool) -> Option<String> {
     }
 }
 
+/// Where a piece reaches along a direction.
+fn piece_reach(app: &App, held: &Held, way: DVec3) -> Option<(f64, f64)> {
+    let child = held.child(app)?;
+    let mut doc = Document::default();
+    let id = doc.add(child.shape.clone(), child.fill, Transform::default());
+    let mesh = doc.part(id)?.solid(&app.fonts).ok()?.mesh();
+    let pose = held.base * held.original.matrix();
+    let all = mesh.positions.iter().map(|p| pose.transform_point3(DVec3::from_array(*p)).dot(way));
+    let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(lo, hi), at| (lo.min(at), hi.max(at)));
+    (hi - lo > 1e-6).then_some((lo, hi))
+}
+
 /// Where all of it reaches along a direction.
 fn reach(app: &App, way: DVec3) -> Option<(f64, f64)> {
     // A copy that was made this moment is where its original is.
@@ -122,6 +151,19 @@ fn reach(app: &App, way: DVec3) -> Option<(f64, f64)> {
 }
 
 pub fn start(app: &App, cube: usize, pivot: DVec3, from: Pos2) -> Option<Stretch> {
+    if let Some(held) = crate::pieces::held(app) {
+        // A hole made larger from its middle stays where it is.
+        let (way, anchor, size) = match way(app, cube) {
+            None => (None, pivot, 1.0),
+            Some(axis) => {
+                let way = if cube >= FAR { -axis } else { axis };
+                let (lo, hi) = piece_reach(app, &held, way)?;
+                (Some(way), pivot + way * (lo - pivot.dot(way)), hi - lo)
+            }
+        };
+        let shape = held.child(app)?.shape.clone();
+        return Some(Stretch { anchor, way, size, from, parts: Vec::new(), piece: Some((held, shape, cube)), says: String::new() });
+    }
     let parts = app.selection.iter().filter_map(|id| app.doc.part(*id)).map(|p| (p.id, p.shape.clone(), p.form)).collect();
     // A gear stays on its shaft and a screw in its hole.
     let own = match app.selection[..] {
@@ -141,7 +183,7 @@ pub fn start(app: &App, cube: usize, pivot: DVec3, from: Pos2) -> Option<Stretch
         let (lo, hi) = reach(app, way)?;
         (Some(way), pivot + way * (lo - pivot.dot(way)), hi - lo)
     };
-    Some(Stretch { anchor, way, size, from, parts, says: String::new() })
+    Some(Stretch { anchor, way, size, from, parts, piece: None, says: String::new() })
 }
 
 /// The direction a cube is dragged along.
@@ -171,7 +213,8 @@ impl Stretch {
                 }
                 let mut factor = factor.clamp(0.05, 50.0);
                 // A gear gets no smaller than its shaft hole allows.
-                let fits = |factor: f64| self.parts.iter().all(|(_, shape, _)| match shape {
+                let shapes = || self.parts.iter().map(|p| &p.1).chain(self.piece.iter().map(|p| &p.1));
+                let fits = |factor: f64| shapes().all(|shape| match shape {
                     Shape::Gear(spec) => factor >= 1.0 || small_enough(&spec.scaled(factor)),
                     _ => true,
                 });
@@ -189,6 +232,15 @@ impl Stretch {
                 None => off * factor,
             }
         };
+        if let Some((held, shape, cube)) = &self.piece {
+            let Some(to) = resized(shape, *cube, factor) else { return 0.0 };
+            if let Some(say) = size_of(&to, self.way.is_none()) {
+                self.says = format!("{} · {say}", self.says);
+            }
+            let at = held.base.transform_point3(held.original.pos.into());
+            held.resize(app, to, world(at));
+            return factor - 1.0;
+        }
         for (id, shape, form) in &self.parts {
             let Some((_, original, above)) = rest.iter().find(|r| r.0 == *id) else { continue };
             let Some(part) = app.doc.part_mut(*id) else { continue };

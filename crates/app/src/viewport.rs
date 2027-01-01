@@ -1817,7 +1817,6 @@ mod tests {
         assert!(!crate::stretch::cubes(&app, DVec3::ZERO, 10.0).is_empty());
         app.pieces.choose(id, vec![1]);
         frame(&mut app);
-        assert!(crate::stretch::cubes(&app, DVec3::ZERO, 10.0).is_empty(), "a piece has no cubes");
         assert!((handle_frame(&app, 0, rect).unwrap().0 - DVec3::new(7.0, 0.0, 2.5)).length() < 1e-6);
 
         let before = at(&app, &[1]);
@@ -1853,6 +1852,43 @@ mod tests {
         assert_eq!(at(&app, &[1]), first);
         assert!((at(&app, &[2]).pos[0] - first.pos[0] - gone).abs() < 1e-6 && gone < 0.0);
         assert_eq!(app.doc.parts.len(), 1);
+
+        // A cube on a side pulls that side, the one in the middle all of it.
+        let pull = |app: &mut App, cube: usize, to: Vec2| {
+            let from = handle_point(app, "scale", cube).unwrap();
+            assert_eq!(handle_at(app, 0, rect, from), Some((cube, Grip::Scale)));
+            start_handle(app, 0, rect, from, cube, Grip::Scale);
+            let cam = app.views[0];
+            drag_handle(app, &cam, rect, from + to, false);
+            app.handle_drag.take().unwrap();
+        };
+        let now = |app: &App| {
+            let whole = app.doc.part(id).unwrap();
+            let child = gp_kernel::pieces::get(&whole.shape, &[1]).unwrap().clone();
+            let gp_kernel::shape::Shape::Extrude { profile: gp_kernel::profile::Profile::Rect { w, h, .. }, height, .. } = child.shape else { panic!() };
+            (DVec3::from_array(child.transform.pos), DVec3::new(w, h, height))
+        };
+        app.pieces.choose(id, vec![1]);
+        app.doc.part_mut(id).and_then(|p| gp_kernel::pieces::get_mut(&mut p.shape, &[1])).unwrap().transform.rot_deg = [0.0; 3];
+        frame(&mut app);
+        let ((was, size), steps) = (now(&app), app.undo_steps());
+        let out = {
+            let (pivot, len) = handle_frame(&app, 0, rect).unwrap();
+            let cam = app.views[0];
+            (cam.project(rect, pivot + DVec3::X * len).unwrap() - cam.project(rect, pivot).unwrap()).normalized()
+        };
+        pull(&mut app, 0, out * 40.0);
+        frame(&mut app);
+        let (at_x, wide) = now(&app);
+        let more = wide.x - size.x;
+        assert!(more > 0.5 && (more - more.round()).abs() < 1e-6 && (wide - size - DVec3::X * more).length() < 1e-6, "{size} {wide}");
+        assert!((at_x - was - DVec3::X * more / 2.0).length() < 1e-5, "the other side stays: {was} {at_x}");
+        assert_eq!(app.undo_steps(), steps + 1);
+        pull(&mut app, crate::stretch::MIDDLE, Vec2::new(40.0, -40.0));
+        frame(&mut app);
+        let (_, large) = now(&app);
+        assert!(large.x > wide.x * 1.3 && (large / wide - DVec3::splat(large.x / wide.x)).length() < 1e-6, "{wide} {large}");
+        assert!((app.doc.part(id).unwrap().transform, app.doc.parts.len()) == (whole, 1));
 
         // The body moves as well, but is not copied: a copy would be cut out.
         app.pieces.choose(id, vec![0]);

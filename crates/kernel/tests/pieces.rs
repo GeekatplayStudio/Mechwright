@@ -168,3 +168,23 @@ fn a_piece_is_copied_within_its_part() {
     assert!(s.call("copy_piece", &json!({"id": id, "piece": [7], "offset": [1, 0, 0]})).is_err());
     assert_eq!(call(&mut s, "list_pieces", json!({"id": id}))["pieces"].as_array().unwrap().len(), 5);
 }
+
+/// What its own sizes can say is changed there, and nothing else is.
+#[test]
+fn a_shape_is_resized_only_by_its_own_sizes() {
+    use gp_kernel::profile::Profile;
+    use gp_kernel::shape::Shape;
+    let drawn = |profile: Profile, twist_deg: f64| Shape::Extrude { profile, height: 5.0, top_scale: 1.0, twist_deg, segments: 48 };
+    let rect = drawn(Profile::Rect { w: 10.0, h: 20.0, radius: 4.0 }, 0.0);
+    assert!(matches!(rect.resized([0.5, 1.0, 1.0]), Some(Shape::Extrude { profile: Profile::Rect { w: 5.0, h: 20.0, radius: 2.5 }, height: 5.0, .. })));
+    assert!(matches!(rect.resized([2.0; 3]), Some(Shape::Extrude { profile: Profile::Rect { w: 20.0, h: 40.0, radius: 8.0 }, height: 10.0, .. })));
+    let six = drawn(Profile::Ngon { sides: 6, radius: 3.0 }, 0.0);
+    assert!(six.resized([2.0, 1.0, 1.0]).is_none() && six.resized([2.0, 2.0, 1.0]).is_some());
+    let wall = drawn(Profile::Path { points: vec![[0.0, 0.0], [9.0, 0.0]], width: 2.0, closed: false }, 0.0);
+    assert!(wall.resized([2.0; 3]).is_none() && wall.resized([1.0, 1.0, 2.0]).is_some());
+    // Pulled one way, a twisted bar would also change the other way.
+    assert!(drawn(Profile::Ellipse { rx: 4.0, ry: 2.0 }, 90.0).resized([2.0, 1.0, 1.0]).is_none());
+    let pin = Shape::Cylinder { radius: 2.0, top_radius: 1.0, height: 5.0, segments: 32 };
+    assert!(pin.resized([2.0, 1.0, 1.0]).is_none());
+    assert!(matches!(pin.resized([2.0, 2.0, 1.0]), Some(Shape::Cylinder { radius: 4.0, top_radius: 2.0, height: 5.0, .. })));
+}

@@ -30,9 +30,9 @@ pub struct Held {
     pub id: Id,
     pub path: Vec<usize>,
     /// Its place when it was taken hold of.
-    original: Transform,
+    pub original: Transform,
     /// What that place is counted from, in the world.
-    base: DMat4,
+    pub base: DMat4,
 }
 
 /// The chosen piece, when the handles are for it and not for the whole part:
@@ -68,6 +68,20 @@ impl Held {
             to.pos = at.to_array().map(|v| (v * 1e6).round() / 1e6);
         }
         self.put(app, to);
+    }
+
+    pub fn child<'a>(&self, app: &'a App) -> Option<&'a Child> {
+        pieces::get(&app.doc.part(self.id)?.shape, &self.path)
+    }
+
+    /// Give it another size, with its own zero point there in the world.
+    pub fn resize(&self, app: &mut App, shape: Shape, at: DVec3) {
+        let dust = |v: f64| (v * 1e6).round() / 1e6;
+        let to = Transform { pos: self.base.inverse().transform_point3(at).to_array().map(dust), rot_deg: self.original.rot_deg };
+        if let Some(child) = app.doc.part_mut(self.id).and_then(|p| pieces::get_mut(&mut p.shape, &self.path)) {
+            child.shape = shape;
+            child.transform = to;
+        }
     }
 
     /// Turn it in the world from how it was.
