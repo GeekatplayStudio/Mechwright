@@ -1654,7 +1654,7 @@ Library → Components holds parts you buy: they stand in the design at their tr
 
 Select a component later and [Properties](#the-properties-panel) shows its sizes, where they come from, and the length of a shaft, screw or profile to change.
 
-**How far to trust the sizes.** Bearings, most motors, shafts and profiles follow the maker's drawing or the standard. The servos, the TT motor and some motor lengths do not: copies from different makers differ by several tenths of a millimetre, and the holes of a servo by more. The form and Properties say so. Measure the one you have before you print a seat for it.
+**How far to trust the sizes.** Bearings, most motors, shafts and profiles follow the maker's drawing or the standard. The body of a servo follows the maker's table, but no maker says how far apart its screw holes are; that is measured off drawings. The TT motor and some motor lengths are not from the maker either, and copies from different factories differ by several tenths of a millimetre, servos by up to one. The form and Properties say so. Measure the one you have before you print a seat for it.
 
 The load rating of a bearing is the maker's figure for the bearing alone. The plastic around it gives way much sooner. A magnet holds what is written only against thick steel, touching it; a layer of plastic in between takes most of it away.
 

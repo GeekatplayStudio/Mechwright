@@ -30,9 +30,7 @@ pub struct ToothedBelt {
     pub tooth_depth: f64,
     /// Whole height, back to tooth tip.
     pub height: f64,
-    /// Middle of the flank arc from the middle of the tooth (negative: the
-    /// far side), on the land, and its radius. `None`: straight sides.
-    flank: Option<(f64, f64)>,
+    flank: Flank,
     tip_radius: f64,
     /// Rounding between tooth and land.
     root_radius: f64,
@@ -40,14 +38,25 @@ pub struct ToothedBelt {
     pub min_teeth: u32,
 }
 
-/// GT2 with 2 mm pitch. The arcs of the tooth meet each other smoothly
-/// with exactly these numbers, which is a check on them.
-pub const GT2: ToothedBelt = ToothedBelt { name: "GT2", pitch: 2.0, cord: 0.254, tooth_depth: 0.75, height: 1.38, flank: Some((-0.4, 1.0)), tip_radius: 0.555, root_radius: 0.15, min_teeth: 12 };
+/// The sides of a belt tooth.
+enum Flank {
+    /// An arc: its middle from the middle of the tooth (negative: the far
+    /// side), on the land, and its radius.
+    Arc(f64, f64),
+    /// Straight, leaning this many degrees out towards the land.
+    Lean(f64),
+}
 
-/// HTD with 5 mm pitch (ISO 13050). Pitch, cord, tooth depth and height are
-/// from belt makers' tables; the two radii are the usual values and were not
-/// checked against the standard.
-pub const HTD5M: ToothedBelt = ToothedBelt { name: "HTD 5M", pitch: 5.0, cord: 0.5715, tooth_depth: 2.06, height: 3.8, flank: None, tip_radius: 1.49, root_radius: 0.43, min_teeth: 14 };
+/// GT2 with 2 mm pitch, every number from the drawing of the belt that
+/// Adafruit publishes (cdn-shop.adafruit.com/datasheets/gt2tooth.jpg). The
+/// arcs meet each other smoothly with exactly these.
+pub const GT2: ToothedBelt = ToothedBelt { name: "GT2", pitch: 2.0, cord: 0.254, tooth_depth: 0.75, height: 1.38, flank: Flank::Arc(-0.4, 1.0), tip_radius: 0.555, root_radius: 0.15, min_teeth: 12 };
+
+/// HTD with 5 mm pitch (ISO 13050). Depth, height, both radii and the 14°
+/// between the sides are from the table of a belt maker (Protorque, "Section
+/// dimensions"), the cord from the pulleys of another (ContiTech: pitch
+/// diameter 31.83, outside 30.69). The height is 3.6 to 3.8 between makers.
+pub const HTD5M: ToothedBelt = ToothedBelt { name: "HTD 5M", pitch: 5.0, cord: 0.5715, tooth_depth: 2.06, height: 3.8, flank: Flank::Lean(7.0), tip_radius: 1.49, root_radius: 0.42, min_teeth: 14 };
 
 /// A roller chain (ISO 606, ANSI B29.1). Lengths in mm.
 pub struct RollerChain {
@@ -130,7 +139,7 @@ pub fn belt_tooth(b: &ToothedBelt) -> Vec<DVec2> {
     let (tip, r) = (DVec2::new(0.0, b.tooth_depth - b.tip_radius), b.root_radius);
     let mut half = Vec::new();
     match b.flank {
-        Some((x, flank)) => {
+        Flank::Arc(x, flank) => {
             let middle = DVec2::new(x, 0.0);
             let corner = DVec2::new(x + ((flank + r).powi(2) - r * r).sqrt(), r);
             let meet = (middle - corner).to_angle().rem_euclid(TAU);
@@ -139,9 +148,12 @@ pub fn belt_tooth(b: &ToothedBelt) -> Vec<DVec2> {
             arc(&mut half, middle, flank, meet - PI, join, 4);
             arc(&mut half, tip, b.tip_radius, join, PI / 2.0, 6);
         }
-        None => {
-            arc(&mut half, DVec2::new(b.tip_radius + r, r), r, 1.5 * PI, PI, 4);
-            arc(&mut half, tip, b.tip_radius, 0.0, PI / 2.0, 8);
+        Flank::Lean(degrees) => {
+            // The side touches both the round tip and the rounding.
+            let lean = degrees.to_radians();
+            let corner = DVec2::new((b.tip_radius + r + (tip.y - r) * lean.sin()) / lean.cos(), r);
+            arc(&mut half, corner, r, 1.5 * PI, PI + lean, 4);
+            arc(&mut half, tip, b.tip_radius, lean, PI / 2.0, 8);
         }
     }
     half.dedup_by(|a, b| a.distance(*b) < 1e-6);

@@ -76,6 +76,23 @@ fn a_belt_tooth_fits_its_groove_and_fills_it() {
     }
 }
 
+/// HTD 5M in the table of a maker: 14° between the sides, 3.05 mm wide.
+#[test]
+fn the_sides_of_an_htd_tooth_lean_as_in_the_makers_table() {
+    let form = belt_tooth(&HTD5M);
+    // The long straight piece of the one side.
+    let side = form.windows(2).filter(|p| p[0].x > 0.0).max_by(|a, b| a[0].distance(a[1]).total_cmp(&b[0].distance(b[1]))).unwrap();
+    let way = side[1] - side[0];
+    let lean = (-way.x).atan2(way.y).to_degrees();
+    assert!((lean - 7.0).abs() < 0.01, "{lean}° from {side:?}");
+    let wide = 2.0 * (side[0].x + side[0].y * lean.to_radians().tan());
+    assert!((wide - 3.05).abs() < 0.1, "{wide} mm at the land");
+    // The pieces follow each other without a corner.
+    for p in form.windows(3) {
+        assert!((p[1] - p[0]).angle_to(p[2] - p[1]).abs() < 0.5, "a corner at {}", p[1]);
+    }
+}
+
 #[test]
 fn rollers_sit_in_the_gaps_of_a_sprocket() {
     for c in [&ANSI25, &ANSI35] {
