@@ -613,6 +613,11 @@ pub fn handle_rects(app: &App, cam: &Camera, rect: Rect) -> Vec<Rect> {
     gizmo_frame(app, cam, rect).map_or_else(Vec::new, |(pivot, len, many)| crate::viewport::handle_rects(cam, rect, pivot, len, many.then_some(SCALE_AT)))
 }
 
+/// Whether a handle of what is picked can be taken hold of here.
+pub fn on_handle(app: &App, index: usize, rect: Rect, at: Pos2) -> bool {
+    app.mode == crate::app::Mode::Edit && crate::viewport::marks_in(app, index) && app.view_woke.is_none() && gizmo_at(app, &app.views[index], rect, at).is_some()
+}
+
 fn gizmo_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(Grip, usize)> {
     let (pivot, len, many) = gizmo_frame(app, cam, rect)?;
     let mut best: Option<(f32, Grip, usize)> = None;

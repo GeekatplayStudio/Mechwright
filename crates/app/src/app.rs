@@ -180,6 +180,8 @@ pub struct HandleDrag {
     pub joints: Vec<(Id, [f64; 3], [f64; 3], DMat4)>,
     /// For a cube: what is stretched.
     pub stretch: Option<crate::stretch::Stretch>,
+    /// The piece of a combined part that moves, and not the part.
+    pub piece: Option<crate::pieces::Held>,
 }
 
 pub struct MoveDrag {
@@ -1275,6 +1277,7 @@ impl App {
         self.drag = None;
         self.handle_drag = None;
         self.drag_copy = None;
+        crate::pieces::drop_drag(self);
         self.select_drag = None;
         self.handle_hover = None;
         self.hover = None;
@@ -2574,6 +2577,7 @@ impl App {
     /// The drag is over. Copies that never left their originals are taken
     /// away again, so a stray Alt-click leaves no hidden twin.
     pub fn settle_copy(&mut self, moved: bool) {
+        crate::pieces::settle_copy(self, moved);
         let Some(from) = self.drag_copy.take() else { return };
         if moved {
             self.toast(trf("toast-copied", &[&self.drag_copies.len()]), ToastKind::Info);

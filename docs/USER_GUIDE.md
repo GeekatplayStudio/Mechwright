@@ -817,7 +817,7 @@ Combined parts keep their ingredients, so Separate always works, even after savi
 
 ### Changing a piece of a combined part
 
-![A plate with two holes: the right hole is chosen in Properties, its cylinder shows in the view, and its size and place can be typed](images/manual/pieces.png)
+![A plate with three holes: the front one, a copy of the right one, is chosen in Properties; its cylinder shows in the view with arrows and rings on it, and its size and place can be typed](images/manual/pieces.png)
 
 A hole that turned out too small does not have to be cut again. Select the part: under **Made of … pieces** in Properties stand all the pieces it was combined from, with their names and sizes. Pieces that were combined themselves have theirs listed under them.
 
@@ -828,12 +828,21 @@ Click a piece. It appears in the view, also where it only takes something away, 
 | The sizes | Diameter, height, width and so on, as the piece was drawn |
 | Place in the part, Rotation | Where the piece is, counted from the part's own zero point. Moving the whole part does not change it. |
 | Edit outline… | For a drawn piece: its [corners, lines and rules](#outlines-with-rules) |
+| Copy | Puts a second piece like it beside it, which does the same: another hole, say |
 | Leave out | Builds the part without this piece, but keeps it, so you can bring it back or compare |
 | Take out | Makes the piece a part of its own again, where it is. The others stay combined. |
 
-The part is built anew at once, with the other pieces as they were. Each change is one step of Undo. Click the piece again to put it away.
+The piece can also be moved by hand. While it is chosen, the arrows and rings in the view sit on it and not on the whole part:
 
-The piece the others were cut out of cannot be left out or taken out: without it nothing would be left to cut. A part whose edges you have rounded or whose faces you have moved in [Edit shape](#edit-mode-points-edges-and-faces) is one free-form piece from then on. To change a piece of it, go back to the step before in [the list of steps](#the-list-of-steps).
+- **Drag an arrow or a ring** to move or turn the piece. It goes in steps of the grid, or of 5 degrees; hold Ctrl to go freely.
+- **Hold Alt** while you drag to pull off a copy. The piece stays where it is.
+- **The arrow keys** move it one step of the grid, with Ctrl a tenth of a step.
+
+Dragging the part itself still moves the whole part. A piece has no cubes for its size: type the sizes in Properties. When a place follows [a variable](#variables) and you drag the piece, it stops following, and a message says so.
+
+The part is built anew at once, with the other pieces as they were. Each change is one step of Undo. Click the piece again to put it away: the arrows and rings go back to the whole part.
+
+The piece the others were cut out of cannot be left out, copied or taken out: without it nothing would be left to cut. A part whose edges you have rounded or whose faces you have moved in [Edit shape](#edit-mode-points-edges-and-faces) is one free-form piece from then on. To change a piece of it, go back to the step before in [the list of steps](#the-list-of-steps).
 
 ### The list of steps
 

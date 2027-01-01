@@ -281,6 +281,7 @@ const COVERED: &[(&str, &str)] = &[
     ("add_sketch", "modify-outline"),
     ("list_pieces", "bool-separate"),
     ("change_piece", "bool-separate"),
+    ("copy_piece", "bool-separate"),
     ("take_out_piece", "bool-separate"),
     ("list_variables", "edit-variables"),
     ("set_variable", "edit-variables"),

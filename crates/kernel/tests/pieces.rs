@@ -145,3 +145,26 @@ fn what_sits_on_a_turned_joint_is_laid_beside_it() {
     let apart = (c[0] - b[0]).max(a[0] - d[0]).max(c[1] - b[1]).max(a[1] - d[1]);
     assert!((apart - 5.0).abs() < 1e-6, "{apart} apart: {a:?} {b:?} {c:?} {d:?}");
 }
+
+#[test]
+fn a_piece_is_copied_within_its_part() {
+    let mut s = Session::new(Box::new(gp_kernel::text::NoFonts), Vec::new());
+    let id = plate(&mut s);
+    let one = std::f64::consts::PI * 25.0 * 5.0;
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 0.2, "{a} is not {b}");
+    call(&mut s, "set_variable", json!({"name": "gap", "value": "10"}));
+    call(&mut s, "set_formula", json!({"id": id, "piece": [0, 1], "field": "x", "formula": "gap"}));
+    let out = call(&mut s, "copy_piece", json!({"id": id, "piece": [0, 1], "offset": [0, 9.0, 0]}));
+    assert_eq!(out["copy"], json!([0, 2]));
+    assert_eq!(out["pieces"][3]["position"], json!([10.0, 9.0, -5.0]));
+    assert_eq!((&out["pieces"][3]["role"], &out["pieces"][3]["name"]), (&json!("cut"), &json!("hole")));
+    // The first hole goes on following, the copy stands where it was put.
+    call(&mut s, "set_variable", json!({"name": "gap", "value": "-2"}));
+    let all = call(&mut s, "list_pieces", json!({"id": id}))["pieces"].clone();
+    assert_eq!((&all[2]["position"][0], &all[3]["position"][0]), (&json!(-2.0), &json!(10.0)));
+    near(volume(&mut s, id), 6640.0 - 2.0 * one);
+    let why = s.call("copy_piece", &json!({"id": id, "piece": [0, 0], "offset": [1, 0, 0]})).unwrap_err().to_string();
+    assert!(why.contains("cut out"), "{why}");
+    assert!(s.call("copy_piece", &json!({"id": id, "piece": [7], "offset": [1, 0, 0]})).is_err());
+    assert_eq!(call(&mut s, "list_pieces", json!({"id": id}))["pieces"].as_array().unwrap().len(), 5);
+}

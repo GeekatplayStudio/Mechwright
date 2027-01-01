@@ -3,9 +3,10 @@
 
 use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
+use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::pieces::{self, Role};
 use gp_kernel::scene::{Document, Id, to_transform};
-use gp_kernel::shape::{Child, Shape};
+use gp_kernel::shape::{Child, Shape, Transform};
 use gp_kernel::sizes::Field;
 
 use crate::app::{App, ToastKind};
@@ -18,7 +19,104 @@ use crate::variables::Book;
 pub struct State {
     chosen: Option<(Id, Vec<usize>)>,
     /// What is shown of it in the views, and what that was made from.
-    shown: Option<(Child, gp_kernel::glam::DMat4, Option<Preview>)>,
+    shown: Option<(Child, DMat4, Option<Preview>)>,
+    /// A copy that Alt has made for the drag that goes on.
+    copied: Option<(Id, Vec<usize>)>,
+}
+
+/// The chosen piece as the handles of the views hold it.
+#[derive(Clone)]
+pub struct Held {
+    pub id: Id,
+    pub path: Vec<usize>,
+    /// Its place when it was taken hold of.
+    original: Transform,
+    /// What that place is counted from, in the world.
+    base: DMat4,
+}
+
+/// The chosen piece, when the handles are for it and not for the whole part:
+/// it is seen in the views and may be moved.
+pub fn held(app: &App) -> Option<Held> {
+    let (id, path) = chosen(app)?;
+    let part = app.doc.part(id).filter(|p| p.form.is_plain() && p.visible && !p.locked)?;
+    let original = pieces::get(&part.shape, &path)?.transform;
+    let base = app.doc.pose(part) * pieces::base_of(&part.shape, &path);
+    Some(Held { id, path, original, base })
+}
+
+impl Held {
+    /// Where the handles sit: in the middle of the piece.
+    pub fn middle(&self, app: &App) -> DVec3 {
+        let seen = app.pieces.shown.as_ref().and_then(|s| s.2.as_ref()).and_then(Preview::bounds);
+        seen.map_or_else(|| self.base.transform_point3(self.original.pos.into()), |(lo, hi)| (lo + hi) / 2.0)
+    }
+
+    fn put(&self, app: &mut App, to: Transform) {
+        if let Some(child) = app.doc.part_mut(self.id).and_then(|p| pieces::get_mut(&mut p.shape, &self.path)) {
+            child.transform = to;
+        }
+    }
+
+    /// Move it by so much in the world from where it was. The angles stay
+    /// as they were typed.
+    pub fn shift(&self, app: &mut App, delta: DVec3) {
+        let mut to = self.original;
+        if delta != DVec3::ZERO {
+            let at = DVec3::from_array(to.pos) + self.base.inverse().transform_vector3(delta);
+            // No dust from the turn of the part.
+            to.pos = at.to_array().map(|v| (v * 1e6).round() / 1e6);
+        }
+        self.put(app, to);
+    }
+
+    /// Turn it in the world from how it was.
+    pub fn turn(&self, app: &mut App, world: &DMat4) {
+        let same = world.abs_diff_eq(DMat4::IDENTITY, 1e-12);
+        self.put(app, if same { self.original } else { to_transform(&(self.base.inverse() * *world * self.base * self.original.matrix())) });
+    }
+}
+
+/// Alt on a handle: the piece stays, and a copy of it is moved. Says whether
+/// there is one to move.
+pub fn copy_for_drag(app: &mut App, held: &Held) -> bool {
+    let Some(part) = app.doc.part_mut(held.id) else { return false };
+    match pieces::copy(&mut part.shape, &held.path, [0.0; 3]) {
+        Ok(path) => {
+            app.pieces.chosen = Some((held.id, path.clone()));
+            app.pieces.copied = Some((held.id, path));
+            true
+        }
+        Err(_) => {
+            app.toast(tr("piece-copy-body"), ToastKind::Info);
+            false
+        }
+    }
+}
+
+/// The drag is over. A copy that never left its place is taken away again.
+pub fn settle_copy(app: &mut App, moved: bool) {
+    let Some((id, path)) = app.pieces.copied.take() else { return };
+    if moved {
+        app.toast(trf("toast-copied", &[&1]), ToastKind::Info);
+    } else if let Some(part) = app.doc.part_mut(id) {
+        pieces::uncopy(&mut part.shape, &path);
+        let mut from = path;
+        from.last_mut().map(|n| *n -= 1);
+        app.pieces.chosen = Some((id, from));
+    }
+}
+
+/// Another project is there, with parts of the same numbers.
+pub fn drop_drag(app: &mut App) {
+    app.pieces.copied = None;
+}
+
+impl State {
+    #[cfg(test)]
+    pub fn choose(&mut self, id: Id, path: Vec<usize>) {
+        self.chosen = Some((id, path));
+    }
 }
 
 /// The piece that is chosen in the one selected part.
@@ -145,6 +243,14 @@ fn one(app: &mut App, ui: &mut Ui, id: Id, path: &[usize], body: bool) {
             && let Some(part) = app.doc.part_mut(id)
         {
             failed = pieces::leave_out(&mut part.shape, path, out).is_err();
+        }
+        let button = ui.add_enabled(!body, egui::Button::new(format!("{}  {}", icon::COPY_SIMPLE, tr("piece-copy"))));
+        if button.on_hover_text(tr("piece-copy-hint")).on_disabled_hover_text(tr("piece-copy-body")).clicked() {
+            // As far off as the copy of a whole part.
+            let step = app.settings.grid_step.max(1.0) * 10.0;
+            if let Some(Ok(new)) = app.doc.part_mut(id).map(|p| pieces::copy(&mut p.shape, path, [step, step, 0.0])) {
+                app.pieces.chosen = Some((id, new));
+            }
         }
         let button = ui.add_enabled(!body, egui::Button::new(format!("{}  {}", icon::ARROW_SQUARE_OUT, tr("piece-take-out"))));
         if button.on_hover_text(tr("piece-take-out-hint")).on_disabled_hover_text(tr("piece-body-stays")).clicked() {

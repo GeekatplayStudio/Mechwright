@@ -116,8 +116,13 @@ fn handle_frame(app: &App, index: usize, rect: Rect) -> Option<(DVec3, f64)> {
     }
     let pivot = match &app.handle_drag {
         Some(drag) => drag.pivot,
+        // On the piece that is chosen, or on all that is selected.
+        None if let Some(piece) = crate::pieces::held(app) => piece.middle(app),
         None => {
-            let (lo, hi) = app.scene.bounds(&app.doc, Some(&app.selection))?;
+            // A copy that Alt made this moment is not built yet: it is where
+            // its original is.
+            let of = |ids: &[gp_kernel::scene::Id]| app.scene.bounds(&app.doc, Some(ids));
+            let (lo, hi) = of(&app.selection).or_else(|| of(app.drag_copy.as_ref()?))?;
             (lo + hi) / 2.0
         }
     };
@@ -210,7 +215,10 @@ fn along(cam: &Camera, rect: Rect, at: Pos2, pivot: DVec3, a: DVec3) -> Option<f
 
 fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, grip: Grip) {
     let cam = app.views[index];
-    let Some((pivot, _)) = handle_frame(app, index, rect) else { return };
+    let Some((pivot, _)) = handle_frame(app, index, rect) else {
+        app.settle_copy(false);
+        return;
+    };
     let start = match (grip, crate::stretch::way(app, axis)) {
         (Grip::Scale, Some(way)) => along(&cam, rect, at, pivot, way),
         (Grip::Scale, None) => Some(0.0),
@@ -222,11 +230,12 @@ fn start_handle(app: &mut App, index: usize, rect: Rect, at: Pos2, axis: usize, 
         app.settle_copy(false);
         return;
     };
-    let ids = with_attached(app);
+    let piece = crate::pieces::held(app);
+    let ids = if piece.is_some() { Vec::new() } else { with_attached(app) };
     let above = |id| above(app, &ids, id);
     let originals = ids.iter().filter_map(|i| app.doc.part(*i).map(|p| (*i, p.transform, above(*i)))).collect();
     let joints = app.doc.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| (j.id, j.origin, j.axis, above(j.part))).collect();
-    app.handle_drag = Some(HandleDrag { axis, grip, pivot, start, value: 0.0, originals, joints, stretch });
+    app.handle_drag = Some(HandleDrag { axis, grip, pivot, start, value: 0.0, originals, joints, stretch, piece });
 }
 
 /// What is selected and what is attached to it: that moves with it.
@@ -309,6 +318,11 @@ fn drag_handle(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) {
         drag.value = delta;
         DMat4::from_translation(axis * delta)
     };
+    if let Some(piece) = drag.piece.clone() {
+        let delta = axis * drag.value;
+        if turns { piece.turn(app, &world) } else { piece.shift(app, delta) }
+        return;
+    }
     for (id, original, above) in &drag.originals {
         let Some(p) = app.doc.part_mut(*id) else { continue };
         if !turns && above.abs_diff_eq(DMat4::IDENTITY, 1e-12) {
@@ -630,6 +644,12 @@ fn finish_select_drag(app: &mut App, drag: &SelectDrag, rect: Rect) {
     }
 }
 
+/// Whether there is neither a part nor a handle at a place of a view.
+fn empty_at(app: &App, index: usize, rect: Rect, at: Pos2) -> bool {
+    let part = locate_on(app, rect, index, at, true, false).and_then(|p| p.1);
+    part.is_none() && handle_at(app, index, rect, at).is_none() && !crate::edit::on_handle(app, index, rect, at)
+}
+
 /// The select and lasso tools in object mode: click, Ctrl-click to add or
 /// remove, drag a part to move it, drag empty space (or Shift-drag anywhere)
 /// for a rectangle, and the lasso tool for a freehand loop.
@@ -641,10 +661,12 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
     let picked = locate_on(app, rect, index, at, true, false);
     app.hover = picked.and_then(|p| p.1);
 
-    // Alt-drag that starts on empty space turns the view.
-    let turns = alt || (app.settings.navigation.left_turns() && !shift && app.tool == Tool::Select && handle_at(app, index, rect, at).is_none());
-    if turns && response.drag_started_by(primary) && app.hover.is_none() {
-        app.orbiting = true;
+    // Alt-drag that starts on empty space turns the view. What counts is
+    // where the button went down: a quick hand is elsewhere by now.
+    let turns = alt || (app.settings.navigation.left_turns() && !shift && app.tool == Tool::Select);
+    if turns && response.drag_started_by(primary) {
+        let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
+        app.orbiting = empty_at(app, index, rect, start);
     }
     if app.orbiting {
         return;
@@ -679,12 +701,15 @@ fn select(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Res
         if let Some((axis, grip)) = handle_at(app, index, rect, start) {
             // With Alt the handle moves a copy and the part stays.
             if alt {
-                app.copy_for_drag();
+                match crate::pieces::held(app) {
+                    Some(piece) => if !crate::pieces::copy_for_drag(app, &piece) { return },
+                    None => app.copy_for_drag(),
+                }
             }
             start_handle(app, index, rect, start, axis, grip);
             return;
         }
-        match picked {
+        match locate_on(app, rect, index, start, true, false) {
             // Only drawn there: moving it would move it from another place.
             Some((_, Some(_))) if app.tool == Tool::Select && !shift && crate::apart::on(app) => crate::apart::refuse(app),
             Some((hit, Some(id))) if app.tool == Tool::Select && !shift => {
@@ -1751,6 +1776,92 @@ mod tests {
         let bolt = app.doc.parts.last().unwrap();
         assert!(matches!(&bolt.shape, gp_kernel::shape::Shape::Fastener(s) if s.size.name() == "M5" && matches!(s.kind, gp_kernel::fasteners::FastenerKind::Bolt { length: 20.0, .. })), "{:?}", bolt.shape);
         assert!(bolt.transform.pos == [0.0, 80.0, 16.0]);
+    }
+
+    #[test]
+    fn the_handles_move_the_piece_that_is_chosen() {
+        let (mut app, ctx) = crate::command::tests::app("piece-handles");
+        app.settings.four_views = false;
+        app.settings.grid_step = 1.0;
+        app.settings.snap = true;
+        for (w, name) in [(40, "plate"), (10, "window")] {
+            app.run_command("add_extrusion", serde_json::json!({"rect": [w, w], "height": 5, "name": name, "position": [7, 0, 0]})).unwrap();
+        }
+        let id = app.run_command("combine", serde_json::json!({"ids": [1, 2], "operation": "cut"})).unwrap()["id"].as_u64().unwrap();
+        // The part stands turned, so its X is the Y of the world.
+        app.doc.part_mut(id).unwrap().transform.rot_deg = [0.0, 0.0, 90.0];
+        app.selection = vec![id];
+        app.set_tool(Tool::Select);
+        let whole = app.doc.part(id).unwrap().transform;
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(600.0));
+        app.view_rects[0] = rect;
+        let at = |app: &App, path: &[usize]| gp_kernel::pieces::get(&app.doc.part(id).unwrap().shape, path).unwrap().transform;
+        let frame = |app: &mut App| {
+            app.build_parts();
+            crate::pieces::tick(app);
+            app.end_frame(&ctx);
+        };
+        // From one place of a handle towards another, as a hand does it.
+        let drag = |app: &mut App, grip: Grip, axis: usize, by: f32| {
+            let name = if grip == Grip::Turn { "turn" } else { "move" };
+            let from = handle_point(app, name, axis).unwrap();
+            assert_eq!(handle_at(app, 0, rect, from), Some((axis, grip)));
+            start_handle(app, 0, rect, from, axis, grip);
+            let cam = app.views[0];
+            let middle = cam.project(rect, app.handle_drag.as_ref().unwrap().pivot).unwrap();
+            let way = if grip == Grip::Turn { (from - middle).rot90() } else { from - middle };
+            drag_handle(app, &cam, rect, from + way.normalized() * by, false);
+            app.handle_drag.take().unwrap().value
+        };
+        frame(&mut app);
+        assert!(!crate::stretch::cubes(&app, DVec3::ZERO, 10.0).is_empty());
+        app.pieces.choose(id, vec![1]);
+        frame(&mut app);
+        assert!(crate::stretch::cubes(&app, DVec3::ZERO, 10.0).is_empty(), "a piece has no cubes");
+        assert!((handle_frame(&app, 0, rect).unwrap().0 - DVec3::new(7.0, 0.0, 2.5)).length() < 1e-6);
+
+        let before = at(&app, &[1]);
+        let steps = app.undo_steps();
+        let gone = drag(&mut app, Grip::Move, 1, 40.0);
+        assert!(gone > 0.5 && gone.fract() == 0.0);
+        frame(&mut app);
+        let now = at(&app, &[1]);
+        assert_eq!((now.pos, now.rot_deg), ([before.pos[0] + gone, before.pos[1], before.pos[2]], before.rot_deg));
+        assert_eq!((app.doc.part(id).unwrap().transform, app.undo_steps()), (whole, steps + 1));
+        assert!((handle_frame(&app, 0, rect).unwrap().0 - DVec3::new(7.0, gone, 2.5)).length() < 1e-6, "the handles went along");
+
+        // Turned about its middle, which stays.
+        let turned = drag(&mut app, Grip::Turn, 2, 40.0);
+        assert!(turned != 0.0 && turned % 5.0 == 0.0);
+        frame(&mut app);
+        assert!((at(&app, &[1]).rot_deg[2] - turned).abs() < 1e-6, "{turned} {:?}", at(&app, &[1]));
+        assert!((handle_frame(&app, 0, rect).unwrap().0 - DVec3::new(7.0, gone, 2.5)).length() < 1e-4);
+
+        // With Alt a copy goes, and one that did not go is taken away.
+        let first = at(&app, &[1]);
+        let count = |app: &App| gp_kernel::pieces::list(&app.doc.part(id).unwrap().shape).len();
+        let held = crate::pieces::held(&app).unwrap();
+        assert!(crate::pieces::copy_for_drag(&mut app, &held));
+        assert_eq!(count(&app), 3);
+        app.settle_copy(false);
+        assert_eq!((count(&app), crate::pieces::chosen(&app)), (2, Some((id, vec![1]))));
+        assert!(crate::pieces::copy_for_drag(&mut app, &held));
+        let gone = drag(&mut app, Grip::Move, 1, -60.0);
+        app.settle_copy(gone != 0.0);
+        frame(&mut app);
+        assert_eq!((count(&app), crate::pieces::chosen(&app)), (3, Some((id, vec![2]))));
+        assert_eq!(at(&app, &[1]), first);
+        assert!((at(&app, &[2]).pos[0] - first.pos[0] - gone).abs() < 1e-6 && gone < 0.0);
+        assert_eq!(app.doc.parts.len(), 1);
+
+        // The body moves as well, but is not copied: a copy would be cut out.
+        app.pieces.choose(id, vec![0]);
+        frame(&mut app);
+        let held = crate::pieces::held(&app).unwrap();
+        assert!(!crate::pieces::copy_for_drag(&mut app, &held) && count(&app) == 3);
+        // A locked part keeps its pieces where they are.
+        app.doc.part_mut(id).unwrap().locked = true;
+        assert!(crate::pieces::held(&app).is_none());
     }
 
     /// Draw the names and buttons of two views side by side and say which

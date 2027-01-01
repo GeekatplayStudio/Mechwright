@@ -158,6 +158,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
 | [`list_pieces`](#list_pieces) | no | The pieces a part made with `combine` (or by cutting holes) consists of: the path of each, its name, what it does (body, joined, cut, shared), its shape with all sizes, its place in the part, and whether it is left out for now |
 | [`change_piece`](#change_piece) | yes | Change one piece of a combined part without taking it apart: another size, another place, left out or back in |
+| [`copy_piece`](#copy_piece) | yes | Copy one piece of a combined part: a second hole like the first, say |
 | [`take_out_piece`](#take_out_piece) | yes | Make one piece of a combined part a part of its own again, where it is |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
@@ -2317,6 +2318,16 @@ Change one piece of a combined part without taking it apart: another size, anoth
 | `rotation` | [number, …] |  | How the piece is turned, [x, y, z] in degrees. |
 | `shape` | object |  | New shape parameters, in the form `list_pieces` returns. |
 | `wall` | number |  | Wall thickness, mm; 0 makes it solid. |
+
+## `copy_piece`
+
+Copy one piece of a combined part: a second hole like the first, say. The copy does the same as the piece and has its sizes. The piece that others are cut out of cannot be copied.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the combined part. |
+| `offset` | [number, …] | yes | How far from the piece the copy is, [x, y, z] in mm along the axes of the part. |
+| `piece` | [integer, …] | yes | The path of the piece from `list_pieces`, such as [1], or [0, 2] for the third piece of the first. |
 
 ## `take_out_piece`
 

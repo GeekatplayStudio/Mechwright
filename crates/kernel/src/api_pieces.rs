@@ -30,6 +30,11 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("left_out", "boolean", "true: build the part without this piece, but keep it. false: bring it back.", false),
             ("name", "string", "A name for the piece.", false),
         ]), false),
+        t("copy_piece", "Copy one piece of a combined part: a second hole like the first, say. The copy does the same as the piece and has its sizes. The piece that others are cut out of cannot be copied.", schema(&[
+            id,
+            path,
+            ("offset", "vec3", "How far from the piece the copy is, [x, y, z] in mm along the axes of the part.", true),
+        ]), false),
         t("take_out_piece", "Make one piece of a combined part a part of its own again, where it is. The others stay combined. To take the whole apart use `separate`.", schema(&[id, path]), false),
     ]
 }
@@ -79,6 +84,21 @@ impl Session {
                 Ok(json!({"id": part.id, "name": part.name, "pieces": all}))
             })(),
             "change_piece" => self.change_piece(args),
+            "copy_piece" => (|| {
+                let (id, path): (Id, Vec<usize>) = (need(args, "id")?, need(args, "piece")?);
+                let offset: [f64; 3] = need(args, "offset")?;
+                if !offset.iter().all(|v| v.is_finite()) {
+                    return Err(bad("`offset` must be three numbers, in millimetres"));
+                }
+                let mut next = self.part(id)?.clone();
+                let new = pieces::copy(&mut next.shape, &path, offset)?;
+                self.solid(&next)?;
+                let all = report(&next.shape);
+                if let Some(part) = self.doc.part_mut(id) {
+                    *part = next;
+                }
+                Ok(json!({"id": id, "copy": new, "pieces": all}))
+            })(),
             "take_out_piece" => (|| {
                 let (id, path): (Id, Vec<usize>) = (need(args, "id")?, need(args, "piece")?);
                 self.part(id)?;

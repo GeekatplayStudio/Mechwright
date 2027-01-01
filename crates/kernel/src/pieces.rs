@@ -89,8 +89,9 @@ pub fn get_mut<'a>(shape: &'a mut Shape, path: &[usize]) -> Option<&'a mut Child
     if rest.is_empty() { Some(child) } else { get_mut(&mut child.shape, rest) }
 }
 
-/// Where the part of the piece is that the piece is counted from.
-fn base_of(shape: &Shape, path: &[usize]) -> DMat4 {
+/// Where the part of the piece is that the piece is counted from, counted
+/// from the zero point of the whole.
+pub fn base_of(shape: &Shape, path: &[usize]) -> DMat4 {
     list(shape).into_iter().find(|p| Some(&p.path[..]) == path.split_last().map(|(_, up)| up)).map_or(DMat4::IDENTITY, |p| p.place)
 }
 
@@ -105,6 +106,35 @@ pub fn move_to(shape: &mut Shape, path: &[usize], to: [f64; 3]) {
     let at = base_of(shape, path).inverse().transform_point3(to.into());
     if let Some(child) = get_mut(shape, path) {
         child.transform.pos = at.to_array();
+    }
+}
+
+/// Put a copy of a piece behind it, doing the same and moved by `offset`
+/// along the axes of the whole part. Gives the path of the copy.
+pub fn copy(shape: &mut Shape, path: &[usize], offset: [f64; 3]) -> Result<Vec<usize>> {
+    let by = base_of(shape, path).inverse().transform_vector3(offset.into());
+    let (last, up) = path.split_last().ok_or_else(|| bad("there is no such piece"))?;
+    let holder = if up.is_empty() { shape } else { &mut get_mut(shape, up).ok_or_else(|| bad("there is no such piece"))?.shape };
+    let (op, children) = inside_mut(holder).ok_or_else(|| bad("there is no such piece"))?;
+    if op == BoolOp::Subtract && *last == 0 {
+        return Err(bad("the others are cut out of this piece: a copy of it would be cut out as well"));
+    }
+    let mut twin = children.get(*last).ok_or_else(|| bad("there is no such piece"))?.clone();
+    for (at, by) in twin.transform.pos.iter_mut().zip(by.to_array()) {
+        *at += by;
+    }
+    // A copy stands where it was put. Its sizes go on following.
+    twin.formulas.retain(|f| !crate::sizes::Field::from_name(&f.field).is_some_and(|f| f.is_place()));
+    children.insert(last + 1, twin);
+    Ok(up.iter().copied().chain([last + 1]).collect())
+}
+
+/// Take a copy away again that `copy` has made.
+pub fn uncopy(shape: &mut Shape, path: &[usize]) {
+    let Some((last, up)) = path.split_last() else { return };
+    let holder = if up.is_empty() { Some(shape) } else { get_mut(shape, up).map(|c| &mut c.shape) };
+    if let Some((_, children)) = holder.and_then(inside_mut) && *last > 0 && *last < children.len() {
+        children.remove(*last);
     }
 }
 

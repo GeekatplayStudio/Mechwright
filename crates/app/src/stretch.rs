@@ -53,6 +53,10 @@ fn ways(app: &App) -> [DVec3; 3] {
 
 /// Every cube and where it is in the world.
 pub fn cubes(app: &App, pivot: DVec3, len: f64) -> Vec<(usize, DVec3)> {
+    // The sizes of a piece stand in Properties.
+    if crate::pieces::held(app).is_some() {
+        return Vec::new();
+    }
     let ways = ways(app);
     let mut out = vec![(MIDDLE, pivot)];
     for (i, way) in ways.into_iter().enumerate() {

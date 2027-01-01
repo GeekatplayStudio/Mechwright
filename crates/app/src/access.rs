@@ -794,6 +794,14 @@ pub fn nudge(app: &mut App, ctx: &egui::Context, right: f64, up: f64) {
         (app.edit.typed_move, app.edit.typed_turn, app.edit.typed_scale) = typed;
         return;
     }
+    // The piece that is chosen, as its handles do it.
+    if let Some(piece) = crate::pieces::held(app) {
+        piece.shift(app, way);
+        if let Some([x, y, z]) = app.doc.part(piece.id).and_then(|p| gp_kernel::pieces::place(&p.shape, &piece.path)) {
+            say(app, format!("X {x:.2}  Y {y:.2}  Z {z:.2}"));
+        }
+        return;
+    }
     // As a drag does it: attached parts and the joints go along.
     let ids = crate::viewport::with_attached(app);
     let parts: Vec<_> = ids.iter().filter_map(|id| app.doc.part(*id).filter(|p| !p.locked).map(|p| (*id, p.transform.pos, crate::viewport::above(app, &ids, *id)))).collect();
@@ -1410,6 +1418,58 @@ pub mod tests {
             bench.press(egui::Modifiers::COMMAND, Key::Z);
         }
         assert_eq!(moved(&bench), [0.0; 3]);
+        // With a piece of a combined part chosen, it is the piece that goes.
+        bench.app.selection = bench.app.doc.parts.iter().map(|p| p.id).collect();
+        bench.app.combine(gp_kernel::mesh::BoolOp::Add);
+        let (id, whole) = (bench.app.selection[0], first_at(&bench));
+        bench.app.pieces.choose(id, vec![1]);
+        bench.settle();
+        let at = |bench: &Bench| gp_kernel::pieces::place(&bench.app.doc.part(id).unwrap().shape, &[1]).unwrap();
+        let from = at(&bench);
+        bench.press(NONE, Key::ArrowUp);
+        assert_eq!((at(&bench), first_at(&bench)), ([from[0], from[1] + step, from[2]], whole));
+    }
+
+    #[test]
+    fn a_handle_beside_the_part_is_taken_hold_of_also_by_a_quick_hand() {
+        let mut bench = Bench::new("quick");
+        bench.app.settings.four_views = false;
+        bench.boxes(1);
+        bench.app.selection = vec![bench.app.doc.parts[0].id];
+        bench.app.views[0].distance = 900.0;
+        bench.settle();
+        bench.settle();
+        let alt = egui::Modifiers::ALT;
+        let hold = |bench: &mut Bench, from: egui::Pos2, to: egui::Pos2| {
+            bench.frame(vec![Event::PointerMoved(from)]);
+            bench.frame(vec![Event::ModifiersChanged(alt), button(from, true)]);
+            for i in 1..=3 {
+                bench.frame(vec![Event::ModifiersChanged(alt), Event::PointerMoved(from + (to - from) * i as f32 / 3.0)]);
+            }
+            bench.frame(vec![Event::ModifiersChanged(alt), button(to, false)]);
+            bench.frame(vec![Event::ModifiersChanged(NONE)]);
+            bench.settle();
+        };
+        // The arrow is longer than the part, which is small here.
+        let from = crate::viewport::handle_point(&bench.app, "move", 0).unwrap();
+        let eye = bench.app.views[0].yaw;
+        let middle = crate::viewport::handle_point(&bench.app, "scale", 3).unwrap();
+        hold(&mut bench, from, from + (from - middle).normalized() * 120.0 + egui::vec2(0.0, -12.0));
+        assert_eq!((bench.app.doc.parts.len(), bench.app.views[0].yaw), (2, eye), "a copy, and the view stays");
+        let at = |bench: &Bench, i: usize| bench.app.doc.parts[i].transform.pos;
+        let (old, new) = (at(&bench, 0), at(&bench, 1));
+        assert!(old == [0.0; 3] && new[0] > 1.0 && new[1] == 0.0, "{old:?} {new:?}");
+        // A click without a drag leaves no twin where the part is.
+        bench.app.selection = vec![bench.app.doc.parts[0].id];
+        bench.settle();
+        let from = crate::viewport::handle_point(&bench.app, "move", 0).unwrap();
+        hold(&mut bench, from, from + egui::vec2(0.5, 0.0));
+        assert_eq!(bench.app.doc.parts.len(), 2);
+        // Beside everything it still turns the view.
+        let empty = bench.app.view_rects[0].left_top() + egui::vec2(160.0, 160.0);
+        hold(&mut bench, empty, empty + egui::vec2(90.0, 0.0));
+        assert!(bench.app.views[0].yaw != eye, "{empty:?}");
+        assert_eq!(bench.app.doc.parts.len(), 2);
     }
 
     /// Where the first number field with this in its name is.
