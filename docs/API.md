@@ -2673,7 +2673,7 @@ Lay out the gears between two gears again. The gear that drives and the gear tha
 
 ## `mount_gears`
 
-Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.
+Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|

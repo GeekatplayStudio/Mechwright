@@ -55,7 +55,7 @@ fn mount(s: &mut Session, args: Value) -> Value {
         for c in find_clashes(&all, 0.05) {
             assert!(!new.contains(&c.a) && !new.contains(&c.b), "{} is in {} by {} mm3", c.a, c.b, c.volume);
         }
-        for g in out["gears"].as_array().unwrap().iter().filter(|g| g["mounted"] == true) {
+        for g in out["gears"].as_array().unwrap().iter().filter(|g| g["mounted"] == true && g["posts"] == 0) {
             // A pin is really there: the gear cannot leave its place sideways.
             let id = g["id"].as_u64().unwrap();
             let p = s.doc.part(id).unwrap();
@@ -179,11 +179,12 @@ fn what_has_no_place_for_a_pin_is_left_out_with_a_reason() {
     let out = mount(&mut s, json!({"gears": [motor, next, rack]}));
     assert_eq!((out["mounted"].as_u64(), out["left_out"].as_u64()), (Some(1), Some(2)));
     assert_eq!(out["gears"][0]["codes"][0][0], "fixed-shaft");
-    assert_eq!(out["gears"][2]["codes"][0][0], "no-centre");
+    // Nothing runs with it, so nothing would keep it against its posts.
+    assert_eq!(out["gears"][2]["codes"][0][0], "no-partner");
     // Only such gears: nothing happens.
     let before = s.doc.clone();
     let e = s.call("mount_gears", &json!({"gears": [rack]})).unwrap_err().to_string();
-    assert!(e.contains("no shaft"), "{e}");
+    assert!(e.contains("with its gear first"), "{e}");
     assert!(s.doc == before);
     // A pinion of 8 small teeth has no room for any pin.
     let tiny = gear(&mut s, json!({"teeth": 8, "module": 0.5, "bore": 0, "position": [0, 200, 0]}));
@@ -216,4 +217,130 @@ fn it_is_kept_in_a_file_and_a_second_frame_is_noticed() {
     // Mounted twice, the old frame is named as what is in the way.
     let two = call(&mut s, "mount_gears", json!({"gears": [ids[0]]}));
     assert!(two["touching"].as_array().unwrap().iter().any(|t| t["with"] == one["base"]), "{two:#}");
+}
+
+/// A part in the way of `id` when it is pushed by `by`.
+fn stopped(s: &Session, id: Id, by: gp_kernel::glam::DVec3) -> bool {
+    let me = solid(s, id).transformed(&gp_kernel::glam::DMat4::from_translation(by));
+    s.doc.parts.iter().filter(|p| p.id != id).any(|p| me.intersection_opt(&solid(s, p.id)).is_some_and(|x| x.volume() > 0.05))
+}
+
+#[test]
+fn a_ring_turns_between_three_posts() {
+    use gp_kernel::glam::DVec3;
+    for pins in ["printed", "metal"] {
+        let mut s = session();
+        call(&mut s, "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18}));
+        let sun = s.doc.parts[0].id;
+        let ring = s.doc.parts.iter().find(|p| p.name.starts_with("Ring")).unwrap().id;
+        let out = mount(&mut s, json!({"gears": [sun], "pins": pins}));
+        assert_eq!((out["mounted"].as_u64(), out["left_out"].as_u64()), (Some(5), Some(0)), "{out:#}");
+        let g = out["gears"].as_array().unwrap().iter().find(|g| g["id"] == ring).unwrap();
+        assert_eq!((g["posts"].as_u64(), g["codes"].as_array().unwrap().len()), (Some(3), 0), "{g}");
+        // It can leave in no direction, and has room to turn.
+        for k in 0..12 {
+            let way = DVec3::new((f64::from(k) * 30.0).to_radians().cos(), (f64::from(k) * 30.0).to_radians().sin(), 0.0);
+            assert!(!stopped(&s, ring, way * 0.05) && stopped(&s, ring, way * 1.5), "{k}");
+        }
+        for way in [DVec3::Z, -DVec3::Z] {
+            assert!(!stopped(&s, ring, way * 0.1) && stopped(&s, ring, way * 0.5));
+        }
+        // One lone ring too.
+        let mut s = session();
+        let ring = gear(&mut s, json!({"teeth": 48, "module": 2, "kind": "ring", "position": [0, 0, 0]}));
+        let out = mount(&mut s, json!({"gears": [ring], "pins": pins}));
+        assert_eq!(out["parts"].as_array().unwrap().len(), 4, "{out:#}");
+        assert_eq!(s.doc.joints.len(), 1);
+    }
+}
+
+#[test]
+fn a_rack_slides_along_two_posts() {
+    use gp_kernel::glam::DVec3;
+    let mut s = session();
+    let pinion = gear(&mut s, json!({"teeth": 20, "module": 2, "position": [0, 0, 0]}));
+    let rack = gear(&mut s, json!({"teeth": 16, "module": 2, "kind": "rack", "position": [0, -40, 0]}));
+    call(&mut s, "match_gears", json!({"ids": [pinion, rack]}));
+    let out = mount(&mut s, json!({"gears": [pinion]}));
+    assert_eq!(out["mounted"], 2, "{out:#}");
+    let g = &out["gears"][1];
+    assert_eq!((g["posts"].as_u64(), g["codes"][0][0].as_str()), (Some(2), Some("travel")));
+    let most: f64 = g["codes"][0][1][0].as_str().unwrap().parse().unwrap();
+    assert!(most > 25.0, "{g}");
+    // As far as it is said to be held, both posts are still behind it.
+    let j = s.doc.links[0].driver;
+    for to in [-most, 0.0, most] {
+        s.doc.drive(j, (to / 20.0f64).to_degrees());
+        assert!(!stopped(&s, rack, DVec3::Y * -0.05) && stopped(&s, rack, DVec3::Y * -1.0), "{to}");
+        assert!(stopped(&s, rack, DVec3::Z * 0.5) && stopped(&s, rack, DVec3::Z * -0.5), "{to}");
+        // Nor can it lean away from the gear at either end.
+        for lean in [-4.0f64, 4.0] {
+            let p = s.doc.pose(s.doc.part(rack).unwrap()).w_axis.truncate();
+            let turn = gp_kernel::glam::DMat4::from_translation(p) * gp_kernel::glam::DMat4::from_rotation_z(lean.to_radians()) * gp_kernel::glam::DMat4::from_translation(-p);
+            let me = solid(&s, rack).transformed(&turn);
+            let holds = |id: &Id| me.intersection_opt(&solid(&s, *id)).is_some_and(|x| x.volume() > 0.05);
+            assert!([out["base"].as_u64().unwrap(), pinion].iter().any(holds), "{to} {lean}");
+        }
+    }
+}
+
+#[test]
+fn rings_and_racks_stand_on_a_board() {
+    for (pins, side) in [("printed", -1.0), ("metal", 1.0)] {
+        let mut s = session();
+        // In front of a wall that stands up, on either side of it.
+        let wall = call(&mut s, "add_box", json!({"width": 260, "depth": 8, "height": 200, "position": [40, -side * 4.0, 0]}))["id"].as_u64().unwrap();
+        let turn = json!([-90.0 * side, 0, 0]);
+        let at = |x: f64, z: f64| json!([x, side * 3.0, z]);
+        let a = gear(&mut s, json!({"teeth": 16, "module": 2, "position": at(0.0, 100.0), "rotation": turn}));
+        let ring = gear(&mut s, json!({"teeth": 48, "module": 2, "kind": "ring", "position": at(32.0, 100.0), "rotation": turn}));
+        let b = gear(&mut s, json!({"teeth": 20, "module": 2, "position": at(120.0, 100.0), "rotation": turn}));
+        let rack = gear(&mut s, json!({"teeth": 12, "module": 2, "kind": "rack", "position": at(120.0, 60.0), "rotation": turn}));
+        call(&mut s, "match_gears", json!({"ids": [a, ring]}));
+        call(&mut s, "match_gears", json!({"ids": [b, rack]}));
+        let out = mount(&mut s, json!({"gears": [a, ring, b, rack], "board": wall, "pins": pins}));
+        assert_eq!(out["mounted"], 4, "{out:#}");
+        assert_eq!(out["base"].as_u64(), Some(wall));
+    }
+    // A board that ends inside the ring cannot hold it.
+    let mut s = session();
+    let board = call(&mut s, "add_box", json!({"width": 60, "depth": 60, "height": 5, "position": [0, 0, 0]}))["id"].as_u64().unwrap();
+    let ring = gear(&mut s, json!({"teeth": 48, "module": 2, "kind": "ring", "position": [0, 0, 8]}));
+    let e = s.call("mount_gears", &json!({"gears": [ring], "board": board})).unwrap_err().to_string();
+    assert!(e.contains("does not reach"), "{e}");
+}
+
+#[test]
+fn planets_get_their_pins_on_the_carrier() {
+    let mut s = session();
+    call(&mut s, "add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18}));
+    let id = |s: &Session, name: &str| s.doc.parts.iter().filter(|p| p.name.starts_with(name)).map(|p| p.id).collect::<Vec<_>>();
+    let (planets, ring) = (id(&s, "Planet"), id(&s, "Ring")[0]);
+    let carrier = call(&mut s, "add_cylinder", json!({"diameter": 62, "height": 5, "position": [0, 0, -6]}))["id"].as_u64().unwrap();
+    call(&mut s, "add_joint", json!({"part": carrier, "kind": "hinge", "axis": [0, 0, 1], "origin": [0, 0, 0]}));
+    for p in &planets {
+        call(&mut s, "set_parent", json!({"ids": [p], "parent": carrier}));
+    }
+    // The frame stands still: these go round.
+    let before = s.doc.clone();
+    let out = call(&mut s, "mount_gears", json!({"gears": planets.iter().chain([&ring]).collect::<Vec<_>>()}));
+    assert_eq!(out["gears"][0]["codes"][0][0], "carried");
+    s.doc = before;
+    let out = mount(&mut s, json!({"gears": planets, "board": carrier}));
+    assert_eq!(out["mounted"], 3, "{out:#}");
+    // Caps go round with it.
+    let joint = s.doc.joint_of(carrier).unwrap().id;
+    let caps: Vec<Id> = out["parts"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect();
+    assert_eq!(caps.len(), 3);
+    for turn in [0.0, 50.0, 200.0] {
+        s.doc.drive(joint, turn);
+        for (cap, planet) in caps.iter().zip(&planets) {
+            let (a, b) = (s.doc.pose(s.doc.part(*cap).unwrap()).w_axis, s.doc.pose(s.doc.part(*planet).unwrap()).w_axis);
+            assert!((a - b).truncate().truncate().length() < 1e-6, "{turn}");
+        }
+    }
+    // A gear beside the carrier does not go round with it.
+    let far = gear(&mut s, json!({"teeth": 12, "module": 1.5, "position": [25, 0, 20]}));
+    let e = s.call("mount_gears", &json!({"gears": [far], "board": carrier})).unwrap_err().to_string();
+    assert!(e.contains("does not take this gear along"), "{e}");
 }

@@ -66,7 +66,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("keep_all", "boolean", "Use every gear given where the direction allows. Default false: gears that are not needed are left where they are, without links, and named in `spare`.", false),
             ("dry_run", "boolean", "Only report what would be done. Default false.", false),
         ]), false),
-        t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. Rings and racks have no shaft and are left out; a gear with a flat in its hole or a set screw belongs on a motor and is left out too. `touching` names what is in the way in a full turn.", schema(&[
+        t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.", schema(&[
             ("gears", "ids", "The gears. With one gear its whole train is mounted.", true),
             ("pins", "string", "printed (default), or metal: steel rods.", false),
             ("board", "integer", "The part the pins stand on: a plate or a wall behind the gears. It becomes a plain mesh. Default: a frame is made.", false),
@@ -374,7 +374,7 @@ impl Session {
             "mounted": report.gears.iter().filter(|g| g.mounted).count(),
             "left_out": report.gears.iter().filter(|g| !g.mounted).count(),
             "gears": report.gears.iter().map(|g| json!({
-                "id": g.id, "name": g.name, "mounted": g.mounted, "pin_diameter": round(g.pin_mm), "hole_diameter": round(g.hole_mm),
+                "id": g.id, "name": g.name, "mounted": g.mounted, "pin_diameter": round(g.pin_mm), "hole_diameter": round(g.hole_mm), "posts": g.posts,
                 "notes": g.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
                 "codes": g.notes.iter().map(|n| json!([n.code, n.args])).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),

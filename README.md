@@ -93,7 +93,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Anything new is dragged to its place and scaled at the pointer before it is added. Gears scale by their module, screws by the sizes that are sold, and shaft holes, walls and gaps stay.
 - Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle, so they keep the direction you gave them. The load on the teeth of a train is worked out from the motor.
 - Lay a train out again: the driving and the driven gear stay as they are, with their rate and direction, and the gears between get better teeth and places.
-- Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them.
+- Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them. Rings turn between three posts, racks slide along two, and planets can have their pins on a carrier.
 - Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.

@@ -385,11 +385,13 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                     let code = note[0].as_str().unwrap_or("");
                     // Another hole is in the table already.
                     if code != "hole" {
-                        a.judge(Tone::Warn, format!("{name}: {}", trf(&format!("mount-note-{code}"), &shown)));
+                        a.judge(if code == "travel" { Tone::Plain } else { Tone::Warn }, format!("{name}: {}", trf(&format!("mount-note-{code}"), &shown)));
                     }
                 }
-                let size = |key: &str| if g["mounted"] == true { format!("{} mm", short(n(g, key))) } else { "—".to_owned() };
-                a.rows.push(vec![name, size("pin_diameter"), size("hole_diameter")]);
+                let posts = g["posts"].as_u64().unwrap_or(0);
+                let size = |key: &str| if g["mounted"] == true && posts == 0 { format!("{} mm", short(n(g, key))) } else { "—".to_owned() };
+                let pin = if posts > 0 { trf("mount-posts", &[&posts]) } else { size("pin_diameter") };
+                a.rows.push(vec![name, pin, size("hole_diameter")]);
             }
         }
         "gear_train_info" => {

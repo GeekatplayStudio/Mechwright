@@ -7,12 +7,16 @@
 //! are pressed in; either way pin and hole are sized together, for the
 //! printer and its material.
 //!
+//! What has no shaft is held by its outside, by round posts: three about a
+//! ring, two behind the back of a rack. Each has a shelf it lies on and a
+//! cap that reaches over its rim.
+//!
 //! Everything is worked out in the axes of the frame: Z is the way most of
 //! the shafts point, and the frame lies under all gears.
 
 use std::f64::consts::TAU;
 
-use glam::{DMat4, DVec2, DVec3};
+use glam::{DMat4, DQuat, DVec2, DVec3};
 use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::{Vec2, Vec3};
 use manifold_rust::manifold::Manifold;
@@ -22,7 +26,7 @@ use crate::components::{Component, Geometry, library};
 use crate::extras::frame;
 use crate::fits::{By, Conditions, Fit, FitNote, gap, gap_around_bought, hole_extra};
 use crate::gear_train::{Gear, Note, above, mover, put, say, train_of};
-use crate::gears::GearSpec;
+use crate::gears::{GearKind, GearSpec};
 use crate::mesh::Solid;
 use crate::scene::{Document, Id, JointKind, find_clashes, to_transform};
 use crate::shaft_bore::BoreShape;
@@ -41,12 +45,16 @@ const STURDY: f64 = 4.0;
 const ROOF: f64 = 1.2;
 const LEDGE: f64 = 2.0;
 
-const NOTES: [(&str, &str); 17] = [
+const NOTES: [(&str, &str); 21] = [
     ("not-gear", "This is not a gear."),
     ("combined", "This gear has been joined with other shapes. Separate it first, then its hole can be matched to a pin."),
     ("locked", "This gear is locked. Unlock it to let its hole be changed."),
-    ("no-centre", "A ring or a rack has no shaft in its middle: hold it by its outside."),
-    ("carried", "Another part carries this gear round, so its pin belongs on that part."),
+    ("no-partner", "Match this rack with its gear first: that gear is what keeps it against its posts."),
+    ("leans", "A ring or a rack is held only when it lies flat on the frame or the board."),
+    ("travel", "Its posts hold it while it slides up to {0} mm one way and {1} mm the other."),
+    ("no-clip", "There is no room for caps on its posts: nothing keeps it from lifting."),
+    ("carried", "Another part carries this gear round. Choose that part as the board, and the pin stands on it."),
+    ("board-moves", "The board turns and does not take this gear along, so its pin belongs on something else."),
     ("fixed-shaft", "Its hole is made for a shaft that turns with it, such as a motor's. Give it a plain round hole without a set screw to let it turn on a pin."),
     ("too-small", "It is too small for a pin of this kind: a hole of {0} mm is the most it has room for."),
     ("no-board", "The board does not reach behind this gear."),
@@ -119,6 +127,8 @@ pub struct Held {
     /// Diameters of its pin and its hole, mm; 0 when it was left alone.
     pub pin_mm: f64,
     pub hole_mm: f64,
+    /// Posts that hold a ring or a rack by its outside.
+    pub posts: usize,
     pub notes: Vec<Note>,
 }
 
@@ -167,6 +177,117 @@ impl Shaft {
     }
 }
 
+/// A ring or a rack, and the posts that hold it by its outside.
+struct Outer {
+    gear: Gear,
+    /// How far it reaches along its axis.
+    low: f64,
+    high: f64,
+    /// A rack: half its length, its back, and where its gear meets it.
+    half: f64,
+    back: f64,
+    meets: f64,
+    /// The posts, and the shelves that reach under the rim.
+    post: f64,
+    shelf: f64,
+    /// Between a post and the rim.
+    gap: f64,
+    /// The face of the board under it, and the places where posts can stand
+    /// on it. Without a board all can.
+    face: Option<Face>,
+    open: Vec<usize>,
+}
+
+impl Outer {
+    fn new(doc: &Document, gear: Gear, o: &MountOptions, c: &Conditions, fonts: &dyn FontProvider) -> Result<Outer> {
+        let (lo, hi) = build(&Shape::Gear(gear.spec.clone()), &Fill::Solid, fonts)?.bounds();
+        // Solid all round behind the teeth; of a rack, behind their feet.
+        let solid = if let GearKind::Ring { rim, .. } = gear.spec.kind { rim } else { -1.25 * gear.spec.transverse_module() - lo.y };
+        let gap = o.clearance.unwrap_or_else(|| gap(Fit::Slide, c));
+        let post = (0.3 * (hi.z - lo.z)).clamp(4.0, 9.0);
+        let meets = if gear.is_rack() { partner(doc, &gear).unwrap_or(0.0) } else { 0.0 };
+        let shelf = post + gap + (0.7 * solid).min(3.0);
+        let mut out = Outer { gear, low: lo.z, high: hi.z, half: hi.x, back: lo.y, meets, post, shelf, gap, face: None, open: Vec::new() };
+        out.open = (0..out.sets().len()).collect();
+        Ok(out)
+    }
+
+    /// Half the distance between the two posts of a rack, and their middle.
+    fn two(&self, part: f64) -> (f64, f64) {
+        let apart = self.half * part;
+        (apart, self.meets.clamp(apart - self.half, self.half - apart))
+    }
+
+    /// Where its posts can stand, in the order they are tried.
+    fn sets(&self) -> Vec<Vec<DVec3>> {
+        if self.gear.is_rack() {
+            return RACK_POSTS
+                .map(|part| {
+                    let (apart, mid) = self.two(part);
+                    [mid - apart, mid + apart].map(|x| self.gear.at.transform_point3(DVec3::new(x, self.back - self.gap - self.post, 0.0))).to_vec()
+                })
+                .to_vec();
+        }
+        let way = self.gear.axis();
+        let first = if way.x.abs() < 0.9 { DVec3::X } else { DVec3::Y }.reject_from_normalized(way).normalize();
+        let far = self.gear.spec.outer_radius() + self.gap + self.post;
+        (0..12)
+            .map(|turn| {
+                let at = |k: i32| self.gear.base() + DQuat::from_axis_angle(way, f64::from(10 * turn + 120 * k).to_radians()) * first * far;
+                (0..3).map(at).collect()
+            })
+            .collect()
+    }
+
+    /// How far it reaches along `out`, from the plane of its base.
+    fn reach(&self, out: DVec3) -> (f64, f64) {
+        if out.dot(self.gear.axis()) > 0.0 { (self.low, self.high) } else { (-self.high, -self.low) }
+    }
+
+    /// Look for the board under every place where posts could stand.
+    fn stand_on(&mut self, board: &Solid) -> std::result::Result<(), Note> {
+        let way = self.gear.axis();
+        let mut why = None;
+        self.open.clear();
+        for (k, set) in self.sets().iter().enumerate() {
+            let side = way.any_orthonormal_vector() * 0.9 * self.shelf;
+            let ring = (0..4).map(|q| DQuat::from_axis_angle(way, f64::from(q) * TAU / 4.0) * side);
+            let feet: Vec<DVec3> = set.iter().flat_map(|p| std::iter::once(*p).chain(ring.clone().map(|r| *p + r))).collect();
+            let mut all = true;
+            for p in feet {
+                match face(board, p, way, &[(self.low, self.high)]) {
+                    Ok(f) => {
+                        let on = self.face.get_or_insert(f.clone());
+                        all &= on.out.dot(f.out) > 0.0 && (on.height - f.height).abs() < 1e-4;
+                    }
+                    Err(n) => {
+                        why.get_or_insert(n);
+                        all = false;
+                    }
+                }
+            }
+            if all {
+                self.open.push(k);
+            }
+        }
+        if self.open.is_empty() { Err(why.unwrap_or_else(|| note("no-board", &[]))) } else { Ok(()) }
+    }
+}
+
+/// How far apart the two posts of a rack stand, as a part of its length. The
+/// nearer they are, the farther it can slide.
+const RACK_POSTS: [f64; 4] = [0.35, 0.45, 0.25, 0.55];
+
+/// Where along a rack the gear that runs with it meets it.
+fn partner(doc: &Document, rack: &Gear) -> Option<f64> {
+    let own = mover(doc, rack)?.1;
+    let with: Vec<Id> = doc.links.iter().filter_map(|l| if l.driver == own { Some(l.driven) } else { (l.driven == own).then_some(l.driver) }).collect();
+    let back = rack.at.inverse();
+    let gears = train_of(doc, rack.id).into_iter().filter_map(|id| Gear::of(doc, id));
+    let meets = gears.filter(|g| mover(doc, g).is_some_and(|m| with.contains(&m.1))).map(|g| back.transform_point3(g.base()));
+    meets.min_by(|a, b| a.y.abs().total_cmp(&b.y.abs())).map(|p| p.x)
+}
+
 /// The room a gear takes up in a full turn.
 struct Turning {
     /// From the gear's axes to those of the frame.
@@ -203,8 +324,11 @@ fn turning(g: &Gear, to_frame: &DMat4, fonts: &dyn FontProvider) -> Result<Turni
     // A hole through it, wide enough for any pin, would hide a pin in the
     // wrong place: only what is really open is left open.
     let hole = |m: Manifold| if g.spec.bore > 0.0 { m.difference(&round(g.spec.bore / 2.0, g.spec.bore / 2.0, lo.z - 1.0, hi.z + 1.0)) } else { m };
-    let space = if g.is_ring() || g.is_rack() {
+    let space = if g.is_rack() {
         solid
+    } else if g.is_ring() {
+        let near = points.iter().map(|p| p.x.hypot(p.y)).fold(radius, f64::min);
+        Solid::checked(round(radius, radius, lo.z, hi.z).difference(&round(near, near, lo.z - 1.0, hi.z + 1.0)))?
     } else {
         // Teeth and hub each have their own width; the teeth of a bevel
         // gear get smaller towards their tip.
@@ -313,31 +437,65 @@ fn shift(doc: &mut Document, tops: &[Id], by: DVec3) {
     }
 }
 
-/// Why a gear cannot be put on a pin.
-fn refuse(doc: &Document, id: Id) -> std::result::Result<Gear, Note> {
+/// A board that is moved by a joint of its own, or of what it is fixed to.
+struct Moving {
+    body: Id,
+    /// The line it turns about; None when it slides or has several joints.
+    line: Option<(DVec3, DVec3)>,
+}
+
+impl Moving {
+    fn of(doc: &Document, board: Id) -> Option<Moving> {
+        let (body, moves) = doc.body_of(board);
+        if !moves {
+            return None;
+        }
+        let mut joints = doc.joints_of(body);
+        let only = joints.next().filter(|j| j.kind == JointKind::Hinge && joints.next().is_none());
+        let up = above(doc, body);
+        Some(Moving { body, line: only.map(|j| (up.transform_point3(DVec3::from_array(j.origin)), up.transform_vector3(DVec3::from_array(j.axis)).normalize())) })
+    }
+
+    /// Whether a gear stays in its place on the board while it moves.
+    fn keeps(&self, doc: &Document, g: &Gear) -> bool {
+        doc.descendants(self.body).contains(&g.id)
+            || self.line.is_some_and(|(at, way)| {
+                let off = g.base() - at;
+                !g.is_rack() && way.dot(g.axis()).abs() > 1.0 - 1e-6 && off.reject_from_normalized(way).length() < 0.05
+            })
+    }
+}
+
+/// Why a gear cannot be put on a pin, or held by posts.
+fn refuse(doc: &Document, id: Id, board: Option<Id>, moving: Option<&Moving>) -> std::result::Result<Gear, Note> {
     let holds = |s: &Shape| matches!(s, Shape::Group { children, .. } if children.iter().any(|c| matches!(c.shape, Shape::Gear(_))));
     let part = doc.part(id);
     let Some(g) = Gear::of(doc, id) else {
         return Err(note(if part.is_some_and(|p| holds(&p.shape)) { "combined" } else { "not-gear" }, &[]));
     };
-    if g.is_ring() || g.is_rack() {
-        return Err(note("no-centre", &[]));
-    }
-    if part.is_some_and(|p| p.locked) {
+    let outside = g.is_ring() || g.is_rack();
+    // Nothing is changed about what is held by its outside.
+    if !outside && part.is_some_and(|p| p.locked) {
         return Err(note("locked", &[]));
     }
-    if g.spec.shaft.shape != BoreShape::Round || g.spec.hub.is_some_and(|h| h.screw > 0.0) {
+    if g.is_rack() && partner(doc, &g).is_none() {
+        return Err(note("no-partner", &[]));
+    }
+    if !outside && (g.spec.shaft.shape != BoreShape::Round || g.spec.hub.is_some_and(|h| h.screw > 0.0)) {
         return Err(note("fixed-shaft", &[]));
     }
-    // Only its own hinge may move it.
+    // Only its own joint may move it, and the board it stands on.
     let own = mover(doc, &g).map(|m| m.1);
     let mut at = Some(id);
     for _ in 0..64 {
-        let Some(now) = at else { break };
+        let Some(now) = at.filter(|p| Some(*p) != board) else { break };
         if doc.joints_of(now).any(|j| Some(j.id) != own) {
             return Err(note("carried", &[]));
         }
         at = doc.part(now).and_then(|p| p.parent);
+    }
+    if moving.is_some_and(|m| !m.keeps(doc, &g)) {
+        return Err(note("board-moves", &[]));
     }
     Ok(g)
 }
@@ -625,8 +783,80 @@ impl Maker<'_> {
         Ok(feet)
     }
 
-    /// The whole frame.
-    fn skeleton(&mut self, shafts: &[Shaft], level: f64) -> Result<()> {
+    /// The posts for a ring or a rack, on a face at height `floor` along
+    /// `out`. Places are in the axes of the frame; `i` is its number in the
+    /// list. Gives the posts and where they stand.
+    fn posts(&mut self, x: &Outer, i: usize, to_frame: &DMat4, floor: impl Fn(DVec3) -> f64) -> Result<(Manifold, Vec<DVec3>)> {
+        let out = match &x.face {
+            Some(f) => f.out,
+            None => DVec3::Z,
+        };
+        let way = if x.face.is_some() { out } else { to_frame.inverse().transform_vector3(DVec3::Z) };
+        let (low, high) = x.reach(way);
+        let peg = (2.0 * x.post - 3.0).min(8.0);
+        let grip = (0.8 * peg).clamp(3.0, 8.0);
+        let (shelf, top) = (low - PLAY, high + PLAY);
+        let hole = tight(peg, false, self.c) / 2.0;
+        // The first place where nothing is in the way, or the best there is.
+        let mut best: Option<(f64, usize, bool)> = None;
+        let sets = x.sets();
+        'places: for caps in [true, false] {
+            if caps != self.o.caps && caps {
+                continue;
+            }
+            for &k in &x.open {
+                let mut hit = 0.0;
+                for p in &sets[k] {
+                    let at = to_frame.transform_point3(*p);
+                    let axes = frame(at, out)?;
+                    let end = if caps { top + grip + ROOF + 0.2 } else { top };
+                    let mut m = round(x.shelf, x.shelf, floor(at), shelf).union(&round(x.post, x.post, floor(at), top));
+                    if caps {
+                        m = m.union(&round(x.shelf, x.shelf, top, end));
+                    }
+                    let m = Solid(placed(&m, &axes));
+                    let others = self.all.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, t)| &t.space).chain(self.taken.iter().map(|t| &t.1));
+                    hit += others.filter_map(|o| m.intersection_opt(o)).map(|m| m.volume()).sum::<f64>();
+                }
+                if best.is_none_or(|b| hit < b.0 - 1e-6) {
+                    best = Some((hit, k, caps));
+                }
+                if hit < 1e-3 {
+                    break 'places;
+                }
+            }
+        }
+        let Some((_, k, caps)) = best else { return Ok((Manifold::default(), Vec::new())) };
+        if self.o.caps && !caps {
+            self.notes.push((i, note("no-clip", &[])));
+        }
+        if x.gear.is_rack() {
+            let (apart, mid) = x.two(RACK_POSTS[k]);
+            let far = |v: f64| (v - 1.0).floor().max(0.0);
+            self.notes.push((i, note("travel", &[&far(x.half - apart + mid), &far(x.half - apart - mid)])));
+        }
+        let mut made = Manifold::default();
+        let mut feet = Vec::new();
+        for p in &sets[k] {
+            let at = to_frame.transform_point3(*p);
+            let (axes, foot) = (frame(at, out)?, floor(at));
+            let mut m = round(x.shelf, x.shelf, foot - 0.5, shelf).union(&round(x.post, x.post, foot - 0.5, top));
+            if caps {
+                let r = peg / 2.0;
+                m = m.union(&round(r, r, top - 0.5, top + grip));
+                let cap = round(x.shelf, x.shelf, 0.0, grip + 0.2 + ROOF).difference(&round(hole, hole, -1.0, grip + 0.2));
+                self.add("Cap", cap, axes * DMat4::from_translation(DVec3::Z * top))?;
+            }
+            self.taken.push((i, Solid(placed(&round(x.shelf, x.shelf, foot, if caps { top + grip + ROOF + 0.2 } else { top }), &axes))));
+            made = made.union(&placed(&m, &axes));
+            feet.push(at);
+        }
+        Ok((made, feet))
+    }
+
+    /// The whole frame. `first` is the place of the first of `outer` in the
+    /// list of gears.
+    fn skeleton(&mut self, shafts: &[Shaft], outer: &[Outer], first: usize, to_frame: &DMat4, level: f64) -> Result<()> {
         let most = shafts.iter().map(|s| s.pin).fold(0.0, f64::max);
         let thick = self.o.thickness.unwrap_or(most.clamp(5.0, 8.0));
         let width = (1.4 * most).clamp(7.0, 14.0);
@@ -649,9 +879,18 @@ impl Maker<'_> {
                 pads.extend(self.across(s, level, thick, width)?);
             }
         }
+        let mut net = Manifold::default();
+        for (k, x) in outer.iter().enumerate() {
+            let (posts, feet) = self.posts(x, first + k, to_frame, |at| level - at.z)?;
+            net = net.union(&posts);
+            let r = (x.shelf + 1.0).max(width / 2.0 + 1.0);
+            for p in feet {
+                net = net.union(&round(r, r, level - thick, level).translate(Vec3::new(p.x, p.y, 0.0)));
+                pads.push(DVec2::new(p.x, p.y));
+            }
+        }
         let mut lines: Vec<(DVec2, DVec2)> = bars(&pads).iter().map(|(a, b)| (pads[*a], pads[*b])).collect();
         lines.extend(feet(&pads, self.all.iter().map(|t| t.radius).fold(0.0, f64::max)));
-        let mut net = Manifold::default();
         for (a, b) in lines {
             net = net.union(&bar(a, b, width, level - thick, level));
         }
@@ -685,6 +924,7 @@ fn feet(pads: &[DVec2], radius: f64) -> Vec<(DVec2, DVec2)> {
 }
 
 /// The face of a board under a gear.
+#[derive(Clone)]
 struct Face {
     /// Away from the board, along the gear's shaft.
     out: DVec3,
@@ -752,14 +992,17 @@ impl Document {
                 return Err(bad("the board is locked: unlock it, so that pins can be put on it"));
             }
         }
+        let moving = o.board.and_then(|b| Moving::of(self, b));
         // Who can be mounted.
         let mut held: Vec<Held> = Vec::new();
         let mut gears: Vec<Gear> = Vec::new();
+        let mut outer: Vec<Outer> = Vec::new();
         let mut around: Vec<Gear> = Vec::new();
         for id in list {
             let name = self.part(id).map_or(String::new(), |p| p.name.clone());
-            let mut h = Held { id, name, mounted: false, pin_mm: 0.0, hole_mm: 0.0, notes: Vec::new() };
-            match refuse(self, id) {
+            let mut h = Held { id, name, mounted: false, pin_mm: 0.0, hole_mm: 0.0, posts: 0, notes: Vec::new() };
+            match refuse(self, id, o.board, moving.as_ref()) {
+                Ok(g) if g.is_ring() || g.is_rack() => outer.push(Outer::new(self, g, o, c, fonts)?),
                 Ok(g) => gears.push(g),
                 Err(n) => {
                     h.notes.push(n);
@@ -769,9 +1012,9 @@ impl Document {
             held.push(h);
         }
         // Gears that run with these turn in the same space.
-        for g in gears.clone() {
-            for id in train_of(self, g.id) {
-                if !gears.iter().chain(&around).any(|x| x.id == id) {
+        for id in gears.iter().chain(outer.iter().map(|x| &x.gear)).map(|g| g.id).collect::<Vec<_>>() {
+            for id in train_of(self, id) {
+                if !gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).any(|x| x.id == id) {
                     around.extend(Gear::of(self, id));
                 }
             }
@@ -843,6 +1086,16 @@ impl Document {
         // Where each shaft stands on the board.
         let mut faces: Vec<Face> = Vec::new();
         if let Some(board) = &board {
+            // All gears move the same way, or none does.
+            let mut make_room = |f: &Face, spans: &[(f64, f64)]| {
+                let sign = f.out;
+                let low = spans.iter().map(|x| x.0.min(x.1)).fold(f64::MAX, f64::min);
+                let need = AIR - (low - f.height);
+                if need > 1e-6 && (moved == DVec3::ZERO || moved.normalize().dot(sign) > 0.9999) && moved.length() < need {
+                    moved = sign * need;
+                }
+                need <= 1e-6 || moved.normalize_or_zero().dot(sign) > 0.9999
+            };
             let mut kept = Vec::new();
             for s in sized {
                 let (at, way) = (gears[s.0[0]].base(), gears[s.0[0]].axis());
@@ -850,12 +1103,8 @@ impl Document {
                 match face(board, at, way, &spans) {
                     Ok(f) => {
                         let sign = f.out.dot(way);
-                        let low = spans.iter().map(|x| (x.0 * sign).min(x.1 * sign)).fold(f64::MAX, f64::min);
-                        let need = AIR - (low - f.height);
-                        // All gears move the same way, or none does.
-                        if need > 1e-6 && (moved == DVec3::ZERO || moved.normalize().dot(f.out) > 0.9999) && moved.length() < need {
-                            moved = f.out * need;
-                        } else if need > 1e-6 && moved.normalize_or_zero().dot(f.out) < 0.9999 {
+                        let along: Vec<(f64, f64)> = spans.iter().map(|x| (x.0 * sign, x.1 * sign)).collect();
+                        if !make_room(&f, &along) {
                             for i in &s.0 {
                                 tell(&mut held, gears[*i].id, note("rubs", &[]));
                             }
@@ -876,41 +1125,70 @@ impl Document {
                 }
             }
             sized = kept;
-        }
-        if sized.is_empty() {
-            let why = held.iter().flat_map(|h| h.notes.first().map(|n| format!("{}: {}", h.name, n.text))).collect::<Vec<_>>().join(" ");
-            return Err(bad(format!("none of these gears can be mounted. {why}")));
-        }
-        let on: Vec<usize> = sized.iter().flat_map(|s| s.0.clone()).collect();
-        let who: Vec<Id> = on.iter().map(|i| gears[*i].id).collect();
-        if moved != DVec3::ZERO {
-            let all = company(self, &who, o.board);
-            shift(self, &all, moved);
-            for g in gears.iter_mut().chain(&mut around) {
-                if let Some(now) = Gear::of(self, g.id) {
-                    g.at = now.at;
+            let mut kept = Vec::new();
+            for mut x in outer {
+                match x.stand_on(board) {
+                    Ok(()) => {
+                        if x.face.as_ref().is_some_and(|f| !make_room(f, &[x.reach(f.out)])) {
+                            tell(&mut held, x.gear.id, note("rubs", &[]));
+                        }
+                        kept.push(x);
+                    }
+                    Err(n) => {
+                        tell(&mut held, x.gear.id, n);
+                        around.push(x.gear);
+                    }
                 }
             }
-            for f in &mut faces {
-                f.height -= moved.dot(f.out);
-            }
+            outer = kept;
         }
         // The axes of the frame: the way most shafts point.
-        let axes = if board.is_some() {
-            DMat4::IDENTITY
+        let way = if board.is_some() {
+            None
         } else {
             let like = |i: usize| sized.iter().filter(|s| gears[s.0[0]].axis().dot(gears[i].axis()).abs() > 1.0 - 1e-6).count();
             // Equally many: gears rather than worms, and what lies flat.
             let rank = |i: &usize| (like(*i), !gears[*i].is_worm(), (gears[*i].axis().z.abs() * 100.0).round() as i32);
-            let main = sized.iter().map(|s| s.0[0]).rev().max_by_key(rank).unwrap_or(0);
-            let way = gears[main].axis();
+            let main = sized.iter().map(|s| s.0[0]).rev().max_by_key(rank).map(|i| &gears[i]).or(outer.first().map(|x| &x.gear));
             // Under the gears, or behind them.
-            let up = if way.dot(DVec3::new(0.1, -0.5, 1.0)) < 0.0 { -way } else { way };
-            frame(gears[main].base(), if o.other_side { -up } else { up })?
+            main.map(|g| (g.id, if g.axis().dot(DVec3::new(0.1, -0.5, 1.0)) < 0.0 { -g.axis() } else { g.axis() }))
+        };
+        if let Some((_, way)) = way {
+            let (flat, leaning): (Vec<Outer>, Vec<Outer>) = outer.into_iter().partition(|x| x.gear.axis().dot(way).abs() > 1.0 - 1e-6);
+            outer = flat;
+            for x in leaning {
+                tell(&mut held, x.gear.id, note("leans", &[]));
+                around.push(x.gear);
+            }
+        }
+        if sized.is_empty() && outer.is_empty() {
+            let why = held.iter().flat_map(|h| h.notes.first().map(|n| format!("{}: {}", h.name, n.text))).collect::<Vec<_>>().join(" ");
+            return Err(bad(format!("none of these gears can be mounted. {why}")));
+        }
+        let on: Vec<usize> = sized.iter().flat_map(|s| s.0.clone()).collect();
+        let who: Vec<Id> = on.iter().map(|i| gears[*i].id).chain(outer.iter().map(|x| x.gear.id)).collect();
+        if moved != DVec3::ZERO {
+            let all = company(self, &who, o.board);
+            shift(self, &all, moved);
+            for g in gears.iter_mut().chain(outer.iter_mut().map(|x| &mut x.gear)).chain(&mut around) {
+                if let Some(now) = Gear::of(self, g.id) {
+                    g.at = now.at;
+                }
+            }
+            for f in faces.iter_mut().chain(outer.iter_mut().filter_map(|x| x.face.as_mut())) {
+                f.height -= moved.dot(f.out);
+            }
+        }
+        let axes = match way {
+            Some((id, up)) => {
+                let at = gears.iter().chain(outer.iter().map(|x| &x.gear)).find(|g| g.id == id).map_or(DVec3::ZERO, Gear::base);
+                frame(at, if o.other_side { -up } else { up })?
+            }
+            None => DMat4::IDENTITY,
         };
         let to_frame = axes.inverse();
         // Every gear that is mounted, then those that only turn nearby.
-        let all: Vec<Turning> = gears.iter().chain(&around).map(|g| turning(g, &to_frame, fonts)).collect::<Result<_>>()?;
+        let all: Vec<Turning> = gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).map(|g| turning(g, &to_frame, fonts)).collect::<Result<_>>()?;
         let shafts: Vec<Shaft> = sized
             .iter()
             .map(|(s, pin, hole, rod)| {
@@ -942,13 +1220,19 @@ impl Document {
                     make.notes.push((s.gears[0], note("short-hold", &[&short(hold)])));
                 }
             }
+            for (k, x) in outer.iter().enumerate() {
+                let height = x.face.as_ref().map_or(0.0, |f| f.height);
+                let posts = make.posts(x, gears.len() + k, &to_frame, |_| height)?.0;
+                make.base = make.base.union(&posts);
+            }
         } else {
             let lowest = all.iter().map(|t| t.space.bounds().0.z).fold(f64::MAX, f64::min);
-            make.skeleton(&shafts, lowest - AIR)?;
+            make.skeleton(&shafts, &outer, gears.len(), &to_frame, lowest - AIR)?;
         }
         let Maker { base, loose, notes, .. } = make;
         for (i, n) in notes {
-            tell(&mut held, gears[i].id, n);
+            let id = gears.get(i).or_else(|| outer.get(i - gears.len()).map(|x| &x.gear)).map_or(0, |g| g.id);
+            tell(&mut held, id, n);
         }
         // Into the project.
         for i in &on {
@@ -963,6 +1247,14 @@ impl Document {
             }
             if mover(self, g).is_none() {
                 put(self, g.id, g.at, JointKind::Hinge, g.axis(), g.base());
+            }
+        }
+        for x in &outer {
+            if let Some(h) = held.iter_mut().find(|h| h.id == x.gear.id) {
+                (h.mounted, h.posts) = (true, if x.gear.is_rack() { 2 } else { 3 });
+            }
+            if mover(self, &x.gear).is_none() {
+                put(self, x.gear.id, x.gear.at, JointKind::Hinge, x.gear.axis(), x.gear.base());
             }
         }
         let mut parts: Vec<Id> = Vec::new();
@@ -991,6 +1283,14 @@ impl Document {
             if let Some(p) = self.part_mut(id) {
                 p.name = name;
                 p.color = color.unwrap_or(p.color);
+            }
+            // Caps go round with a board that turns.
+            if moving.is_some() {
+                self.set_parent(id, o.board)?;
+                let back = above(self, id).inverse();
+                if let Some(p) = self.part_mut(id) {
+                    p.transform = to_transform(&(back * axes * at));
+                }
             }
             parts.push(id);
         }

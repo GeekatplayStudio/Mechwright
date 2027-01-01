@@ -1208,21 +1208,29 @@ Matched gears turn on the screen, but in your hand they would fall apart. Modify
 | They lie flat | A frame under them: a pin through every gear, and bars that join the pins |
 | They stand against a plate or a wall | Select that part together with the gears, or choose it under **On a board**. The pins grow out of it, and it becomes a plain mesh. |
 | A shaft lies across, as with a worm or a bevel gear | The frame gets posts that hold that shaft |
+| A ring, with teeth on the inside | Three round posts about its rim. It lies on their shelves and turns between them. |
+| A rack | Two round posts behind its back. It slides along them, and its gear keeps it against them. |
 
 **Pins** decides the sizes:
 
 - **Printed**: the pin is a little thinner than the hole in the gear, by the room your printer and material need for parts that turn. A pin under 4 mm is made thicker, with a wider hole, where the gear has room.
 - **Steel rods**: round rods of a standard size, pressed into the frame. The holes in the gears are made to match, and the rods stand in the parts list with their length, as things to buy.
 
-Every gear runs on a small shoulder, so it does not rub on the frame. **Caps on the pins** keeps it from sliding off; caps are pushed on. Gears high above each other on one pin get a ring between them. Under **More** you can set the thickness of the pins, the room round them and the thickness of the bars, and put the frame on the other side.
+Every gear runs on a small shoulder, so it does not rub on the frame. **Caps on pins and posts** keeps it from coming off; caps are pushed on. Gears high above each other on one pin get a ring between them. Under **More** you can set the thickness of the pins, the room round pins and posts and the thickness of the bars, and put the frame on the other side.
 
 ![The frame with two of the four gears hidden](images/manual/gear-frame.png)
 
 The form says how thick each pin and how wide each hole will be, and names what would be in the way in a full turn. When the gears stand on the plate they are lifted so that the frame fits under them; when they touch the board they are moved away from it by a millimetre at most.
 
-Some gears are left out, and the form says why: a ring or a rack has no shaft in its middle, and a gear with a flat in its hole or a set screw belongs on the shaft of a motor. Two gears on one pin turn each other only when they are fixed together.
+![Left: a planetary set whose ring turns between three posts. Right: a rack that slides along two posts behind its back](images/manual/gear-outside.png)
 
-To print it, save the project, then use [Split and lay out for printing](#laying-parts-out-for-printing): the frame, the gears and the caps come to lie side by side. Steel rods are not printed and stay where they were; hide them if they are in the way. Try one gear on one pin before you print a large train.
+**A rack** must be matched with its gear first. The form says how far it can slide each way before it leaves one of its posts; a longer rack slides farther. Nothing stops it at the end. A ring or a rack is held only when it lies flat on the frame or the board.
+
+**Planets that a carrier takes round** get their pins on the carrier. Give the carrier a joint about the middle, attach the planets to it, then choose it under **On a board**. Pins and caps go round with it.
+
+Some gears are left out, and the form says why: a gear with a flat in its hole or a set screw belongs on the shaft of a motor, and a gear beside a board that turns needs its pin somewhere else. Two gears on one pin turn each other only when they are fixed together.
+
+To print it, save the project, then use [Split and lay out for printing](#laying-parts-out-for-printing): the frame, the gears and the caps come to lie side by side. Steel rods are not printed and stay where they were; hide them if they are in the way. Try one gear on one pin, or a ring on its posts, before you print a large train.
 
 ### Laying a train out again
 

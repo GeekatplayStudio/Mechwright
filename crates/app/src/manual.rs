@@ -61,6 +61,7 @@ pictures![
     "gear-load.png",
     "gear-match.png",
     "gear-mount.png",
+    "gear-outside.png",
     "gear-train-again.png",
     "gear-worm.png",
     "gearbox.png",
