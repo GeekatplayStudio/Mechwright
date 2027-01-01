@@ -2,10 +2,12 @@
 //! is referred to exists, shells are closed, and the volume is right.
 
 use std::collections::HashMap;
+use std::f64::consts::{PI, TAU};
 
+use gp_kernel::edit::EditMesh;
 use gp_kernel::export::{self, Finish, Format};
 use gp_kernel::glam::{DMat4, DVec3};
-use gp_kernel::mesh::BoolOp;
+use gp_kernel::mesh::{BoolOp, Solid};
 use gp_kernel::scene::Document;
 use gp_kernel::shape::{Child, Fill, Shape, Transform, build};
 use gp_kernel::text::NoFonts;
@@ -121,9 +123,68 @@ impl Reader {
         DVec3::from_array(std::array::from_fn(|k| if let Item::Num(n) = l[k] { n } else { panic!() }))
     }
 
+    fn num(&self, id: usize, i: usize) -> f64 {
+        let Item::Num(n) = *self.arg(id, i) else { panic!("#{id} {i}: {:?}", self.0[&id]) };
+        n
+    }
+    /// The middle and the three directions of a place.
+    fn frame(&self, id: usize) -> (DVec3, [DVec3; 3]) {
+        let [at, z, x] = [1, 2, 3].map(|i| self.xyz(self.to(id, i)));
+        assert!((z.length() - 1.0).abs() < 1e-9 && (x.length() - 1.0).abs() < 1e-9 && z.dot(x).abs() < 1e-9);
+        (at, [x, z.cross(x), z])
+    }
+
+    /// Points along an edge from its start to its end, both included.
+    fn points(&self, edge: usize) -> Vec<DVec3> {
+        let [a, b] = [1, 2].map(|k| self.xyz(self.to(self.to(edge, k), 1)));
+        assert_eq!(*self.arg(edge, 4), Item::Name(".T.".into()));
+        let curve = self.to(edge, 3);
+        let kind = self.0[&curve].0.as_str();
+        let points: Vec<DVec3> = match kind {
+            "LINE" => {
+                let (from, way) = (self.xyz(self.to(curve, 1)), self.xyz(self.to(self.to(curve, 2), 1)));
+                [a, b].map(|p| from + way * (p - from).dot(way)).to_vec()
+            }
+            "CIRCLE" | "ELLIPSE" => {
+                let (at, [x, y, _]) = self.frame(self.to(curve, 1));
+                let (long, short) = (self.num(curve, 2), self.num(curve, if kind == "CIRCLE" { 2 } else { 3 }));
+                assert!(long >= short);
+                let angle = |p: DVec3| ((p - at).dot(y) / short).atan2((p - at).dot(x) / long);
+                let (from, mut by) = (angle(a), (angle(b) - angle(a)).rem_euclid(TAU));
+                if by < 1e-9 {
+                    by = TAU;
+                }
+                (0..=400).map(|i| from + by * f64::from(i) / 400.0).map(|t| at + x * long * t.cos() + y * short * t.sin()).collect()
+            }
+            "B_SPLINE_CURVE_WITH_KNOTS" => {
+                let poles: Vec<DVec3> = self.all(curve, 2).into_iter().map(|p| self.xyz(p)).collect();
+                let numbers = |i: usize| if let Item::List(l) = self.arg(curve, i) { l.iter().map(|n| if let Item::Num(n) = n { *n } else { panic!() }).collect::<Vec<f64>>() } else { panic!() };
+                let knots: Vec<f64> = numbers(6).iter().zip(numbers(7)).flat_map(|(n, k)| std::iter::repeat_n(k, *n as usize)).collect();
+                assert_eq!((self.num(curve, 1), knots.len()), (3.0, poles.len() + 4));
+                assert!(knots.windows(2).all(|k| k[0] <= k[1]));
+                let n = 40 * poles.len();
+                (0..=n).map(|i| {
+                    let t = knots[poles.len()] * i as f64 / n as f64;
+                    let k = (3..poles.len()).rev().find(|k| knots[*k] <= t && knots[*k] < knots[*k + 1]).unwrap();
+                    let mut d: [DVec3; 4] = std::array::from_fn(|j| poles[j + k - 3]);
+                    for r in 1..4 {
+                        for j in (r..4).rev() {
+                            let (from, to) = (knots[j + k - 3], knots[j + 1 + k - r]);
+                            d[j] = d[j - 1].lerp(d[j], (t - from) / (to - from));
+                        }
+                    }
+                    d[3]
+                }).collect()
+            }
+            _ => panic!("{kind}"),
+        };
+        assert!(points[0].distance(a) < 5e-5 && points[points.len() - 1].distance(b) < 5e-5, "#{edge} {kind} misses its ends: {} {}", points[0].distance(a), points[points.len() - 1].distance(b));
+        points
+    }
+
     /// Every edge of every shell is used twice, once each way; loops close;
-    /// lines run through their ends; flat faces are flat and look outwards.
-    /// Returns the volume inside all flat faces.
+    /// edges lie on both of their faces, and the solid is inside of them.
+    /// Returns the volume, with round faces as round as they are said to be.
     fn check(&self) -> f64 {
         let mut volume = 0.0;
         for shell in self.of("CLOSED_SHELL") {
@@ -133,43 +194,34 @@ impl Reader {
                 let surface = self.to(face, 2);
                 let bounds = self.all(face, 1);
                 assert_eq!(bounds.iter().filter(|b| self.0[b].0 == "FACE_OUTER_BOUND").count(), 1);
-                let mut area = DVec3::ZERO;
-                let frame = self.to(surface, 1);
-                let (at, normal) = (self.xyz(self.to(frame, 1)), self.xyz(self.to(frame, 2)));
-                assert!((normal.length() - 1.0).abs() < 1e-9 && normal.dot(self.xyz(self.to(frame, 3))).abs() < 1e-9);
-                let flat = self.0[&surface].0 == "PLANE";
-                for (i, bound) in bounds.iter().enumerate() {
-                    let mut ring = Vec::new();
-                    let edges = self.all(self.to(*bound, 1), 1);
-                    for oriented in edges {
+                let mut rings: Vec<Vec<DVec3>> = Vec::new();
+                for bound in &bounds {
+                    let (mut ring, mut points) = (Vec::new(), Vec::new());
+                    for oriented in self.all(self.to(*bound, 1), 1) {
                         let edge = self.to(oriented, 3);
                         let with = *self.arg(oriented, 4) == Item::Name(".T.".into());
                         used.entry(edge).or_default()[usize::from(with)] += 1;
-                        let ends = [1, 2].map(|k| self.to(edge, k));
-                        let ends = if with { ends } else { [ends[1], ends[0]] };
-                        let curve = self.to(edge, 3);
-                        if self.0[&curve].0 == "LINE" {
-                            let (from, way) = (self.xyz(self.to(curve, 1)), self.xyz(self.to(self.to(curve, 2), 1)));
-                            for v in ends {
-                                assert!((self.xyz(self.to(v, 1)) - from).cross(way).length() < 1e-5);
-                            }
+                        let mut ends = [1, 2].map(|k| self.to(edge, k));
+                        let mut along = self.points(edge);
+                        if !with {
+                            ends.reverse();
+                            along.reverse();
                         }
                         ring.push(ends);
+                        points.extend(along);
                     }
                     for k in 0..ring.len() {
                         assert_eq!(ring[k][1], ring[(k + 1) % ring.len()][0], "the loop is open");
                     }
-                    let points: Vec<DVec3> = ring.iter().map(|e| self.xyz(self.to(e[0], 1))).collect();
-                    if flat {
-                        assert!(points.iter().all(|p| (*p - at).dot(normal).abs() < 3e-4));
-                        let own: DVec3 = (0..points.len()).map(|k| (points[k] - at).cross(points[(k + 1) % points.len()] - at) / 2.0).sum();
-                        if points.len() > 1 {
-                            assert_eq!(own.dot(normal) > 0.0, i == 0, "a loop runs the wrong way");
-                        }
-                        area += own;
-                    }
+                    points.push(points[0]);
+                    rings.push(points);
                 }
-                volume += at.dot(area) / 3.0;
+                let out = match self.arg(face, 3) {
+                    Item::Name(n) if n == ".T." => 1.0,
+                    Item::Name(n) if n == ".F." => -1.0,
+                    other => panic!("{other:?}"),
+                };
+                volume += self.inside(surface, out, &rings);
             }
             assert!(used.values().all(|u| *u == [1, 1]), "an edge is not used once each way");
             // Corners, edges and faces of a closed surface (Euler).
@@ -183,10 +235,80 @@ impl Reader {
         }
         volume
     }
+
+    /// What a face adds to the volume: a third of the sum of p * n over it.
+    /// Seen from a middle on its own axis that is simple for every kind of
+    /// face, and the rest follows from its edges alone.
+    fn inside(&self, surface: usize, out: f64, rings: &[Vec<DVec3>]) -> f64 {
+        let (at, [x, y, up]) = self.frame(self.to(surface, 1));
+        let kind = self.0[&surface].0.as_str();
+        let area: DVec3 = rings.iter().flat_map(|r| r.windows(2)).map(|w| (w[0] - at).cross(w[1] - at) / 2.0).sum();
+        if kind == "PLANE" {
+            assert!(rings.iter().flatten().all(|p| (*p - at).dot(up).abs() < 5e-4));
+            for (i, ring) in rings.iter().enumerate() {
+                let own: DVec3 = ring.windows(2).map(|w| (w[0] - at).cross(w[1] - at) / 2.0).sum();
+                assert_eq!(own.dot(up) * out > 0.0, i == 0, "a loop runs the wrong way");
+            }
+            return at.dot(area) / 3.0;
+        }
+        let radius = self.num(surface, 2);
+        let second = if kind == "SPHERICAL_SURFACE" || kind == "CYLINDRICAL_SURFACE" { 0.0 } else { self.num(surface, 3) };
+        // Round the loops: the sum of a function of the height (or of the
+        // angle round the tube) times the turn about the axis.
+        let (mut sum, mut turns, mut high) = (0.0, 0.0, f64::NAN);
+        for ring in rings {
+            let mut last: Option<(f64, f64)> = None;
+            for p in ring {
+                let d = *p - at;
+                let (r, h) = (d.dot(x).hypot(d.dot(y)), d.dot(up));
+                let (miss, height) = match kind {
+                    "CYLINDRICAL_SURFACE" => (r - radius, h),
+                    "CONICAL_SURFACE" => ((r - radius - h * second.tan()) * second.cos(), h),
+                    "SPHERICAL_SURFACE" => (d.length() - radius, h / radius),
+                    "TOROIDAL_SURFACE" => {
+                        let t = h.atan2(r - radius);
+                        let t = if high.is_nan() { t } else { high + (t - high + PI).rem_euclid(TAU) - PI };
+                        high = t;
+                        let (a, b) = (radius, second);
+                        ((r - a).hypot(h) - b, b * (1.5 * a * b * t + (a * a + b * b) * t.sin() + a * b * (2.0 * t).sin() / 4.0))
+                    }
+                    _ => panic!("{kind}"),
+                };
+                assert!(miss.abs() < 6e-4, "an edge is {miss} off its {kind}");
+                let angle = d.dot(y).atan2(d.dot(x));
+                if let Some((was, low)) = last.filter(|_| r > 1e-6) {
+                    let by = (angle - was + PI).rem_euclid(TAU) - PI;
+                    turns += by / TAU;
+                    sum -= by * (height + low) / 2.0 * out;
+                }
+                last = Some((angle, height));
+            }
+        }
+        let own = match kind {
+            "CYLINDRICAL_SURFACE" => {
+                assert!(turns.abs() < 1e-6 && sum > 0.0, "a loop runs the wrong way: {turns} {sum}");
+                sum * radius * radius
+            }
+            "TOROIDAL_SURFACE" => {
+                assert!(turns.abs() < 1e-6 && sum > 0.0, "a loop runs the wrong way: {turns} {sum}");
+                sum
+            }
+            "SPHERICAL_SURFACE" => (TAU * turns.round().abs() + sum).rem_euclid(2.0 * TAU) * radius.powi(3),
+            // Seen from its tip a cone has no height.
+            _ => return (at - up * (radius / second.tan())).dot(area) / 3.0,
+        };
+        (own * out + at.dot(area)) / 3.0
+    }
 }
 
 fn shape(shape: Shape) -> TriMesh {
     build(&shape, &Fill::Solid, &NoFonts).unwrap().print_mesh()
+}
+
+/// A true round is up to this much fuller than its flat facets, and a hole
+/// as much emptier.
+fn close(volume: f64, facets: f64) -> bool {
+    (volume - facets).abs() < facets * 0.01
 }
 
 fn one(mesh: &TriMesh) -> Reader {
@@ -206,10 +328,11 @@ fn cut_parts_have_flat_faces_with_holes() {
     let hole = |r: f64, x: f64| child(Shape::Cylinder { radius: r, top_radius: r, height: 30.0, segments: 48 }, [x, 0.0, -5.0]);
     let mesh = shape(Shape::Group { op: BoolOp::Subtract, children: vec![child(Shape::Box { size: [60.0, 20.0, 10.0] }, [0.0; 3]), hole(4.0, -15.0), hole(6.0, 15.0)] });
     let r = one(&mesh);
-    // Six sides and the two holes of 48 narrow faces each.
-    assert_eq!(r.of("ADVANCED_FACE").len(), 6 + 96);
+    // Six sides and the two holes, each in two halves.
+    assert_eq!((r.of("PLANE").len(), r.of("CYLINDRICAL_SURFACE").len(), r.of("ADVANCED_FACE").len()), (6, 4, 10));
     assert_eq!(r.of("FACE_BOUND").len(), 4);
-    assert!((r.check() - mesh.report().volume).abs() < 0.05, "{} {}", r.check(), mesh.report().volume);
+    let want = 12000.0 - PI * (16.0 + 36.0) * 10.0;
+    assert!((r.check() - want).abs() < 0.05, "{} {want}", r.check());
 }
 
 #[test]
@@ -243,7 +366,9 @@ fn plain_round_parts_are_truly_round() {
     let exacts: Vec<_> = doc.parts.iter().map(|p| step::exact(p, doc.pose(p))).collect();
     assert_eq!(exacts.iter().filter(|e| e.is_some()).count(), 5);
     let r = Reader::new(&step::bytes(&refs, &[], &exacts).unwrap());
-    r.check();
+    let cone = |a: f64, b: f64| PI * 12.0 * (a * a + a * b + b * b) / 3.0;
+    let want = cone(5.0, 5.0) + 2.0 * cone(5.0, 2.0) + cone(5.0, 0.0) + 4.0 * PI * 343.0 / 3.0 + 12.0 * 25.0 * 1.5 * 3_f64.sqrt();
+    assert!((r.check() - want).abs() < 0.2, "{} {want}", r.check());
     assert_eq!((r.of("CYLINDRICAL_SURFACE").len(), r.of("CONICAL_SURFACE").len(), r.of("SPHERICAL_SURFACE").len()), (1, 3, 2));
     assert_eq!(r.of("PLANE").len(), 2 + 2 + 2 + 1 + 8);
     // A cone's surface runs through both of its circles.
@@ -288,7 +413,7 @@ fn intricate_parts_stay_closed() {
         let r = Reader::new(&bytes);
         let (volume, want) = (r.check(), mesh.report().volume);
         println!("{name}: {} triangles, {} faces, {} kB", mesh.tris.len(), r.of("ADVANCED_FACE").len(), bytes.len() / 1024);
-        assert!((volume - want).abs() < want * 1e-3, "{name}: {volume} {want}");
+        assert!(close(volume, want), "{name}: {volume} {want}");
         assert!(r.of("ADVANCED_FACE").len() <= mesh.tris.len());
     }
 }
@@ -316,6 +441,79 @@ fn springs_cups_and_belts_are_closed_solids_too() {
         let mesh = build(&part.shape, &part.fill, &NoFonts).unwrap().transformed(&s.doc.pose(part)).print_mesh();
         let r = one(&mesh);
         let want = mesh.report().volume;
-        assert!((r.check() - want).abs() < want * 2e-3, "{}", part.name);
+        assert!(close(r.check(), want), "{}", part.name);
     }
+}
+
+/// Round surfaces are found again among the facets of a cut part, and what
+/// is written is the shape that the facets stand for: its volume is that of
+/// the same part made very finely.
+#[test]
+fn round_surfaces_are_found_again_in_cut_parts() {
+    let made = |s: Shape| build(&s, &Fill::Solid, &NoFonts).unwrap();
+    let block = || made(Shape::Box { size: [40.0, 30.0, 20.0] });
+    let rod = |r: f64, top: f64, h: f64, n: u32| made(Shape::Cylinder { radius: r, top_radius: top, height: h, segments: n });
+    let ball = |r: f64, n: u32| made(Shape::Sphere { radius: r, segments: n });
+    let moved = |s: &Solid, x: f64, y: f64, z: f64| s.translated(DVec3::new(x, y, z));
+    let lying = |s: &Solid, z: f64| s.transformed(&(DMat4::from_translation(DVec3::Z * z) * DMat4::from_rotation_x(PI / 2.0)));
+    let cut = |a: &Solid, b: &Solid| a.boolean(b, BoolOp::Subtract).unwrap();
+    let with = |a: &Solid, b: &Solid| a.boolean(b, BoolOp::Add).unwrap();
+    let rounded = |s: &Solid, r: f64, n: u32| {
+        let m = EditMesh::from_solid(s).unwrap();
+        let level = |e: u32| {
+            let [a, b] = m.edges()[e as usize].verts.map(|v| m.vertices()[v as usize]);
+            m.edges().len() < 20 || (a.z - b.z).abs() < 1e-6
+        };
+        let all: Vec<u32> = (0..m.edges().len() as u32).filter(|e| level(*e)).collect();
+        m.fillet(&all, r, n).unwrap()
+    };
+    type Made<'a> = Box<dyn Fn(u32) -> Solid + 'a>;
+    // Flat, cylinder, cone, ball and ring faces of each. Surfaces that go
+    // all the way round come in halves.
+    let cases: Vec<(&str, [usize; 5], Made)> = vec![
+        ("a hole across a shaft", [2, 4, 0, 0, 0], Box::new(|n| cut(&rod(8.0, 8.0, 40.0, n), &lying(&moved(&rod(3.0, 3.0, 60.0, n), 0.0, 0.0, -30.0), 20.0)))),
+        ("a tee of two equal shafts", [3, 4, 0, 0, 0], Box::new(|n| with(&rod(8.0, 8.0, 40.0, n), &lying(&rod(8.0, 8.0, 30.0, n), 20.0)))),
+        ("a shaft with a flat side", [4, 2, 0, 0, 0], Box::new(|n| cut(&rod(8.0, 8.0, 40.0, n), &moved(&block(), 26.1, 0.0, 20.0)))),
+        ("a shaft cut at an angle", [2, 2, 0, 0, 0], Box::new(|n| cut(&rod(8.0, 8.0, 40.0, n), &block().transformed(&(DMat4::from_translation(DVec3::Z * 32.0) * DMat4::from_rotation_y(0.5)))))),
+        ("a bored ball", [0, 2, 0, 1, 0], Box::new(|n| cut(&ball(12.0, n), &moved(&rod(3.0, 3.0, 60.0, n), 2.0, 0.0, -25.0)))),
+        ("a ball on a rod", [1, 2, 0, 1, 0], Box::new(|n| with(&ball(12.0, n), &moved(&rod(5.0, 5.0, 30.0, n), 0.0, 0.0, 12.0)))),
+        ("half a ball", [1, 0, 0, 1, 0], Box::new(|n| cut(&ball(12.0, n), &moved(&block(), 0.0, 0.0, -8.0)))),
+        ("a hole across a cone", [2, 2, 2, 0, 0], Box::new(|n| cut(&rod(10.0, 4.0, 20.0, n), &lying(&moved(&rod(2.0, 2.0, 60.0, n), 0.0, 0.0, -30.0), 8.0)))),
+        ("a block with round edges", [6, 12, 0, 0, 0], Box::new(|n| rounded(&block(), 3.0, n / 8))),
+        ("a rounded knob", [2, 2, 0, 0, 4], Box::new(|n| rounded(&rod(8.0, 8.0, 20.0, n), 2.0, n / 8))),
+    ];
+    for (name, faces, make) in &cases {
+        let mesh = make(64).print_mesh();
+        let r = one(&mesh);
+        let found = ["PLANE", "CYLINDRICAL_SURFACE", "CONICAL_SURFACE", "SPHERICAL_SURFACE", "TOROIDAL_SURFACE"].map(|k| r.of(k).len());
+        assert_eq!(found, *faces, "{name}");
+        let (volume, fine) = (r.check(), make(512).volume());
+        assert!((volume - fine).abs() < fine * 3e-4, "{name}: {volume}, very fine {fine}, facets {}", mesh.report().volume);
+    }
+}
+
+/// Where the facets do not say clearly what is meant they stay, and the
+/// solid is closed all the same.
+#[test]
+fn doubtful_facets_stay_flat() {
+    let made = |s: Shape| build(&s, &Fill::Solid, &NoFonts).unwrap();
+    let hole = |n: u32, turn: f64| made(Shape::Cylinder { radius: 5.0, top_radius: 5.0, height: 30.0, segments: n }).transformed(&(DMat4::from_translation(DVec3::Z * -5.0) * DMat4::from_rotation_z(turn)));
+    let block = |wide: f64| made(Shape::Box { size: [wide, 30.0, 10.0] });
+    let drilled = |wide: f64, hole: &Solid| {
+        let r = one(&block(wide).boolean(hole, BoolOp::Subtract).unwrap().print_mesh());
+        r.check();
+        (r.of("PLANE").len(), r.of("CYLINDRICAL_SURFACE").len())
+    };
+    assert_eq!(drilled(40.0, &hole(16, 0.0)), (6, 2));
+    // Twelve sides are meant to be twelve sides.
+    assert_eq!(drilled(40.0, &hole(12, 0.0)), (6 + 12, 0));
+    // The flat facets pass the side of the block by 0.04 mm; a true circle
+    // would break through it.
+    assert_eq!(drilled(9.9, &hole(16, PI / 16.0)), (6 + 16, 0));
+    // Two rings of facets that do not stand on each other.
+    let two = made(Shape::Cylinder { radius: 5.0, top_radius: 5.0, height: 8.0, segments: 48 });
+    let two = two.boolean(&two.transformed(&(DMat4::from_translation(DVec3::Z * 8.0) * DMat4::from_rotation_z(PI / 48.0))), BoolOp::Add).unwrap();
+    let r = one(&two.print_mesh());
+    assert!((r.check() - PI * 25.0 * 16.0).abs() < 0.5, "{}", r.check());
+    assert_eq!(r.of("PLANE").len(), 2);
 }

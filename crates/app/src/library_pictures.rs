@@ -76,8 +76,8 @@ mod tests {
         }
     }
 
-    /// What the thing makes, each part where it stands.
-    fn made(app: &mut App, key: &'static str) -> Vec<(TriMesh, [u8; 3])> {
+    /// What the thing makes with the values its form opens with.
+    fn parts(app: &mut App, key: &'static str) -> Vec<Part> {
         let before = app.doc.clone();
         // A follower says nothing without the cam it rides on.
         if key == "add-cam-follower" {
@@ -107,8 +107,12 @@ mod tests {
             }
         }
         let same = |p: &Part| before.part(p.id).is_some_and(|o| o.shape == p.shape && o.form == p.form);
-        let parts: Vec<&Part> = app.doc.parts.iter().filter(|p| !same(p)).collect();
-        let mut meshes: Vec<(TriMesh, [u8; 3])> = parts.iter().filter_map(|p| Some((p.solid(&app.fonts).ok()?.transformed(&app.doc.pose(p)).mesh(), p.color))).collect();
+        app.doc.parts.iter().filter(|p| !same(p)).cloned().collect()
+    }
+
+    /// The same as meshes, each part where it stands.
+    fn made(app: &mut App, key: &'static str) -> Vec<(TriMesh, [u8; 3])> {
+        let mut meshes: Vec<(TriMesh, [u8; 3])> = parts(app, key).iter().filter_map(|p| Some((p.solid(&app.fonts).ok()?.transformed(&app.doc.pose(p)).mesh(), p.color))).collect();
         // A closed gearbox looks like a tin: show what is inside.
         if ["add-planetary-gearbox", "add-gearbox"].contains(&key) {
             let boxes: Vec<Piece> = meshes.iter().map(|(m, _)| {
@@ -167,5 +171,41 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/library");
         std::fs::write(dir.join("pictures.png"), png_with_alpha(&all, w as u32, h as u32)).unwrap();
         std::fs::write(dir.join("pictures.txt"), keys.join("\n") + "\n").unwrap();
+    }
+
+    /// One STEP file for every part of every thing, with the volume of its
+    /// mesh, to ask another program what it thinks of them:
+    /// `MECHWRIGHT_STEP=folder cargo test -p mechwright write_the_library -- --ignored`.
+    #[test]
+    #[ignore = "writes files to look at with another program"]
+    fn write_the_library_as_step() {
+        use std::fmt::Write;
+        let folder = std::path::PathBuf::from(std::env::var("MECHWRIGHT_STEP").expect("MECHWRIGHT_STEP"));
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let list = std::sync::Mutex::new(String::new());
+        std::thread::scope(|s| {
+            for worker in 0..8 {
+                let (next, list, folder) = (&next, &list, &folder);
+                s.spawn(move || {
+                    while let Some(thing) = THINGS.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        let (mut app, _) = forms::tests::app(&format!("step-{worker}-{}", thing.key));
+                        for (i, part) in parts(&mut app, thing.key).iter().enumerate() {
+                            let Ok(solid) = part.solid(&app.fonts) else { continue };
+                            let mesh = solid.transformed(&app.doc.pose(part)).print_mesh();
+                            let start = std::time::Instant::now();
+                            let parts = [(part.name.clone(), &mesh)];
+                            let Ok(bytes) = gp_kernel::export::bytes(gp_kernel::export::Format::Step, &parts, &[]) else {
+                                println!("{} {i} is not written", thing.key);
+                                continue;
+                            };
+                            let name = format!("{}_{i}.step", thing.key);
+                            writeln!(list.lock().unwrap(), "{name}\t{}\t{}\t{}", mesh.report().volume, mesh.tris.len(), start.elapsed().as_millis()).unwrap();
+                            std::fs::write(folder.join(name), bytes).unwrap();
+                        }
+                    }
+                });
+            }
+        });
+        std::fs::write(folder.join("list.txt"), list.into_inner().unwrap()).unwrap();
     }
 }

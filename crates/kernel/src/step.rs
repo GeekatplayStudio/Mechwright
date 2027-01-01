@@ -1,9 +1,11 @@
 //! Writing STEP (ISO 10303-21, schema AP214) for other CAD programs.
 //!
-//! Solids here are triangles, so what is written is what there is: flat
-//! neighbours are joined into one plane face with its holes, and a rounded
-//! surface stays the narrow flat faces it is made of. A part that is still a
-//! plain cylinder, cone or ball is written as that, with true round faces.
+//! Solids here are triangles. Flat neighbours are joined into one plane face
+//! with its holes; holes, shafts, countersinks, balls and rounded edges are
+//! found again as the cylinders, cones, balls and rings they stand for
+//! (`step_round`), and what curves otherwise stays the narrow flat faces it is
+//! made of. A part that is
+//! still a plain cylinder, cone or ball is written from its own sizes.
 //! Each part is a product of its own in one assembly, with its name, colour
 //! and material, in millimetres.
 
@@ -16,6 +18,7 @@ use crate::export::Finish;
 use crate::mesh::TriMesh;
 use crate::scene::Part;
 use crate::shape::{Fill, Shape};
+use crate::step_round::{Curve, Edge, Surface, patches};
 use crate::{KernelError, Result};
 
 /// Points this close to a plane lie in it, mm. Export meshes are rounded.
@@ -23,7 +26,7 @@ const FLAT: f64 = 2e-4;
 /// A corner this close to the line between its neighbours is no corner.
 const STRAIGHT: f64 = 2e-5;
 /// With fewer sides the corners are meant: a hexagon is not a cylinder.
-pub const ROUND_FROM: u32 = 32;
+pub const ROUND_FROM: u32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Round {
@@ -109,7 +112,7 @@ impl Lines {
     }
 
     fn point(&mut self, p: DVec3) -> usize {
-        self.put(format_args!("CARTESIAN_POINT('',({},{},{}))", real(p.x, 7), real(p.y, 7), real(p.z, 7)))
+        self.put(format_args!("CARTESIAN_POINT('',({},{},{}))", real(p.x, 9), real(p.y, 9), real(p.z, 9)))
     }
 
     fn way(&mut self, d: DVec3) -> usize {
@@ -147,21 +150,75 @@ impl Lines {
         (self.put(format_args!("EDGE_CURVE('',#{v},#{v},#{c},.T.)")), v)
     }
 
+    fn edge(&mut self, a: (DVec3, usize), b: (DVec3, usize), curve: &Curve) -> usize {
+        let c = match curve {
+            Curve::Line => return self.line(a, b),
+            Curve::Arc { middle, up, side, long, short } => {
+                let frame = self.frame(*middle, *up, *side);
+                if long == short {
+                    self.put(format_args!("CIRCLE('',#{frame},{})", real(*long, 9)))
+                } else {
+                    self.put(format_args!("ELLIPSE('',#{frame},{},{})", real(*long, 9), real(*short, 9)))
+                }
+            }
+            Curve::Free(points) => self.spline(points),
+        };
+        self.put(format_args!("EDGE_CURVE('',#{},#{},#{c},.T.)", a.1, b.1))
+    }
+
+    /// A smooth curve of third degree through points, with its direction
+    /// given at each of them.
+    fn spline(&mut self, points: &[(DVec3, DVec3)]) -> usize {
+        let mut poles = vec![points[0].0];
+        let mut knots = vec![0.0];
+        for w in points.windows(2) {
+            let length = w[0].0.distance(w[1].0);
+            poles.extend([w[0].0 + w[0].1 * length / 3.0, w[1].0 - w[1].1 * length / 3.0]);
+            knots.push(knots[knots.len() - 1] + length);
+        }
+        poles.push(points[points.len() - 1].0);
+        let poles: Vec<usize> = poles.into_iter().map(|p| self.point(p)).collect();
+        let times: Vec<&str> = (0..knots.len()).map(|i| if i == 0 || i + 1 == knots.len() { "4" } else { "2" }).collect();
+        let knots: Vec<String> = knots.into_iter().map(|k| real(k, 9)).collect();
+        self.put(format_args!("B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({}),({}),.UNSPECIFIED.)", list(&poles), times.join(","), knots.join(",")))
+    }
+
     /// A face inside loops of edges; the first loop is the outer one. An
-    /// edge is true when it is followed the way it was made.
-    fn face(&mut self, loops: &[Vec<(usize, bool)>], surface: usize) -> usize {
+    /// edge is true when it is followed the way it was made. `out` is false
+    /// when the solid lies on the side the surface itself faces.
+    fn face(&mut self, loops: &[Vec<(usize, bool)>], surface: usize, out: bool) -> usize {
         let mut bounds = Vec::new();
         for (i, own) in loops.iter().enumerate() {
             let edges: Vec<usize> = own.iter().map(|(e, with)| self.put(format_args!("ORIENTED_EDGE('',*,*,#{e},{})", if *with { ".T." } else { ".F." }))).collect();
             let ring = self.put(format_args!("EDGE_LOOP('',({}))", list(&edges)));
             bounds.push(self.put(format_args!("{}('',#{ring},.T.)", if i == 0 { "FACE_OUTER_BOUND" } else { "FACE_BOUND" })));
         }
-        self.put(format_args!("ADVANCED_FACE('',({}),#{surface},.T.)", list(&bounds)))
+        self.put(format_args!("ADVANCED_FACE('',({}),#{surface},{})", list(&bounds), if out { ".T." } else { ".F." }))
     }
 
     fn plane(&mut self, at: DVec3, normal: DVec3) -> usize {
         let frame = self.frame(at, normal, normal.any_orthonormal_vector());
         self.put(format_args!("PLANE('',#{frame})"))
+    }
+
+    fn surface(&mut self, surface: &Surface) -> (usize, bool) {
+        match surface {
+            Surface::Plane { at, normal } => (self.plane(*at, *normal), true),
+            Surface::Round { round, out } => {
+                let frame = self.frame(round.at, round.up, round.up.any_orthonormal_vector());
+                let radius = real(round.radius, 9);
+                let s = if round.is_ball() {
+                    self.put(format_args!("SPHERICAL_SURFACE('',#{frame},{})", real(round.tube, 9)))
+                } else if round.tube > 0.0 {
+                    self.put(format_args!("TOROIDAL_SURFACE('',#{frame},{radius},{})", real(round.tube, 9)))
+                } else if round.slope == 0.0 {
+                    self.put(format_args!("CYLINDRICAL_SURFACE('',#{frame},{radius})"))
+                } else {
+                    self.put(format_args!("CONICAL_SURFACE('',#{frame},{radius},{})", real(round.slope.atan(), 12)))
+                };
+                (s, *out)
+            }
+        }
     }
 
     fn shell(&mut self, faces: &[usize]) -> usize {
@@ -178,7 +235,7 @@ fn round_solid(l: &mut Lines, e: &Exact) -> Vec<usize> {
             let mut half = |upper: bool| {
                 let frame = l.frame(at(radius), up, side);
                 let s = l.put(format_args!("SPHERICAL_SURFACE('',#{frame},{})", real(radius, 9)));
-                l.face(&[vec![(ring, upper)]], s)
+                l.face(&[vec![(ring, upper)]], s, true)
             };
             vec![half(true), half(false)]
         }
@@ -199,12 +256,12 @@ fn round_solid(l: &mut Lines, e: &Exact) -> Vec<usize> {
             let mut ring = vec![(base, true), (seam, true)];
             ring.extend(end.map(|e| (e.0, false)));
             ring.push((seam, false));
-            let mut faces = vec![l.face(&[ring], surface)];
+            let mut faces = vec![l.face(&[ring], surface, true)];
             let floor = l.plane(at(0.0), -up);
-            faces.push(l.face(&[vec![(base, false)]], floor));
+            faces.push(l.face(&[vec![(base, false)]], floor, true));
             if let Some((edge, _)) = end {
                 let lid = l.plane(at(height), up);
-                faces.push(l.face(&[vec![(edge, true)]], lid));
+                faces.push(l.face(&[vec![(edge, true)]], lid, true));
             }
             faces
         }
@@ -215,9 +272,10 @@ fn round_solid(l: &mut Lines, e: &Exact) -> Vec<usize> {
 
 /// Flat faces of a mesh: for each triangle its face, and the loops of each
 /// face as points, the outer one first.
-struct Flats {
-    face_of: Vec<usize>,
-    faces: Vec<(DVec3, DVec3, Vec<Vec<u32>>)>,
+#[derive(Clone)]
+pub(crate) struct Flats {
+    pub face_of: Vec<usize>,
+    pub faces: Vec<(DVec3, DVec3, Vec<Vec<u32>>)>,
 }
 
 fn flats(m: &TriMesh) -> Option<Flats> {
@@ -354,6 +412,7 @@ fn inside(m: &TriMesh, tris: &[usize], p: DVec3) -> bool {
 fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
     let mut flat = flats(m)?;
     straighten(m, &mut flat);
+    let solid = patches(m, &flat, true).or_else(|| patches(m, &flat, false))?;
     // Which faces hang together: a part can be several pieces, or have a
     // closed hollow inside.
     let mut root: Vec<usize> = (0..flat.faces.len()).collect();
@@ -382,29 +441,27 @@ fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
             None => pieces.push((r, vec![i])),
         }
     }
+    let now = |v: u32| solid.moved.get(&v).copied().unwrap_or_else(|| m.p(v));
     let mut corners: HashMap<u32, usize> = HashMap::new();
-    let mut edges: HashMap<(u32, u32), usize> = HashMap::new();
+    let mut edges: HashMap<usize, usize> = HashMap::new();
     let (mut solids, mut hollows) = (Vec::new(), Vec::new());
     for (r, tris) in pieces {
         let volume: f64 = tris.iter().map(|i| { let [a, b, c] = m.tris[*i].map(|v| m.p(v)); a.dot(b.cross(c)) / 6.0 }).sum();
         let mut faces = Vec::new();
-        for f in 0..flat.faces.len() {
-            if find(&mut root, f) != r {
+        for patch in &solid.patches {
+            if find(&mut root, patch.face) != r {
                 continue;
             }
-            let (at, normal, loops) = &flat.faces[f];
-            let loops: Vec<Vec<(usize, bool)>> = loops.iter().map(|ring| (0..ring.len()).map(|i| {
-                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
-                if let Some(e) = edges.get(&(b, a)) {
-                    return (*e, false);
-                }
-                let [va, vb] = [a, b].map(|v| *corners.entry(v).or_insert_with(|| l.vertex(m.p(v))));
-                let e = l.line((m.p(a), va), (m.p(b), vb));
-                edges.insert((a, b), e);
-                (e, true)
+            let loops: Vec<Vec<(usize, bool)>> = patch.loops.iter().map(|ring| ring.iter().map(|(e, with)| {
+                let id = *edges.entry(*e).or_insert_with(|| {
+                    let Edge { ends, curve } = &solid.edges[*e];
+                    let [a, b] = ends.map(|v| (now(v), *corners.entry(v).or_insert_with(|| l.vertex(now(v)))));
+                    l.edge(a, b, curve)
+                });
+                (id, *with)
             }).collect()).collect();
-            let plane = l.plane(*at, *normal);
-            faces.push(l.face(&loops, plane));
+            let (surface, out) = l.surface(&patch.surface);
+            faces.push(l.face(&loops, surface, out));
         }
         let shell = l.shell(&faces);
         if volume > 0.0 { solids.push((shell, volume, tris, Vec::new())) } else { hollows.push((shell, m.p(m.tris[tris[0]][0]))) }
@@ -508,7 +565,7 @@ pub fn bytes(parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option
         }
     }
     let title = quoted(if made.len() == 1 { made[0].0 } else { "Assembly" });
-    let mut out = format!("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Solids with flat faces; plain cylinders, cones and balls are round','{}'),'2;1');\nFILE_NAME({title},'{}',(''),(''),'Mechwright Studio','Mechwright Studio','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n", crate::licence::line(), time());
+    let mut out = format!("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Solids with flat, cylindrical, conical, spherical and toroidal faces; other curved surfaces are many small flat ones','{}'),'2;1');\nFILE_NAME({title},'{}',(''),(''),'Mechwright Studio','Mechwright Studio','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n", crate::licence::line(), time());
     out.push_str(&l.text);
     out.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
     Ok(out.into_bytes())

@@ -1972,8 +1972,26 @@ One file for each colour is for printers with one nozzle. The files are all in t
 | OBJ | Modelling programs | Keeps part names. Millimetres, Z up. |
 | GLB | Viewers, the web, game engines | Keeps colours. Metres and Y up, as the format requires. |
 | PLY | Scanning and mesh tools | One merged mesh. |
-| STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Curved surfaces become the narrow flat faces they are made of; only parts that are still a plain cylinder, cone or sphere, with nothing cut or joined, stay truly round. A gear or a thread makes a large file. |
+| STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Holes, shafts, cones, balls and rounded edges are truly round, also in cut and joined parts. See [below](#round-surfaces-in-step-files). A gear or a thread makes a large file. |
 | Python script for Blender | Blender, to keep working on the design there | Builds the same parts again. See [below](#a-script-for-blender). |
+
+### Round surfaces in STEP files
+
+Another CAD program can only measure a hole, put a screw in it or round its edge when it knows that it is a hole. So a STEP file says what is round:
+
+- holes, shafts, pins and countersinks are cylinders and cones, also where they cross each other or are cut at an angle;
+- balls and hollows made with a sphere are spheres;
+- rounded edges are parts of cylinders and rings.
+
+A round surface that goes all the way round is written in two halves, as most CAD programs do it.
+
+These stay the narrow flat faces you see in the view:
+
+- threads, the sides of gear teeth, springs, and shapes that change from one outline into another;
+- cylinders with fewer than 16 sides, because a hexagon is meant to be a hexagon;
+- a round surface that only just touches another face, where it is not clear what was meant.
+
+A round hole is drawn here with its corners on the circle, so its flat sides stand a little inside of it. The STEP file has the full circle, in the diameter you gave.
 
 ### A project for your slicer
 

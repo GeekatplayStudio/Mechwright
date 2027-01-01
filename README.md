@@ -123,8 +123,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 ## Good to know
 
 - Gaps, spring forces and strengths are calculated estimates that have not yet been compared with printed parts. Print the fit test plate first, and do not rely on the strength check where a failure could hurt someone.
-- STEP files describe curved surfaces as many small flat faces.
-- A belt does not follow its wheels when they are moved, and a seat does not follow its component.
+- STEP files have true cylinders, cones, balls and rounded edges; threads, the sides of gear teeth and free shapes are many small flat faces there.
 
 ## Develop
 
