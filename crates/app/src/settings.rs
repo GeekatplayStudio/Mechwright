@@ -437,6 +437,10 @@ fn folder(ui: &mut Ui, name: &str, hint: Option<&str>, path: &std::path::Path) {
 fn apps(app: &mut App, ui: &mut Ui) {
     tick(app, ui, "window-accept-files");
     ui.label(RichText::new(tr("window-accept-files-hint")).small().color(app.skin.muted));
+    ui.add_space(6.0);
+    let listens = app.settings.accept_files;
+    ui.add_enabled_ui(listens, |ui| tick(app, ui, "window-guests")).response.on_disabled_hover_text(tr("why-guests"));
+    ui.label(RichText::new(tr("window-guests-hint")).small().color(app.skin.muted));
     ui.add_space(10.0);
     grid(ui, "settings-apps", |ui| {
         program(ui, "Blender", &mut app.settings.blender_exe);

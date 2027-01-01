@@ -1159,6 +1159,21 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 crate::terminal::toggle(app);
             }
             ui.separator();
+            // Somebody else works here too: that is never out of sight.
+            if let Some(changes) = app.guest.as_ref().map(|g| g.changes) {
+                let who = crate::together::who(app);
+                let button = egui::Button::new(RichText::new(format!("{}  {}", icon::USERS, tr("guest"))).color(skin.accent_2)).frame(false);
+                let shown = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+                    ui.label(trf("guest-about", &[&who, &changes]));
+                    ui.separator();
+                    if ui.button(tr("guest-stop")).clicked() {
+                        crate::together::leave(app);
+                        ui.close();
+                    }
+                });
+                shown.0.on_hover_text(trf("guest-about", &[&who, &changes]));
+                ui.separator();
+            }
             let tris = app.scene.triangle_count();
             ui.label(RichText::new(counts.as_str()).color(skin.muted)).on_hover_text(trf("status-triangles", &[&tris]));
             ui.separator();

@@ -122,6 +122,8 @@ When the window is too narrow for everything, the place of the pointer is left o
 
 "All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
 
+**Assistant** is there only while [an assistant works in your project](#working-together-with-an-assistant).
+
 The last mark at the right shows or hides [the terminal](#the-terminal). It turns red when problems have come while the terminal was hidden.
 
 ### The terminal
@@ -475,7 +477,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 | Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, [your own correction of the fits](#the-fit-test-piece), and [what you measured on test prints](#test-prints) |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
 | Files | Saving automatically, and where settings and plugins are kept |
-| Other apps | Whether other programs may send files here, and where Blender and Meshwright are |
+| Other apps | Whether other programs may send files here, whether [assistants may work in the open project](#working-together-with-an-assistant), and where Blender and Meshwright are |
 
 ### Changing a key
 
@@ -2117,6 +2119,20 @@ Modify → Joint → Ball joint adds a ball on a stem to the first selected part
 **Check in Meshwright** (File → Send to, Ctrl+Shift+E) writes the design as 3MF and opens it in Meshwright Studio, where it can be checked against your printer, repaired and sent to a slicer. If Meshwright is already open, the model appears in that window. If Mechwright cannot find Meshwright, it asks once where the program is and remembers the answer. The 3MF copy is kept in the `handoff` folder next to the settings.
 
 **Accept files from other apps** (Settings → Other apps, on by default) lets other Geekatplay apps, the Blender add-on, the ComfyUI nodes and AI assistants on this computer ask the Mechwright window to open a project, take in a mesh or a build script, or write out its model. If you have unsaved changes you are asked before a project is opened. Web pages and other computers cannot reach it. Turn it off and Mechwright stops listening.
+
+### Working together with an assistant
+
+An AI assistant that is connected to Mechwright can work in the project you have open, while you go on working in it yourself. Ask it to, for example: "Work in my Mechwright window and make the selected part 5 mm taller." How to connect one is described in [MCP.md](MCP.md).
+
+![The status bar while an assistant works in the project, with the menu that ends it](images/manual/assistant.png)
+
+- You see each change as it is made. Each is one step of Undo, and [the terminal](#the-terminal) lists them.
+- The assistant sees what you do as well, and which parts you have selected.
+- If you change something while it is still calculating, your work stays and it calculates again with what is there now. It never changes anything while you hold the mouse button.
+- It stays in the project it began in. When you go to another project, it has to wait or ask you.
+- **Assistant** in the status bar shows that one is at work, which program it is and how many changes it has made. Click it and choose **End its work here** to stop it. What it has done stays; Undo takes it back.
+
+The assistant cannot open or close your projects. It can save the project when you ask it to. To keep assistants out altogether, switch off **Let assistants work in the open project** in Settings → Other apps.
 
 ## Blender and ComfyUI
 

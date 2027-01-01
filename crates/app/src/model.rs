@@ -188,8 +188,8 @@ impl Scene {
         self.built.get(&id)
     }
 
-    /// Bring the cache and the drawn geometry up to date with the document.
-    pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
+    /// Build every part that is new or has changed, and forget what is gone.
+    pub fn build(&mut self, doc: &Document, fonts: &dyn FontProvider) {
         self.built.retain(|id, _| doc.part(*id).is_some());
         for part in &doc.parts {
             let key = hash_of(&(&part.shape, &part.fill, &part.form));
@@ -206,7 +206,11 @@ impl Scene {
             self.news.push((part.id, began.elapsed().as_secs_f64() * 1000.0));
             self.built.insert(part.id, Built { key, solid, skin: OnceLock::new(), mesh, edges, report, centre });
         }
+    }
 
+    /// Bring the cache and the drawn geometry up to date with the document.
+    pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
+        self.build(doc, fonts);
         let mut h = DefaultHasher::new();
         hash_of(doc).hash(&mut h);
         opts.selection.hash(&mut h);

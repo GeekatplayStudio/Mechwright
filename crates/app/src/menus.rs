@@ -184,7 +184,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
 ];
 
 /// Commands that change how the app behaves: they are in Settings.
-pub const IN_SETTINGS: [&str; 7] = ["file-autosave", "window-accept-files", "window-theme", "window-language", "settings-names", "settings-start", "settings-updates"];
+pub const IN_SETTINGS: [&str; 8] = ["file-autosave", "window-accept-files", "window-guests", "window-theme", "window-language", "settings-names", "settings-start", "settings-updates"];
 
 /// The titles on the way to a command or a submenu, from the menu down.
 fn path(rows: &[Row], key: &str, trail: &mut Vec<&'static str>) -> bool {

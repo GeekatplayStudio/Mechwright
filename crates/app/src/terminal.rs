@@ -627,13 +627,27 @@ pub fn checked(app: &mut App, open: Vec<String>) {
 /// The buttons, beside the name of the panel when there is room.
 pub fn in_heading(app: &mut App, ui: &mut Ui) {
     // With little room only what has a picture goes here.
-    app.terminal.heading = if ui.available_width() > 560.0 { Heading::All } else { Heading::Actions };
+    app.terminal.heading = if ui.available_width() > all_wide(ui) { Heading::All } else { Heading::Actions };
     if app.terminal.heading == Heading::All {
         choices(app, ui);
         ui.separator();
     }
     actions(app, ui);
 }
+
+/// How wide all of it is with its words in this language, and the help mark
+/// and the handle after it.
+fn all_wide(ui: &Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let gap = ui.spacing().item_spacing.x;
+    let wide = |key: &str| ui.painter().layout_no_wrap(tr(key), font.clone(), ui.visuals().text_color()).size().x + 2.0 * ui.spacing().button_padding.x + gap;
+    let words: f32 = Show::ALL.iter().map(|s| s.1).chain(["terminal-copy", "terminal-save", "terminal-clear"]).map(wide).sum();
+    let last = wide("terminal-pause").max(wide("terminal-resume") + 24.0);
+    words + last + FIND + 2.0 * ui.spacing().button_padding.x + 3.0 * (6.0 + gap) + 2.0 * (crate::dock::GRIP + gap) + gap
+}
+
+/// The width of the search field.
+const FIND: f32 = 110.0;
 
 /// What is shown, and the search.
 fn choices(app: &mut App, ui: &mut Ui) {
@@ -644,7 +658,7 @@ fn choices(app: &mut App, ui: &mut Ui) {
     }
     ui.separator();
     let hint = tr("terminal-find");
-    ui.add(egui::TextEdit::singleline(&mut app.terminal.find).id_salt("terminal-find").hint_text(hint.as_str()).desired_width(110.0)).accessible_name(hint);
+    ui.add(egui::TextEdit::singleline(&mut app.terminal.find).id_salt("terminal-find").hint_text(hint.as_str()).desired_width(FIND)).accessible_name(hint);
 }
 
 fn actions(app: &mut App, ui: &mut Ui) {

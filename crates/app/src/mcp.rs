@@ -2,13 +2,16 @@
 //!
 //! Speaks JSON-RPC 2.0 over stdin/stdout, one message per line, as the MCP
 //! stdio transport defines. It runs without a window and holds one project
-//! in memory; every tool is a call into `gp_kernel::api`, the same code the
+//! in memory, or works in the one that is open in the window (`desk.rs`);
+//! every tool is a call into `gp_kernel::api`, the same code the
 //! application uses, so results match what the window would show.
 
 use std::io::{BufRead, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use gp_kernel::api::{Session, ToolSpec, tools};
+
+use crate::desk::Desk;
 use serde_json::{Value, json};
 
 pub const SERVER_NAME: &str = "mechwright";
@@ -24,8 +27,24 @@ const MAX_MESSAGE_BYTES: u64 = 4 * 1024 * 1024;
 pub fn link_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
+            name: "work_in_window",
+            description: "Work in the project the user has open in the Mechwright Studio window, together with the user. From then on every tool reads and changes that project: the user sees each change as it is made and can take it back as one step of Undo, and what the user does in between is there at your next call. Use it when the user speaks of what is open or selected, or wants to watch. Starts the application if no window is open. Your own project is put aside and is back after `on`: false. open_project, new_project and save_script are not for the window. Returns the open project's name, its number of parts and what is selected.",
+            input_schema: json!({"type": "object", "properties": {
+                "on": {"type": "boolean", "description": "false: stop, and go back to your own project. Default true."},
+            }, "required": [], "additionalProperties": false}),
+            read_only: false,
+        },
+        ToolSpec {
+            name: "selection_in_window",
+            description: "The parts the user has selected in the window, or, with `ids`, select these parts to point them out to the user. Needs work_in_window.",
+            input_schema: json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "integer"}, "description": "Parts to select. Default: leave the selection as it is."},
+            }, "required": [], "additionalProperties": false}),
+            read_only: false,
+        },
+        ToolSpec {
             name: "show_in_window",
-            description: "Show the project to the user in the Mechwright Studio window. Saves the project first, then asks the open window to load it, or starts the application if none is open. The project must have been saved or opened once (see save_project). The window asks the user before replacing unsaved work of its own.",
+            description: "Show the project to the user in the Mechwright Studio window. Saves the project first, then asks the open window to load it, or starts the application if none is open. The project must have been saved or opened once (see save_project). The window asks the user before replacing unsaved work of its own. To go on working in front of the user, call work_in_window.",
             input_schema: json!({"type": "object", "properties": {}, "required": [], "additionalProperties": false}),
             read_only: false,
         },
@@ -48,7 +67,7 @@ pub fn all_tools() -> Vec<ToolSpec> {
     all
 }
 
-/// Run any tool. Errors are sentences for whoever called.
+/// Run a tool on a project of this program's own. Errors are sentences for whoever called.
 pub fn call(session: &mut Session, name: &str, args: &Value) -> Result<Value, String> {
     use crate::link::{self, MeshwrightError, Sent};
     let how = |sent: Sent| if sent == Sent::ToWindow { "open_window" } else { "started" };
@@ -84,6 +103,7 @@ pub fn call(session: &mut Session, name: &str, args: &Value) -> Result<Value, St
                 Err(MeshwrightError::Other(e)) => Err(format!("Meshwright did not take the file: {e}")),
             }
         }
+        "work_in_window" | "selection_in_window" => Err(format!("{name} needs a connection that lasts: `mechwright --mcp`, or `--window` with `--call`.")),
         _ => session.call(name, args).map_err(|e| e.to_string()),
     }
 }
@@ -92,7 +112,8 @@ const INSTRUCTIONS: &str = "Mechwright Studio designs mechanical parts for 3D pr
 Units are millimetres, angles are degrees, Z is up, and parts rest on Z = 0. \
 Every part is a closed solid. Add parts with the add_* tools, refine them with update_part, \
 combine them with combine (join, cut, intersect), and test moving assemblies with add_joint, \
-set_joint and check_fit. Call check_fit before export. Export 3MF unless STL is asked for. \
+set_joint and check_fit. When the user speaks of the project they have open, or of what is selected, \
+call work_in_window first: the tools then work in the user's window. Call check_fit before export. Export 3MF unless STL is asked for. \
 Tools return the measured size and volume of what they built, so verify dimensions from the result.";
 
 fn error(id: Value, code: i64, message: impl Into<String>) -> Value {
@@ -104,7 +125,7 @@ fn result(id: Value, result: Value) -> Value {
 }
 
 /// Answer one message. Notifications (no `id`) get no answer.
-pub fn handle(session: &mut Session, message: &Value) -> Option<Value> {
+pub fn handle(desk: &mut Desk, message: &Value) -> Option<Value> {
     let id = message.get("id").cloned();
     let method = message.get("method").and_then(Value::as_str);
     let Some(method) = method else {
@@ -117,6 +138,7 @@ pub fn handle(session: &mut Session, message: &Value) -> Option<Value> {
         "initialize" => {
             let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
             let version = PROTOCOLS.iter().find(|p| **p == asked).unwrap_or(&PROTOCOLS[0]);
+            desk.name = params["clientInfo"]["title"].as_str().or_else(|| params["clientInfo"]["name"].as_str()).unwrap_or_default().to_owned();
             result(
                 id,
                 json!({
@@ -158,7 +180,7 @@ pub fn handle(session: &mut Session, message: &Value) -> Option<Value> {
             // A tool that fails is a normal result marked as an error, so the
             // model reads the reason and can correct itself.
             // A panic must not take the server down with the client's work in it.
-            let outcome = catch_unwind(AssertUnwindSafe(|| call(session, name, &args)))
+            let outcome = catch_unwind(AssertUnwindSafe(|| desk.call(name, &args)))
                 .unwrap_or_else(|_| Err("Mechwright Studio hit an internal error running this tool. Nothing else was changed.".to_owned()));
             match outcome {
                 Ok(mut value) => {
@@ -182,10 +204,10 @@ pub fn handle(session: &mut Session, message: &Value) -> Option<Value> {
 
 /// Serve until stdin closes. Nothing but protocol messages goes to stdout.
 pub fn serve(session: Session) -> std::io::Result<()> {
-    serve_on(session, std::io::stdin().lock(), std::io::stdout().lock())
+    serve_on(Desk::new(session), std::io::stdin().lock(), std::io::stdout().lock())
 }
 
-pub fn serve_on(mut session: Session, mut input: impl BufRead, mut out: impl Write) -> std::io::Result<()> {
+pub fn serve_on(mut desk: Desk, mut input: impl BufRead, mut out: impl Write) -> std::io::Result<()> {
     loop {
         let mut line = Vec::new();
         if (&mut input).take(MAX_MESSAGE_BYTES + 1).read_until(b'\n', &mut line)? == 0 {
@@ -210,10 +232,10 @@ pub fn serve_on(mut session: Session, mut input: impl BufRead, mut out: impl Wri
         }
         let reply = match serde_json::from_str::<Value>(&line) {
             Ok(Value::Array(batch)) => {
-                let replies: Vec<Value> = batch.iter().filter_map(|m| handle(&mut session, m)).collect();
+                let replies: Vec<Value> = batch.iter().filter_map(|m| handle(&mut desk, m)).collect();
                 (!replies.is_empty()).then_some(Value::Array(replies))
             }
-            Ok(message) => handle(&mut session, &message),
+            Ok(message) => handle(&mut desk, &message),
             Err(e) => Some(error(Value::Null, -32700, format!("parse error: {e}"))),
         };
         if let Some(reply) = reply {
@@ -271,8 +293,8 @@ mod tests {
     use super::*;
     use gp_kernel::text::NoFonts;
 
-    fn session() -> Session {
-        Session::new(Box::new(NoFonts), Vec::new())
+    fn session() -> Desk {
+        Desk::new(Session::new(Box::new(NoFonts), Vec::new()))
     }
 
     #[test]

@@ -23,8 +23,8 @@ use crate::i18n::{LANGUAGES, tr, tr_in, trf};
 
 /// Commands of the API that only make sense for a program driving the app.
 #[cfg(test)]
-pub const HIDDEN: [&str; 14] = [
-    "new_project", "open_project", "save_project", "undo", "redo", "checkpoint", "restore_checkpoint", "batch", "run_script", "save_script", "show_in_window", "send_to_meshwright", "snapshot", "list_fonts",
+pub const HIDDEN: [&str; 16] = [
+    "new_project", "open_project", "save_project", "undo", "redo", "checkpoint", "restore_checkpoint", "batch", "run_script", "save_script", "show_in_window", "work_in_window", "selection_in_window", "send_to_meshwright", "snapshot", "list_fonts",
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -182,6 +182,7 @@ const ACTIONS: &[Action] = &[
     act(icon::NOTEPAD, "terminal-copy", None, |a, c| crate::terminal::copy_all(a, c)),
     act(icon::FILE_TXT, "terminal-save", None, |a, _| crate::terminal::save(a)),
     act(icon::BACKSPACE, "terminal-clear", None, |a, _| a.terminal.clear()),
+    toggle_of("window-guests", |a| a.settings.guests, |a, _| a.settings.guests ^= true),
     toggle_of("window-accept-files", |a| a.settings.accept_files, |a, _| a.settings.accept_files ^= true),
     act(icon::BOOKS, "library-open", Some((NONE, Key::G)), |a, _| crate::library::toggle(a)),
     act(icon::SEAL_CHECK, "library-proven", None, |a, _| crate::library::open(a, crate::library::PROVEN)),

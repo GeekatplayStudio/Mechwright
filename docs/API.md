@@ -188,6 +188,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`run_mechanism`](#run_mechanism) | no | Let a mechanism run by its springs, by gravity or by a steady push, and say whether it runs, how fast and for how long |
 | [`add_test_print`](#add_test_print) | yes | Add small pieces that show by hand how stiff, strong or slippery a print of this material really is |
 | [`compare_test_print`](#compare_test_print) | no | Compare what a test print or a spring did with what is calculated for it |
+| [`work_in_window`](#work_in_window) | yes | Work in the project the user has open in the Mechwright Studio window, together with the user |
+| [`selection_in_window`](#selection_in_window) | yes | The parts the user has selected in the window, or, with `ids`, select these parts to point them out to the user |
 | [`show_in_window`](#show_in_window) | yes | Show the project to the user in the Mechwright Studio window |
 | [`send_to_meshwright`](#send_to_meshwright) | yes | Export the project as 3MF and open it in Meshwright Studio, the Geekatplay mesh checker, for printability checks, repair and slicing |
 
@@ -2864,9 +2866,25 @@ Compare what a test print or a spring did with what is calculated for it. Withou
 | `thickness` | number |  | The real thickness, measured with calipers, mm: of the strip, or of the bar at its thin place the way it is bent. Makes the answer much surer. |
 | `weight` | number |  | `bend` and `spring`: the weight that was hung or laid on, g. `break` and `layers`: the most the scale showed, g. |
 
+## `work_in_window`
+
+Work in the project the user has open in the Mechwright Studio window, together with the user. From then on every tool reads and changes that project: the user sees each change as it is made and can take it back as one step of Undo, and what the user does in between is there at your next call. Use it when the user speaks of what is open or selected, or wants to watch. Starts the application if no window is open. Your own project is put aside and is back after `on`: false. open_project, new_project and save_script are not for the window. Returns the open project's name, its number of parts and what is selected.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `on` | boolean |  | false: stop, and go back to your own project. Default true. |
+
+## `selection_in_window`
+
+The parts the user has selected in the window, or, with `ids`, select these parts to point them out to the user. Needs work_in_window.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] |  | Parts to select. Default: leave the selection as it is. |
+
 ## `show_in_window`
 
-Show the project to the user in the Mechwright Studio window. Saves the project first, then asks the open window to load it, or starts the application if none is open. The project must have been saved or opened once (see save_project). The window asks the user before replacing unsaved work of its own.
+Show the project to the user in the Mechwright Studio window. Saves the project first, then asks the open window to load it, or starts the application if none is open. The project must have been saved or opened once (see save_project). The window asks the user before replacing unsaved work of its own. To go on working in front of the user, call work_in_window.
 
 No arguments.
 

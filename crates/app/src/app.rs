@@ -231,6 +231,8 @@ pub struct Settings {
     pub terminal: crate::terminal::Show,
     /// Let other programs ask this window to open a project.
     pub accept_files: bool,
+    /// Let an assistant work in the project that is open.
+    pub guests: bool,
     /// Save a project that has a file a few seconds after each change.
     pub autosave: bool,
     /// Projects opened lately, newest first.
@@ -294,6 +296,7 @@ impl Default for Settings {
             show_right_panel: true,
             terminal: Default::default(),
             accept_files: true,
+            guests: true,
             autosave: true,
             check_updates: true,
             updates_asked: 0,
@@ -580,6 +583,10 @@ pub struct App {
     /// Where the keys are, for working without a mouse.
     pub access: crate::access::State,
     inbox: Option<crate::link::Inbox>,
+    /// A request that waits until the user has let go.
+    held: Option<crate::link::Ask>,
+    /// The assistant that works in a project, if one does.
+    pub guest: Option<crate::together::Guest>,
     /// The plugins found in the plugins folder.
     pub plugins: Vec<crate::plugins::Plugin>,
     pub plugin_running: Option<crate::plugins::Running>,
@@ -720,7 +727,7 @@ fn recovery_path(dir: &Path) -> PathBuf {
 /// Same document apart from where the joints currently stand, so that
 /// playing a motion does not flood the undo history. Springs and cups that
 /// bend with it are the same too.
-fn same_design(a: &Document, b: &Document) -> bool {
+pub(crate) fn same_design(a: &Document, b: &Document) -> bool {
     a.parts.len() == b.parts.len()
         && a.parts.iter().zip(&b.parts).all(|(x, y)| x.same_made(y))
         && a.groups == b.groups
@@ -873,6 +880,8 @@ impl App {
             confirm_discard: None,
             access: Default::default(),
             inbox: None,
+            held: None,
+            guest: None,
             plugins: crate::plugins::scan(&crate::plugins::dir()),
             plugin_running: None,
             wake: ctx.clone(),
@@ -1109,6 +1118,14 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title()));
     }
 
+    /// Save the recovery copy now: time stands still while the window is
+    /// out of sight, and so nothing that waits for it comes about.
+    pub fn keep_safe(&mut self) {
+        if std::mem::take(&mut self.autosave_due) {
+            self.write_session();
+        }
+    }
+
     #[cfg(test)]
     pub fn undo_steps(&self) -> usize {
         self.undo.len()
@@ -1144,6 +1161,28 @@ impl App {
         let said = crate::changes::between(&self.committed, to, &|_| None);
         let what = if said.is_empty() { tr(key) } else { format!("{}: {}", tr(key), said.join("\n")) };
         self.log(Level::Info, "log-design", what);
+    }
+
+    /// The project as somebody else has changed it, as one step to undo. What
+    /// follows a changed part has been moved along already.
+    pub fn take_change(&mut self, doc: Document) {
+        self.marks.clear();
+        let said = crate::changes::between(&self.committed, &doc, &|_| None);
+        for line in said {
+            self.log(Level::Info, "log-design", line);
+        }
+        if !same_design(&self.committed, &doc) || self.committed.plates != doc.plates {
+            self.undo.push(std::mem::replace(&mut self.committed, doc.clone()));
+            if self.undo.len() > UNDO_LIMIT {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.changes += 1;
+            self.dirty = true;
+            self.autosave_due = true;
+            self.last_change = self.wake.input(|i| i.time);
+        }
+        self.doc = doc;
     }
 
     pub fn redo(&mut self) {
@@ -1330,7 +1369,7 @@ impl App {
     }
 
     /// Write one project, in front or not, to `path`.
-    fn save_tab(&mut self, index: usize, path: PathBuf) -> bool {
+    pub(crate) fn save_tab(&mut self, index: usize, path: PathBuf) -> bool {
         match licence::project_text(self.tab_doc(index)).and_then(|j| licence::write(&path, j.as_bytes())) {
             Ok(()) => {
                 self.note_recent(&path);
@@ -2192,6 +2231,17 @@ impl App {
 
     // ---- other apps ----------------------------------------------------
 
+    /// Listen where a test says instead of where other programs look; nowhere
+    /// for an empty path.
+    #[cfg(test)]
+    pub(crate) fn listen_at(&mut self, dir: &Path) {
+        self.inbox = None;
+        self.settings.accept_files = !dir.as_os_str().is_empty();
+        if self.settings.accept_files {
+            self.inbox = crate::link::Inbox::start_in(dir.to_owned(), || {});
+        }
+    }
+
     /// Keep the inbox in step with the setting, and open what it received.
     pub fn link(&mut self, ctx: &egui::Context) {
         if self.settings.accept_files != self.inbox.is_some() {
@@ -2209,14 +2259,33 @@ impl App {
                 self.log(Level::Detail, "log-link", trf("log-link-on", &[&port]));
             }
         }
-        while let Some(ask) = self.inbox.as_ref().and_then(crate::link::Inbox::poll) {
+        if self.guest.is_some() && !(self.settings.guests && self.settings.accept_files) {
+            crate::together::leave(self);
+        }
+        while let Some(ask) = self.held.take().or_else(|| self.inbox.as_ref().and_then(crate::link::Inbox::poll)) {
+            if ask.until < std::time::Instant::now() {
+                continue;
+            }
             match ask.want {
+                crate::link::Want::Live(what) => {
+                    if crate::together::must_wait(self, &what) {
+                        self.held = Some(crate::link::Ask { want: crate::link::Want::Live(what), ..ask });
+                        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                        break;
+                    }
+                    let made = crate::together::answer(self, &what);
+                    if let Some(reply) = ask.reply {
+                        let _ = reply.send(made);
+                    }
+                }
                 crate::link::Want::Open(path) => {
                     self.log(Level::Info, "log-link", trf("log-link-open", &[&path.display()]));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     self.open_any(path, ctx);
                 }
                 crate::link::Want::Export(path) => {
+                    // Nothing may have been drawn since the last change.
+                    self.scene.build(&self.doc, &self.fonts);
                     let made = self.write_model(&path);
                     match &made {
                         Ok(parts) => self.log(Level::Info, "log-link", trf("log-link-export", &[&parts.len(), &path.display()])),

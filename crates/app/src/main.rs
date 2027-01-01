@@ -57,6 +57,8 @@ mod running;
 mod trials;
 mod strength;
 mod terminal;
+mod desk;
+mod together;
 mod stretch;
 mod ui;
 mod update;
@@ -78,6 +80,16 @@ impl eframe::App for App {
             typing::keys(self, &mut raw.events);
         }
         access::input(self, ctx, raw);
+    }
+
+    /// A minimised window draws nothing, but other programs still get their
+    /// answers.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !ctx.input(|i| i.viewport().visible().unwrap_or(true)) {
+            self.link(ctx);
+            self.end_frame(ctx);
+            self.keep_safe();
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -226,6 +238,9 @@ Usage:
                                 `mechwright mcp` does the same
   mechwright --call TOOL [JSON] [--project FILE.gpb] [--save]
                                 Run one API tool and print its JSON result
+  mechwright --call TOOL [JSON] --window
+                                The same in the project that is open in the
+                                window; each change is one step of Undo there
   mechwright --run SCRIPT.mws [--project FILE.gpb] [--out FILE.gpb]
                                 Run a build script, on an empty project or on
                                 FILE.gpb, and save the result to --out (or back
@@ -298,8 +313,15 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             let tool = args.get(1).ok_or("--call needs a tool name; see --tools")?;
             let json = args.get(2).filter(|a| !a.starts_with("--")).map_or("{}", String::as_str);
             let arguments: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("the arguments are not valid JSON: {e}"))?;
-            let mut s = session(after("--project"))?;
-            let value = mcp::call(&mut s, tool, &arguments)?;
+            let mut s = desk::Desk::new(session(after("--project"))?);
+            s.name = "mechwright --call".into();
+            if args.iter().any(|a| a == "--window") {
+                if after("--project").is_some() {
+                    return Err("--window works in the project that is open; leave out --project".into());
+                }
+                s.sit(false)?;
+            }
+            let value = s.call(tool, &arguments)?;
             if args.iter().any(|a| a == "--save") {
                 s.call("save_project", &serde_json::json!({})).map_err(|e| e.to_string())?;
             }

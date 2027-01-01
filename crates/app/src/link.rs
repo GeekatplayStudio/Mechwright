@@ -10,6 +10,8 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -18,11 +20,14 @@ use serde_json::{Value, json};
 pub const APP_ID: &str = "mechwright";
 pub const TOKEN_HEADER: &str = "X-Geekatplay-Token";
 const MAX_BODY: usize = 16 * 1024;
+/// A whole project, for who works in it together with the user.
+const MAX_PROJECT: usize = 256 * 1024 * 1024;
+const LIVE: &str = "/live";
 const MAX_HEAD: usize = 8 * 1024;
 const OPENS_PER_MINUTE: usize = 20;
 const TIMEOUT: Duration = Duration::from_secs(3);
-/// How long a request to write the model waits for the window.
-const EXPORT_WAIT: Duration = Duration::from_secs(20);
+/// How long a request waits for what the window makes of it.
+const ANSWER_WAIT: Duration = Duration::from_secs(20);
 /// The longest a whole request may take to arrive. Each read has its own
 /// limit, but a sender of one byte at a time would never reach it.
 const REQUEST_LIMIT: Duration = Duration::from_secs(30);
@@ -125,9 +130,9 @@ fn refuse(status: u16, message: &str) -> (u16, Value) {
 }
 
 /// Read one HTTP request. Errors are the answer to send back.
-fn read_request(stream: &mut impl Read) -> Result<Request, (u16, Value)> {
+fn read_request(stream: &mut impl Read, token: &str) -> Result<Request, (u16, Value)> {
     let mut data = Vec::new();
-    let mut chunk = [0u8; 2048];
+    let mut chunk = vec![0u8; 64 * 1024];
     let started = Instant::now();
     let head_end = loop {
         if let Some(i) = data.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -160,7 +165,9 @@ fn read_request(stream: &mut impl Read) -> Result<Request, (u16, Value)> {
             .header("content-length")
             .and_then(|v| v.parse().ok())
             .ok_or_else(|| refuse(411, "Send a Content-Length."))?;
-        if length > MAX_BODY {
+        // Only who shows the token may send much.
+        let known = request.path == LIVE && request.header(&TOKEN_HEADER.to_ascii_lowercase()).is_some_and(|t| same(t, token));
+        if length > if known { MAX_PROJECT } else { MAX_BODY } {
             return Err(refuse(413, "The request is too long."));
         }
         while body.len() < length {
@@ -185,6 +192,8 @@ pub enum Want {
     Open(PathBuf),
     /// Write the model (the selection, or everything shown) to this file.
     Export(PathBuf),
+    /// Something about working in the open project together.
+    Live(Value),
 }
 
 /// A request waiting for the window. `reply`, when present, takes what
@@ -192,6 +201,9 @@ pub enum Want {
 pub struct Ask {
     pub want: Want,
     pub reply: Option<Sender<Result<Value, String>>>,
+    /// After this nobody waits for the answer any more, and it must not be
+    /// carried out.
+    pub until: Instant,
 }
 
 /// What the window opens or takes in when another program hands it over.
@@ -211,9 +223,25 @@ fn local_path(request: &Request) -> Result<PathBuf, &'static str> {
     let Some(text) = body.get("path").and_then(Value::as_str) else {
         return Err("Give the file as `path`.");
     };
+    local(text)
+}
+
+fn local(text: &str) -> Result<PathBuf, &'static str> {
     let path = PathBuf::from(text);
     if text.starts_with("\\\\") || text.starts_with("//") || !path.is_absolute() || !on_local_drive(&path) {
         return Err("`path` must be an absolute path on a local drive.");
+    }
+    Ok(path)
+}
+
+/// Where a project may be saved for another program.
+pub fn project_file(text: &str) -> Result<PathBuf, &'static str> {
+    let path = local(text)?;
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::app::FILE_EXT)) {
+        return Err("A project is saved to a file ending in .gpb.");
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err("The folder of `path` does not exist.");
     }
     Ok(path)
 }
@@ -255,6 +283,11 @@ pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instan
     }
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/ping") => (200, json!({"ok": true, "app": APP_ID, "version": env!("CARGO_PKG_VERSION")}), None),
+        ("POST", LIVE) => match serde_json::from_slice::<Value>(&request.body) {
+            _ if !request.header("content-type").is_some_and(|c| c.to_ascii_lowercase().starts_with("application/json")) => no(415, "Send JSON."),
+            Ok(ask) if ask.is_object() => (200, json!({"ok": true}), Some(Want::Live(ask))),
+            _ => no(400, "The body is not valid JSON."),
+        },
         ("POST", "/open" | "/export") => {
             let path = match local_path(request) {
                 Ok(path) => path,
@@ -324,6 +357,8 @@ pub struct Inbox {
     pub port: u16,
     files: Receiver<Ask>,
     dir: PathBuf,
+    /// Set when nobody is to be answered any more.
+    shut: Arc<AtomicBool>,
 }
 
 impl Inbox {
@@ -333,40 +368,46 @@ impl Inbox {
         Self::start_in(apps_dir(), wake)
     }
 
-    fn start_in(dir: PathBuf, wake: impl Fn() + Send + 'static) -> Option<Self> {
+    pub(crate) fn start_in(dir: PathBuf, wake: impl Fn() + Send + 'static) -> Option<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
         let port = listener.local_addr().ok()?.port();
         let token = random_token()?;
         write_card(&dir, Some((port, &token)));
         let (tx, files): (Sender<Ask>, _) = channel();
+        let shut = Arc::new(AtomicBool::new(false));
+        let over = shut.clone();
         std::thread::Builder::new()
             .name("link-inbox".into())
             .spawn(move || {
                 let mut recent = Vec::new();
                 for stream in listener.incoming() {
+                    if over.load(Ordering::Relaxed) {
+                        return;
+                    }
                     let Ok(mut stream) = stream else { continue };
                     let _ = stream.set_read_timeout(Some(TIMEOUT));
                     let _ = stream.set_write_timeout(Some(TIMEOUT));
-                    match read_request(&mut stream) {
+                    match read_request(&mut stream, &token) {
                         Ok(request) => {
                             let (status, body, want) = answer(&request, port, &token, &mut recent);
                             match want {
-                                // An export is answered once the window has written the file.
-                                Some(want @ Want::Export(_)) => {
+                                // Answered once the window has written the file, or
+                                // has looked at its project.
+                                Some(want @ (Want::Export(_) | Want::Live(_))) => {
                                     let (reply, done) = channel();
-                                    if tx.send(Ask { want, reply: Some(reply) }).is_err() {
+                                    if tx.send(Ask { want, reply: Some(reply), until: Instant::now() + ANSWER_WAIT - TIMEOUT }).is_err() {
                                         return; // the window is gone
                                     }
                                     wake();
-                                    match done.recv_timeout(EXPORT_WAIT) {
+                                    match done.recv_timeout(ANSWER_WAIT) {
                                         Ok(Ok(made)) => respond(&mut stream, 200, &made),
                                         Ok(Err(e)) => respond(&mut stream, 400, &json!({"ok": false, "error": e})),
-                                        Err(_) => respond(&mut stream, 400, &json!({"ok": false, "error": "The window did not answer in time."})),
+                                        Err(_) => respond(&mut stream, 400, &json!({"ok": false, "error": "The window did not answer in time: the user may be dragging something or have a question on screen. Nothing was changed."})),
                                     }
                                 }
                                 Some(want) => {
                                     respond(&mut stream, status, &body);
-                                    if tx.send(Ask { want, reply: None }).is_err() {
+                                    if tx.send(Ask { want, reply: None, until: Instant::now() + ANSWER_WAIT }).is_err() {
                                         return;
                                     }
                                     wake();
@@ -379,7 +420,7 @@ impl Inbox {
                 }
             })
             .ok()?;
-        Some(Self { port, files, dir })
+        Some(Self { port, files, dir, shut })
     }
 
     /// What another program asked for, if something is waiting.
@@ -390,6 +431,9 @@ impl Inbox {
 
 impl Drop for Inbox {
     fn drop(&mut self) {
+        // One knock, for the listener to look up and stop.
+        self.shut.store(true, Ordering::Relaxed);
+        let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), Duration::from_millis(200));
         // Keep the card (it says where the app is installed) but stop
         // advertising an inbox, unless a newer window has taken over.
         let ours = read_json(&card_path(&self.dir, APP_ID)).is_some_and(|c| c["inbox"]["port"] == self.port);
@@ -404,10 +448,16 @@ impl Drop for Inbox {
 /// One request to a loopback inbox. Returns the JSON body of a 200 answer,
 /// or the sentence the other side gave for refusing.
 fn request(port: u16, method: &str, path: &str, token_header: &str, token: &str, body: Option<&Value>) -> Result<Value, String> {
+    request_for(port, method, path, token_header, token, body, TIMEOUT, 64 * 1024)
+}
+
+/// The same for an answer that takes longer or is larger.
+#[allow(clippy::too_many_arguments)]
+fn request_for(port: u16, method: &str, path: &str, token_header: &str, token: &str, body: Option<&Value>, wait: Duration, most: u64) -> Result<Value, String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(|e| e.to_string())?;
-    let _ = stream.set_read_timeout(Some(TIMEOUT));
-    let _ = stream.set_write_timeout(Some(TIMEOUT));
+    let _ = stream.set_read_timeout(Some(wait));
+    let _ = stream.set_write_timeout(Some(wait));
     let body = body.map(Value::to_string).unwrap_or_default();
     let mut head = format!("{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n{token_header}: {token}\r\n");
     if method == "POST" {
@@ -416,7 +466,7 @@ fn request(port: u16, method: &str, path: &str, token_header: &str, token: &str,
     head.push_str("\r\n");
     stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(body.as_bytes())).map_err(|e| e.to_string())?;
     let mut reply = Vec::new();
-    let _ = stream.take(64 * 1024).read_to_end(&mut reply);
+    let _ = stream.take(most).read_to_end(&mut reply);
     let text = String::from_utf8_lossy(&reply);
     let (head, body) = text.split_once("\r\n\r\n").ok_or("no answer")?;
     let ok = head.split(' ').nth(1) == Some("200");
@@ -459,6 +509,61 @@ fn show_in_builder_from(dir: &Path, file: &Path) -> Result<Sent, String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     start(&exe, file)
+}
+
+// ---- working in the open project ---------------------------------------
+
+/// The open window, for a program that works in its project.
+#[derive(Debug)]
+pub struct Window {
+    port: u16,
+    token: String,
+}
+
+/// Why a request to the window came to nothing.
+#[derive(Debug, PartialEq)]
+pub enum LiveError {
+    /// It is closed.
+    Gone,
+    /// What it said.
+    Said(String),
+}
+
+impl Window {
+    /// The window that listens now, if one does.
+    pub fn open(dir: &Path) -> Option<Window> {
+        let card = read_json(&card_path(dir, APP_ID))?;
+        let inbox = &card["inbox"];
+        let window = Window { port: inbox["port"].as_u64()?.try_into().ok()?, token: inbox["token"].as_str()?.to_owned() };
+        window.listens().then_some(window)
+    }
+
+    fn listens(&self) -> bool {
+        request(self.port, "GET", "/ping", TOKEN_HEADER, &self.token, None).is_ok()
+    }
+
+    /// Have the model written to `file`, as another program would.
+    #[cfg(test)]
+    pub fn model(&self, file: &Path) -> Result<Value, String> {
+        request_for(self.port, "POST", "/export", TOKEN_HEADER, &self.token, Some(&json!({"path": file})), ANSWER_WAIT, 64 * 1024)
+    }
+
+    pub fn ask(&self, ask: &Value) -> Result<Value, LiveError> {
+        request_for(self.port, "POST", LIVE, TOKEN_HEADER, &self.token, Some(ask), ANSWER_WAIT + TIMEOUT, MAX_PROJECT as u64).map_err(|e| if self.listens() { LiveError::Said(e) } else { LiveError::Gone })
+    }
+}
+
+/// Start the application with an empty window.
+pub fn start_window() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Its words would end up among the messages of whoever calls.
+    let quiet = std::process::Stdio::null;
+    std::process::Command::new(&exe).stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map(drop).map_err(|e| format!("{}: {e}", exe.display()))
+}
+
+/// A word only its maker knows.
+pub fn seat() -> Option<String> {
+    random_token()
 }
 
 // ---- Blender -----------------------------------------------------------

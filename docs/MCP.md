@@ -22,7 +22,7 @@ The server uses MCP's standard stdio transport: JSON-RPC 2.0, one message per li
 | Server name | `mechwright` |
 | Protocol revisions | `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` (the client's choice is used when it is one of these) |
 | Longest message | 4 MiB. A longer line is answered with an error and skipped; the session continues. |
-| Tool annotations | `readOnlyHint`, `destructiveHint`, and `openWorldHint` on the two tools that reach other programs |
+| Tool annotations | `readOnlyHint`, `destructiveHint`, and `openWorldHint` on the tools that reach other programs |
 | Capabilities | Tools. No resources or prompts. |
 | Results | Each tool returns a JSON object, both as `structuredContent` and as text in `content`. |
 | Errors | A tool that fails returns a normal result with `isError: true` and a sentence saying what to change. The project is left exactly as it was. An unknown tool or method is a JSON-RPC error. |
@@ -68,12 +68,30 @@ Every `add_*` and `update_part` call answers with the measured size and volume o
 
 `export_blender_script` writes the design as a Python script that builds the same parts again in Blender, with their joints.
 
-To show the result to the user, call `show_in_window`: it saves the project and asks the open Mechwright window to load it, or starts the application. To have the meshes checked for a particular printer, call `send_to_meshwright`.
+To work in the project the user has open, call `work_in_window`: see [below](#in-the-users-window). To show a project of your own to the user, call `show_in_window`: it saves the project and asks the open Mechwright window to load it, or starts the application. To have the meshes checked for a particular printer, call `send_to_meshwright`.
+
+### In the user's window
+
+After `work_in_window` every tool reads and changes the project that is open in the Mechwright window, until `work_in_window` is called with `"on": false` or the client disconnects.
+
+| | |
+|---|---|
+| What the user sees | Each call that changes something appears at once, as one step of Undo. The status bar shows that an assistant is at work, and the user can end it there. |
+| What you see | The project as it is at each call, with everything the user did in between. `selection_in_window` tells which parts the user has selected, or selects parts to point them out. |
+| When both change something | The change is calculated in this process. If the user has changed the project in the meantime, it is calculated again from the new state, a few times if need be. Nothing the user did is overwritten. |
+| `undo`, `redo`, checkpoints | Work as long as the user has changed nothing since; after that they are empty, so that a step back never takes the user's work with it. |
+| `save_project` | The window saves its project, to its own file or to `path`. |
+| Not available | `open_project`, `new_project` and `save_script`. |
+| Another project in front | If the user goes to another project, calls fail with a sentence that says so. Call `work_in_window` again to work in that one. |
+| Your own project | Is put aside and is back afterwards, also when the window is closed. |
+
+If no window is open, `work_in_window` starts the application. The user can switch this off in Settings → Other apps.
 
 ## One-shot calls
 
 ```
 mechwright --call TOOL [JSON] [--project FILE.gpb] [--save]
+mechwright --call TOOL [JSON] --window
 ```
 
 | Part | Meaning |
@@ -82,6 +100,7 @@ mechwright --call TOOL [JSON] [--project FILE.gpb] [--save]
 | `JSON` | The tool's arguments as a JSON object. Omit for tools without arguments. |
 | `--project FILE.gpb` | Load this project before running the tool |
 | `--save` | Save the project back to that file afterwards |
+| `--window` | Instead of `--project`: run the tool in the project that is open in the window |
 
 The result is printed as JSON. On failure the reason is printed to standard error and the exit code is 1.
 
@@ -112,7 +131,8 @@ mechwright --call export "{\"path\": \"D:/prints/demo.3mf\"}" --project samples/
 
 ## Limits to know about
 
-- The MCP server and the window are separate processes, each with its own copy of the project. `show_in_window` hands the saved file to the window; it does not keep the two in step afterwards, and edits made in the window do not flow back to the server.
+- The MCP server and the window are separate processes. Unless you work in the window (`work_in_window`), each has its own project: `show_in_window` hands the saved file to the window and does not keep the two in step afterwards.
+- While the user holds the mouse button or has a file dialog open, the window does not answer. A call then waits up to 20 seconds and fails without changing anything.
 - `show_in_window` and `send_to_meshwright` start or contact other programs on this computer. The window asks the user before replacing unsaved work.
 - `export` and `save_project` write wherever the path says. Give absolute paths.
 - `export` chooses the format from the extension: `.3mf`, `.stl`, `.obj`, `.glb`, `.ply` or `.step`. A path ending in `.zip` writes a pack with one file per part (`format` chooses the files inside); `separate: true` writes loose files instead; `ids` with one id exports one part. `split_parts` turns parts made of separate bodies into one part each and lays everything out on the plate.

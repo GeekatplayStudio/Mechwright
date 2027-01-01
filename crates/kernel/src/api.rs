@@ -753,6 +753,16 @@ pub struct Session {
     checkpoints: Vec<(String, Document, Vec<Call>, Option<PathBuf>)>,
 }
 
+/// A project that was put aside, with its steps: see [`Session::set_aside`].
+pub struct Aside {
+    doc: Document,
+    path: Option<PathBuf>,
+    log: Vec<Call>,
+    undo: Vec<(Document, Vec<Call>, Option<PathBuf>)>,
+    redo: Vec<(Document, Vec<Call>, Option<PathBuf>)>,
+    checkpoints: Vec<(String, Document, Vec<Call>, Option<PathBuf>)>,
+}
+
 /// A part's solid with what it was made from.
 struct Built {
     from: (Shape, Fill, crate::form::Form),
@@ -846,6 +856,34 @@ fn rock_points(size: [f64; 3], seed: u64, roughness: f64, count: u32) -> Vec<[f6
 impl Session {
     pub fn new(fonts: Box<dyn FontProvider + Send + Sync>, font_names: Vec<String>) -> Self {
         Self { doc: Document::default(), path: None, printer: Default::default(), fonts, built: Default::default(), clashes: Default::default(), font_names, log: Vec::new(), trace: Vec::new(), undo: Vec::new(), redo: Vec::new(), checkpoints: Vec::new() }
+    }
+
+    /// Put the project aside with all its steps, and go on with an empty one.
+    pub fn set_aside(&mut self) -> Aside {
+        Aside {
+            doc: std::mem::take(&mut self.doc),
+            path: self.path.take(),
+            log: std::mem::take(&mut self.log),
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+            checkpoints: std::mem::take(&mut self.checkpoints),
+        }
+    }
+
+    /// Take a project up again where it was put aside.
+    pub fn take_up(&mut self, aside: Aside) {
+        Aside { doc: self.doc, path: self.path, log: self.log, undo: self.undo, redo: self.redo, checkpoints: self.checkpoints } = aside;
+    }
+
+    /// Go on with a project as somebody else has left it. The steps taken
+    /// before belong to another state and are forgotten; what was built is
+    /// kept for the parts that are still the same.
+    pub fn take_over(&mut self, doc: Document, path: Option<PathBuf>) {
+        (self.doc, self.path) = (doc, path);
+        self.undo.clear();
+        self.redo.clear();
+        self.checkpoints.clear();
+        self.log.clear();
     }
 
     fn part(&self, id: Id) -> Result<&Part> {
