@@ -11,9 +11,7 @@ pub mod family;
 pub mod packed;
 pub mod presets;
 pub mod prusa;
-
-/// How far from the edges of the plate a purge tower stands, mm.
-pub const TOWER_EDGE: f64 = 15.0;
+pub mod tower;
 
 /// What was written, for telling the user.
 #[derive(Debug, PartialEq)]
@@ -22,6 +20,8 @@ pub struct Written {
     pub process: String,
     /// One preset name for each filament, in filament order.
     pub filaments: Vec<String>,
+    /// The plates without room for a purge tower, from 0.
+    pub crowded: Vec<usize>,
 }
 
 /// What to print: the solids with their names, how each is finished, and the

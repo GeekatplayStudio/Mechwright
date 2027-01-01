@@ -138,6 +138,9 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
                 let mut names = written.filaments.clone();
                 names.dedup();
                 app.toast(trf("toast-project-done", &[&written.printer, &written.filaments.len(), &names.join(", "), &program]), ToastKind::Good);
+                if let Some(first) = written.crowded.first() {
+                    app.toast(trf(if app.doc.laid_on().is_some() { "toast-tower-plates" } else { "toast-tower" }, &[&(first + 1), &tr("print-tower-room")]), ToastKind::Bad);
+                }
             }
             Err(e) => app.fail(trf("toast-project-failed", &[&program, &e])),
         }

@@ -156,12 +156,12 @@ pub struct Project<'a> {
     pub settings: &'a str,
     /// The least corner and the size of the printer's plate.
     pub bed: [[f64; 2]; 2],
-    /// The middle of each plate in the design, along X.
-    pub middle: &'a dyn Fn(usize) -> f64,
+    /// Where the middle of each plate is in the design.
+    pub middle: &'a dyn Fn(usize) -> [f64; 2],
 }
 
 /// A project: the same with the settings, and with each assembly on a plate
-/// of its own. Without plates the parts are put in the middle of the one.
+/// of its own.
 pub fn threemf_project(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], project: &Project) -> Result<Vec<u8>> {
     threemf(parts, finishes, plates, Some(project))
 }
@@ -242,7 +242,7 @@ fn threemf(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize], 
         // in a row as make a square, and a fifth of a plate between them.
         let row = (groups.len() as f64).sqrt().ceil() as usize;
         let reach = members.iter().flat_map(|k| &parts[*k].1.1.positions).fold([[f64::MAX; 3], [f64::MIN; 3]], |[a, b], v| [[a[0].min(v[0]), a[1].min(v[1]), a[2].min(v[2])], [b[0].max(v[0]), b[1].max(v[1]), b[2].max(v[2])]]);
-        let from = if plates.is_empty() { [(reach[0][0] + reach[1][0]) / 2.0, (reach[0][1] + reach[1][1]) / 2.0] } else { [(p.middle)(*plate), 0.0] };
+        let from = (p.middle)(*plate);
         let x = p.bed[0][0] + p.bed[1][0] * (0.5 + 1.2 * (g % row) as f64) - from[0];
         let y = p.bed[0][1] + p.bed[1][1] * (0.5 - 1.2 * (g / row) as f64) - from[1];
         let _ = write!(build, "<item objectid=\"{id}\" transform=\"1 0 0 0 1 0 0 0 1 {x} {y} {}\" printable=\"1\"/>", -reach[0][2]);

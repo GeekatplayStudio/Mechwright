@@ -15,10 +15,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use gp_kernel::export::Finish;
-use gp_kernel::scene::Plates;
 use serde_json::Value;
 
-use crate::slicing::presets::{Preset, Presets, Want, bed, filament_type, read_json};
+use crate::slicing::presets::{Preset, Presets, Want, bed, filament_type, read_json, shut};
+use crate::slicing::tower::{self, Places, Tower};
 use crate::slicing::{Job, Written};
 
 pub fn find_exe() -> Option<PathBuf> {
@@ -38,10 +38,10 @@ fn settings_dir() -> Option<PathBuf> {
     base.map(|b| b.join("BambuStudio")).filter(|p| p.is_dir())
 }
 
-/// Turn the plain 3MF at `plain` into a Bambu Studio project at `out`.
+/// Turn the plain 3MF at `plain`, made of `job`, into a Bambu Studio project at `out`.
 /// `filaments` are the colours and materials of the file's filaments, in
 /// order (see `gp_kernel::export::filaments`).
-pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Option<&Plates>, out: &Path) -> Result<Written, String> {
+fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], job: &Job, out: &Path) -> Result<Written, String> {
     let settings = settings_dir().and_then(|d| read_json(&d.join("BambuStudio.conf"))).ok_or("Bambu Studio has not been set up on this computer: start it once and choose your printer")?;
     let chosen = |key: &str| settings["presets"][key].as_str().map(str::to_string);
     let printer = chosen("machine").ok_or("no printer is chosen in Bambu Studio: start it and choose one")?;
@@ -131,13 +131,18 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
             return Err(format!("Bambu Studio did not write the project: {why}"));
         }
         let bytes = std::fs::read(&made).map_err(|e| e.to_string())?;
-        let bytes = gp_kernel::export::change_in_zip(&bytes, "Metadata/project_settings.config", &|text| with_nozzles(text, &settings)).map_err(|e| e.to_string())?;
-        let bytes = match plates {
-            Some(plates) => on_plates(&bytes, plates, bed.ok_or_else(|| format!("the size of the plate of \"{printer}\" is not known"))?)?,
-            None => bytes,
-        };
+        let bytes = gp_kernel::export::change_in_zip(&bytes, PROJECT, &|text| with_nozzles(text, &settings)).map_err(|e| e.to_string())?;
+        let bed = bed.ok_or_else(|| format!("the size of the plate of \"{printer}\" is not known"))?;
+        let on = job.on();
+        let mut bytes = on_plates(&bytes, &|plate| tower::middle(job, &on, plate, bed[1]), bed)?;
+        let mut crowded = Vec::new();
+        if filaments.len() > 1 {
+            let found = towers(&bytes, job, bed).ok_or("its project is not written as expected")?;
+            bytes = gp_kernel::export::change_in_zip(&bytes, PROJECT, &|text| with_towers(text, &found)).map_err(|e| e.to_string())?;
+            crowded = found.crowded;
+        }
         gp_kernel::licence::write(out, &bytes).map_err(|e| e.to_string())?;
-        Ok(Written { printer: printer.clone(), process: process.clone(), filaments: names })
+        Ok(Written { printer: printer.clone(), process: process.clone(), filaments: names, crowded })
     })();
     let _ = std::fs::remove_dir_all(&work);
     result
@@ -154,27 +159,50 @@ fn noted<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     value(&text[text.find(&format!("<metadata key=\"{key}\""))?..], "value")
 }
 
+/// The settings of the whole project.
+const PROJECT: &str = "Metadata/project_settings.config";
+
+/// Where the purge towers go in a project that Bambu Studio has written. It
+/// leaves them where its presets have them, which for a tower of four
+/// filaments or more is over the edge of the plate.
+fn towers(project: &[u8], job: &Job, bed: [[f64; 2]; 2]) -> Option<Places> {
+    let text = gp_kernel::export::text_in_zip(project, PROJECT)?;
+    let all: Value = serde_json::from_str(&text).ok()?;
+    let all = all.as_object()?;
+    Some(tower::places(job, bed, &Tower::of(all), &shut(all, bed)))
+}
+
+fn with_towers(project: &str, found: &Places) -> Option<String> {
+    let mut all: Value = serde_json::from_str(project).ok()?;
+    all["wipe_tower_x"] = serde_json::json!(found.words(0));
+    all["wipe_tower_y"] = serde_json::json!(found.words(1));
+    serde_json::to_string_pretty(&all).ok()
+}
+
 /// Put each assembly on its plate. The command line of Bambu Studio lays
-/// them all out anew, on as few plates as it can; the design said which part
-/// prints with which.
+/// them all out anew, on as few plates as it can, and turns them as it
+/// likes; the design said which part prints with which and how they stand.
+/// `middle` is where the middle of a plate is in the design.
 ///
 /// Bambu Studio has its plates in rows from the top down, as many in a row as
 /// make a square, and a fifth of a plate between them.
-fn on_plates(project: &[u8], plates: &Plates, [least, size]: [[f64; 2]; 2]) -> Result<Vec<u8>, String> {
+fn on_plates(project: &[u8], middle: &dyn Fn(usize) -> [f64; 2], [least, size]: [[f64; 2]; 2]) -> Result<Vec<u8>, String> {
     const MODEL: &str = "3D/3dmodel.model";
     const SETTINGS: &str = "Metadata/model_settings.config";
     let odd = || "its project is not written as expected".to_string();
     let settings = gp_kernel::export::text_in_zip(project, SETTINGS).ok_or_else(odd)?;
     // Each assembly: its id, its plate, and how far the program has moved
     // the middle of it.
-    let mut found: Vec<(String, usize, [f64; 3])> = Vec::new();
+    let mut found: Vec<(String, usize, [f64; 2])> = Vec::new();
+    let single = settings.matches("<object ").count() == 1;
     for block in settings.split("<object ").skip(1).filter_map(|b| b.split("</object>").next()) {
         let id = value(&format!(" {block}"), "id").ok_or_else(odd)?.to_owned();
-        let plate = noted(block, "name").and_then(|n| n.strip_prefix("Plate ")).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n > 0).ok_or_else(odd)? - 1;
+        // A single plate is named after the file.
+        let plate = if single { 0 } else { noted(block, "name").and_then(|n| n.strip_prefix("Plate ")).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n > 0).ok_or_else(odd)? - 1 };
         let now: Vec<f64> = noted(block, "matrix").ok_or_else(odd)?.split(' ').filter_map(|n| n.parse().ok()).collect();
         let was = |axis: &str| noted(block, &format!("source_offset_{axis}")).and_then(|n| n.parse::<f64>().ok());
-        let (Some(x), Some(y), Some(z), 16) = (was("x"), was("y"), was("z"), now.len()) else { return Err(odd()) };
-        found.push((id, plate, [x - now[3], y - now[7], z - now[11]]));
+        let (Some(x), Some(y), 16) = (was("x"), was("y"), now.len()) else { return Err(odd()) };
+        found.push((id, plate, [x - now[3], y - now[7]]));
     }
     found.sort_by_key(|f| f.1);
     if found.is_empty() || found.windows(2).any(|w| w[0].1 == w[1].1) {
@@ -182,9 +210,9 @@ fn on_plates(project: &[u8], plates: &Plates, [least, size]: [[f64; 2]; 2]) -> R
     }
     let row = (found.len() as f64).sqrt().ceil() as usize;
     let places: Vec<(String, String)> = found.iter().enumerate().map(|(k, (id, plate, off))| {
-        let x = least[0] + size[0] / 2.0 + (k % row) as f64 * size[0] * 1.2 + off[0] - plates.middle(*plate);
-        let y = least[1] + size[1] / 2.0 - (k / row) as f64 * size[1] * 1.2 + off[1];
-        (id.clone(), format!("1 0 0 0 1 0 0 0 1 {x} {y} {}", off[2]))
+        let x = least[0] + size[0] / 2.0 + (k % row) as f64 * size[0] * 1.2 + off[0] - middle(*plate)[0];
+        let y = least[1] + size[1] / 2.0 - (k / row) as f64 * size[1] * 1.2 + off[1] - middle(*plate)[1];
+        (id.clone(), format!("1 0 0 0 1 0 0 0 1 {x} {y}"))
     }).collect();
     let moved = |text: &str| -> Option<String> {
         let (head, build) = text.split_once("<build")?;
@@ -193,8 +221,11 @@ fn on_plates(project: &[u8], plates: &Plates, [least, size]: [[f64; 2]; 2]) -> R
         for item in items {
             let item = format!(" {item}");
             let to = &places.iter().find(|p| Some(p.0.as_str()) == value(&item, "objectid"))?.1;
+            // It has been set down on the plate, and that is kept.
+            let now = value(&item, "transform")?;
+            let up = now.split_whitespace().nth(11)?;
             out.push_str("<item");
-            out.push_str(&item.replacen(&format!(" transform=\"{}\"", value(&item, "transform")?), &format!(" transform=\"{to}\""), 1));
+            out.push_str(&item.replacen(&format!(" transform=\"{now}\""), &format!(" transform=\"{to} {up}\""), 1));
         }
         Some(out)
     };
@@ -222,7 +253,8 @@ fn on_plates(project: &[u8], plates: &Plates, [least, size]: [[f64; 2]; 2]) -> R
         }
         gp_kernel::export::change_in_zip(file, name, how).map_err(|e| e.to_string())
     };
-    change(&change(project, MODEL, &moved)?, SETTINGS, &sorted)
+    let placed = change(project, MODEL, &moved)?;
+    if single { Ok(placed) } else { change(&placed, SETTINGS, &sorted) }
 }
 
 /// A project for a printer with a nozzle changer, or two nozzles, must say which nozzles are
@@ -266,10 +298,9 @@ pub fn export(job: &Job, out: &Path) -> Result<Written, String> {
     let exe = find_exe().ok_or("Bambu Studio was not found on this computer")?;
     let plain = std::env::temp_dir().join(format!("mechwright-plain-{}.3mf", std::process::id()));
     let on = job.on();
-    let plates = job.plates.filter(|_| !on.is_empty());
     let bytes = gp_kernel::export::threemf_plates(job.parts, job.finishes, &on).map_err(|e| e.to_string())?;
     std::fs::write(&plain, bytes).map_err(|e| e.to_string())?;
-    let result = write_project(&exe, &plain, &job.filaments(), plates, out);
+    let result = write_project(&exe, &plain, &job.filaments(), job, out);
     let _ = std::fs::remove_file(&plain);
     result
 }
@@ -309,7 +340,7 @@ mod tests {
         );
         let model = format!("<model><resources/><build>{}</build></model>", [9, 3, 6].map(|id| format!("<item objectid=\"{id}\" transform=\"0.7 0.7 0 -0.7 0.7 0 0 0 1 21 21 0\" printable=\"1\"/>")).concat());
         let zip = |model: &str| gp_kernel::export::pack_bytes(&[("3D/3dmodel.model".into(), model.as_bytes().to_vec()), ("Metadata/model_settings.config".into(), settings.as_bytes().to_vec())]).unwrap();
-        let plates = Plates { count: 4, step: 120.0 };
+        let plates = |plate: usize| [plate as f64 * 120.0, 0.0];
         let made = on_plates(&zip(&model), &plates, [[0.0, 0.0], [200.0, 180.0]]).unwrap();
         let text = gp_kernel::export::text_in_zip(&made, "3D/3dmodel.model").unwrap();
         // Two in a row, the third below the first.
@@ -320,6 +351,12 @@ mod tests {
         let on: Vec<(&str, &str)> = text.split("<plate>").skip(1).map(|p| (noted(p, "plater_id").unwrap(), noted(p, "identify_id").unwrap())).collect();
         assert_eq!(on, [("1", "30"), ("2", "60"), ("3", "90")]);
         assert!(text.trim_end().ends_with("</assemble>\n</config>") && !text.contains("thumbnail"), "{text}");
+        // One that stands alone keeps its layout and its picture.
+        let alone = settings.split_once("<object id=\"6\"").unwrap().0.replace("Plate 1", "gear box") + "<plate>\n<metadata key=\"thumbnail_file\" value=\"a.png\"/>\n</plate></config>";
+        let file = gp_kernel::export::pack_bytes(&[("3D/3dmodel.model".into(), b"<model><build><item objectid=\"3\" transform=\"0 1 0 -1 0 0 0 0 1 7 7 -10\" printable=\"1\"/></build></model>".to_vec()), ("Metadata/model_settings.config".into(), alone.into_bytes())]).unwrap();
+        let made = on_plates(&file, &|_| [20.0, -10.0], [[0.0, 0.0], [200.0, 180.0]]).unwrap();
+        assert!(gp_kernel::export::text_in_zip(&made, "3D/3dmodel.model").unwrap().contains("transform=\"1 0 0 0 1 0 0 0 1 80 100 -10\""));
+        assert!(gp_kernel::export::text_in_zip(&made, "Metadata/model_settings.config").unwrap().contains("a.png"));
         // A file that is not as expected is not written half changed.
         assert!(on_plates(&zip("<model/>"), &plates, [[0.0, 0.0], [200.0, 180.0]]).is_err());
     }

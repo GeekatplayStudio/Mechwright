@@ -95,6 +95,23 @@ pub fn bed(machine: &Preset) -> Option<[[f64; 2]; 2]> {
     (x.1 > x.0 && y.1 > y.0).then_some([[x.0, y.0], [x.1 - x.0, y.1 - y.0]])
 }
 
+/// The parts of the plate where nothing may be printed with every nozzle:
+/// those the printer needs for itself, and those one nozzle cannot reach.
+pub fn shut(all: &Preset, [least, size]: [[f64; 2]; 2]) -> Vec<[[f64; 2]; 2]> {
+    let reach = |area: &str| {
+        let corners: Vec<[f64; 2]> = area.split(',').filter_map(|c| c.trim().split_once('x')).filter_map(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?])).collect();
+        let r = corners.iter().fold([[f64::MAX; 2], [f64::MIN; 2]], |[a, b], c| [[a[0].min(c[0]), a[1].min(c[1])], [b[0].max(c[0]), b[1].max(c[1])]]);
+        (r[1][0] > r[0][0] && r[1][1] > r[0][1]).then_some(r)
+    };
+    let most = [least[0] + size[0], least[1] + size[1]];
+    let listed = |key: &str| all.get(key).map(words).unwrap_or_default();
+    let mut out: Vec<_> = reach(&listed("bed_exclude_area").join(",")).into_iter().collect();
+    for [lo, hi] in listed("extruder_printable_area").iter().filter_map(|a| reach(a)) {
+        out.extend([[least, [lo[0], most[1]]], [[hi[0], least[1]], most], [least, [most[0], lo[1]]], [[least[0], hi[1]], most]].into_iter().filter(|[a, b]| b[0] > a[0] && b[1] > a[1]));
+    }
+    out
+}
+
 /// What a filament has to fit.
 pub struct Want<'a> {
     /// The printer, and the one its preset was made from.

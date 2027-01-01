@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use gp_kernel::export::{Project, threemf_project};
 use serde_json::{Map, Value, json};
 
-use super::presets::{Preset, Presets, Want, bed, filament_type, read_json, words};
+use super::presets::{Preset, Presets, Want, bed, filament_type, read_json, shut, words};
+use super::tower::{self, Tower};
 use super::{Job, Written};
 
 pub struct Family {
@@ -172,11 +173,12 @@ impl Family {
         all.insert("flush_volumes_vector".into(), json!(vec!["140"; 2 * n]));
         all.insert("flush_volumes_matrix".into(), json!((0..n * n).map(|i| if i / n == i % n { "0" } else { "280" }).collect::<Vec<_>>()));
         let on = job.on();
+        let mut crowded = Vec::new();
         if n > 1 {
-            let wide = all.get("prime_tower_width").map(words).and_then(|w| w.first()?.parse().ok()).unwrap_or(60.0);
-            let (x, y) = tower(job, &on, bed, wide);
-            all.insert("wipe_tower_x".into(), json!(x));
-            all.insert("wipe_tower_y".into(), json!(y));
+            let found = tower::places(job, bed, &Tower::of(&all), &shut(&all, bed));
+            all.insert("wipe_tower_x".into(), json!(found.words(0)));
+            all.insert("wipe_tower_y".into(), json!(found.words(1)));
+            crowded = found.crowded;
         }
         let version = word(&chosen["app"]["version"]).unwrap_or_else(|| "2.0.0".into());
         all.insert("version".into(), version.clone().into());
@@ -184,11 +186,11 @@ impl Family {
         all.insert("from".into(), "project".into());
 
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
-        let middle = |plate: usize| job.plates.map_or(0.0, |p| p.middle(plate));
+        let middle = |plate: usize| tower::middle(job, &on, plate, bed[1]);
         let project = Project { application: &format!("{}{version}", self.application), settings: &text, bed, middle: &middle };
         let bytes = threemf_project(job.parts, job.finishes, &on, &project).map_err(|e| e.to_string())?;
         gp_kernel::licence::write(out, &bytes).map_err(|e| e.to_string())?;
-        Ok(Written { printer, process, filaments: names })
+        Ok(Written { printer, process, filaments: names, crowded })
     }
 }
 
@@ -228,42 +230,6 @@ fn together(filaments: &[&Preset]) -> Map<String, Value> {
         }
     }
     all
-}
-
-/// Where the purge tower goes on each plate: a corner no part reaches into,
-/// and of those the furthest from the parts.
-fn tower(job: &Job, on: &[usize], [least, size]: [[f64; 2]; 2], wide: f64) -> (Vec<String>, Vec<String>) {
-    const EDGE: f64 = super::TOWER_EDGE;
-    let mut plates: Vec<usize> = if on.is_empty() { vec![0] } else { on.to_vec() };
-    plates.sort_unstable();
-    plates.dedup();
-    plates.iter().map(|plate| {
-        let points = || job.parts.iter().enumerate().filter(|(i, _)| on.is_empty() || on[*i] == *plate).flat_map(|(_, p)| &p.1.positions);
-        let reach = points().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, p| [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]);
-        let middle = if on.is_empty() { [(reach[0] + reach[2]) / 2.0, (reach[1] + reach[3]) / 2.0] } else { [job.plates.map_or(0.0, |p| p.middle(*plate)), 0.0] };
-        let most = |i: usize| (least[i] + size[i] - EDGE - wide).max(least[i]);
-        let corners = [[least[0] + EDGE, most(1)], [most(0), most(1)], [least[0] + EDGE, least[1] + EDGE], [most(0), least[1] + EDGE]];
-        let away = |c: &[f64; 2]| {
-            let at = [c[0] + wide / 2.0 - least[0] - size[0] / 2.0 + middle[0], c[1] + wide / 2.0 - least[1] - size[1] / 2.0 + middle[1]];
-            points().map(|p| (p[0] - at[0]).hypot(p[1] - at[1])).fold(f64::MAX, f64::min)
-        };
-        // A large flat part may have all its points far from a corner it covers.
-        let taken = |c: &[f64; 2]| {
-            let lo = [c[0] - least[0] - size[0] / 2.0 + middle[0], c[1] - least[1] - size[1] / 2.0 + middle[1]];
-            job.parts.iter().enumerate().filter(|(i, _)| on.is_empty() || on[*i] == *plate).any(|(_, p)| {
-                let r = p.1.positions.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, p| [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]);
-                r[0] < lo[0] + wide && r[2] > lo[0] && r[1] < lo[1] + wide && r[3] > lo[1]
-            })
-        };
-        let best = corners.iter().copied().reduce(|a, b| match (taken(&a), taken(&b)) {
-            (true, false) => b,
-            (false, true) => a,
-            _ if away(&b) > away(&a) + 1e-6 => b,
-            _ => a,
-        }).unwrap_or(least);
-        // Counted from the corner of the plate.
-        (format!("{:.2}", best[0]), format!("{:.2}", best[1]))
-    }).unzip()
 }
 
 #[cfg(test)]
@@ -312,7 +278,7 @@ mod tests {
         let plates = Plates { count: 2, step: 240.0 };
         let out = root.join("out.3mf");
         let written = CREALITY.write(&exe, &root.join("set"), &Job { parts: &parts, finishes: &finishes, plates: Some(&plates) }, &out).unwrap();
-        assert_eq!(written, Written { printer: "Mine".into(), process: "0.2 @K".into(), filaments: vec!["Own PLA @K".into(), "Generic PETG @K".into()] });
+        assert_eq!(written, Written { printer: "Mine".into(), process: "0.2 @K".into(), filaments: vec!["Own PLA @K".into(), "Generic PETG @K".into()], crowded: Vec::new() });
         let file = std::fs::read(&out).unwrap();
         let all: Value = serde_json::from_str(&text_in_zip(&file, "Metadata/project_settings.config").unwrap()).unwrap();
         for (key, value) in [
@@ -358,29 +324,5 @@ mod tests {
         assert!(ask(&root.join("set"), "Standard resin").contains("not a filament"));
         assert!(!out.exists());
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_purge_tower_keeps_away_from_the_parts() {
-        let (a, b) = (cube(0.0), cube(60.0));
-        let parts = [("a".to_string(), &a), ("b".to_string(), &b)];
-        // Two parts that are both left of the middle of their plate.
-        let plates = Plates { count: 2, step: 300.0 };
-        let job = Job { parts: &parts, finishes: &[], plates: Some(&plates) };
-        let (x, y) = tower(&job, &[], [[0.0, 0.0], [200.0, 200.0]], 35.0);
-        assert_eq!((x.len(), y.len()), (1, 1));
-        let (x, y): (f64, f64) = (x[0].parse().unwrap(), y[0].parse().unwrap());
-        assert!((15.0..=150.0).contains(&x) && (15.0..=150.0).contains(&y));
-        assert!(y + 35.0 < 90.0 || y > 110.0, "the tower stands in the parts: {x} {y}");
-        // A part that leaves only a strip on the left.
-        let mut wide = cube(0.0);
-        for p in &mut wide.positions {
-            *p = [if p[0] > 0.0 { 99.0 } else { -45.0 }, if p[1] > 0.0 { 99.0 } else { -99.0 }, p[2]];
-        }
-        let parts = [("wide".to_string(), &wide)];
-        let plates = Plates { count: 1, step: 300.0 };
-        let job = Job { parts: &parts, finishes: &[], plates: Some(&plates) };
-        let (x, _) = tower(&job, &[0], [[0.0, 0.0], [200.0, 200.0]], 35.0);
-        assert_eq!(x, ["15.00"], "only on the left is there room");
     }
 }

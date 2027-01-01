@@ -363,7 +363,7 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             let (meshes, finishes) = s.print_parts().map_err(|e| e.to_string())?;
             let refs: Vec<(String, &gp_kernel::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
             let written = kind.write(&exe, &slicing::Job { parts: &refs, finishes: &finishes, plates: s.doc.laid_on().as_ref() }, &out)?;
-            println!("{}", serde_json::json!({"path": out, "printer": written.printer, "process": written.process, "filaments": written.filaments}));
+            println!("{}", serde_json::json!({"path": out, "printer": written.printer, "process": written.process, "filaments": written.filaments, "no_room_for_tower": written.crowded.iter().map(|p| p + 1).collect::<Vec<_>>()}));
             Ok(())
         })(),
         "--run" => (|| {

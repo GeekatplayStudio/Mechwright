@@ -11,6 +11,7 @@ use gp_kernel::export::{Finish, archive, slots_of, xml};
 use serde_json::Value;
 
 use super::presets::filament_type;
+use super::tower::{self, Places, Tower};
 use super::{Job, Written};
 
 /// It has nine plates and no more.
@@ -138,21 +139,31 @@ pub fn write(exe: &Path, base: &Path, job: &Job, out: &Path) -> Result<Written, 
     let colours: Vec<String> = (0..many).map(|i| wanted.get(i).map_or("\"\"".into(), |f| format!("#{:02X}{:02X}{:02X}", f.color[0], f.color[1], f.color[2]))).collect();
     config.insert("extruder_colour".into(), colours.join(";"));
     config.remove("compatible_printers");
-    let bytes = project(&own, &slot_of, job, &parts.iter().map(|p| p.0).collect::<Vec<_>>(), &config)?;
+    let own_job = Job { parts: &own, finishes: &finishes, plates: job.plates };
+    let found = (wanted.len() > 1).then(|| towers(&own_job, &config)).flatten().unwrap_or_default();
+    let bytes = project(&own, &slot_of, job, &parts.iter().map(|p| p.0).collect::<Vec<_>>(), &config, &found)?;
     gp_kernel::licence::write(out, &bytes).map_err(|e| e.to_string())?;
     filaments.truncate(wanted.len());
-    Ok(Written { printer, process, filaments })
+    Ok(Written { printer, process, filaments, crowded: found.crowded })
+}
+
+/// The corner of the plate and its size.
+fn bed(config: &Settings) -> Option<[[f64; 2]; 2]> {
+    let corners: Vec<[f64; 2]> = config.get("bed_shape").into_iter().flat_map(|s| s.split(',')).filter_map(|c| c.trim().split_once('x')).filter_map(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?])).collect();
+    let r = corners.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, c| [r[0].min(c[0]), r[1].min(c[1]), r[2].max(c[0]), r[3].max(c[1])]);
+    (r[2] > r[0] && r[3] > r[1]).then_some([[r[0], r[1]], [r[2] - r[0], r[3] - r[1]]])
+}
+
+/// Where the purge towers go.
+fn towers(job: &Job, config: &Settings) -> Option<Places> {
+    let number = |key: &str| config.get(key).and_then(|v| v.split([',', ';']).next()?.trim().parse::<f64>().ok());
+    bed(config).map(|bed| tower::places(job, bed, &Tower::of_prusa(number), &[]))
 }
 
 /// The file: an object for each plate, its parts as pieces of one mesh, and
 /// the settings as comments.
-fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[usize], config: &Settings) -> Result<Vec<u8>, String> {
-    let corners: Vec<[f64; 2]> = config.get("bed_shape").into_iter().flat_map(|s| s.split(',')).filter_map(|c| c.trim().split_once('x')).filter_map(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?])).collect();
-    let reach = corners.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, c| [r[0].min(c[0]), r[1].min(c[1]), r[2].max(c[0]), r[3].max(c[1])]);
-    let size = [reach[2] - reach[0], reach[3] - reach[1]];
-    if size.iter().any(|s| *s <= 0.0) {
-        return Err("PrusaSlicer does not say how large the plate of this printer is".into());
-    }
+fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[usize], config: &Settings, towers: &Places) -> Result<Vec<u8>, String> {
+    let [least, size] = bed(config).ok_or("PrusaSlicer does not say how large the plate of this printer is")?;
     let gap = (size[0].hypot(size[1]) * 0.3).min(100.0);
     let on = job.on();
     let mut plates = on.clone();
@@ -171,7 +182,7 @@ fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[
         let id = k + 1;
         let members: Vec<usize> = (0..parts.len()).filter(|i| on.is_empty() || on[index[*i]] == *plate).collect();
         let reach = members.iter().flat_map(|i| &parts[*i].1.positions).fold([[f64::MAX; 3], [f64::MIN; 3]], |[a, b], v| [[a[0].min(v[0]), a[1].min(v[1]), a[2].min(v[2])], [b[0].max(v[0]), b[1].max(v[1]), b[2].max(v[2])]]);
-        let from = if on.is_empty() { [(reach[0][0] + reach[1][0]) / 2.0, (reach[0][1] + reach[1][1]) / 2.0] } else { [job.plates.map_or(0.0, |p| p.middle(*plate)), 0.0] };
+        let from = tower::middle(job, &on, *plate, size);
         let name = if on.is_empty() { members.first().filter(|_| members.len() == 1).map(|i| parts[*i].0.clone()).unwrap_or_default() } else { format!("Plate {}", plate + 1) };
         let _ = write!(pieces, "<object id=\"{id}\" instances_count=\"1\">\n<metadata type=\"object\" key=\"name\" value=\"{0}\"/>\n<metadata type=\"object\" key=\"extruder\" value=\"{1}\"/>\n", xml(&name), slot_of[members[0]] + 1);
         let _ = writeln!(model, "<object id=\"{id}\" type=\"model\"><mesh><vertices>");
@@ -192,19 +203,22 @@ fn project(parts: &[(String, &TriMesh)], slot_of: &[usize], job: &Job, index: &[
         let _ = writeln!(model, "</vertices><triangles>\n{triangles}</triangles></mesh></object>");
         pieces.push_str("</object>\n");
         let (right, up) = place(k);
-        let x = corners_middle(&corners, 0) + right as f64 * (size[0] + gap) - from[0];
-        let y = corners_middle(&corners, 1) + up as f64 * (size[1] + gap) - from[1];
+        let x = least[0] + size[0] / 2.0 + right as f64 * (size[0] + gap) - from[0];
+        let y = least[1] + size[1] / 2.0 + up as f64 * (size[1] + gap) - from[1];
         let _ = writeln!(build, "<item objectid=\"{id}\" transform=\"1 0 0 0 1 0 0 0 1 {x} {y} {}\" printable=\"1\"/>", -reach[0][2]);
     }
     let _ = writeln!(model, "</resources>\n<build>\n{build}</build>\n</model>");
     pieces.push_str("</config>\n");
     let config: String = std::iter::once("; generated by PrusaSlicer, put into this file by Mechwright Studio\n\n".to_string()).chain(config.iter().map(|(k, v)| format!("; {k} = {v}\n"))).collect();
-    archive(&[("3D/3dmodel.model", &model), ("Metadata/Slic3r_PE.config", &config), ("Metadata/Slic3r_PE_model.config", &pieces)]).map_err(|e| e.to_string())
-}
-
-fn corners_middle(corners: &[[f64; 2]], i: usize) -> f64 {
-    let (a, b) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c[i]), b.max(c[i])));
-    (a + b) / 2.0
+    let mut files = vec![("3D/3dmodel.model", model.as_str()), ("Metadata/Slic3r_PE.config", &config), ("Metadata/Slic3r_PE_model.config", &pieces)];
+    let mut stand = title.to_string();
+    for (k, at) in towers.at.iter().enumerate() {
+        let _ = writeln!(stand, "<wipe_tower_information bed_idx=\"{k}\" position_x=\"{:.2}\" position_y=\"{:.2}\" rotation_deg=\"0\"/>", at[0] + least[0], at[1] + least[1]);
+    }
+    if !towers.at.is_empty() {
+        files.push(("Metadata/Prusa_Slicer_wipe_tower_information.xml", &stand));
+    }
+    archive(&files).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -231,7 +245,7 @@ mod tests {
         let plates = gp_kernel::scene::Plates { count: 2, step: 120.0 };
         let job = Job { parts: &parts, finishes: &[], plates: Some(&plates) };
         let config = read("bed_shape = 0x0,100x0,100x80,0x80\nlayer_height = 0.2\n");
-        let file = project(&parts, &[0, 1], &job, &[0, 1], &config).unwrap();
+        let file = project(&parts, &[0, 1], &job, &[0, 1], &config, &towers(&job, &config).unwrap()).unwrap();
         let text = |name: &str| gp_kernel::export::text_in_zip(&file, name).unwrap();
         // The second plate is one plate and 0.3 of its diagonal to the right.
         let model = text("3D/3dmodel.model");
@@ -241,6 +255,8 @@ mod tests {
         let pieces = text("Metadata/Slic3r_PE_model.config");
         assert!(pieces.contains("value=\"A &amp; B\"") && pieces.contains("firstid=\"0\" lastid=\"11\"") && pieces.contains("key=\"extruder\" value=\"2\""), "{pieces}");
         assert!(text("Metadata/Slic3r_PE.config").contains("; layer_height = 0.2\n"));
+        let stand = text("Metadata/Prusa_Slicer_wipe_tower_information.xml");
+        assert!(stand.contains("bed_idx=\"0\" position_x=") && stand.contains("bed_idx=\"1\" position_x="), "{stand}");
     }
 
     #[test]

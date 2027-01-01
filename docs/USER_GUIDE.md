@@ -2166,8 +2166,8 @@ The formats "Project for Bambu Studio", "Project for Creality Print", "Project f
 - the printer and print settings you last chose in that slicer;
 - one filament for each colour and material in the design, in the part's colour;
 - the filament preset of the part's material for your printer: a part set to PETG gets a PETG filament, a part set to PLA a PLA one. A part with no material gets the first filament loaded in the slicer;
-- the parts where you put them, and every [plate](#more-than-one-plate) of the design;
-- a purge tower in a free corner of the plate when it has more than one filament.
+- the parts where you put them on the plate, and every [plate](#more-than-one-plate) of the design. Parts of a single plate that do not stand on the plate as it is drawn are put in its middle;
+- a purge tower when a plate has more than one filament. It is put where it fits on the plate as large as the slicer will make it: in a corner if one is free, else in a gap between the parts. If there is no room anywhere, Mechwright says on which plate, and the slicer may refuse that plate until you move parts aside.
 
 Before you export:
 
@@ -2302,7 +2302,7 @@ Arranging all the parts again takes as many plates as they need then, so with fe
 
 **How they are laid out.** Parts stand in rows, and equal ones beside each other. Only when it saves a plate are they packed closer, and some of them are then given a quarter turn.
 
-**Room for the purge tower.** At each change of filament a slicer prints a bit of a small tower to clean the nozzle. When the parts have more than one colour or material, the back left corner of each plate is kept free for it, 53 mm wide. New parts are given different colours, so this is so for most designs: if you print them in one filament, or your slicer prints without a tower, clear **Leave room for it** in the Print panel, and the parts may use that corner too. If the tower is set wider than 35 mm in your slicer, check there that it still fits.
+**Room for the purge tower.** At each change of filament a slicer prints a bit of a small tower to clean the nozzle. When the parts have more than one colour or material, the back left corner of each plate is kept free for it: 53 mm wide for up to three filaments, and about 60 mm for four and 70 mm for six, because the tower grows with them. New parts are given different colours, so this is so for most designs: if you print them in one filament, or your slicer prints without a tower, clear **Leave room for it** in the Print panel, and the parts may use that corner too. If you have changed the size of the tower in your slicer, check there that it still fits.
 
 ### Splitting a big part
 

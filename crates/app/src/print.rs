@@ -779,19 +779,24 @@ fn put_down(app: &mut App, ids: &[Id]) {
     }
 }
 
-/// The side of the corner a purge tower needs: its distance from the edges
-/// of the plate, its usual width and the brim around it, mm.
-const TOWER: f64 = crate::slicing::TOWER_EDGE + 35.0 + 3.0;
+/// The side of the corner kept free for a purge tower, mm. More filaments,
+/// or a very high print, need more.
+const TOWER: f64 = 53.0;
 
 /// The printer's plate, for the commands that lay parts out on it. A
 /// finger's width stays free at the edges, if there is room for one, and a
 /// corner for the purge tower if the print changes its filament.
 pub fn plate(app: &App) -> Value {
     let [width, depth, _] = app.settings.print.size;
-    let mut finishes = app.doc.parts.iter().filter(|p| is_printed(p)).map(Part::finish);
-    let first = finishes.next();
-    let several = finishes.any(|f| Some(f) != first);
-    let tower = if several && app.settings.print.tower { TOWER.min(width.min(depth) / 2.0) } else { 0.0 };
+    let (mut finishes, mut height) = (Vec::new(), 0.0_f64);
+    for p in app.doc.parts.iter().filter(|p| is_printed(p)) {
+        let finish = p.finish();
+        if !finishes.contains(&finish) {
+            finishes.push(finish);
+        }
+        height = height.max(app.scene.bounds(&app.doc, Some(&[p.id])).map_or(0.0, |(lo, hi)| hi.z - lo.z));
+    }
+    let tower = if finishes.len() > 1 && app.settings.print.tower { crate::slicing::tower::USUAL.corner(finishes.len(), height).max(TOWER).ceil().min(width.min(depth) / 2.0) } else { 0.0 };
     json!({ "plate_width": width, "plate_depth": depth, "plate_edge": (width.min(depth) / 10.0).min(5.0), "turn": true, "tower": tower })
 }
 
@@ -1821,6 +1826,12 @@ mod tests {
             let middle = laid.middle(laid.at((lo.x + hi.x) / 2.0));
             assert!(lo.x - middle + 90.0 >= TOWER || hi.y <= 90.0 - TOWER, "{lo} {hi} stands where the tower goes");
         }
+        let side = |app: &App| plate(app)["tower"].as_f64().unwrap();
+        assert_eq!(side(&app), TOWER);
+        for (i, p) in app.doc.parts.iter_mut().enumerate() {
+            p.color = [30 * i as u8, 30, 200];
+        }
+        assert!(side(&app) > TOWER, "four filaments make a larger tower");
         app.settings.print.tower = false;
         assert_eq!(plates(&mut app), 1);
     }
