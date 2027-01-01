@@ -41,8 +41,9 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
     let Some(play) = guard.as_mut() else { return };
     ctx.request_repaint();
     raw.focused = true;
-    // The hand on the real mouse and keyboard is busy with something else.
-    raw.events.clear();
+    // The hand on the real mouse and keyboard is busy with something else;
+    // what a screen reader asks for is meant for this window.
+    raw.events.retain(|e| matches!(e, egui::Event::AccessKitActionRequest(_)));
     if play.wait > 0 {
         play.wait -= 1;
         return;

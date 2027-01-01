@@ -2172,13 +2172,13 @@ The same works for every drawing tool. For an outline or a wall, Enter puts down
 
 ### With a screen reader
 
-The window tells a screen reader what it shows: on Windows, Narrator and NVDA read it. Every button says its name, also those that show only an icon, and whether it is pressed, ticked or open. A number field is read with its name and unit: "Width, 40 mm". A grey menu item says why it cannot be used.
+The window tells a screen reader what it shows; on Windows it does so through the interface that Narrator and NVDA read from. The areas of the window have names, such as Menu bar, Tools, Views, Parts and Properties, so that you can go from one to the next. Every button says its name, also those that show only an icon, and whether it is pressed, ticked or open. A number field is read with its name and unit: "Width, 40 mm". Where several things look alike, each says what it belongs to: "Sun gear, Hide", "Position, X", "Sun gear, Hinge" for the slider of a joint. A grey menu item says why it cannot be used.
 
 A view says its name, the tool in use and what is selected. Results are read out when they happen: the messages, the part that Page Down has selected, the new place of a part moved with the arrows, and the verdict of the Print checks.
 
 ### Large text
 
-Settings → General → **Interface size** goes up to 200 %. Everything grows together: text, icons and buttons. When there is less room than a piece needs, it gives way instead of being cut off: the toolbar leaves out the names under its icons, the options bar puts what does not fit behind its last button, and panels, long menus and dialogs scroll. Ctrl with plus or minus changes the size from the keyboard.
+Settings → General → **Interface size** goes up to 200 %. Everything grows together: text, icons and buttons. When there is less room than a piece needs, it gives way instead of being cut off: the toolbar leaves out the names under its icons, the options bar puts what does not fit behind its last button, and panels, long menus and dialogs scroll. The button of a form or of the Export window stays in sight below what scrolls. Ctrl with plus or minus changes the size from the keyboard.
 
 If Windows is set to show no animations, the ring and the windows of the app appear at once, without moving.
 

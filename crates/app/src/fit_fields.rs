@@ -171,7 +171,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("fit-heading")).weak()).on_hover_text(tr("fit-heading-hint"));
-        crate::ui::help_button(ui, "fits");
+        crate::ui::help_button(ui, "fits", &tr("fit-heading"));
     });
     let mut order = None;
     for (i, row) in rows.iter().take(ROWS).enumerate() {
@@ -207,7 +207,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
                 if let Some(fit) = fit {
                     order = Some(json!({"places": ids, "fit": fit.id()}));
                 }
-                let typed = held(ui, (id, i, "gap"), gap, |ui, v| ui.add(crate::number::mm(v).speed(0.01).range(0.0..=5.0).max_decimals(3).suffix(" mm")).on_hover_text(tr("fit-number-hint")).accessible_name(title.clone()));
+                let typed = held(ui, (id, i, "gap"), gap, |ui, v| ui.add(crate::number::mm(v).speed(0.01).range(0.0..=5.0).max_decimals(3).suffix(" mm")).on_hover_text(tr("fit-number-hint")).accessible_name(crate::access::of(&title, &tr("fit-gap"))));
                 if let Some(v) = typed {
                     order = Some(json!({"places": ids, "gap": v}));
                 }

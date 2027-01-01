@@ -75,7 +75,7 @@ pub fn chain(ui: &mut Ui, skin: &Skin, value: &mut Value, nozzle: f64, measuring
             if ui.button(format!("{}  {}", icon::PLUS, tr("stack-add"))).clicked() {
                 rows.push(json!({"name": "", "size": -10.0}));
             }
-            pick_button(ui, skin, name, pick, "stack-measure");
+            pick_button(ui, skin, name, pick, &tr("stack-measure"), "stack-measure");
             if measuring && pick.is_some() {
                 ui.label(RichText::new(tr("stack-measuring")).weak().small());
             }
@@ -121,7 +121,7 @@ pub fn motion(ui: &mut Ui, skin: &Skin, value: &mut Value, between: &str) {
                 ui.add(crate::number::in_unit(&mut r[0], "°").speed(1.0).range(0.0..=360.0).max_decimals(1).suffix("°")).on_hover_text(tr("curve-angle")).accessible_name(format!("{} {}", tr("curve-angle"), i + 1));
                 ui.label(icon::ARROW_RIGHT);
                 ui.add(crate::number::plain(&mut r[1]).speed(0.1).max_decimals(3)).on_hover_text(tr("curve-value")).accessible_name(format!("{} {}", tr("curve-value"), i + 1));
-                if count > 2 && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).clicked() {
+                if count > 2 && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).accessible_name(format!("{} {}, {}", tr("curve-angle"), i + 1, tr("form-point-remove"))).clicked() {
                     gone = Some(i);
                 }
             });

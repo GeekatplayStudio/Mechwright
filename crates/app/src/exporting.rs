@@ -258,63 +258,73 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let picked = app.selection.len();
     choice.selected &= picked > 0;
     let (mut open, mut go, mut cancel, mut terms) = (true, false, false, false);
-    egui::Window::new(format!("{}  {}", icon::EXPORT, tr("export-title"))).id(egui::Id::unique("export-window")).default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "export", |ui| crate::access::tall(ui, |ui| {
+    egui::Window::new(format!("{}  {}", icon::EXPORT, tr("export-title"))).id(egui::Id::unique("export-window")).default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "export", |ui| {
         ui.set_width(360.0f32.min(ui.ctx().content_rect().width() - 60.0));
-        let head = |ui: &mut Ui, key: &str| ui.label(RichText::new(tr(key)).color(skin.muted));
-        let label = ui
-            .horizontal(|ui| {
-                let label = head(ui, "export-format").id;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "exporting"));
-                label
-            })
-            .inner;
-        crate::access::start(ui);
-        egui::ComboBox::from_id_salt("export-format")
-            .width(ui.available_width() - 8.0)
-            .selected_text(format_name(&choice.format).0)
-            .show_ui(ui, |ui| {
-                let list = FORMATS.iter().map(|f| f.1).take(1).chain(app.slicers.iter().filter_map(|s| s.project).map(Kind::id)).chain(FORMATS.iter().map(|f| f.1).skip(1)).chain([BLENDER]);
-                for id in list {
-                    let (name, about) = format_name(id);
-                    ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);
-                }
-            })
-            .response
-            .labelled_by(label);
-        ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
-        ui.add_space(6.0);
-        head(ui, "export-what");
-        // A script carries the whole design, what is not printed too.
-        let (all, about) = if choice.format == BLENDER { (trf("export-whole", &[&app.doc.parts.len()]), tr("export-whole-hint")) } else { (trf("export-all", &[&printed]), tr("export-all-hint")) };
-        ui.radio_value(&mut choice.selected, false, all).on_hover_text(about);
-        ui.add_enabled_ui(picked > 0, |ui| {
-            ui.radio_value(&mut choice.selected, true, trf("export-selected", &[&picked])).on_disabled_hover_text(tr("why-select-any"));
-        });
-        ui.add_space(6.0);
-        head(ui, "export-files");
-        let single = choice.single();
-        let why = tr(if choice.format == BLENDER { "why-one-script" } else { "why-one-project" });
-        ui.radio_value(&mut choice.files, Files::One, tr("export-one"));
-        for (files, key) in [(Files::PerPart, "export-per-part"), (Files::PerColour, "export-per-colour")] {
-            ui.add_enabled_ui(!single, |ui| {
-                ui.radio_value(&mut choice.files, files, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(why.as_str());
+        // The buttons stay under what scrolls.
+        let foot = ui.spacing().interact_size.y + 3.0 * ui.spacing().item_spacing.y + 8.0;
+        crate::access::tall_over(ui, foot, |ui| {
+            let head = |ui: &mut Ui, key: &str| ui.label(RichText::new(tr(key)).color(skin.muted));
+            let label = ui
+                .horizontal(|ui| {
+                    let label = head(ui, "export-format").id;
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "exporting", &tr("export-title")));
+                    label
+                })
+                .inner;
+            crate::access::start(ui);
+            egui::ComboBox::from_id_salt("export-format")
+                .width(ui.available_width() - 8.0)
+                .selected_text(format_name(&choice.format).0)
+                .show_ui(ui, |ui| {
+                    let list = FORMATS.iter().map(|f| f.1).take(1).chain(app.slicers.iter().filter_map(|s| s.project).map(Kind::id)).chain(FORMATS.iter().map(|f| f.1).skip(1)).chain([BLENDER]);
+                    for id in list {
+                        let (name, about) = format_name(id);
+                        ui.selectable_value(&mut choice.format, id.to_owned(), name).on_hover_text(about);
+                    }
+                })
+                .response
+                .labelled_by(label);
+            ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
+            ui.add_space(6.0);
+            head(ui, "export-what");
+            // A script carries the whole design, what is not printed too.
+            let (all, about) = if choice.format == BLENDER { (trf("export-whole", &[&app.doc.parts.len()]), tr("export-whole-hint")) } else { (trf("export-all", &[&printed]), tr("export-all-hint")) };
+            ui.radio_value(&mut choice.selected, false, all).on_hover_text(about);
+            ui.add_enabled_ui(picked > 0, |ui| {
+                ui.radio_value(&mut choice.selected, true, trf("export-selected", &[&picked])).on_disabled_hover_text(tr("why-select-any"));
             });
-        }
-        let plates = app.doc.laid_on().is_some();
-        ui.add_enabled_ui(!single && plates, |ui| {
-            ui.radio_value(&mut choice.files, Files::PerPlate, tr("export-per-plate")).on_hover_text(tr("export-per-plate-hint")).on_disabled_hover_text(if single { why.clone() } else { tr("why-one-plate") });
-        });
-        if choice.files == Files::PerPlate && !plates {
-            choice.files = Files::One;
-        }
-        if choice.files() != Files::One {
-            ui.indent("export-into", |ui| {
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut choice.zip, false, tr("export-folder"));
-                    ui.radio_value(&mut choice.zip, true, tr("export-zip"));
+            ui.add_space(6.0);
+            head(ui, "export-files");
+            let single = choice.single();
+            let why = tr(if choice.format == BLENDER { "why-one-script" } else { "why-one-project" });
+            ui.radio_value(&mut choice.files, Files::One, tr("export-one"));
+            for (files, key) in [(Files::PerPart, "export-per-part"), (Files::PerColour, "export-per-colour")] {
+                ui.add_enabled_ui(!single, |ui| {
+                    ui.radio_value(&mut choice.files, files, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(why.as_str());
                 });
+            }
+            let plates = app.doc.laid_on().is_some();
+            ui.add_enabled_ui(!single && plates, |ui| {
+                ui.radio_value(&mut choice.files, Files::PerPlate, tr("export-per-plate")).on_hover_text(tr("export-per-plate-hint")).on_disabled_hover_text(if single { why.clone() } else { tr("why-one-plate") });
             });
-        }
+            if choice.files == Files::PerPlate && !plates {
+                choice.files = Files::One;
+            }
+            if choice.files() != Files::One {
+                ui.indent("export-into", |ui| {
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut choice.zip, false, tr("export-folder"));
+                        ui.radio_value(&mut choice.zip, true, tr("export-zip"));
+                    });
+                });
+            }
+            ui.add_space(8.0);
+            ui.add(egui::Label::new(RichText::new(tr("export-again-note")).color(skin.muted).small()).wrap());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(crate::licence::short(&app.licence)).color(skin.muted).small());
+                terms = ui.link(RichText::new(tr("help-licence")).small()).clicked();
+            });
+        });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let why = ((if choice.format == BLENDER { app.doc.parts.len() } else { printed }) == 0 && !choice.selected).then(|| tr("why-no-parts"));
@@ -323,12 +333,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             });
             cancel = ui.button(tr("action-cancel")).clicked();
         });
-        ui.add(egui::Label::new(RichText::new(tr("export-again-note")).color(skin.muted).small()).wrap());
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(crate::licence::short(&app.licence)).color(skin.muted).small());
-            terms = ui.link(RichText::new(tr("help-licence")).small()).clicked();
-        });
-    })));
+    }));
     if terms {
         app.export_form = None;
         crate::licence::open(app);

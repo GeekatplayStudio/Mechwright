@@ -271,8 +271,9 @@ enum Act {
 }
 
 /// A switch in the parts list: the eye, the padlock or the see-through
-/// box, lit when it differs from an ordinary part. True when clicked.
-fn flag_button(app: &App, ui: &mut Ui, flag: Flag, on: bool, all: bool) -> bool {
+/// box, lit when it differs from an ordinary part. `whose`: the part or the
+/// group, none for all of them. True when clicked.
+fn flag_button(app: &App, ui: &mut Ui, flag: Flag, on: bool, whose: Option<&str>) -> bool {
     let (glyph, key) = match (flag, on) {
         (Flag::Hidden, false) => (icon::EYE, "hide"),
         (Flag::Hidden, true) => (icon::EYE_SLASH, "show"),
@@ -281,14 +282,14 @@ fn flag_button(app: &App, ui: &mut Ui, flag: Flag, on: bool, all: bool) -> bool 
         (Flag::SeeThrough, false) => (icon::CUBE, "see-through"),
         (Flag::SeeThrough, true) => (icon::CUBE_TRANSPARENT, "solid"),
     };
-    let tip = tr(&format!("{}-{key}", if all { "parts-all" } else { "part" }));
+    let tip = tr(&format!("{}-{key}", if whose.is_none() { "parts-all" } else { "part" }));
     let ink = if on { app.skin.accent_2 } else { app.skin.muted };
     let response = ui.scope(|ui| {
         ui.spacing_mut().button_padding.x = 1.0;
         ui.add(egui::Button::new(RichText::new(glyph).color(ink)).frame(false))
     });
     let response = response.inner;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &tip));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, whose.map_or_else(|| tip.clone(), |w| crate::access::of(w, &tip))));
     response.on_hover_text(tip).clicked()
 }
 
@@ -305,7 +306,7 @@ pub fn icon_button(ui: &mut Ui, glyph: &str, ink: egui::Color32, name: &str) -> 
 
 /// The mark beside a part that will not print as it is. Clicking it opens
 /// the problem.
-fn warning(app: &App, ui: &mut Ui, ids: &[Id], acts: &mut Vec<Act>) {
+fn warning(app: &App, ui: &mut Ui, whose: &str, ids: &[Id], acts: &mut Vec<Act>) {
     let found = ids.iter().find_map(|id| {
         let broken = app.scene.built(*id).and_then(|b| b.solid.as_ref().err().cloned());
         let problem = crate::print::problem_of(app, *id);
@@ -317,7 +318,7 @@ fn warning(app: &App, ui: &mut Ui, ids: &[Id], acts: &mut Vec<Act>) {
     });
     let Some((id, text, fatal)) = found else { return };
     let ink = if fatal { app.skin.danger } else { app.skin.warning };
-    if icon_button(ui, icon::WARNING, ink, &format!("{text}\n{}", tr("parts-problem-open"))).clicked() {
+    if icon_button(ui, icon::WARNING, ink, &format!("{text}\n{}", tr("parts-problem-open"))).accessible_name(crate::access::of(whose, &text)).clicked() {
         acts.push(Act::Problem(id));
     }
 }
@@ -366,7 +367,7 @@ fn part_row(app: &App, ui: &mut Ui, part: &Part, inside: bool, renaming: &mut Op
         }
         for flag in FLAGS {
             let on = App::has_flag(part, flag);
-            if flag_button(app, ui, flag, on, false) {
+            if flag_button(app, ui, flag, on, Some(&part.name)) {
                 acts.push(Act::Flag(flag, Some(vec![part.id]), !on));
             }
         }
@@ -382,7 +383,7 @@ fn part_row(app: &App, ui: &mut Ui, part: &Part, inside: bool, renaming: &mut Op
         }
         // The mark stands at the right edge; the name has the rest.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            warning(app, ui, &[part.id], acts);
+            warning(app, ui, &part.name, &[part.id], acts);
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| name_cell(ui, Row::Part(part.id), text, selected, &[part.id], renaming, acts, lit));
         });
     });
@@ -392,25 +393,27 @@ fn group_row(app: &App, ui: &mut Ui, group: Id, folded: bool, renaming: &mut Opt
     let Some(name) = app.doc.groups.iter().find(|g| g.id == group).map(|g| g.name.clone()) else { return };
     let members: Vec<&Part> = app.doc.parts.iter().filter(|p| p.group == Some(group)).collect();
     let ids: Vec<Id> = members.iter().map(|p| p.id).collect();
+    // With the number of parts: one of them often has the same name.
+    let title = format!("{name}  ({})", ids.len());
     ui.horizontal(|ui| {
         let (glyph, key) = if folded { (icon::CARET_RIGHT, "group-unfold") } else { (icon::CARET_DOWN, "group-fold") };
-        if icon_button(ui, glyph, app.skin.muted, &tr(key)).clicked() {
+        if icon_button(ui, glyph, app.skin.muted, &tr(key)).accessible_name(crate::access::of(&title, &tr(key))).clicked() {
             acts.push(Act::Fold(group));
         }
         for flag in FLAGS {
             let on = members.iter().all(|p| App::has_flag(p, flag));
-            if flag_button(app, ui, flag, on, false) {
+            if flag_button(app, ui, flag, on, Some(&title)) {
                 acts.push(Act::Flag(flag, Some(ids.clone()), !on));
             }
         }
         let free: Vec<Id> = members.iter().filter(|p| !p.locked).map(|p| p.id).collect();
         let selected = !free.is_empty() && free.iter().all(|id| app.selection.contains(id));
-        let mut text = RichText::new(format!("{name}  ({})", ids.len())).strong();
+        let mut text = RichText::new(&title).strong();
         if free.is_empty() || members.iter().all(|p| !p.visible) {
             text = text.color(app.skin.muted);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            warning(app, ui, &ids, acts);
+            warning(app, ui, &title, &ids, acts);
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| name_cell(ui, Row::Group(group), text, selected, &ids, renaming, acts, lit));
         });
     });
@@ -430,7 +433,7 @@ pub fn parts(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         for flag in FLAGS {
             let on = app.all_have(flag);
-            if flag_button(app, ui, flag, on, true) {
+            if flag_button(app, ui, flag, on, None) {
                 acts.push(Act::Flag(flag, None, !on));
             }
         }
@@ -438,7 +441,7 @@ pub fn parts(app: &mut App, ui: &mut Ui) {
     });
     if app.doc.parts.len() > FIND_FROM || !app.panels.find.is_empty() {
         let hint = format!("{}  {}", icon::MAGNIFYING_GLASS, tr("parts-find"));
-        ui.add(egui::TextEdit::singleline(&mut app.panels.find).hint_text(hint).desired_width(f32::INFINITY)).on_hover_text(tr("parts-find-hint"));
+        ui.add(egui::TextEdit::singleline(&mut app.panels.find).hint_text(hint).desired_width(f32::INFINITY)).on_hover_text(tr("parts-find-hint")).accessible_name(tr("parts-find"));
     }
     ui.separator();
     let project = app.tab_uid();
@@ -1494,8 +1497,8 @@ fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
             });
             row(ui, &tr("joint-limits"), |ui| {
                 crate::ui::checkbox(ui, &mut j.limited, "");
-                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.min, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
-                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.max, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits"));
+                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.min, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-from"));
+                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.max, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-to"));
             });
         });
         if j.limited {
@@ -1564,7 +1567,7 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
                 app.play_joint = app.doc.links.first().map(|l| l.driver).or_else(|| app.doc.joints.first().map(|j| j.id));
             }
         }
-        ui.add(crate::number::plain(&mut app.play_speed).speed(1.0).suffix(tr("motion-per-second")));
+        ui.add(crate::number::plain(&mut app.play_speed).speed(1.0).suffix(tr("motion-per-second"))).accessible_name(tr("motion-speed"));
     });
     if !app.doc.springs.is_empty() && crate::ui::step_button(ui, &app.skin, &format!("{}  {}", icon::TIMER, tr("print-run")), false).on_hover_text(tr("print-run-about")).clicked() {
         crate::forms::open(app, crate::running::KEY);
@@ -1577,17 +1580,20 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
         let unit = if j.kind == JointKind::Hinge { "°" } else { " mm" };
         let (lo, hi) = if j.limited { (j.min.min(j.max), j.max.max(j.min)) } else if j.kind == JointKind::Hinge { (0.0, 360.0) } else { (-100.0, 100.0) };
         let part = app.doc.part(j.part).map_or(String::new(), |p| p.name.clone());
+        // A part may have a hinge and a slider.
+        let whose = crate::access::of(&part, &tr(if j.kind == JointKind::Hinge { "joint-hinge" } else { "joint-slider" }));
         ui.horizontal(|ui| {
-            if ui.radio(app.play_joint == Some(j.id), "").on_hover_text(tr("motion-drive")).clicked() {
+            if ui.radio(app.play_joint == Some(j.id), "").on_hover_text(tr("motion-drive")).accessible_name(crate::access::of(&whose, &tr("motion-drive"))).clicked() {
                 app.play_joint = Some(j.id);
             }
             ui.label(RichText::new(part).weak());
             if driven {
-                ui.label(RichText::new(icon::LINK).color(app.skin.accent_2)).on_hover_text(tr("motion-linked"));
+                crate::access::tip(ui.label(RichText::new(icon::LINK).color(app.skin.accent_2)), tr("motion-linked"));
             }
         });
         let mut v = if j.limited { j.value } else { (j.value - lo).rem_euclid(hi - lo) + lo };
-        if ui.add_enabled(!driven, egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(unit).max_decimals(1)).on_disabled_hover_text(tr("why-driven")).changed() {
+        let slider = egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(unit).max_decimals(1);
+        if ui.name_inputs(whose, |ui| ui.add_enabled(!driven, slider)).on_disabled_hover_text(tr("why-driven")).changed() {
             drive = Some((j.id, v));
         }
     }
@@ -1611,16 +1617,17 @@ fn links(app: &mut App, ui: &mut Ui) {
         let (driver, driven) = (name(app, app.doc.links[i].driver), name(app, app.doc.links[i].driven));
         ui.label(RichText::new(format!("{driver}  {}  {driven}", icon::ARROW_RIGHT)).weak());
         let link = &mut app.doc.links[i];
+        let what = |key: &str| crate::access::of(&format!("{driver} {driven}"), &tr(key));
         ui.horizontal_wrapped(|ui| {
-            changed |= ui.add(crate::number::plain(&mut link.ratio).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio")).changed();
-            changed |= ui.add(crate::number::plain(&mut link.offset).speed(0.5).prefix("+ ")).on_hover_text(tr("motion-link-offset")).changed();
-            changed |= ui.add(crate::number::plain(&mut link.swing).speed(0.1).prefix("~ ")).on_hover_text(tr("motion-link-swing")).changed();
-            changed |= ui.add_enabled(link.swing != 0.0, crate::number::plain(&mut link.cycles).speed(0.1).prefix("n ")).on_hover_text(tr("motion-link-cycles")).on_disabled_hover_text(tr("why-cycles")).changed();
-            if icon_button(ui, icon::TRASH, ui.visuals().text_color(), &tr("motion-link-remove")).clicked() {
+            changed |= ui.add(crate::number::plain(&mut link.ratio).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio")).accessible_name(what("motion-link-ratio-short")).changed();
+            changed |= ui.add(crate::number::plain(&mut link.offset).speed(0.5).prefix("+ ")).on_hover_text(tr("motion-link-offset")).accessible_name(what("motion-link-offset-short")).changed();
+            changed |= ui.add(crate::number::plain(&mut link.swing).speed(0.1).prefix("~ ")).on_hover_text(tr("motion-link-swing")).accessible_name(what("motion-link-swing-short")).changed();
+            changed |= ui.add_enabled(link.swing != 0.0, crate::number::plain(&mut link.cycles).speed(0.1).prefix("n ")).on_hover_text(tr("motion-link-cycles")).on_disabled_hover_text(tr("why-cycles")).accessible_name(what("motion-link-cycles-short")).changed();
+            if icon_button(ui, icon::TRASH, ui.visuals().text_color(), &tr("motion-link-remove")).accessible_name(what("motion-link-remove")).clicked() {
                 remove = Some(i);
             }
             if !link.curve.is_empty() {
-                ui.label(icon::WAVE_SINE).on_hover_text(tr("motion-link-curve"));
+                crate::access::tip(ui.label(icon::WAVE_SINE), tr("motion-link-curve"));
             }
         });
     }
@@ -1650,7 +1657,7 @@ fn links(app: &mut App, ui: &mut Ui) {
                 ui.selectable_value(&mut app.new_link.1, Some(*id), label);
             }
         }).response.on_hover_text(tr("motion-link-driven"));
-        ui.add(crate::number::plain(&mut app.new_link.2).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio"));
+        ui.add(crate::number::plain(&mut app.new_link.2).speed(0.01).prefix("× ")).on_hover_text(tr("motion-link-ratio")).accessible_name(tr("motion-link-ratio-short"));
     });
     // A joint follows one other joint, and never, however indirectly, itself.
     let ready = match (app.new_link.0, app.new_link.1) {

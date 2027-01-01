@@ -147,7 +147,10 @@ impl eframe::App for App {
 
         let bar = |fill, v: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, v));
         access::area(self, ui, access::Area::Menu);
-        egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| menus::bar(self, ui));
+        egui::Panel::top("menu").frame(bar(skin.panel, 4)).show_separator_line(false).show(ui, |ui| {
+            access::called(ui, &i18n::tr("area-menu"));
+            menus::bar(self, ui);
+        });
         access::area(self, ui, access::Area::Bars(dock::Place::Top));
         dock::bars(self, ui, dock::Place::Top);
         access::area(self, ui, access::Area::Tabs);
@@ -155,12 +158,18 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(skin.panel).inner_margin(egui::Margin { left: 8, right: 4, top: 3, bottom: 0 }))
             .exact_size(34.0)
             .show_separator_line(false)
-            .show(ui, |ui| ui::tab_strip(self, ui));
+            .show(ui, |ui| {
+                access::called(ui, &i18n::tr("area-tabs"));
+                ui::tab_strip(self, ui);
+            });
         access::area(self, ui, access::Area::Status);
         egui::Panel::bottom("status")
             .frame(bar(skin.panel, 0))
             .exact_size(28.0)
-            .show(ui, |ui| ui::status_bar(self, ui));
+            .show(ui, |ui| {
+                access::called(ui, &i18n::tr("area-status"));
+                ui::status_bar(self, ui);
+            });
         for side in [dock::Place::Bottom, dock::Place::Left, dock::Place::Right] {
             access::area(self, ui, access::Area::Bars(side));
             dock::bars(self, ui, side);
@@ -172,7 +181,10 @@ impl eframe::App for App {
         access::area(self, ui, access::Area::View);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(skin.background))
-            .show(ui, |ui| start::views(self, ui));
+            .show(ui, |ui| {
+                access::called(ui, &i18n::tr("area-view"));
+                start::views(self, ui);
+            });
 
         access::area(self, ui, access::Area::Windows);
         dock::detached(self, ui);

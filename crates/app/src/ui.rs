@@ -662,10 +662,11 @@ pub fn tool_button(app: &App, ui: &mut Ui, glyph: &str, name: &str, active: bool
 }
 
 /// A small question mark that opens the manual at a section.
-pub fn help_button(ui: &mut Ui, section: &'static str) {
+/// `about` is what it stands beside: several of them are in sight at once.
+pub fn help_button(ui: &mut Ui, section: &'static str, about: &str) {
     let weak = ui.visuals().weak_text_color();
     let response = ui.add(egui::Button::new(RichText::new(icon::QUESTION).color(weak)).frame(false)).on_hover_text(tr("help-here"));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("help-here")));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::access::of(about.trim_end_matches('…'), &tr("help-here"))));
     if response.clicked() {
         crate::manual::ask(ui.ctx(), section);
     }
@@ -949,7 +950,7 @@ fn options_head(app: &mut App, ui: &mut Ui) {
     egui::Frame::new().fill(app.skin.tint()).corner_radius(app.skin.radius).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
         ui.add(egui::Label::new(RichText::new(format!("{glyph}  {name}")).color(app.skin.accent_2)).extend());
     });
-    help_button(ui, crate::manual::for_tool(app));
+    help_button(ui, crate::manual::for_tool(app), &name);
     ui.add_space(4.0);
 }
 

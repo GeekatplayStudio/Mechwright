@@ -585,7 +585,8 @@ fn faces(app: &mut App, ui: &mut Ui, which: &'static str, wrong: Option<&str>) {
             let chip = ui.push_id((which, n), |ui| ui.button(RichText::new(format!("{words}  {}", icon::X)).color(color))).inner;
             !chip.on_hover_text(tr("form-leave-out")).accessible_name(format!("{}: {name}, {words}", tr("form-leave-out"))).clicked()
         });
-        pick_button(ui, &skin, which, &mut pick, if which == HELD { "stress-pick-held" } else { "stress-pick-pushed" });
+        let hint = if which == HELD { "stress-pick-held" } else { "stress-pick-pushed" };
+        pick_button(ui, &skin, which, &mut pick, &tr(hint), hint);
         // The same without a pointer.
         if let Some(id) = id {
             let menu = ui.menu_button(icon::SQUARE_HALF, |ui| {
@@ -615,19 +616,28 @@ fn faces(app: &mut App, ui: &mut Ui, which: &'static str, wrong: Option<&str>) {
 
 pub fn panel(app: &mut App, ui: &mut Ui) {
     let skin = app.skin.clone();
-    wrapped(ui, RichText::new(tr("print-strength-about")).weak());
-    ui.add_space(4.0);
-    let was = app.stress.quick;
-    ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut app.stress.quick, false, tr("strength-by-faces")).on_hover_text(tr("strength-by-faces-hint"));
-        ui.selectable_value(&mut app.stress.quick, true, tr("strength-by-formula")).on_hover_text(tr("strength-by-formula-hint"));
-    });
-    if was != app.stress.quick {
-        app.form.as_mut().map(|f| f.pick = None);
+    let opening = |app: &mut App, ui: &mut Ui| {
+        wrapped(ui, RichText::new(tr("print-strength-about")).weak());
+        ui.add_space(4.0);
+        let was = app.stress.quick;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut app.stress.quick, false, tr("strength-by-faces")).on_hover_text(tr("strength-by-faces-hint"));
+            ui.selectable_value(&mut app.stress.quick, true, tr("strength-by-formula")).on_hover_text(tr("strength-by-formula-hint"));
+        });
+        if was != app.stress.quick {
+            app.form.as_mut().map(|f| f.pick = None);
+        }
+        ui.add_space(4.0);
+    };
+    let low = crate::forms::low(ui);
+    if !low {
+        opening(app, ui);
     }
-    ui.add_space(4.0);
-    let room = (ui.clip_rect().height() - 210.0).max(150.0);
+    let room = if low { (ui.clip_rect().height() - 112.0).max(60.0) } else { (ui.clip_rect().height() - 210.0).max(150.0) };
     egui::ScrollArea::vertical().id_salt("strength-card").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+        if low {
+            opening(app, ui);
+        }
         if ui.is_visible() && app.form.as_mut().is_some_and(crate::forms::Form::take_focus) && crate::access::by_key(ui.ctx()) {
             crate::access::first(ui);
         }

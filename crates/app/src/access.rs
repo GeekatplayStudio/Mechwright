@@ -155,7 +155,7 @@ impl egui::plugin::Plugin for Spoken {
         "spoken names"
     }
 
-    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
         let Some(update) = &mut output.platform_output.accesskit_update else { return };
         for (_, node) in &mut update.nodes {
             match node.label().and_then(without_icons) {
@@ -170,14 +170,73 @@ impl egui::plugin::Plugin for Spoken {
                 None => {}
             }
             if let Some(value) = node.value().and_then(without_icons) {
-                node.set_value(value);
+                // An icon that stands alone says its tip, or nothing.
+                match node.label().filter(|_| value.is_empty() && node.role() == egui::accesskit::Role::Label).map(str::to_owned) {
+                    Some(tip) => node.set_value(tip),
+                    None if value.is_empty() && node.role() == egui::accesskit::Role::Label => node.set_hidden(),
+                    None => node.set_value(value),
+                }
+            }
+            // The one name that egui gives by itself, in English.
+            if node.role() == egui::accesskit::Role::Splitter {
+                let across = node.bounds().is_some_and(|b| b.x1 - b.x0 > b.y1 - b.y0);
+                node.set_label(tr(if across { "panel-resize-height" } else { "panel-resize" }));
             }
         }
         name_by_labels(&mut update.nodes);
+        places(&mut update.nodes, ctx.content_rect());
     }
 }
 
 type Nodes = Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>;
+
+/// The areas of the window get the place of what is in them, which is what
+/// a screen reader puts its frame around. An area without a name only
+/// holds others, and is passed over.
+fn places(nodes: &mut Nodes, window: Rect) {
+    use egui::accesskit::{Rect as Place, Role};
+    let index: std::collections::HashMap<_, _> = nodes.iter().enumerate().map(|(i, n)| (n.0, i)).collect();
+    let mut parent = vec![None; nodes.len()];
+    for (i, (_, node)) in nodes.iter().enumerate() {
+        for child in node.children().iter().filter_map(|c| index.get(c)) {
+            parent[*child] = Some(i);
+        }
+    }
+    let area = |n: &egui::accesskit::Node| matches!(n.role(), Role::Pane | Role::Group) && n.bounds().is_none();
+    let mut whole: Vec<Option<Place>> = vec![None; nodes.len()];
+    for (i, (_, node)) in nodes.iter().enumerate() {
+        let Some(b) = node.bounds().filter(|b| b.x1 > b.x0 && b.y1 > b.y0) else { continue };
+        let mut up = parent[i];
+        while let Some(at) = up {
+            if area(&nodes[at].1) {
+                whole[at] = Some(whole[at].map_or(b, |w| w.union(b)));
+            }
+            up = parent[at];
+        }
+    }
+    let window = Place::new(window.min.x.into(), window.min.y.into(), window.max.x.into(), window.max.y.into());
+    for ((_, node), whole) in nodes.iter_mut().zip(whole) {
+        if node.role() == Role::Pane && node.label().is_none() {
+            node.set_role(Role::GenericContainer);
+        } else if let Some(w) = whole {
+            node.set_bounds(w.intersect(window));
+        }
+    }
+}
+
+/// An area of the window by its name: a screen reader says it on the way
+/// in, and can go from one to the next.
+pub fn called(ui: &Ui, name: &str) {
+    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+        node.set_role(egui::accesskit::Role::Pane);
+        node.set_label(name);
+    });
+}
+
+/// What a control does, and to which of several things that look alike.
+pub fn of(whose: &str, what: &str) -> String {
+    format!("{whose}, {what}")
+}
 
 /// Whether a field has only its unit or its axis for a name.
 fn says_little(node: &egui::accesskit::Node) -> bool {
@@ -191,7 +250,9 @@ fn says_little(node: &egui::accesskit::Node) -> bool {
 
 /// A field takes the name of the text beside it, as the eye does: the
 /// label to its left on the same line, or else the one right above it.
-/// "Width" and "40 mm" become "Width, 40 mm".
+/// "Width" and "40 mm" become "Width, 40 mm". A heading that opens what is
+/// below it counts as such a text, and the next fields of a row are named
+/// like the first: "Position, X", "Position, Y".
 fn name_by_labels(nodes: &mut Nodes) {
     use egui::accesskit::{Action, Role};
     let mut parent = std::collections::HashMap::new();
@@ -218,7 +279,18 @@ fn name_by_labels(nodes: &mut Nodes) {
         .filter(|(_, n)| n.role() == Role::Label && !n.supports_action(Action::Focus))
         .filter_map(|(id, n)| Some((homes(id, 3), n.bounds()?, n.value().map(str::trim).filter(|t| !t.is_empty())?.to_owned())))
         .collect();
-    for (id, node) in nodes.iter_mut() {
+    let headings: Vec<_> = nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Button && n.toggled() == Some(egui::accesskit::Toggled::True))
+        .filter_map(|(id, n)| Some((homes(id, 3), n.bounds()?, n.label().map(str::trim).filter(|t| !t.is_empty())?.to_owned())))
+        .collect();
+    // The fields that have a name so far: home, place, and the text.
+    let mut before: Vec<(Vec<egui::accesskit::NodeId>, egui::accesskit::Rect, String)> = Vec::new();
+    // As they are read: line by line, from the left.
+    let mut order: Vec<(usize, f64, f64)> = nodes.iter().enumerate().filter_map(|(i, n)| n.1.bounds().map(|b| (i, b.y0, b.x0))).collect();
+    order.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
+    for (i, ..) in order {
+        let (id, node) = &mut nodes[i];
         if !node.supports_action(Action::Focus) || node.is_hidden() || !node.labelled_by().is_empty() || !says_little(node) {
             continue;
         }
@@ -229,12 +301,23 @@ fn name_by_labels(nodes: &mut Nodes) {
             .iter()
             .filter(|(p, l, _)| near(p, &home) && l.x1 <= at.x0 + 2.0 && at.x0 - l.x1 < 280.0 && l.y0 - 3.0 <= middle && middle <= l.y1 + 3.0)
             .max_by(|a, b| a.1.x1.total_cmp(&b.1.x1));
-        let above = || labels.iter().filter(|(p, l, _)| near(p, &home) && l.y1 <= at.y0 + 2.0 && at.y0 - l.y1 < 14.0 && (l.x0 - at.x0).abs() < 14.0).max_by(|a, b| a.1.y1.total_cmp(&b.1.y1));
-        let Some((_, _, text)) = beside.or_else(above) else { continue };
-        let text = text.trim_end_matches(':');
+        // Only an axis or a unit for a name: "X", "°".
+        let bare = node.label().is_none_or(|own| !own.split(|c: char| !c.is_alphabetic()).any(|word| word.chars().count() > 1) || own.trim() == "mm");
+        let above = || labels.iter().chain(headings.iter().filter(|_| bare)).filter(|(p, l, _)| near(p, &home) && l.y1 <= at.y0 + 2.0 && at.y0 - l.y1 < 14.0 && (l.x0 - at.x0).abs() < 14.0).max_by(|a, b| a.1.y1.total_cmp(&b.1.y1));
+        let row = || {
+            let same = |(p, l, _): &&(Vec<_>, egui::accesskit::Rect, String)| near(&p[..p.len().min(3)], &home) && l.x1 <= at.x0 + 2.0 && (l.y0 + l.y1 - 2.0 * middle).abs() < 4.0;
+            before.iter().filter(|_| bare).filter(same).max_by(|a, b| a.1.x1.total_cmp(&b.1.x1))
+        };
+        let Some((_, _, text)) = beside.or_else(above).or_else(row) else { continue };
+        let text = text.trim_end_matches(':').to_owned();
+        before.push((home, at, text.clone()));
+        // It says by itself what it belongs to.
+        if node.label().is_some_and(|own| own.starts_with(text.as_str())) {
+            continue;
+        }
         let name = match node.label().map(str::trim).filter(|own| !own.is_empty() && *own != text) {
             Some(own) => format!("{text}, {own}"),
-            None => text.to_owned(),
+            None => text,
         };
         node.set_label(name);
     }
@@ -626,11 +709,17 @@ pub fn start(ui: &Ui) {
 /// The inside of a dialog that can be taller than the window when the
 /// interface is large: it scrolls then, and follows the keys.
 pub fn tall<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    tall_over(ui, 0.0, add)
+}
+
+/// The same, with `under` left free for the buttons below it, which stay
+/// in sight.
+pub fn tall_over<R>(ui: &mut Ui, under: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     // What is left of the window under the title of the dialog, were the
     // dialog moved all the way up; it moves there by itself when it grows.
     let window = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id));
     let around = window.map_or(150.0, |w| (ui.cursor().top() - w.top()).max(0.0) + (ui.max_rect().left() - w.left()).max(0.0));
-    let most = (ui.ctx().content_rect().height() - around - 20.0).max(120.0);
+    let most = (ui.ctx().content_rect().height() - around - 20.0 - under).max(120.0);
     egui::ScrollArea::vertical()
         .max_height(most)
         .min_scrolled_height(most)
@@ -961,6 +1050,13 @@ pub mod tests {
         ("wall tool", |b| b.app.set_tool(Tool::Wall)),
         ("text tool", |b| b.app.set_tool(Tool::Text)),
         ("measure tool", |b| b.app.set_tool(Tool::Measure)),
+        ("joints and links", |b| {
+            if b.app.doc.joints.is_empty() {
+                b.app.run_command("add_planetary_gears", json!({"module": 1.5, "sun_teeth": 12, "planet_teeth": 18, "position": [0, 60, 0]})).unwrap();
+            }
+            let moving = b.app.doc.joints[0].part;
+            b.app.selection = vec![moving];
+        }),
     ];
 
     /// What opens over the window or in a panel of its own. All of these
@@ -1018,6 +1114,82 @@ pub mod tests {
     /// Other controls in the window itself: "where: kind" as the test
     /// prints it, and the file.
     const EXCUSED_PLACES: &[(&str, &str)] = &[];
+
+    #[test]
+    fn controls_that_look_alike_say_what_they_belong_to() {
+        let mut bench = Bench::new("alike");
+        bench.boxes(3);
+        let mut wrong = Vec::new();
+        let nothing: fn(&mut Bench) = |_| {};
+        let scenes = PLAIN.iter().chain(OVER).map(|(scene, set)| ((*scene).to_owned(), *set, None));
+        let forms = crate::forms_table::SPECS.iter().map(|s| s.key).chain(crate::library::THINGS.iter().map(|t| t.key));
+        for (scene, set, form) in scenes.chain(forms.map(|key| (format!("form {key}"), nothing, Some(key)))) {
+            tidy(&mut bench);
+            set(&mut bench);
+            if let Some(key) = form {
+                select(&mut bench, 2);
+                crate::forms::open(&mut bench.app, key);
+            }
+            let nodes = bench.settle();
+            let parent: std::collections::HashMap<_, _> = nodes.iter().flat_map(|(id, n)| n.children().iter().map(|c| (*c, *id))).collect();
+            let inside = |mut id: egui::accesskit::NodeId| {
+                while let Some(up) = parent.get(&id) {
+                    id = *up;
+                    if nodes.iter().any(|(i, n)| *i == id && n.label().is_some()) {
+                        break;
+                    }
+                }
+                id
+            };
+            let mut names = std::collections::HashMap::new();
+            for (id, n) in nodes.iter().filter(|(_, n)| n.supports_action(Action::Focus) && !n.is_hidden()) {
+                *names.entry((inside(*id), format!("{:?}", n.role()), n.label().unwrap_or_default().to_owned())).or_insert(0) += 1;
+            }
+            // Parts with the same name cannot be told apart by it.
+            let tabs = bench.app.tabs.iter().map(|_| "Untitled");
+            let twice: std::collections::HashSet<&str> = tabs.chain(bench.app.doc.parts.iter().enumerate().filter(|(i, p)| bench.app.doc.parts[..*i].iter().any(|q| q.name == p.name)).map(|(_, p)| p.name.as_str())).collect();
+            wrong.extend(names.into_iter().filter(|((_, _, name), n)| *n > 1 && !name.is_empty() && !twice.iter().any(|t| name.contains(t))).map(|((_, role, name), n)| format!("{scene}: {n} × {role} “{name}”")));
+            for (_, n) in &nodes {
+                if n.role() == egui::accesskit::Role::Pane {
+                    assert!(n.label().is_some() && n.bounds().is_some(), "{scene}: an area without a name or a place");
+                }
+            }
+        }
+        wrong.sort();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// A window of 1440 × 900 at 200 %: the button that does the thing is
+    /// seen without scrolling, in every form and in the export window.
+    #[test]
+    fn what_does_the_thing_is_in_sight_in_a_low_window() {
+        let mut bench = Bench::new("low");
+        bench.size = Vec2::new(720.0, 450.0);
+        bench.boxes(2);
+        let mut wrong = Vec::new();
+        let forms = crate::forms_table::SPECS.iter().map(|s| (s.key, s.button));
+        for (key, button) in forms.chain([("add-gear", "gear-add-pair"), ("print-strength", "stress-run"), ("", "file-export")]) {
+            tidy(&mut bench);
+            select(&mut bench, 2);
+            if key.is_empty() {
+                crate::exporting::open(&mut bench.app);
+            } else {
+                crate::forms::open(&mut bench.app, key);
+            }
+            bench.settle();
+            let nodes = bench.settle();
+            if button.is_empty() {
+                continue;
+            }
+            let name = tr(button);
+            let low = nodes.iter().filter(|(_, n)| n.role() == egui::accesskit::Role::Button && n.label() == Some(name.as_str())).filter_map(|(_, n)| n.bounds()).map(|b| b.y1).fold(f64::NAN, f64::min);
+            // Above the status bar.
+            if !(low <= 450.0 - 28.0 || key.is_empty() && low <= 450.0) {
+                wrong.push(format!("{key}: “{name}” ends at {low}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 
     #[test]
     fn every_control_has_a_name() {

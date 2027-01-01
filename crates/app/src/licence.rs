@@ -401,7 +401,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: egui::Frame) {
                 let good = state.kept.as_ref().filter(|k| k.ended.is_none());
                 ui.horizontal(|ui| {
                     ui.label(crate::fonts::strong(good.map_or_else(|| tr("licence-personal"), |k| trf("licence-held", &[&k.number])), skin.sized(15.0)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "licence"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::ui::help_button(ui, "licence", &tr("licence-title")));
                 });
                 match good {
                     Some(k) => {

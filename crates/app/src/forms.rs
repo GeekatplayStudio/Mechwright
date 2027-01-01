@@ -950,11 +950,19 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let Some(mut form) = app.form.take() else { return };
     let skin = app.skin.clone();
     let from_library = crate::library::group_of(form.key).is_some();
-    let back = from_library && ui.button(format!("{}  {}", icon::BOOKS, tr("tools-library"))).on_hover_text(tr("form-back")).clicked();
+    let key = form.key;
+    let (mut back, mut look) = (false, None);
+    let mut opening = |ui: &mut Ui| {
+        back = from_library && ui.button(format!("{}  {}", icon::BOOKS, tr("tools-library"))).on_hover_text(tr("form-back")).clicked();
+        ui.add(egui::Label::new(RichText::new(tr(&format!("{key}-about"))).weak()).wrap());
+        look = crate::proven::line(ui, &skin, key);
+        ui.add_space(4.0);
+    };
+    let low = low(ui);
+    if !low {
+        opening(ui);
+    }
     let mut act = false;
-    ui.add(egui::Label::new(RichText::new(tr(&format!("{}-about", form.key))).weak()).wrap());
-    let look = crate::proven::line(ui, &skin, form.key);
-    ui.add_space(4.0);
 
     let wrong = form.wrong(app);
     let refused = match (&wrong, form.current(app).map(|d| &d.result)) {
@@ -975,8 +983,11 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let mut unseen = None;
     // The values scroll when the window is low, so that the button is always seen.
     let above = ui.cursor().top() - ui.min_rect().top();
-    let room = (ui.clip_rect().height() - above - skin.sized(HEADING) - below(ui)).max(150.0);
+    let room = (ui.clip_rect().height() - above - if low { 20.0 } else { skin.sized(HEADING) } - below(ui)).max(if low { 60.0 } else { 150.0 });
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+        if low {
+            opening(ui);
+        }
         // A form asked for by key is filled in by key: start at its first field.
         if ui.is_visible() && std::mem::take(&mut form.focus) && crate::access::by_key(ui.ctx()) {
             crate::access::first(ui);
@@ -1023,7 +1034,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         if form.has_place() {
             let before = form.at;
             let hint = matches!(form.body, Body::Fastener(_)).then(|| tr("fastener-place-hint"));
-            place_row(ui, &tr("form-where"), hint.as_deref(), |ui| point(ui, &skin, &mut form.at, WHERE, &mut pick));
+            place_row(ui, &tr("form-where"), hint.as_deref(), |ui| point(ui, &skin, &mut form.at, &tr("form-where"), WHERE, &mut pick));
             form.placed |= before != form.at;
             crate::placing::size_row(app, ui, &mut form);
         }
@@ -1104,6 +1115,13 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
 
 /// The heading of the card with the margins of the card.
 const HEADING: f32 = 64.0;
+
+/// Whether the card has so little height that what is above the values must
+/// scroll with them: otherwise nothing is left for the values, or the
+/// button goes out of sight.
+pub(crate) fn low(ui: &Ui) -> bool {
+    ui.clip_rect().height() < 460.0
+}
 
 /// What stands under the values: the lines for what is wrong, and the
 /// button.
@@ -1187,19 +1205,20 @@ fn place_row(ui: &mut Ui, name: &str, hint: Option<&str>, control: impl FnOnce(&
 }
 
 /// Three numbers, and a button that takes them from a click in a view.
-fn point(ui: &mut Ui, skin: &crate::skin::Skin, at: &mut [f64; 3], name: &'static str, pick: &mut Option<&'static str>) {
+/// `about`: what stands there, for who hears it.
+fn point(ui: &mut Ui, skin: &crate::skin::Skin, at: &mut [f64; 3], about: &str, name: &'static str, pick: &mut Option<&'static str>) {
     ui.spacing_mut().item_spacing.x = 4.0;
     for (value, axis) in at.iter_mut().zip(["X ", "Y ", "Z "]) {
         ui.add(crate::number::mm(value).speed(0.2).max_decimals(2).prefix(axis));
     }
-    pick_button(ui, skin, name, pick, "form-pick-place");
+    pick_button(ui, skin, name, pick, &crate::access::of(about, &tr("form-pick-place")), "form-pick-place");
 }
 
-pub(crate) fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static str, pick: &mut Option<&'static str>, hint: &str) {
+pub(crate) fn pick_button(ui: &mut Ui, skin: &crate::skin::Skin, name: &'static str, pick: &mut Option<&'static str>, said: &str, hint: &str) {
     let on = *pick == Some(name);
     let text = RichText::new(icon::CROSSHAIR).color(if on { skin.accent_2 } else { skin.text });
     let button = ui.add(egui::Button::selectable(on, text).frame_when_inactive(true)).on_hover_text(tr(hint));
-    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(hint)));
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
     if button.clicked() {
         *pick = if on { None } else { Some(name) };
     }
@@ -1230,7 +1249,8 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             // Nothing is worked out for a limit: without a number there is none.
             let limit = f.name == "max_temp_c";
             let name = if own { String::new() } else { tr(if limit { "form-any" } else if f.ctl == Ctl::Room { "form-none" } else if f.name == "most" { "form-unknown" } else if unread(f.name, v) { "form-not-measured" } else { "form-auto" }) };
-            if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).changed() {
+            let said = crate::access::of(&tr(f.label), &name);
+            if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).accessible_name(said.trim_end_matches(", ")).changed() {
                 value = if own { if let Some(n) = crate::trials::first(f.name, v) { json!((n * 10.0).round() / 10.0) } else if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
             }
             if !own {
@@ -1364,7 +1384,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             Ctl::Point => {
                 let mut at: [f64; 3] = serde_json::from_value(value.clone()).unwrap_or_default();
                 let before = at;
-                point(ui, skin, &mut at, f.name, pick);
+                point(ui, skin, &mut at, &tr(f.label), f.name, pick);
                 if at != before {
                     value = json!(at);
                 }
@@ -1416,7 +1436,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                             // A row of the list has no name of its own to read.
                             ui.add(crate::number::mm(value).speed(0.2).max_decimals(2)).accessible_name(format!("{} {}, {axis}", tr(f.label), i + 1));
                         }
-                        if before.len() > least && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).clicked() {
+                        if before.len() > least && crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), tr("form-point-remove")).accessible_name(format!("{} {}, {}", tr(f.label), i + 1, tr("form-point-remove"))).clicked() {
                             gone = Some(i);
                         }
                     });
@@ -1450,7 +1470,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
                         }
                     }
                 }));
-                pick_button(ui, skin, f.name, pick, "form-pick-part");
+                pick_button(ui, skin, f.name, pick, &crate::access::of(&tr(f.label), &tr("form-pick-part")), "form-pick-part");
             }
             Ctl::Parts => {
                 let ids: Vec<Id> = serde_json::from_value(value.clone()).unwrap_or_default();

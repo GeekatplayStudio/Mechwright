@@ -495,6 +495,7 @@ pub fn bars(app: &mut App, ui: &mut Ui, side: Place) {
             _ => area.frame(frame.inner_margin(egui::Margin::same(8))).default_size(240.0).size_range(160.0..=520.0).resizable(true),
         };
         area.show(ui, |ui| {
+            crate::access::called(ui, &module.title());
             let near = over(ui, ui.max_rect().expand(8.0));
             if across {
                 ui.horizontal_centered(|ui| {
@@ -551,7 +552,7 @@ fn heading(app: &mut App, ui: &mut Ui, module: Module, foldable: bool, near: boo
             }
             grip(app, ui, module, near);
             let section = if module == Module::Form { crate::forms::help_section(app) } else { crate::manual::for_panel(module) };
-            crate::ui::help_button(ui, section);
+            crate::ui::help_button(ui, section, &title);
         });
     });
 }
@@ -562,6 +563,7 @@ fn card(app: &mut App, ui: &mut Ui, module: Module) {
     // Where it was a frame ago says whether the pointer is over it now.
     let near = seen(ui.ctx()).before[module as usize].is_some_and(|r| over(ui, r));
     let shown = app.skin.card().show(ui, |ui| {
+        crate::access::called(ui, &module.title());
         ui.set_width(ui.available_width());
         heading(app, ui, module, true, near);
         if !app.settings.dock.slot(module).collapsed {

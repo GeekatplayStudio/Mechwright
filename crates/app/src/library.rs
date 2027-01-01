@@ -632,7 +632,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
         .show(&ctx, |ui| crate::access::kept(ui, "library", |ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut app.library.query).hint_text(tr("library-search")).desired_width(340.0f32.min(wide + 80.0))).accessible_name(tr("library-search"));
-                crate::ui::help_button(ui, "the-library");
+                crate::ui::help_button(ui, "the-library", &tr("library-title"));
             });
             ui.add_space(6.0);
             let searching = !app.library.query.trim().is_empty();

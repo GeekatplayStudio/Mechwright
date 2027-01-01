@@ -996,8 +996,8 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
         ui.label(RichText::new(tr("print-other-size")).color(muted));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            for v in &mut p.size {
-                ui.add(crate::number::mm(v).speed(1.0).range(20.0..=2000.0).max_decimals(1));
+            for (v, side) in p.size.iter_mut().zip(["label-width", "label-depth", "label-height"]) {
+                ui.add(crate::number::mm(v).speed(1.0).range(20.0..=2000.0).max_decimals(1)).accessible_name(tr(side));
             }
         });
         ui.end_row();
@@ -1027,7 +1027,7 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
 pub fn correction_fields(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(crate::fonts::strong(tr("fit-correction-heading"), app.skin.text_size));
-        crate::ui::help_button(ui, "the-fit-test-piece");
+        crate::ui::help_button(ui, "the-fit-test-piece", &tr("fit-correction-heading"));
     });
     ui.add(egui::Label::new(RichText::new(tr("fit-correction-how")).weak()).wrap());
     ui.add_space(4.0);

@@ -197,7 +197,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                     }
                     ui.add_space(6.0);
-                    crate::ui::help_button(ui, "settings");
+                    crate::ui::help_button(ui, "settings", &tr("settings-title"));
                 });
                 ui.separator();
                 ui.vertical(|ui| {
@@ -461,7 +461,7 @@ fn program(ui: &mut Ui, name: &str, path: &mut String) {
     ui.label(name);
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(path).hint_text(tr("settings-found-alone")).desired_width(270.0f32.min(ui.available_width() - 110.0))).accessible_name(name);
-        if ui.button(tr("cmd-browse")).clicked() {
+        if ui.button(tr("cmd-browse")).accessible_name(crate::access::of(name, &tr("cmd-browse"))).clicked() {
             if let Some(found) = rfd::FileDialog::new().pick_file() {
                 *path = PathBuf::from(found).display().to_string();
             }
