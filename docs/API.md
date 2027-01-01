@@ -2044,7 +2044,7 @@ Let a size or the place of a part follow variables, such as `wall*2`. It changes
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
-| `field` | string | yes | What follows: width, depth, diameter, height, length, corner_radius, line_width, sides, top_diameter, taper, twist, segments, bore, thickness, text_size, wall (of a hollow part), x, y, z, turn_x, turn_y or turn_z. Diameters, not radii. |
+| `field` | string | yes | What follows: width, depth, diameter, height, length, corner_radius, line_width, sides, top_diameter, taper, twist, segments, bore, thickness, text_size, teeth, module, wall (of a hollow part), x, y, z, turn_x, turn_y or turn_z. Diameters, not radii. `length` is also that of a screw. For Scale and bend, in percent: scale_x, scale_y, scale_z, taper_x, taper_y, squeeze; in degrees: tilt_x, tilt_y, twist_x, twist_y, twist_z, bend_x, bend_y. In an outline, with the numbers of `sketch_info`: rule_0 (the number of a rule), hole_0 (diameter of a round hole), round_0 (radius of a rounded corner). Gears that run together are fitted to each other again when teeth or module of one change. |
 | `formula` | string | yes | A sum with names of variables in it. Empty: the size keeps its value and follows nothing. |
 | `id` | integer | yes | Part id. |
 | `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |

@@ -316,19 +316,25 @@ fn main_fields(ui: &mut Ui, book: &mut Book, spec: &mut GearSpec, printer: &Cond
     let mut shaft = false;
     egui::Grid::new("gear").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
         ui.label(tr("gear-module")).on_hover_text(tr("gear-module-hint"));
-        ui.add(crate::number::mm(&mut spec.module).speed(0.05).range(0.3..=50.0).max_decimals(2).suffix(" mm"));
+        book.number(ui, Field::Size(Size::Module), &mut spec.module, (" mm", 0.05, 2), 0.3..=50.0);
         ui.end_row();
         let (name, range) = match spec.kind {
             GearKind::Worm { .. } => ("gear-starts", 1..=8),
             GearKind::Ring { .. } => ("gear-teeth", 24..=600),
             GearKind::WormWheel { .. } => ("gear-teeth", 8..=400),
-            _ => ("gear-teeth", 4..=400),
+            _ => ("gear-teeth", 4..=400u32),
         };
         ui.label(tr(name));
-        if ui.add(crate::number::plain(&mut spec.teeth).range(range)).changed() {
-            if let GearKind::Ring { smallest_mate, .. } = &mut spec.kind {
-                // The smallest gear must still leave room to turn in it.
-                *smallest_mate = (*smallest_mate).min(spec.teeth.saturating_sub(12)).max(6);
+        if matches!(spec.kind, GearKind::Worm { .. }) {
+            ui.add(crate::number::plain(&mut spec.teeth).range(range));
+        } else {
+            let mut teeth = f64::from(spec.teeth);
+            if book.number(ui, Field::Size(Size::Teeth), &mut teeth, ("", 1.0, 0), f64::from(*range.start())..=f64::from(*range.end())).changed() {
+                spec.teeth = teeth.round() as u32;
+                if let GearKind::Ring { smallest_mate, .. } = &mut spec.kind {
+                    // The smallest gear must still leave room to turn in it.
+                    *smallest_mate = (*smallest_mate).min(spec.teeth.saturating_sub(12)).max(6);
+                }
             }
         }
         ui.end_row();

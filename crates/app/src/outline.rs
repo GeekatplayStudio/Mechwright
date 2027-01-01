@@ -3,17 +3,21 @@
 //! changed. Every change goes straight to the part, so it is seen in the
 //! views and each is one step of Undo.
 
+use std::fmt::Write as _;
+
 use eframe::egui::{self, Align, Layout, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::profile::Pt;
 use gp_kernel::scene::Id;
 use gp_kernel::pieces;
 use gp_kernel::shape::Shape;
-use gp_kernel::sketch::{self, Axis, MOST_BENT, Rule, Sketch};
+use gp_kernel::sizes::Field;
+use gp_kernel::sketch::{self, Axis, MOST_BENT, Measure, Rule, Sketch};
 
 use crate::app::App;
 use crate::i18n::{tr, trf};
 use crate::skin::Skin;
+use crate::variables::Book;
 
 /// A line or a corner of the outline, by its number.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -615,16 +619,38 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     made
 }
 
+/// A number of the outline that can follow a formula. `of` is what it is in
+/// the outline, `make` the outline with another value of it. None when it
+/// stays as it is.
+fn number(ui: &mut Ui, s: &Sketch, value: f64, (unit, range): (&str, std::ops::RangeInclusive<f64>), of: &dyn Fn(f64) -> Vec<Measure>, make: &dyn Fn(f64) -> gp_kernel::Result<Sketch>) -> Option<Ask> {
+    // Only one field uses the name within its row.
+    let field = Field::Hole(0);
+    let formula = of(value).iter().map(|m| s.formula(m)).reduce(|a, b| a.filter(|a| Some(*a) == b)).flatten().map(str::to_owned);
+    let mut book = Book::of_one(field, formula.as_deref());
+    let mut v = value;
+    let response = book.number(ui, field, &mut v, (unit, 0.1, 3), range);
+    let with = |v: f64, text: &str| make(v).map(|s| of(v).into_iter().fold(s, |s, m| s.following(m, text)));
+    match book.taken() {
+        // The sum has been read as a number already.
+        Some(Some(text)) => crate::number::by_unit(&text, unit).map(|v| Ask::Change(with(v, &text))),
+        Some(None) => Some(Ask::Change(with(v, ""))),
+        None => response.changed().then(|| Ask::Change(make(v))),
+    }
+}
+
 /// A number with a lock beside it: typing the number sets the lock.
 fn sized(ui: &mut Ui, label: &str, value: f64, unit: &str, set: Option<usize>, rule: impl Fn(f64) -> Rule, s: &Sketch) -> Option<Ask> {
     let mut out = None;
     let text = tr(label);
     crate::forms::row(ui, &text, None, |ui| {
-        let mut v = value;
-        let field = crate::number::in_unit(&mut v, unit).speed(0.1).range(0.0..=if unit == " mm" { 10_000.0 } else { 179.9 }).max_decimals(3).suffix(unit);
-        if ui.add(field).changed() {
-            out = Some(Ask::Change(s.with(rule(v))));
-        }
+        let most = if unit == " mm" { 10_000.0 } else { 179.9 };
+        let of = |v: f64| {
+            let now = set.and_then(|i| s.rules.get(i)).copied();
+            // Of two lines or corners it does not matter which is the first.
+            vec![Measure::Rule(now.filter(|r| r.number() == Some(v)).unwrap_or_else(|| rule(v)))]
+        };
+        let now = set.and_then(|i| s.rules.get(i)).and_then(Rule::number).unwrap_or(value);
+        out = number(ui, s, now, (unit, 0.0..=most), &of, &|v| s.with(rule(v)));
         let mut keep = set.is_some();
         let lock = crate::ui::checkbox(ui, &mut keep, tr("outline-keep")).on_hover_text(tr("outline-keep-hint"));
         lock.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, keep, crate::access::of(&text, &tr("outline-keep"))));
@@ -758,10 +784,7 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, loc
                 let hole = s.hole(c);
                 if let Some(h) = hole {
                     crate::forms::row(ui, &tr("outline-wide"), None, |ui| {
-                        let mut wide = s.holes[h];
-                        if ui.add(crate::number::mm(&mut wide).speed(0.1).range(0.01..=10_000.0).max_decimals(3).suffix(" mm")).changed() {
-                            ask = Some(Ask::Change(s.bored(h, wide)));
-                        }
+                        ask = number(ui, s, s.holes[h], (" mm", 0.01..=10_000.0), &|wide| vec![Measure::Hole { corner: c, wide }], &|wide| s.bored(h, wide)).or(ask.take());
                     });
                 }
                 let inner = hole.is_none() && (s.closed || c > 0 && c + 1 < s.corners());
@@ -769,10 +792,9 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, loc
                     let (a, b) = (s.before(c), c);
                     let bent = s.bend(a) != 0.0 || s.bend(b) != 0.0;
                     crate::forms::row(ui, &tr("outline-round"), None, |ui| {
-                        let mut r = s.radius(c);
-                        if ui.add_enabled_ui(!bent, |ui| crate::ui::mm(ui, &mut r)).inner.on_disabled_hover_text(tr("outline-why-round")).changed() {
-                            ask = Some(Ask::Change(s.rounded(c, r)));
-                        }
+                        let made = ui.add_enabled_ui(!bent, |ui| number(ui, s, s.radius(c), (" mm", 0.0..=10_000.0), &|radius| vec![Measure::Round { corner: c, radius }], &|radius| s.rounded(c, radius)));
+                        made.response.on_disabled_hover_text(tr("outline-why-round"));
+                        ask = made.inner.or(ask.take());
                     });
                     ask = sized(ui, "outline-angle", s.angle(a, b), "°", at(&|r| matches!(r, Rule::Angle { line, to, .. } if (*line, *to) == (a, b) || (*line, *to) == (b, a))), |degrees| Rule::Angle { line: a, to: b, degrees }, s).or(ask.take());
                 }
@@ -816,10 +838,8 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, loc
                 ask = sized(ui, "outline-distance", d, " mm", at(&|r| matches!(r, Rule::Distance { corner, to, .. } if (*corner, *to) == (a, b) || (*corner, *to) == (b, a))), |mm| Rule::Distance { corner: a, to: b, mm }, s).or(ask.take());
                 if let (Some(g), Some(h)) = (s.hole(a), s.hole(b)) {
                     crate::forms::row(ui, &tr("outline-wide-both"), None, |ui| {
-                        let mut wide = s.holes[h];
-                        if ui.add(crate::number::mm(&mut wide).speed(0.1).range(0.01..=10_000.0).max_decimals(3).suffix(" mm")).changed() {
-                            ask = Some(Ask::Change(s.bored(g, wide).and_then(|s| s.bored(h, wide))));
-                        }
+                        let of = |wide| vec![Measure::Hole { corner: b, wide }, Measure::Hole { corner: a, wide }];
+                        ask = number(ui, s, s.holes[h], (" mm", 0.01..=10_000.0), &of, &|wide| s.bored(g, wide).and_then(|s| s.bored(h, wide))).or(ask.take());
                     });
                 }
                 ui.horizontal_wrapped(|ui| {
@@ -848,7 +868,10 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, loc
         egui::ScrollArea::vertical().id_salt("outline-rules").max_height(ui.available_height().max(110.0)).auto_shrink([false, true]).show(ui, |ui| {
             for (i, rule) in s.rules.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    let words = in_words(s, rule);
+                    let mut words = in_words(s, rule);
+                    if let Some(text) = rule.number().and_then(|_| s.formula(&Measure::Rule(*rule))) {
+                        let _ = write!(words, " = {text}");
+                    }
                     if crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), crate::access::of(&words, &tr("outline-drop"))).clicked() {
                         ask = Some(Ask::Drop(i));
                     }
@@ -969,5 +992,44 @@ mod tests {
             let why = refused.unwrap_err().to_string();
             assert!(!said(&why).contains(&why), "{why}");
         }
+    }
+
+    /// A number in the window follows a name that is typed into it, and
+    /// another value of that name goes through the whole outline.
+    #[test]
+    fn numbers_follow_a_name_that_is_typed() {
+        let mut b = Bench::new("outline-names");
+        b.app.run_command("set_variable", json!({"name": "wide", "value": "30"})).unwrap();
+        b.app.run_command("add_sketch", json!({"points": [[0, 0], [20, 0], [20, 20], [0, 20]], "height": 4, "holes": [[10, 10, 4]], "rules": [{"rule": "level", "line": 0}, {"rule": "upright", "line": 1}, {"rule": "level", "line": 2}, {"rule": "upright", "line": 3}]})).unwrap();
+        b.app.selection = vec![b.app.doc.parts[0].id];
+        open(&mut b.app);
+        b.app.outline.chosen = vec![Line(0)];
+        let typed = |b: &mut Bench, label: &str, text: &str| {
+            let nodes = b.settle();
+            let at = nodes.iter().rfind(|n| n.1.label().is_some_and(|l| l.contains(label)) && n.1.role() == egui::accesskit::Role::SpinButton).and_then(|n| n.1.bounds()).unwrap_or_else(|| panic!("no number {label}"));
+            let at = pos2(((at.x0 + at.x1) / 2.0) as f32, ((at.y0 + at.y1) / 2.0) as f32);
+            let press = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            b.frame(vec![Event::PointerMoved(at), press(true)]);
+            b.frame(vec![press(false)]);
+            b.press(Modifiers::COMMAND, egui::Key::A);
+            b.frame(vec![Event::Text(text.into())]);
+            b.press(Modifiers::NONE, egui::Key::Enter);
+            b.settle();
+        };
+        b.settle();
+        let steps = b.app.undo_steps();
+        typed(&mut b, &tr("label-length"), "wide*2");
+        let s = outline_of(&b);
+        assert!((s.length(0) - 60.0).abs() < 1e-6 && s.rules.len() == 5, "{} {:?}", s.length(0), s.rules);
+        assert_eq!((s.follows.len(), b.app.undo_steps()), (1, steps + 1));
+        b.app.outline.chosen = vec![Corner(4)];
+        typed(&mut b, &tr("outline-wide"), "wide/5");
+        b.app.run_command("set_variable", json!({"name": "wide", "value": "40"})).unwrap();
+        b.settle();
+        let s = outline_of(&b);
+        assert!((s.length(0) - 80.0).abs() < 1e-6 && s.holes == [8.0] && s.follows.len() == 2, "{:?}", s.follows);
+        // A plain number ends it, also the same one.
+        typed(&mut b, &tr("outline-wide"), "8");
+        assert_eq!((outline_of(&b).holes[0], outline_of(&b).follows.len()), (8.0, 1));
     }
 }

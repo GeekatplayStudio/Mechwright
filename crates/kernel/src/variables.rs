@@ -11,10 +11,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::formula::{self, Sum};
+use crate::gear_train;
 use crate::pieces;
 use crate::scene::{Document, Id, Part};
 use crate::shape::Shape;
-use crate::sizes::Field;
+use crate::sketch::{Measure, Rule};
+use crate::sizes::{self, Field};
 use crate::text::FontProvider;
 use crate::KernelError;
 
@@ -136,17 +138,70 @@ fn formulas_mut<'a>(part: &'a mut Part, path: &[usize]) -> Option<&'a mut Vec<Fo
     if path.is_empty() { Some(&mut part.formulas) } else { Some(&mut pieces::get_mut(&mut part.shape, path)?.formulas) }
 }
 
-/// The part itself and its pieces, as far as they follow something.
-fn places(part: &Part) -> Vec<Vec<usize>> {
-    let own = (!part.formulas.is_empty()).then(Vec::new);
-    let inner = matches!(part.shape, Shape::Group { .. } | Shape::Formed { .. });
-    let pieces = if inner { pieces::list(&part.shape) } else { Vec::new() };
-    own.into_iter().chain(pieces.into_iter().filter(|p| !p.child.formulas.is_empty()).map(|p| p.path)).collect()
+/// Whether numbers of the outline follow something.
+fn is_drawn_by(part: &Part, path: &[usize]) -> bool {
+    sizes::sketch_of(part, path).is_some_and(|s| !s.follows.is_empty())
 }
 
-/// The formula a number follows.
-pub fn formula<'a>(part: &'a Part, path: &[usize], field: Field) -> Option<&'a Formula> {
-    formulas_of(part, path)?.iter().find(|f| f.field == field.name())
+/// The part itself and its pieces, as far as they follow something.
+fn places(part: &Part) -> Vec<Vec<usize>> {
+    let own = (!part.formulas.is_empty() || is_drawn_by(part, &[])).then(Vec::new);
+    let inner = matches!(part.shape, Shape::Group { .. } | Shape::Formed { .. });
+    let pieces = if inner { pieces::list(&part.shape) } else { Vec::new() };
+    own.into_iter().chain(pieces.into_iter().filter(|p| !p.child.formulas.is_empty() || is_drawn_by(part, &p.path)).map(|p| p.path)).collect()
+}
+
+/// The sum a number follows.
+pub fn formula<'a>(part: &'a Part, path: &[usize], field: Field) -> Option<&'a str> {
+    if field.is_drawn() {
+        let s = sizes::sketch_of(part, path)?;
+        return s.formula(&field.measure(s)?);
+    }
+    formulas_of(part, path)?.iter().find(|f| f.field == field.name()).map(|f| f.text.as_str())
+}
+
+/// Every sum in a part or a piece, those of its outline as well.
+fn texts(part: &mut Part, path: &[usize], each: &mut dyn FnMut(&mut String)) {
+    formulas_mut(part, path).into_iter().flatten().for_each(|f| each(&mut f.text));
+    sizes::sketch_mut(part, path).into_iter().flat_map(|s| &mut s.follows).for_each(|f| each(&mut f.text));
+}
+
+/// The numbers of an outline that follow something get their values, all at
+/// once.
+fn settle_outline(part: &mut Part, path: &[usize], values: &Values, gone: &mut Vec<Use>) -> Answer<bool> {
+    let Some(old) = sizes::sketch_of(part, path).filter(|s| !s.follows.is_empty()) else { return Ok(false) };
+    let (mut next, mut new) = (old.clone(), Vec::new());
+    for f in &old.follows {
+        let Some(field) = Field::of_measure(old, &f.of) else {
+            next.follows.retain(|x| x != f);
+            continue;
+        };
+        let Ok(want) = values.value(&f.text, !matches!(f.of, Measure::Rule(Rule::Angle { .. }))) else {
+            gone.push(Use { part: part.id, path: path.to_vec(), field, text: f.text.clone() });
+            next.follows.retain(|x| x != f);
+            continue;
+        };
+        let v = take(field, &f.of, want).map_err(|(low, high)| Why::Limits { part: part.name.clone(), field, value: want, low, high })?;
+        if !close(v, f.of.number()) {
+            new.push((f.of, v));
+        }
+    }
+    let changed = !new.is_empty();
+    if changed {
+        next = next.with_numbers(&new).map_err(|e| Why::Unbuilt { part: part.name.clone(), why: e.to_string() })?;
+    }
+    if let Some(s) = sizes::sketch_mut(part, path) {
+        *s = next;
+    }
+    Ok(changed)
+}
+
+/// An angle has other limits than a length.
+fn take(field: Field, of: &Measure, v: f64) -> std::result::Result<f64, (f64, f64)> {
+    if !matches!(of, Measure::Rule(Rule::Angle { .. })) {
+        return field.take(v);
+    }
+    if (0.1..=179.9).contains(&v) { Ok(v) } else { Err((0.1, 179.9)) }
 }
 
 /// A place in one part is no place in another.
@@ -174,14 +229,14 @@ fn settle_part(part: &mut Part, values: &Values, gone: &mut Vec<Use>) -> Answer<
             let told = |text: String| Use { part: part.id, path: path.clone(), field, text };
             if !close(now, f.value) {
                 gone.push(told(f.text));
-                forget(part, &path, field.name());
+                forget(part, &path, &field.name());
                 continue;
             }
             let want = match values.value(&f.text, field.is_length()) {
                 Ok(v) => v,
                 Err(_) => {
                     gone.push(told(f.text));
-                    forget(part, &path, field.name());
+                    forget(part, &path, &field.name());
                     continue;
                 }
             };
@@ -195,8 +250,13 @@ fn settle_part(part: &mut Part, values: &Values, gone: &mut Vec<Use>) -> Answer<
                 changed = true;
             }
         }
+        changed |= settle_outline(part, &path, values, gone)?;
     }
     Ok(changed)
+}
+
+fn is_angle(part: &Part, path: &[usize], field: Field) -> bool {
+    sizes::sketch_of(part, path).and_then(|s| field.measure(s)).is_some_and(|m| matches!(m, Measure::Rule(Rule::Angle { .. })))
 }
 
 fn forget(part: &mut Part, path: &[usize], field: &str) {
@@ -244,6 +304,9 @@ impl Document {
                     if let Some(field) = Field::from_name(&f.field) {
                         out.push(Use { part: p.id, path: path.clone(), field, text: f.text.clone() });
                     }
+                }
+                if let Some(s) = sizes::sketch_of(p, &path) {
+                    out.extend(s.follows.iter().filter_map(|f| Some(Use { part: p.id, path: path.clone(), field: Field::of_measure(s, &f.of)?, text: f.text.clone() })));
                 }
             }
         }
@@ -308,9 +371,36 @@ impl Document {
         if let Some(v) = next.variables.iter().find(|v| all.get(&v.name).is_none()) {
             return Err(Why::Text(format!("{} = {}", v.name, v.text)));
         }
-        let ids = next.carry_out(fonts)?;
+        let mut ids = next.carry_out(fonts)?;
+        ids.extend(next.match_again(self));
+        ids.sort_unstable();
+        ids.dedup();
         *self = next;
         Ok(ids)
+    }
+
+    /// Gears that ran together before some of them were changed are fitted to
+    /// each other again: their places, turns and the links. Gears whose place
+    /// follows a formula itself stay where it has put them. Gives the parts
+    /// that were moved.
+    fn match_again(&mut self, before: &Document) -> Vec<Id> {
+        let shape = |doc: &Document, id: Id| doc.part(id).map(|p| p.shape.clone());
+        if !self.parts.iter().any(|p| matches!(p.shape, Shape::Gear(_)) && before.part(p.id).is_some_and(|o| o.shape != p.shape)) {
+            return Vec::new();
+        }
+        let broken: Vec<Id> = gear_train::pairs(before).into_iter().filter(|p| {
+            [p.driver, p.driven].iter().any(|id| shape(before, *id) != shape(self, *id)) && gear_train::fits(before, p) && !gear_train::fits(self, p)
+        }).map(|p| p.driver).collect();
+        for id in broken {
+            let train = gear_train::train_of(self, id);
+            let mut next = self.clone();
+            let options = gear_train::MatchOptions { as_linked: true, ..Default::default() };
+            let fitted = next.match_gears(&train, &options).is_ok_and(|r| r.gears.iter().all(|g| g.status != "skipped"));
+            if fitted && next.settle().is_empty() {
+                *self = next;
+            }
+        }
+        self.parts.iter().filter(|p| before.part(p.id).is_some_and(|o| o != *p)).map(|p| p.id).collect()
     }
 
     /// As `settle`, when only the variables have changed: nothing was changed
@@ -318,13 +408,14 @@ impl Document {
     fn carry_out(&mut self, fonts: &dyn FontProvider) -> Answer<Vec<Id>> {
         let values = self.values();
         for u in self.followers() {
-            values.value(&u.text, u.field.is_length())?;
+            let length = u.field.is_length() && !self.part(u.part).is_some_and(|p| is_angle(p, &u.path, u.field));
+            values.value(&u.text, length)?;
         }
         let mut ids = Vec::new();
         for part in &mut self.parts {
-            let (shape, fill) = (part.shape.clone(), part.fill);
+            let (shape, fill, form) = (part.shape.clone(), part.fill, part.form);
             if settle_part(part, &values, &mut Vec::new())? {
-                if part.shape != shape || part.fill != fill {
+                if part.shape != shape || part.fill != fill || part.form != form {
                     build(part, fonts)?;
                 }
                 ids.push(part.id);
@@ -356,9 +447,7 @@ impl Document {
         }
         for p in &mut self.parts {
             for path in places(p) {
-                for f in formulas_mut(p, &path).into_iter().flatten() {
-                    f.text = formula::replace(&f.text, name, by);
-                }
+                texts(p, &path, &mut |text| *text = formula::replace(text, name, by));
             }
         }
     }
@@ -379,6 +468,11 @@ impl Document {
                     all.retain(|f| formula::has_names(&f.text));
                     count += before - all.len();
                 }
+                if let Some(s) = sizes::sketch_mut(p, &path) {
+                    let before = s.follows.len();
+                    s.follows.retain(|f| formula::has_names(&f.text));
+                    count += before - s.follows.len();
+                }
             }
         }
         Ok(count)
@@ -391,6 +485,26 @@ impl Document {
         let values = self.values();
         let part = self.part_mut(id).ok_or(Why::NoField)?;
         let now = field.of(part, path).ok_or(Why::NoField)?;
+        if field.is_drawn() {
+            let s = sizes::sketch_of(part, path).ok_or(Why::NoField)?;
+            let of = field.measure(s).ok_or(Why::NoField)?;
+            let want = values.value(text, !is_angle(part, path, field))?;
+            let v = take(field, &of, want).map_err(|(low, high)| Why::Limits { part: part.name.clone(), field, value: want, low, high })?;
+            let unbuilt = |e: KernelError| Why::Unbuilt { part: part.name.clone(), why: e.to_string() };
+            let mut s = if close(now, v) { s.clone() } else { s.with_numbers(&[(of, v)]).map_err(unbuilt)? };
+            let of = field.measure(&s).ok_or(Why::NoField)?;
+            s.follows.retain(|f| f.of != of);
+            if formula::has_names(text) {
+                s = s.following(of, text);
+            }
+            let mut next = part.clone();
+            if let Some(old) = sizes::sketch_mut(&mut next, path) {
+                *old = s;
+            }
+            build(&next, fonts)?;
+            *part = next;
+            return Ok(());
+        }
         let want = values.value(text, field.is_length())?;
         let v = field.take(want).map_err(|(low, high)| Why::Limits { part: part.name.clone(), field, value: want, low, high })?;
         let mut next = part.clone();
@@ -401,11 +515,18 @@ impl Document {
             }
         }
         let value = field.of(&next, path).unwrap_or(v);
-        forget(&mut next, path, field.name());
+        forget(&mut next, path, &field.name());
         if formula::has_names(text) {
-            formulas_mut(&mut next, path).ok_or(Why::NoField)?.push(Formula { field: field.name().to_owned(), text: text.to_owned(), value });
+            formulas_mut(&mut next, path).ok_or(Why::NoField)?.push(Formula { field: field.name().into_owned(), text: text.to_owned(), value });
         }
-        *part = next;
+        let gear = part.shape != next.shape && matches!(next.shape, Shape::Gear(_));
+        let before = gear.then(|| self.clone());
+        if let Some(part) = self.part_mut(id) {
+            *part = next;
+        }
+        if let Some(before) = before {
+            self.match_again(&before);
+        }
         Ok(())
     }
 
@@ -413,7 +534,13 @@ impl Document {
     pub fn stop_following(&mut self, id: Id, path: &[usize], field: Field) -> bool {
         let Some(part) = self.part_mut(id) else { return false };
         let had = formula(part, path, field).is_some();
-        forget(part, path, field.name());
+        match sizes::sketch_mut(part, path) {
+            Some(s) if field.is_drawn() => {
+                let of = field.measure(s);
+                s.follows.retain(|f| Some(f.of) != of);
+            }
+            _ => forget(part, path, &field.name()),
+        }
         had
     }
 }

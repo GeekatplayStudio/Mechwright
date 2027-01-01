@@ -91,6 +91,63 @@ pub struct Sketch {
     /// How wide the round holes are, mm.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holes: Vec<f64>,
+    /// Which of its numbers follow variables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub follows: Vec<Follow>,
+}
+
+/// A number of an outline, as it is now.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Measure {
+    /// Of a rule that has one.
+    Rule(Rule),
+    /// How wide the round hole is whose middle this corner is.
+    Hole { corner: usize, wide: f64 },
+    Round { corner: usize, radius: f64 },
+}
+
+/// A number that follows variables. It does so as long as it is what came
+/// out last: another one was set by hand.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Follow {
+    pub of: Measure,
+    /// The sum with names in it.
+    pub text: String,
+}
+
+impl Measure {
+    pub fn number(&self) -> f64 {
+        match self {
+            Measure::Rule(r) => r.number().unwrap_or_default(),
+            Measure::Hole { wide, .. } => *wide,
+            Measure::Round { radius, .. } => *radius,
+        }
+    }
+
+    fn with(self, v: f64) -> Measure {
+        match self {
+            Measure::Rule(r) => Measure::Rule(r.with(v)),
+            Measure::Hole { corner, .. } => Measure::Hole { corner, wide: v },
+            Measure::Round { corner, .. } => Measure::Round { corner, radius: v },
+        }
+    }
+
+    /// Whether both are the same number with maybe another value.
+    fn is_same(&self, other: &Measure) -> bool {
+        match (self, other) {
+            (Measure::Rule(a), Measure::Rule(b)) => a.replaces(b),
+            (Measure::Hole { corner: a, .. }, Measure::Hole { corner: b, .. }) | (Measure::Round { corner: a, .. }, Measure::Round { corner: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
+    fn about(&self) -> (Vec<usize>, Vec<usize>) {
+        match self {
+            Measure::Rule(r) => r.about(),
+            Measure::Hole { corner, .. } | Measure::Round { corner, .. } => (vec![], vec![*corner]),
+        }
+    }
 }
 
 fn at_zero(p: &Pt) -> bool {
@@ -581,6 +638,8 @@ impl Sketch {
     /// With one more rule, or another number in one that is there already.
     pub fn with(&self, rule: Rule) -> Result<Sketch> {
         let mut next = self.clone();
+        // One that gets another number keeps its place in the list.
+        let at = next.rules.iter().position(|r| rule.replaces(r)).unwrap_or(next.rules.len());
         next.rules.retain(|r| !rule.replaces(r));
         match rule {
             // A straight line that gets a radius is bent, to the outside.
@@ -597,9 +656,9 @@ impl Sketch {
             }
             _ => {}
         }
-        next.rules.push(rule);
+        let at = at.min(next.rules.len());
+        next.rules.insert(at, rule);
         next.check()?;
-        let last = next.rules.len() - 1;
         let now = next.now(&rule).map(|v| v.min(10.0 * self.size().max(rule.number().unwrap_or(0.0))));
         // A large change goes in small steps, so that nothing turns over.
         let steps = match (now, rule.number()) {
@@ -611,7 +670,91 @@ impl Sketch {
         };
         for i in 1..=steps {
             if let (Some(a), Some(b)) = (now, rule.number()) {
-                next.rules[last] = rule.with(a + (b - a) * i as f64 / steps as f64);
+                next.rules[at] = rule.with(if i == steps { b } else { a + (b - a) * i as f64 / steps as f64 });
+            }
+            next.settle(&[])?;
+        }
+        next.sound()?;
+        Ok(next)
+    }
+
+    /// The number of a rule, a hole or a rounded corner follows a sum, or
+    /// nothing any more when that is empty.
+    #[must_use]
+    pub fn following(mut self, of: Measure, text: &str) -> Sketch {
+        self.follows.retain(|f| !f.of.is_same(&of));
+        if !text.trim().is_empty() {
+            self.follows.push(Follow { of, text: text.trim().to_owned() });
+        }
+        self
+    }
+
+    /// What a number follows.
+    pub fn formula(&self, of: &Measure) -> Option<&str> {
+        self.follows.iter().find(|f| f.of == *of).map(|f| f.text.as_str())
+    }
+
+    /// Whether there is such a number with this value.
+    fn has(&self, of: &Measure) -> bool {
+        match of {
+            Measure::Rule(r) => self.rules.contains(r),
+            Measure::Hole { corner, wide } => self.hole(*corner).is_some_and(|h| self.holes[h] == *wide),
+            Measure::Round { corner, radius } => self.rounds.contains(&(*corner, *radius)),
+        }
+    }
+
+    /// Numbers that were changed by hand, or are gone, follow nothing.
+    pub fn let_go(&mut self) {
+        let all = std::mem::take(&mut self.follows);
+        self.follows = all.into_iter().filter(|f| self.has(&f.of)).collect();
+    }
+
+    /// The lines and corners of what follows get other numbers, and some are
+    /// gone.
+    fn renumber_follows(&mut self, gone: impl Fn(&[usize], &[usize]) -> bool, lines: impl Fn(usize) -> usize, corners: impl Fn(usize) -> usize) {
+        self.follows.retain(|f| {
+            let (l, c) = f.of.about();
+            !gone(&l, &c)
+        });
+        for f in &mut self.follows {
+            match &mut f.of {
+                Measure::Rule(r) => r.renumber(&lines, &corners),
+                Measure::Hole { corner, .. } | Measure::Round { corner, .. } => *corner = corners(*corner),
+            }
+        }
+    }
+
+    /// With other values for several numbers at once, which each alone might
+    /// not be possible. What follows them goes on doing so.
+    pub fn with_numbers(&self, new: &[(Measure, f64)]) -> Result<Sketch> {
+        let mut next = self.clone();
+        let mut moves = Vec::new();
+        let mut steps = 1;
+        for (of, v) in new {
+            let (v, of) = (*v, *of);
+            if !self.has(&of) {
+                return Err(bad("the outline has no such number"));
+            }
+            match of {
+                Measure::Rule(r) => {
+                    let Some(at) = self.rules.iter().position(|x| *x == r) else { continue };
+                    let usual = if matches!(r, Rule::Angle { .. }) { 10.0 } else { 0.1 * self.size() };
+                    steps = steps.max(((v - of.number()).abs() / usual).ceil().clamp(1.0, 60.0) as usize);
+                    moves.push((at, r, of.number(), v));
+                }
+                Measure::Hole { corner, .. } => {
+                    if let Some(h) = self.hole(corner) {
+                        next.holes[h] = v;
+                    }
+                }
+                Measure::Round { corner, .. } => next.rounds.iter_mut().filter(|r| r.0 == corner).for_each(|r| r.1 = v),
+            }
+            next.follows.iter_mut().filter(|f| f.of == of).for_each(|f| f.of = of.with(v));
+        }
+        next.check()?;
+        for i in 1..=steps {
+            for (at, rule, from, to) in &moves {
+                next.rules[*at] = rule.with(if i == steps { *to } else { from + (to - from) * i as f64 / steps as f64 });
             }
             next.settle(&[])?;
         }
@@ -679,6 +822,7 @@ impl Sketch {
         next.holes.remove(hole);
         next.rules.retain(|r| !r.about().1.contains(&at));
         next.rules.iter_mut().for_each(|r| r.renumber(|l| l, |c| c - usize::from(c > at)));
+        next.renumber_follows(|_, c| c.contains(&at), |l| l, |c| c - usize::from(c > at));
         next.solved()
     }
 
@@ -689,6 +833,7 @@ impl Sketch {
         next.points.splice(at..at, points.iter().copied());
         next.cutouts.push(at);
         next.rules.iter_mut().for_each(|r| r.renumber(|l| l, |c| if c >= at { c + more } else { c }));
+        next.renumber_follows(|_, _| false, |l| l, |c| if c >= at { c + more } else { c });
         next.solved()
     }
 
@@ -704,6 +849,7 @@ impl Sketch {
             !lines.iter().chain(&corners).any(|i| gone.contains(i))
         });
         next.rules.iter_mut().for_each(|r| r.renumber(down, down));
+        next.renumber_follows(|l, c| l.iter().chain(c).any(|i| gone.contains(i)), down, down);
         for list in [&mut next.rounds, &mut next.bends] {
             list.retain(|r| !gone.contains(&r.0));
             list.iter_mut().for_each(|r| r.0 = down(r.0));
@@ -796,6 +942,7 @@ impl Sketch {
         let runs: Vec<Rule> = self.rules.iter().filter(|r| after(r)).copied().collect();
         next.rules.retain(|r| !after(r));
         next.rules.iter_mut().for_each(|r| r.renumber(l, |c| c + usize::from(c > line)));
+        next.renumber_follows(|_, _| false, l, |c| c + usize::from(c > line));
         let following = next.next(line + 1);
         next.rules.extend(runs.iter().map(|_| Rule::Smooth { line: line + 1, to: following }));
         next.bends.iter_mut().for_each(|b| b.0 = l(b.0));
@@ -832,6 +979,7 @@ impl Sketch {
         let down = |i: usize| i - usize::from(i > corner);
         next.cutouts.iter_mut().for_each(|s| *s = down(*s));
         next.rules.iter_mut().for_each(|r| r.renumber(down, down));
+        next.renumber_follows(|l, c| c.contains(&corner) || l.contains(&corner) || l.contains(&before), down, down);
         next.rounds.retain(|r| r.0 != corner);
         next.rounds.iter_mut().for_each(|r| r.0 = down(r.0));
         next.bends.retain(|b| b.0 != corner && b.0 != before);
@@ -1052,7 +1200,8 @@ pub fn of(shape: &Shape) -> Option<(Sketch, f64)> {
 }
 
 /// The outline to keep in a part: plain when there is nothing to say about it.
-pub fn profile(s: Sketch, width: f64) -> Profile {
+pub fn profile(mut s: Sketch, width: f64) -> Profile {
+    s.let_go();
     match s {
         Sketch { points, closed, rules, rounds, bends, cutouts, holes, .. } if rules.is_empty() && rounds.is_empty() && bends.is_empty() && cutouts.is_empty() && holes.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
         sketch => Profile::Sketch { sketch, width },

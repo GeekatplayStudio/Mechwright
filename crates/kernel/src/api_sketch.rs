@@ -8,7 +8,7 @@ use crate::Result;
 use crate::profile::Pt;
 use crate::scene::Id;
 use crate::shape::Shape;
-use crate::sketch::{self, Rule, Sketch};
+use crate::sketch::{self, Measure, Rule, Sketch};
 use crate::pieces;
 
 const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line; {\"rule\": \"radius\", \"line\": 1, \"mm\": 12} makes the line an arc, or sets the radius of one; {\"rule\": \"smooth\", \"line\": 0, \"to\": 1} neighbours run into each other without a corner, one of them bent; {\"rule\": \"mirror\", \"corner\": 0, \"to\": 1, \"across\": \"y\"} the two are mirror images left and right (\"x\": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line.";
@@ -62,6 +62,9 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
         }
         if s.radius(c) > 0.0 {
             v["radius"] = json!(round(s.radius(c)));
+            if let Some(text) = s.formula(&Measure::Round { corner: c, radius: s.radius(c) }) {
+                v["radius_formula"] = json!(text);
+            }
         }
         if let Some(i) = s.cutout(c) {
             v["cutout"] = json!(i);
@@ -78,6 +81,9 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
     let rules: Vec<Value> = s.rules.iter().enumerate().map(|(i, r)| {
         let mut v = json!(r);
         v["number"] = json!(i);
+        if let Some(text) = r.number().and_then(|_| s.formula(&Measure::Rule(*r))) {
+            v["formula"] = json!(text);
+        }
         v
     }).collect();
     let mut out = json!({"closed": s.closed, "corners": corners, "lines": lines, "rules": rules, "sizes_still_free": s.free()});
@@ -87,7 +93,11 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
     if !s.holes.is_empty() {
         out["holes"] = s.holes.iter().enumerate().map(|(i, wide)| {
             let c = s.corners() + i;
-            json!({"hole": i, "corner": c, "at": s.points[c].map(round), "diameter": round(*wide)})
+            let mut v = json!({"hole": i, "corner": c, "at": s.points[c].map(round), "diameter": round(*wide)});
+            if let Some(text) = s.formula(&Measure::Hole { corner: c, wide: *wide }) {
+                v["formula"] = json!(text);
+            }
+            v
         }).collect();
     }
     out

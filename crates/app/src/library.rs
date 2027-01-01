@@ -400,7 +400,8 @@ fn fastener_kinds(spec: &FastenerSpec) -> [(&'static str, FastenerKind); 4] {
 }
 
 /// The fields of a fastener, shared by the Library and the properties panel.
-pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
+/// What a screw is. `sizes` with its length, where that is not shown already.
+pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec, sizes: bool) {
     let kinds = fastener_kinds(spec);
     let heads = [("head-socket", Head::SocketCap), ("head-hex", Head::Hex), ("head-countersunk", Head::Countersunk), ("head-pan", Head::Pan), ("head-none", Head::None)];
     let same = |a: &FastenerKind, b: &FastenerKind| std::mem::discriminant(a) == std::mem::discriminant(b);
@@ -434,14 +435,18 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec) {
                     }
                 });
                 ui.end_row();
-                ui.label(tr("label-length"));
-                mm(ui, length);
-                ui.end_row();
+                if sizes {
+                    ui.label(tr("label-length"));
+                    mm(ui, length);
+                    ui.end_row();
+                }
             }
             FastenerKind::Standoff { height, outer } => {
-                ui.label(tr("label-height"));
-                mm(ui, height);
-                ui.end_row();
+                if sizes {
+                    ui.label(tr("label-height"));
+                    mm(ui, height);
+                    ui.end_row();
+                }
                 ui.label(tr("label-diameter"));
                 mm(ui, outer);
                 ui.end_row();
@@ -743,7 +748,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
 
 /// The form of a bolt, nut, washer or standoff.
 pub fn fastener_form(ui: &mut Ui, spec: &mut FastenerSpec) {
-    fastener_fields(ui, spec);
+    fastener_fields(ui, spec, true);
     let i = gp_kernel::fasteners::info(spec.size);
     ui.add(egui::Label::new(RichText::new(trf("fastener-facts", &[&i.pitch, &i.tap_drill, &i.clearance_normal])).weak().small()).wrap());
 }

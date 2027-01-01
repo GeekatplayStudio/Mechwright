@@ -190,3 +190,115 @@ fn one_step_is_taken_back_alone_only_when_nothing_needs_it() {
     assert_eq!((back.values().get("a"), back.part(1).unwrap().name.as_str()), (Some(5.0), "box"));
     assert_eq!(gp_kernel::sizes::Field::from_name("height").unwrap().of(back.part(1).unwrap(), &[]), Some(5.0));
 }
+
+#[test]
+fn matched_gears_follow_the_size_and_number_of_teeth() {
+    let mut s = session();
+    call(&mut s, "set_variable", json!({"name": "tooth", "value": 2}));
+    call(&mut s, "set_variable", json!({"name": "z", "value": 20}));
+    call(&mut s, "add_gear_pair", json!({"module": 2, "teeth": 20, "mate_teeth": 40, "thickness": 6}));
+    let ids: Vec<u64> = s.doc.parts.iter().map(|p| p.id).collect();
+    let (a, b) = (ids[0], ids[1]);
+    let apart = |s: &Session| {
+        let at = |id| s.doc.part(id).unwrap().transform.pos;
+        ((at(a)[0] - at(b)[0]).hypot(at(a)[1] - at(b)[1]) * 100.0).round() / 100.0
+    };
+    let runs = |s: &Session| gp_kernel::gear_train::pairs(&s.doc).iter().all(|p| gp_kernel::gear_train::fits(&s.doc, p));
+    assert_eq!((apart(&s), runs(&s)), (60.0, true));
+    follow(&mut s, a, "module", "tooth");
+    follow(&mut s, b, "module", "tooth");
+    follow(&mut s, a, "teeth", "z");
+    let out = call(&mut s, "set_variable", json!({"name": "z", "value": 24}));
+    assert_eq!(out["changed_parts"], json!([a, b]));
+    assert!((apart(&s) - 64.0).abs() < 0.1 && runs(&s), "{}", apart(&s));
+    assert!((s.doc.links[0].ratio.abs() - 24.0 / 40.0).abs() < 1e-9, "the speed goes along");
+    call(&mut s, "set_variable", json!({"name": "tooth", "value": 1.5}));
+    assert!((apart(&s) - 48.0).abs() < 0.1 && runs(&s), "{}", apart(&s));
+    assert_eq!(s.doc.followers().len(), 3);
+    assert!(refused(&mut s, "set_variable", json!({"name": "z", "value": 2})).contains("from 4"));
+    // A place that follows a formula itself is not touched.
+    follow(&mut s, b, "x", "tooth*(z+40)/2");
+    follow(&mut s, b, "y", "tooth*0");
+    call(&mut s, "set_variable", json!({"name": "tooth", "value": 3}));
+    assert_eq!(s.doc.part(b).unwrap().transform.pos[0], 96.0);
+    assert_eq!(s.doc.followers().len(), 5);
+}
+
+#[test]
+fn screws_and_scale_and_bend_follow() {
+    let mut s = session();
+    call(&mut s, "set_variable", json!({"name": "plate", "value": 8}));
+    let bolt = call(&mut s, "add_fastener", json!({"size": "M4", "kind": "bolt", "length": 10}))["id"].as_u64().unwrap();
+    let bar = call(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 60}))["id"].as_u64().unwrap();
+    follow(&mut s, bolt, "length", "plate + 4");
+    follow(&mut s, bar, "scale_x", "plate*25");
+    follow(&mut s, bar, "bend_x", "plate*5");
+    assert_eq!((s.doc.part(bar).unwrap().form.scale[0], s.doc.part(bar).unwrap().form.bend[0]), (2.0, 40.0));
+    let long = size(&s, bolt)[2];
+    call(&mut s, "set_variable", json!({"name": "plate", "value": 6}));
+    assert_eq!(((long - size(&s, bolt)[2]).round(), s.doc.part(bar).unwrap().form.scale[0], s.doc.part(bar).unwrap().form.bend[0]), (2.0, 1.5, 30.0));
+    // A screw is not stretched, and a bar not bent round itself.
+    s.call("set_formula", &json!({"id": bolt, "field": "scale_x", "formula": "plate"})).unwrap_err();
+    assert!(refused(&mut s, "set_variable", json!({"name": "plate", "value": 100})).contains("bend_x"));
+}
+
+#[test]
+fn numbers_of_an_outline_follow() {
+    let mut s = session();
+    call(&mut s, "set_variable", json!({"name": "w", "value": 40}));
+    call(&mut s, "set_variable", json!({"name": "screw", "value": 4}));
+    let id = call(&mut s, "add_sketch", json!({
+        "points": [[0, 0], [40, 0], [40, 20], [0, 20]], "height": 5, "holes": [[10, 10, 4], [30, 10, 4]],
+        "rules": [
+            {"rule": "level", "line": 0}, {"rule": "upright", "line": 1}, {"rule": "level", "line": 2}, {"rule": "upright", "line": 3},
+            {"rule": "length", "line": 0, "mm": 40}, {"rule": "offset", "corner": 4, "line": 3, "mm": 10}, {"rule": "offset", "corner": 5, "line": 1, "mm": 10},
+        ],
+        "rounds": [[2, 3]],
+    }))["id"].as_u64().unwrap();
+    follow(&mut s, id, "rule_4", "w");
+    follow(&mut s, id, "rule_5", "w/4");
+    follow(&mut s, id, "hole_0", "screw");
+    follow(&mut s, id, "hole_1", "screw");
+    assert_eq!(follow(&mut s, id, "round_2", "screw - 1")["value"].as_f64(), Some(3.0));
+    call(&mut s, "set_variable", json!({"name": "w", "value": 100}));
+    call(&mut s, "set_variable", json!({"name": "screw", "value": 5}));
+    assert_eq!(size(&s, id), [100.0, 20.0, 5.0]);
+    let info = call(&mut s, "sketch_info", json!({"id": id}));
+    assert_eq!((info["rules"][4]["mm"].as_f64(), info["rules"][4]["formula"].as_str(), info["rules"][5]["mm"].as_f64()), (Some(100.0), Some("w"), Some(25.0)));
+    assert_eq!((info["holes"][1]["diameter"].as_f64(), info["holes"][1]["formula"].as_str(), info["corners"][2]["radius"].as_f64()), (Some(5.0), Some("screw"), Some(4.0)));
+    assert_eq!(s.doc.followers().len(), 5);
+
+    // Corners that come and go, and a rule that goes: the sums stay with
+    // the numbers they were given to.
+    call(&mut s, "change_sketch", json!({"id": id, "split_line": 2, "remove_rules": [0]}));
+    call(&mut s, "set_variable", json!({"name": "w", "value": 60}));
+    let info = call(&mut s, "sketch_info", json!({"id": id}));
+    let rule = |info: &Value, kind: &str| info["rules"].as_array().unwrap().iter().find(|r| r["rule"] == kind).cloned().unwrap();
+    assert_eq!((rule(&info, "length")["mm"].as_f64(), rule(&info, "offset")["mm"].as_f64(), s.doc.followers().len()), (Some(60.0), Some(15.0), 5));
+    call(&mut s, "change_sketch", json!({"id": id, "remove_hole": 0}));
+    assert_eq!(s.doc.followers().len(), 3);
+
+    // Changed by hand, it follows nothing.
+    call(&mut s, "change_sketch", json!({"id": id, "rules": [{"rule": "length", "line": 0, "mm": 50}]}));
+    assert_eq!(s.doc.followers().len(), 2);
+}
+
+#[test]
+fn sides_that_hold_each_other_change_together() {
+    let mut s = session();
+    call(&mut s, "set_variable", json!({"name": "w", "value": 40}));
+    let id = call(&mut s, "add_sketch", json!({
+        "points": [[0, 0], [40, 0], [40, 20], [0, 20]], "height": 5,
+        "rules": [{"rule": "level", "line": 0}, {"rule": "upright", "line": 1}, {"rule": "upright", "line": 3}, {"rule": "length", "line": 0, "mm": 40}, {"rule": "length", "line": 2, "mm": 40}],
+    }))["id"].as_u64().unwrap();
+    follow(&mut s, id, "rule_3", "w");
+    follow(&mut s, id, "rule_4", "w");
+    call(&mut s, "set_variable", json!({"name": "w", "value": 90}));
+    assert_eq!(size(&s, id)[0], 90.0);
+    call(&mut s, "set_variable", json!({"name": "w", "new_name": "wide"}));
+    assert!(s.doc.followers().iter().all(|u| u.text == "wide"));
+    assert!(refused(&mut s, "set_variable", json!({"name": "wide", "value": -3})).contains("rule_3"));
+    call(&mut s, "undo", json!({}));
+    call(&mut s, "delete_variable", json!({"name": "w"}));
+    assert!(s.doc.followers().is_empty() && size(&s, id)[0] == 90.0);
+}

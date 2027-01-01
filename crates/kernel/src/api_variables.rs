@@ -22,7 +22,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
         t("set_formula", "Let a size or the place of a part follow variables, such as `wall*2`. It changes whenever they do, until it is changed by hand.", schema(&[
             ("id", "integer", "Part id.", true),
             made_of::PIECE,
-            ("field", "string", "What follows: width, depth, diameter, height, length, corner_radius, line_width, sides, top_diameter, taper, twist, segments, bore, thickness, text_size, wall (of a hollow part), x, y, z, turn_x, turn_y or turn_z. Diameters, not radii.", true),
+            ("field", "string", "What follows: width, depth, diameter, height, length, corner_radius, line_width, sides, top_diameter, taper, twist, segments, bore, thickness, text_size, teeth, module, wall (of a hollow part), x, y, z, turn_x, turn_y or turn_z. Diameters, not radii. `length` is also that of a screw. For Scale and bend, in percent: scale_x, scale_y, scale_z, taper_x, taper_y, squeeze; in degrees: tilt_x, tilt_y, twist_x, twist_y, twist_z, bend_x, bend_y. In an outline, with the numbers of `sketch_info`: rule_0 (the number of a rule), hole_0 (diameter of a round hole), round_0 (radius of a rounded corner). Gears that run together are fitted to each other again when teeth or module of one change.", true),
             ("formula", "string", "A sum with names of variables in it. Empty: the size keeps its value and follows nothing.", true),
         ]), false),
     ]
@@ -117,7 +117,7 @@ impl Session {
         self.part(id)?;
         let path: Vec<usize> = arg(args, "piece")?.unwrap_or_default();
         let name: String = need(args, "field")?;
-        let field = Field::from_name(&name).ok_or_else(|| bad(format!("`{name}` cannot follow a formula; use one of: {}", Field::all().map(Field::name).collect::<Vec<_>>().join(", "))))?;
+        let field = Field::from_name(&name).ok_or_else(|| bad(format!("`{name}` cannot follow a formula; use one of: {}, rule_0, hole_0, round_0", Field::all().map(Field::name).collect::<Vec<_>>().join(", "))))?;
         let text: String = need(args, "formula")?;
         if text.trim().is_empty() {
             if !self.doc.stop_following(id, &path, field) {
@@ -132,7 +132,7 @@ impl Session {
             out["piece"] = json!(path);
         }
         if let Some(f) = crate::variables::formula(part, &path, field) {
-            out["formula"] = json!(f.text);
+            out["formula"] = json!(f);
         }
         Ok(out)
     }

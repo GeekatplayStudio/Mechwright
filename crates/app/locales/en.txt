@@ -47,6 +47,9 @@ var-no-circle = {0} would need itself.
 var-no-limits = {0}: {1} would be {2}. It can be from {3} to {4}. Nothing was changed.
 var-no-build = {0} cannot be built with this value: {1}. Nothing was changed.
 var-no-field = This part has no such size.
+var-rule = Rule {0} of the outline
+var-hole = Hole {0}, diameter
+var-round = Corner {0}, rounding
 var-no-more = There are too many variables.
 change-variable = variable {0} = {1}
 change-variable-name = variable {0} is now called {1}

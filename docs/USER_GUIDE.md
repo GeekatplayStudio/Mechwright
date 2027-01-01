@@ -634,9 +634,12 @@ A field that follows something shows `=` before its number, in the accent colour
 | What can follow | Where |
 |---|---|
 | Width, depth, height, diameter, length, corner radius, number of sides, and the numbers under More | Size |
-| The shaft hole and the thickness of a gear, the size and the thickness of a text | Size |
+| The module, the number of teeth, the shaft hole and the thickness of a gear | Size |
+| The length of a screw, the height of a nut, the size and the thickness of a text | Size |
 | The wall of a hollow part | Inside |
 | X, Y and Z, and the rotation | Position |
+| Every number of Scale and bend | Scale and bend |
+| The length, angle or distance that is set for lines and corners, holes, rounded corners | [Edit outline…](#outlines-with-rules) |
 | The same for one piece of a [combined part](#changing-a-piece-of-a-combined-part) | Made of … pieces |
 
 In the window:
@@ -652,7 +655,14 @@ A name starts with a letter and has letters, digits and `_`; letters of any lang
 
 **What cannot be.** When a new value would make a size zero or less, or a part could not be built with it, nothing changes, and the line at the foot of the window says which part and which size it was.
 
-In all other number fields, such as those of a form or of an outline's rules, a name stands for the value it has now: the number is taken, and does not change later.
+**Good to know.**
+
+- **Gears that run together** are fitted again when a name changes their teeth or their size: the second gear moves to the new distance, and the speed ratio is worked out anew. Both need the same module, so let both follow the same name.
+- **Numbers of teeth and sides** are whole. What a sum comes to is rounded.
+- **Scale and bend** counts as its fields show it: in percent and in degrees. A name worth 120 makes a part 120 % as wide.
+- **In an outline** the rule list shows what a number follows, such as `= wide*2`. When several numbers of one outline change, they change together.
+
+In the fields of a form, such as those of a new gear, a name stands for the value it has now: the number is taken, and does not change later.
 
 ### Outlines with rules
 
@@ -676,6 +686,7 @@ Rules say what must stay as it is. Draw roughly, then say "this line is level", 
 - **Keep** makes a rule of a size. Typing a number turns it on by itself; without it the size may change when something else does.
 - Beside each line stand its number, its length and the signs of its rules. A bright length is kept, a grey one is free.
 - The list at the bottom holds all rules. Click one to see what it is about; the cross removes it.
+- A size can follow a [variable](#variables): type its name, or a sum with it, instead of a number.
 - "2 sizes still free" says how much is left open. "Every size is set" means nothing can change by itself any more. An outline does not have to be fully set.
 - What cannot be, such as a rule against another rule or an outline that crosses itself, is refused with the reason, and nothing changes.
 - Dragging goes by the grid. Hold Ctrl to ignore it.

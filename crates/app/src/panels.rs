@@ -823,6 +823,8 @@ impl Typed for Num {
             Num::Bore => ("gear-bore", ""),
             Num::Thickness => ("gear-thickness", ""),
             Num::TextSize => ("label-size", ""),
+            Num::Teeth => ("gear-teeth", ""),
+            Num::Module => ("gear-module", ""),
         }
     }
 
@@ -1088,7 +1090,8 @@ fn own_fields(app: &mut App, ui: &mut Ui, book: &mut Book, id: Id) {
                 }
             }
         }
-        Shape::Fastener(spec) => crate::library::fastener_fields(ui, spec),
+        // Its length stands with the sizes above.
+        Shape::Fastener(spec) => crate::library::fastener_fields(ui, spec, false),
         Shape::Hole { spec, .. } => quiet(ui, format!("{}: {}", tr("fastener-size"), spec.size.name())),
         Shape::Fixed(mesh) => quiet(ui, format!("{}: {}", tr("props-mesh"), trf("props-fixed-counts", &[&mesh.tris.len()]))),
         Shape::Device(device) => crate::library::device_facts(ui, device),
@@ -1247,6 +1250,19 @@ const FORM_ROWS: [FormRow; 6] = [
     FormRow { key: "form-squeeze", letters: &[""], look: Look { low: -90.0, high: 300.0, ..PERCENT }, get: |f| vec![f.squeeze * 100.0], set: |f, _, v| f.squeeze = v / 100.0 },
 ];
 
+/// The numbers before those of a row, as a formula counts them.
+fn before_row(row: usize) -> usize {
+    FORM_ROWS[..row].iter().map(|r| r.letters.len()).sum()
+}
+
+/// The name of a number of Scale and bend.
+pub fn form_name(i: usize) -> String {
+    (0..FORM_ROWS.len()).rev().find(|r| before_row(*r) <= i).map_or_else(String::new, |r| {
+        let letter = FORM_ROWS[r].letters.get(i - before_row(r)).copied().unwrap_or("");
+        format!("{} {letter}", tr(FORM_ROWS[r].key)).trim_end().to_owned()
+    })
+}
+
 /// What is done to a part after its shape is made. It can be changed or
 /// taken away at any time.
 fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
@@ -1256,13 +1272,14 @@ fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
     let forms: Vec<Form> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.form).collect();
     let mut changed: Option<(usize, usize, f64)> = None;
+    let mut book = Book::of(&app.doc, ids, &[]);
     for (n, line) in FORM_ROWS.iter().enumerate() {
         ui.label(RichText::new(tr(line.key)).weak().small()).on_hover_text(tr(&format!("{}-hint", line.key)));
         ui.push_id(line.key, |ui| {
             side_by_side(ui, line.letters.len(), "", |ui, i, width| {
                 let all: Vec<f64> = forms.iter().map(|f| (line.get)(f)[i]).collect();
                 let tip = format!("{} {}", tr(line.key), line.letters[i]);
-                if let Some(v) = shared(ui, width, &all, line.look, line.letters[i], tip.trim()) {
+                if let Some(v) = linked(ui, &mut book, Field::Form(before_row(n) + i), width, &all, line.look, line.letters[i], tip.trim()) {
                     changed = Some((n, i, v));
                 }
             });
@@ -1281,6 +1298,7 @@ fn form(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             p.form.scale = p.form.scale.map(|s| (s * by).clamp(0.01, 100.0));
         }
     }
+    book.write(app, ids, &[]);
     if forms.iter().any(|f| !f.is_plain()) {
         measured_size(app, ui, ids);
         if ids.iter().filter_map(|id| app.doc.part(*id)).any(|p| !p.fits.is_empty() || p.made.is_some()) {

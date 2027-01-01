@@ -1661,6 +1661,30 @@ pub mod tests {
         assert_eq!((bench.app.doc.followers().len(), bench.app.doc.part(ids[0]).unwrap().transform.pos[0]), (1, 4.0));
     }
 
+    /// A name typed for the teeth of a gear fits the gear it runs with again.
+    #[test]
+    fn gears_and_scale_and_bend_follow_a_name() {
+        let mut bench = Bench::new("follows-gears");
+        bench.app.run_command("set_variable", json!({"name": "count", "value": "24"})).unwrap();
+        bench.app.run_command("add_gear_pair", json!({"module": 2, "teeth": 20, "mate_teeth": 40, "thickness": 6})).unwrap();
+        let ids: Vec<_> = bench.app.doc.parts.iter().map(|p| p.id).collect();
+        bench.app.selection = vec![ids[0]];
+        let nodes = bench.settle();
+        let at = number_named(&nodes, &tr("gear-teeth"));
+        click(&mut bench, at);
+        bench.press(egui::Modifiers::COMMAND, Key::A);
+        bench.frame(vec![Event::Text("count".into())]);
+        bench.press(NONE, Key::Enter);
+        bench.settle();
+        assert_eq!(bench.app.doc.followers().len(), 1);
+        let pair = gp_kernel::gear_train::pairs(&bench.app.doc);
+        assert!(pair.len() == 1 && gp_kernel::gear_train::fits(&bench.app.doc, &pair[0]));
+        assert!((bench.app.doc.links[0].ratio.abs() - 0.6).abs() < 1e-9);
+        let names: Vec<String> = gp_kernel::sizes::Field::all().map(crate::variables::called).collect();
+        assert!(names.iter().all(|n| !n.is_empty() && !n.contains("form-")), "{names:?}");
+        assert!(names.contains(&format!("{} Y", tr("form-bend"))) && names.contains(&tr("form-squeeze")), "{names:?}");
+    }
+
     #[test]
     fn plain_keys_leave_the_parts_alone_behind_a_window() {
         let mut bench = Bench::new("behind");

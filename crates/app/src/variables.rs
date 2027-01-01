@@ -55,13 +55,20 @@ pub fn called(field: Field) -> String {
         Field::Wall => tr("label-wall"),
         Field::Place(a) => axis(a).to_owned(),
         Field::Turn(a) => format!("{} {}", tr("props-rotation"), axis(a)),
+        Field::Form(i) => crate::panels::form_name(i),
+        Field::Rule(i) => trf("var-rule", &[&(i + 1)]),
+        Field::Hole(i) => trf("var-hole", &[&(i + 1)]),
+        Field::Round(i) => trf("var-round", &[&(i + 1)]),
     }
 }
 
 /// What the fields of one section of Properties follow, and what was typed
 /// into them in this frame.
+///
+/// An empty one, as in a form, takes a name for the value it has now.
 #[derive(Default)]
 pub struct Book {
+    keeps: bool,
     follows: Vec<(Field, String)>,
     typed: Vec<(Field, Option<String>)>,
 }
@@ -71,12 +78,22 @@ impl Book {
     /// formula counts when it is the same in all.
     pub fn of(doc: &Document, ids: &[Id], path: &[usize]) -> Book {
         let parts: Vec<_> = ids.iter().filter_map(|id| doc.part(*id)).collect();
-        let text = |p, f| gp_kernel::variables::formula(p, path, f).map(|f| f.text.as_str());
+        let text = |p, f| gp_kernel::variables::formula(p, path, f);
         let follows = Field::all().filter_map(|f| {
             let first = text(*parts.first()?, f)?;
             parts.iter().all(|p| text(p, f) == Some(first)).then(|| (f, first.to_owned()))
         });
-        Book { follows: follows.collect(), typed: Vec::new() }
+        Book { keeps: true, follows: follows.collect(), typed: Vec::new() }
+    }
+
+    /// For one number that is kept elsewhere than in a part.
+    pub fn of_one(field: Field, formula: Option<&str>) -> Book {
+        Book { keeps: true, follows: formula.map(|f| (field, f.to_owned())).into_iter().collect(), typed: Vec::new() }
+    }
+
+    /// What was typed into it: a formula, or a plain number in its place.
+    pub fn taken(mut self) -> Option<Option<String>> {
+        self.typed.pop().map(|t| t.1)
     }
 
     pub fn formula(&self, field: Field) -> Option<&str> {
@@ -89,6 +106,9 @@ impl Book {
     pub fn show(&mut self, ui: &mut Ui, field: Field, add: impl FnOnce(&mut Ui, Option<&str>, bool) -> Response) -> (Response, bool) {
         let key = ui.scope_id().with(("follows", field.name()));
         let editing = ui.data(|d| d.get_temp::<egui::Id>(key)).is_some_and(|id| ui.memory(|m| m.has_focus(id)));
+        if !self.keeps {
+            return (add(ui, None, editing), false);
+        }
         number::typed();
         let own = self.formula(field).map(str::to_owned);
         let plain = ui.visuals().override_text_color;
@@ -125,13 +145,19 @@ impl Book {
 
     /// A length that can follow a formula, in a form.
     pub fn mm(&mut self, ui: &mut Ui, field: Field, value: &mut f64) -> Response {
+        self.number(ui, field, value, (" mm", 0.1, 3), 0.0..=100_000.0)
+    }
+
+    /// Any number that can follow a formula: its unit, how fast it is
+    /// dragged and how many decimals it shows.
+    pub fn number(&mut self, ui: &mut Ui, field: Field, value: &mut f64, (unit, speed, decimals): (&str, f64, usize), range: std::ops::RangeInclusive<f64>) -> Response {
         let before = *value;
         let (response, named) = self.show(ui, field, |ui, formula, editing| {
-            let speed = if formula.is_some() { 0.0 } else { 0.1 };
-            let mut drag = number::mm(value).speed(speed).range(0.0..=100_000.0).max_decimals(3).suffix(" mm").update_while_editing(false);
+            let speed = if formula.is_some() { 0.0 } else { speed };
+            let mut drag = if field.is_length() && unit != "°" { number::mm(value) } else { number::plain(value) }.speed(speed).range(range).max_decimals(decimals).suffix(unit).update_while_editing(false);
             if let Some(text) = formula {
                 let text = text.to_owned();
-                drag = drag.prefix("= ").custom_formatter(move |v, _| if editing { text.clone() } else { crate::panels::trimmed(v, 3) });
+                drag = drag.prefix("= ").custom_formatter(move |v, _| if editing { text.clone() } else { crate::panels::trimmed(v, decimals) });
             }
             ui.add(drag)
         });
