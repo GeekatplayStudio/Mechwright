@@ -12,7 +12,8 @@ use crate::clash::in_parallel;
 use crate::mesh::{BoolOp, Solid};
 use crate::scene::{Id, JointKind, Link};
 use crate::shape::{Fill, Shape, Transform};
-use crate::{Result, extras, linkage};
+use crate::profile::Profile;
+use crate::{Result, extras, linkage, sweep};
 
 const OPENING: [Field; 3] = [
     ("body", "integer", "Part to cut the opening into.", true),
@@ -29,9 +30,19 @@ fn opening(own: &[Field]) -> Value {
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
-        t("add_path_bar", "Add a round bar that follows a path through points: a cable, a pipe or a handle. With `cut_from` the bar is cut out of that part instead, leaving a channel for a cable to lie in.", schema(&[
-            ("points", "points3", "The path, [[x, y, z], ...] in mm, at least two points.", true),
-            ("diameter", "number", "Diameter of the bar or channel, mm.", true),
+        t("add_path_bar", "Add a bar that follows a path: a pipe, a handle, a rail, a frame, a seal. The path goes through points, or round a drawn outline. The bar is round, rectangular or oval, or has the outline of a drawn part for its cross-section. With `cut_from` it is cut out of that part instead, leaving a channel or a groove.", schema(&[
+            ("points", "points3", "The path, [[x, y, z], ...] in mm, at least two points. Needed without `follow`.", false),
+            ("follow", "integer", "A drawn part whose outline, or whose line when it is a wall, is the path, at its underside. Used instead of `points`.", false),
+            ("raise", "number", "With `follow`: how far above the underside of that part the path lies, mm. Default 0.", false),
+            ("section", "string", "Form of the bar. Default round, or outline when `outline` is given.", false),
+            ("diameter", "number", "Diameter of a round bar or channel, mm.", false),
+            ("width", "number", "Width of a rectangular or oval bar, mm, to the sides of the path.", false),
+            ("height", "number", "Height of a rectangular or oval bar, mm.", false),
+            ("corner", "number", "Rounding of the edges of a rectangular bar, mm. Default 0.", false),
+            ("outline", "integer", "A drawn part whose outline is the cross-section. Looking along the path, its X goes to the right and its Y up; its middle lies on the path.", false),
+            ("turn", "number", "Turn the cross-section about the path, degrees, counter-clockwise as you look along it. Default 0.", false),
+            ("bend", "number", "Radius of the bends at the corners of the path, mm, to the middle of the bar. Default 0: sharp corners, or round joints for a round bar.", false),
+            ("closed", "boolean", "Go on from the last point to the first, as a ring. With `follow` that is as the outline is. Default false.", false),
             ("cut_from", "integer", "Part to cut the channel out of. Left out, the bar is added as a part.", false),
             ("name", "string", "Name shown in the parts list.", false),
             ("color", "string", "Display colour as #rrggbb.", false),
@@ -217,11 +228,37 @@ impl Session {
     }
 
     fn add_path_bar(&mut self, args: &Value) -> Result<Value> {
-        let points: Vec<[f64; 3]> = need(args, "points")?;
-        let diameter: f64 = need(args, "diameter")?;
-        let path: Vec<DVec3> = points.iter().map(|p| DVec3::from_array(*p)).collect();
-        let bar = extras::sweep(&path, diameter)?;
-        let length: f64 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+        let drawn = |name: &str| -> Result<Option<sweep::Drawn>> {
+            let Some(id) = arg::<Id>(args, name)? else { return Ok(None) };
+            let part = self.part(id)?;
+            let plain = part.form.is_plain().then(|| sweep::drawn(&part.shape, self.doc.pose(part))).flatten();
+            plain.map(Some).ok_or_else(|| bad(format!("`{name}` is a part that was drawn and pulled up, and is not scaled or bent")))
+        };
+        let bend = arg::<f64>(args, "bend")?.unwrap_or(0.0);
+        let path = match drawn("follow")? {
+            Some(d) => d.path(arg::<f64>(args, "raise")?.unwrap_or(0.0))?,
+            None => {
+                let points: Vec<[f64; 3]> = need(args, "points")?;
+                sweep::Path { points: points.iter().map(|p| DVec3::from_array(*p)).collect(), closed: arg(args, "closed")?.unwrap_or(false) }
+            }
+        };
+        let outline = drawn("outline")?;
+        let section = arg::<String>(args, "section")?.unwrap_or_else(|| if outline.is_some() { "outline" } else { "round" }.into());
+        let size = |name: &str| -> Result<f64> { crate::positive(name, need(args, name)?) };
+        let profile = match section.as_str() {
+            "round" => Profile::circle(size("diameter")? / 2.0),
+            "rectangle" => Profile::Rect { w: size("width")?, h: size("height")?, radius: arg::<f64>(args, "corner")?.unwrap_or(0.0) },
+            "oval" => Profile::Ellipse { rx: size("width")? / 2.0, ry: size("height")? / 2.0 },
+            "outline" => outline.ok_or_else(|| bad("`outline` is missing: the drawn part that is the cross-section"))?.profile,
+            _ => return Err(bad("`section` is round, rectangle, oval or outline")),
+        };
+        // Sharp corners of a round bar are closed with balls.
+        let (bar, length) = if section == "round" && bend <= 0.0 && !path.closed && path.points.len() < 32 {
+            (extras::sweep(&path.points, size("diameter")?)?, path.length())
+        } else {
+            let path = path.bent(bend)?;
+            (sweep::along(&sweep::middled(&profile, arg::<f64>(args, "turn")?.unwrap_or(0.0))?, &path)?, path.length())
+        };
         if let Some(body) = arg::<Id>(args, "cut_from")? {
             let removed = self.carve(body, &bar)?;
             return Ok(json!({"body": body, "length": round(length), "removed_mm3": round(removed)}));

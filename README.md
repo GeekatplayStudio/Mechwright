@@ -103,6 +103,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Lay a train out again: the driving and the driven gear stay as they are, with their rate and direction, and the gears between get better teeth and places.
 - Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them. Rings turn between three posts, racks slide along two, and planets can have their pins on a carrier.
 - Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
+- Bars of any cross-section along a path or round a drawn outline: handles, rails, pipes, seals and the grooves for them.
 - Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
 - One view or the four standard engineering views.
 - Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number for Bambu Studio and Orca Slicer, and a project for Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer comes with your printer and a PLA, PETG or other filament for each part. For Blender the design can be written as a Python script. A printability check runs on every part.

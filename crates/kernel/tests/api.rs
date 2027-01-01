@@ -570,6 +570,47 @@ fn enclosures_get_openings_channels_and_boards() {
 }
 
 #[test]
+fn a_bar_follows_an_outline_and_has_any_section() {
+    let mut s = session();
+    let bounds = |s: &mut gp_kernel::api::Session, id: &serde_json::Value| ok(s, "get_part", json!({"id": id}));
+    let plate = ok(&mut s, "add_extrusion", json!({"polygon": [[0, 0], [60, 0], [60, 40], [0, 40]], "height": 3}))["id"].clone();
+    // A seal round the plate, 1 mm over it, with bends at the corners.
+    let seal = ok(&mut s, "add_path_bar", json!({"follow": plate, "raise": 4, "section": "rectangle", "width": 4, "height": 2, "bend": 6}));
+    let long = 200.0 - 8.0 * 6.0 + std::f64::consts::TAU * 6.0;
+    assert!((seal["length"].as_f64().unwrap() - long).abs() < 0.1, "{seal}");
+    let d = bounds(&mut s, &seal["id"]);
+    assert!((d["volume_mm3"].as_f64().unwrap() - 8.0 * seal["length"].as_f64().unwrap()).abs() < 0.5, "{d}");
+    // An L for a section: its foot, drawn to the right, goes outside of an
+    // outline that runs to the left.
+    let l = ok(&mut s, "add_extrusion", json!({"polygon": [[0, 0], [5, 0], [5, 1], [1, 1], [1, 6], [0, 6]], "height": 1}))["id"].clone();
+    let rim = ok(&mut s, "add_path_bar", json!({"follow": plate, "outline": l}));
+    let straight = ok(&mut s, "add_path_bar", json!({"points": [[200, 0, 0], [200, 50, 0]], "outline": l}));
+    let bar = s.doc.part(straight["id"].as_u64().unwrap()).unwrap();
+    let solid = bar.solid(&gp_kernel::text::NoFonts).unwrap().transformed(&s.doc.pose(bar));
+    let area = |x: f64| solid.mesh().tris.iter().flatten().map(|i| solid.mesh().p(*i)).filter(|p| (p.x - x).abs() < 1e-6).map(|p| p.z).fold(f64::MIN, f64::max);
+    assert!((area(197.5) - 3.0).abs() < 1e-6 && (area(202.5) + 2.0).abs() < 1e-6, "{} {}", area(197.5), area(202.5));
+    assert_eq!(ok(&mut s, "check_mesh", json!({"ids": [rim["id"], seal["id"]]}))["parts_with_problems"], 0);
+    // The line of a wall, which is open, and a groove along it.
+    let wall = ok(&mut s, "add_extrusion", json!({"path": [[0, 100], [40, 100], [40, 130]], "path_width": 2, "height": 5}))["id"].clone();
+    let rail = ok(&mut s, "add_path_bar", json!({"follow": wall, "raise": 5, "diameter": 4}));
+    assert!((rail["length"].as_f64().unwrap() - 70.0).abs() < 1e-6);
+    let groove = ok(&mut s, "add_path_bar", json!({"follow": wall, "raise": 5, "section": "oval", "width": 1, "height": 1, "cut_from": wall}));
+    assert!(groove["removed_mm3"].as_f64().unwrap() > 20.0);
+
+    for (args, why) in [
+        (json!({"diameter": 3}), "points"),
+        (json!({"follow": plate}), "diameter"),
+        (json!({"follow": plate, "section": "outline"}), "`outline` is missing"),
+        (json!({"follow": seal["id"], "diameter": 3}), "`follow` is a part that was drawn"),
+        (json!({"follow": plate, "diameter": 3, "bend": 30}), "`bend` is at most 20 mm"),
+        (json!({"follow": plate, "section": "star", "diameter": 3}), "round, rectangle, oval or outline"),
+    ] {
+        let said = s.call("add_path_bar", &args).unwrap_err().to_string();
+        assert!(said.contains(why), "{args}: {said}");
+    }
+}
+
+#[test]
 fn parts_are_cut_in_two_walls_are_measured_and_escapements_rock() {
     let mut s = session();
     let block = ok(&mut s, "add_box", json!({"width": 20, "depth": 20, "height": 30, "position": [5, 0, 0], "rotation": [0, 0, 30]}))["id"].as_u64().unwrap();

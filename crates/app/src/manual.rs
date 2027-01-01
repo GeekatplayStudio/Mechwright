@@ -102,6 +102,7 @@ pictures![
     "outline-holes.png",
     "outline.png",
     "parts.png",
+    "path-bar.png",
     "pieces.png",
     "publish.png",
     "place-new.png",

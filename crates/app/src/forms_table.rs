@@ -61,6 +61,8 @@ pub enum Ctl {
     Gear,
     /// A spring that is a part of its own.
     SpringPart,
+    /// A part that was drawn and pulled up.
+    DrawnPart,
     /// Room around an axis: how wide, and from where to where along it.
     Room,
     Parts,
@@ -116,6 +118,8 @@ const NONE: &[&str] = &["(none)"];
 const SOME: &[&str] = &["(some)"];
 /// While no part is chosen in another field.
 const UNSET: &[&str] = &["(unset)"];
+/// And while one is.
+const SET: &[&str] = &["(set)"];
 
 const fn f(name: &'static str, label: &'static str, ctl: Ctl) -> Field {
     Field { name, label, ctl, more: false, auto: false, when: None }
@@ -138,6 +142,7 @@ impl Field {
                 NONE => empty,
                 SOME => !empty,
                 UNSET => v.get(name).is_none_or(Value::is_null),
+                SET => v.get(name).is_some_and(|n| !n.is_null()),
                 _ => v.get(name).and_then(|now| if now == &Value::Bool(true) { Some("true") } else { now.as_str() }).is_some_and(|now| values.contains(&now)),
             }
         })
@@ -434,8 +439,18 @@ pub const SPECS: &[Spec] = &[
         COLOR,
     ], crank_slider),
     spec("add-path-bar", "add_path_bar", Does::Adds, "do-add-bar", &[
-        f("points", "form-path", Ctl::Points(2)),
-        f("diameter", "label-diameter", Ctl::Mm(0.5, 200.0)),
+        f("follow", "form-bar-along", Ctl::DrawnPart).auto(),
+        f("points", "form-path", Ctl::Points(2)).when("follow", UNSET),
+        f("section", "form-bar-section", Ctl::Choice(&[("round", "mouth-round"), ("rectangle", "tool-rect"), ("oval", "mouth-oval"), ("outline", "section-drawn")])),
+        f("diameter", "label-diameter", Ctl::Mm(0.5, 200.0)).when("section", &["round"]),
+        f("outline", "form-bar-outline", Ctl::DrawnPart).when("section", &["outline"]),
+        f("width", "label-width", Ctl::Mm(0.2, 200.0)).when("section", &["rectangle", "oval"]),
+        f("height", "label-height", Ctl::Mm(0.2, 200.0)).when("section", &["rectangle", "oval"]),
+        f("bend", "form-bar-bend", Ctl::Mm(0.0, 1000.0)),
+        f("closed", "form-bar-closed", Ctl::Flag).when("follow", UNSET).more(),
+        f("raise", "form-bar-raise", Ctl::Mm(-1000.0, 1000.0)).when("follow", SET).more(),
+        f("corner", "form-bar-corner", Ctl::Mm(0.0, 100.0)).when("section", &["rectangle"]).more(),
+        f("turn", "form-bar-turn", Ctl::Num(-180.0, 180.0, "°")).more(),
         f("cut_from", "form-channel", Ctl::Part).more().auto(),
         COLOR,
     ], fine),
@@ -1345,7 +1360,7 @@ pub fn usual(key: &str) -> Value {
         "add-snap-clip" => json!({"material": "petg", "bar": 10, "wall": 1.6, "mouth": 9.2, "width": 8}),
         "add-living-hinge" => json!({"material": "pp", "length": 40, "leaf": 20, "web": 0.4, "gap": 4, "angle": 90, "thickness": 2}),
         "add-cable" => json!({"from": {"point": [0, 0, 10], "way": [1, 0, 0]}, "to": {"point": [70, 40, 30], "way": [-1, 0, 0]}, "diameter": 4, "gap": 0.5}),
-        "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "diameter": 5}),
+        "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "section": "round", "diameter": 5, "width": 8, "height": 4, "bend": 0, "closed": false, "raise": 0, "corner": 0, "turn": 0}),
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
         "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
@@ -1668,6 +1683,9 @@ const LIMITS: &[(&str, &[&str], &str)] = &[
     ("too low for its floor and the one that stands in it", &["height"], "err-box-low-stack"),
     ("the neck of this jar", &["wall", "width"], "err-jar-neck"),
     ("`frame` is at least", &["frame"], "form-at-least"),
+    ("`bend` is at most", &["bend"], "err-bend-most"),
+    ("too wide for a bend of the path", &["bend"], "err-bend-narrow"),
+    ("the path turns back on itself", &["points"], "err-path-back"),
     ("too narrow for screws", &["screws"], "err-channel-screws"),
 ];
 
@@ -1771,7 +1789,7 @@ pub fn wrong(spec: &Spec, doc: &Document, v: &Values) -> Wrong {
         let empty = value.and_then(Value::as_array).is_none_or(Vec::is_empty);
         let blank = value.and_then(Value::as_str).is_none_or(|s| s.trim().is_empty());
         let say = match field.ctl {
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart if none => "err-choose-part",
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::DrawnPart if none => "err-choose-part",
             Ctl::Parts if empty => "err-choose-parts",
             Ctl::Joint | Ctl::LinkedJoint if none => "err-choose-joint",
             Ctl::File(_) | Ctl::Photo if blank => "err-choose-file",
@@ -2190,6 +2208,7 @@ pub fn parts_for(doc: &Document, ctl: Ctl) -> Vec<Id> {
         Ctl::TurningPart => turns(*id),
         Ctl::Gear => doc.part(*id).is_some_and(|p| matches!(p.shape, gp_kernel::shape::Shape::Gear(_))),
         Ctl::SpringPart => doc.part(*id).is_some_and(|p| matches!(p.shape, gp_kernel::shape::Shape::Spring(_))),
+        Ctl::DrawnPart => doc.part(*id).is_some_and(|p| p.form.is_plain() && gp_kernel::sweep::drawn(&p.shape, Default::default()).is_some()),
         _ => true,
     }).collect()
 }

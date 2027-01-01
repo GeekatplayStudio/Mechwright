@@ -619,6 +619,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("list_elements", "kind") => list("vertex edge face"),
         ("check_plug_room" | "cut_plug_room" | "show_plug_room", "turned") => crate::plugs::Turn::ALL.map(|t| t.id().to_owned()).to_vec(),
         ("combine", "operation") => list("join cut intersect"),
+        ("add_path_bar", "section") => list("round rectangle oval outline"),
         ("add_joint", "kind") => list("hinge slider"),
         ("set_cam_curve", "between") => list("stop through straight"),
         ("list_devices", "family") => list("raspberry_pi arduino esp32 esp8266 pico display sensor module other"),

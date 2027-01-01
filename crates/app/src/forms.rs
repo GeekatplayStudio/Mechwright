@@ -274,6 +274,16 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
                 let id = app.selection.iter().find(|id| can.contains(id)).or(can.last());
                 id.map(|id| v.insert(f.name.into(), json!(id)));
             }
+            // The first is the way, the second what goes along it.
+            Ctl::DrawnPart => {
+                let can = parts_for(&app.doc, f.ctl);
+                if let Some(id) = left.find(|id| can.contains(id)) {
+                    v.insert(f.name.into(), json!(id));
+                    if f.name == "outline" {
+                        v.insert("section".into(), json!("outline"));
+                    }
+                }
+            }
             // Wheels go on what is selected only when those can be shafts.
             Ctl::Parts if f.name == "shafts" => {
                 if can_be_shafts(&app.doc, &app.selection) {
@@ -596,7 +606,7 @@ fn forget_gone(doc: &Document, form: &mut Form) {
     let Body::Fields(spec, v) = &mut form.body else { return };
     for f in spec.fields {
         let gone = |id: u64| match f.ctl {
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::Parts => doc.part(id).is_none(),
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::DrawnPart | Ctl::Parts => doc.part(id).is_none(),
             Ctl::Joint | Ctl::LinkedJoint => !doc.joints.iter().any(|j| j.id == id),
             _ => false,
         };
@@ -891,9 +901,9 @@ pub fn picked(app: &mut App, at: DVec3, part: Option<Id>, normal: Option<DVec3>)
                         }
                     }
                 }
-                (Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart, Some(id)) => {
+                (Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::DrawnPart, Some(id)) => {
                     if !parts_for(&app.doc, field.ctl).contains(&id) {
-                        app.toast(tr(match field.ctl { Ctl::Gear => "form-no-gear", Ctl::SpringPart => "form-no-spring", _ => "form-no-hinge" }), ToastKind::Info);
+                        app.toast(tr(match field.ctl { Ctl::Gear => "form-no-gear", Ctl::SpringPart => "form-no-spring", Ctl::DrawnPart => "form-no-drawn", _ => "form-no-hinge" }), ToastKind::Info);
                         return;
                     }
                     v.insert(name.into(), json!(id));
@@ -956,6 +966,7 @@ fn help(key: &str) -> &'static str {
         "add-curve-cam" => return "cam-from-a-curve",
         "print-compare" => return "test-prints",
         crate::cables::KEY => return "cables-between-boards",
+        "add-path-bar" => return "bars-along-a-path",
         "file-publish" => return "files-for-publishing-or-selling",
         _ => {}
     }
@@ -988,7 +999,7 @@ fn help(key: &str) -> &'static str {
         _ if key == "modify-split" => "splitting-a-big-part",
         _ if key == "modify-cut-seat" => "seats-for-components",
         _ if ["add-snap-hook", "add-snap-clip", "add-living-hinge"].contains(&key) => "snap-fits-and-living-hinges",
-        Some("library-springs") if key != "add-path-bar" => "springs",
+        Some("library-springs") => "springs",
         _ => "forms",
     }
 }
@@ -1527,7 +1538,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
                     value = json!(list);
                 }
             }
-            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart => {
+            Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::DrawnPart => {
                 let now = value.as_u64();
                 let shown = now.map_or_else(|| tr(if f.auto { "form-none" } else { "form-choose" }), |id| part_name(&app.doc, id));
                 let wide = (ui.available_width() - 44.0).max(70.0);

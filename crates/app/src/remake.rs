@@ -134,7 +134,7 @@ impl Remake {
     /// other parts.
     pub fn leaves_out(&self, spec: &Spec, f: &Field) -> bool {
         match f.ctl {
-            Ctl::Color | Ctl::Part | Ctl::Parts | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::Joint | Ctl::LinkedJoint => true,
+            Ctl::Color | Ctl::Part | Ctl::Parts | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart | Ctl::DrawnPart | Ctl::Joint | Ctl::LinkedJoint => true,
             Ctl::Point | Ctl::Points(_) | Ctl::Way => self.moved,
             _ => spec.tool == "add_component" && f.name == "mount",
         }

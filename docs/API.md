@@ -93,7 +93,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_boss`](#add_boss) | yes | Add a round post with a hole for a screw: sized for a brass heat-set insert, for a screw that cuts its own thread, or for a screw that passes through |
 | [`add_planetary_gears`](#add_planetary_gears) | yes | Add a planetary gear set, meshed and linked: a sun gear, planets around it and a ring gear outside, with the planets' carrier held still |
 | [`spring_info`](#spring_info) | no | Work out a printed or metal spring: its stiffness, the load and stress at a given movement, and how far it can move before the material gives |
-| [`add_path_bar`](#add_path_bar) | yes | Add a round bar that follows a path through points: a cable, a pipe or a handle |
+| [`add_path_bar`](#add_path_bar) | yes | Add a bar that follows a path: a pipe, a handle, a rail, a frame, a seal |
 | [`cut_connector`](#cut_connector) | yes | Cut an opening for a connector through a wall of a part: usb-c, micro-usb, mini-usb, usb-a, hdmi, mini-hdmi, micro-hdmi, rj45, sd, micro-sd, audio-3.5 or barrel-5.5 |
 | [`cut_fan_mount`](#cut_fan_mount) | yes | Cut the air opening and four screw holes for a fan through a wall of a part |
 | [`import_board_outline`](#import_board_outline) | yes | Bring in the outline of a circuit board from a KiCad .kicad_pcb file (its Edge.Cuts layer) as a flat plate, to build an enclosure around |
@@ -1342,15 +1342,25 @@ Work out a printed or metal spring: its stiffness, the load and stress at a give
 
 ## `add_path_bar`
 
-Add a round bar that follows a path through points: a cable, a pipe or a handle. With `cut_from` the bar is cut out of that part instead, leaving a channel for a cable to lie in.
+Add a bar that follows a path: a pipe, a handle, a rail, a frame, a seal. The path goes through points, or round a drawn outline. The bar is round, rectangular or oval, or has the outline of a drawn part for its cross-section. With `cut_from` it is cut out of that part instead, leaving a channel or a groove.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `bend` | number |  | Radius of the bends at the corners of the path, mm, to the middle of the bar. Default 0: sharp corners, or round joints for a round bar. |
+| `closed` | boolean |  | Go on from the last point to the first, as a ring. With `follow` that is as the outline is. Default false. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `corner` | number |  | Rounding of the edges of a rectangular bar, mm. Default 0. |
 | `cut_from` | integer |  | Part to cut the channel out of. Left out, the bar is added as a part. |
-| `diameter` | number | yes | Diameter of the bar or channel, mm. |
+| `diameter` | number |  | Diameter of a round bar or channel, mm. |
+| `follow` | integer |  | A drawn part whose outline, or whose line when it is a wall, is the path, at its underside. Used instead of `points`. |
+| `height` | number |  | Height of a rectangular or oval bar, mm. |
 | `name` | string |  | Name shown in the parts list. |
-| `points` | [[x, y], …] | yes | The path, [[x, y, z], ...] in mm, at least two points. |
+| `outline` | integer |  | A drawn part whose outline is the cross-section. Looking along the path, its X goes to the right and its Y up; its middle lies on the path. |
+| `points` | [[x, y], …] |  | The path, [[x, y, z], ...] in mm, at least two points. Needed without `follow`. |
+| `raise` | number |  | With `follow`: how far above the underside of that part the path lies, mm. Default 0. |
+| `section` | string |  | Form of the bar. Default round, or outline when `outline` is given. |
+| `turn` | number |  | Turn the cross-section about the path, degrees, counter-clockwise as you look along it. Default 0. |
+| `width` | number |  | Width of a rectangular or oval bar, mm, to the sides of the path. |
 
 ## `cut_connector`
 

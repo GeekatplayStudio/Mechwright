@@ -29,7 +29,7 @@ pub const TOOLS: [&str; 67] = [
 ];
 
 /// What in the numbers of a tool names other parts.
-const OTHERS: [&str; 7] = ["shafts", "body", "part", "ids", "wheels", "joint", "parent"];
+const OTHERS: [&str; 9] = ["follow", "outline", "shafts", "body", "part", "ids", "wheels", "joint", "parent"];
 
 /// What belongs to the parts and not to how they are made.
 const PLACED: [&str; 2] = ["position", "color"];

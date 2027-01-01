@@ -1806,9 +1806,27 @@ The first two are in Library → Openings, the bar in Springs and bars, the outl
 
 - **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Press the crosshair beside Middle and click the wall: the part and the way through are set too.
 - **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
-- **Bar along a path** makes a round bar along a list of points: a cable, a pipe or a handle. With "cut from" set it cuts a channel for the cable into a part instead.
+- **Bar along a path** makes a pipe, a handle, a rail or a seal, or cuts a channel: see [Bars along a path](#bars-along-a-path).
 - **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too, and so are curves and polygons with rounded corners. Round edges stay within 0.02 mm.
 - **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
+
+#### Bars along a path
+
+![The form of a bar along a path: a drawn L goes round the outline of a drawn lid](images/manual/path-bar.png)
+
+Library → Springs and bars → **Bar along a path…** carries a cross-section along a path: handles, pipes, rails, frames, an edge round a lid, a seal and the groove it lies in.
+
+**The path** goes through the points in the list, or follows something you drew. Draw an outline and pull it up, or draw a wall, then choose it under **Along the outline of**. The bar goes round the outline, or along the line of the wall. It lies at the underside of that part. Another height is set under More, in **Above its underside**.
+
+**The cross-section** is round, rectangular, oval, or an outline of your own. For that, draw the outline lying flat and choose it under **Outline**. Looking along the path, the bar looks like your drawing seen from above. Round an outline the path runs counter-clockwise, so the right side of the drawing comes to lie outside. **Turned about the path**, under More, turns it.
+
+The quickest way: click the part to go round, Ctrl-click the part with the cross-section, and open the form. Both are filled in.
+
+**Bends** rounds the corners of the path. With 0 they are mitred like a picture frame, and a round bar through points has balls at its corners. A bend must be wider than half the bar. The form says so when it is not, and how wide the bends can be at most.
+
+**Cut a channel in**, under More, cuts the bar out of a part instead of adding it. For a seal in a groove, make the groove first, a little wider than the seal, and then the seal with the same path.
+
+The bar does not follow the drawn parts when you change them later: make it again.
 
 For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
 

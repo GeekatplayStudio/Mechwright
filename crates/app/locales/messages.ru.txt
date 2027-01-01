@@ -136,7 +136,7 @@ The disc turns off centre: a single one shakes at speed, two balance each other.
 there is no material called `{0}` ⇒ материала с названием `{0}` нет
 `{0}` is not a plan; use small, few or exact ⇒ `{0}` — не вариант редуктора; выберите: самый малый, меньше шестерён или точнее скорость
 the cut does not touch the part; check `position` and `direction` ⇒ вырез не касается детали; проверьте положение и направление
-Path bar ⇒ Пруток по пути
+Path bar ⇒ Стержень по пути
 `clearance` is 0 to 3 mm ⇒ зазор: от 0 до 3 мм
 cannot read {0}: {1} ⇒ не удалось прочитать {0}: {1}
 `wall` is at least 0.4 mm ⇒ толщина стенки: не меньше 0,4 мм
@@ -482,6 +482,14 @@ parts are missing ⇒ не хватает деталей
 {0} is not closed ⇒ {0}: поверхность не замкнута
 the volume is different ⇒ объём другой
 a path needs at least two points ⇒ пути нужно хотя бы две точки
+a closed path needs at least three points ⇒ замкнутому пути нужно хотя бы три точки
+the path turns back on itself ⇒ путь поворачивает назад сам на себя
+`bend` is at most {0} mm for these points ⇒ `bend` — не больше {0} мм для этих точек
+this cross-section cannot be filled ⇒ это сечение не удалось заполнить
+the cross-section is too wide for a bend of the path: make it narrower, or the bends wider ⇒ сечение слишком широкое для изгиба пути: сделайте его уже или изгибы шире
+`{0}` is a part that was drawn and pulled up, and is not scaled or bent ⇒ `{0}` — нарисованная и вытянутая деталь, не растянутая и не изогнутая
+`outline` is missing: the drawn part that is the cross-section ⇒ не хватает `outline`: нарисованной детали, которая служит сечением
+`section` is round, rectangle, oval or outline ⇒ `section` — это round, rectangle, oval или outline
 two points of the path are in the same place ⇒ две точки пути находятся в одном месте
 unknown connector `{0}`; one of: {1} ⇒ неизвестный разъём `{0}`; возможны: {1}
 fan sizes are 25, 30, 40, 50, 60, 80, 92, 120 and 140 mm ⇒ вентиляторы бывают 25, 30, 40, 50, 60, 80, 92, 120 и 140 мм
