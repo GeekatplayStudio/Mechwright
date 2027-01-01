@@ -966,6 +966,7 @@ fn help(key: &str) -> &'static str {
         "add-join-test" => return "splitting-a-big-part",
         "add-curve-cam" => return "cam-from-a-curve",
         "print-compare" => return "test-prints",
+        "print-heat" => return "near-something-hot",
         crate::cables::KEY => return "cables-between-boards",
         "add-path-bar" => return "bars-along-a-path",
         "file-publish" => return "files-for-publishing-or-selling",
@@ -1331,14 +1332,19 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
     let control = |ui: &mut Ui| {
         let mut value = v.get(f.name).cloned().unwrap_or(Value::Null);
         // Left to the program until a number is wanted.
-        if f.auto && matches!(f.ctl, Ctl::Mm(..) | Ctl::Num(..) | Ctl::Room) {
+        if f.auto && matches!(f.ctl, Ctl::Mm(..) | Ctl::Num(..) | Ctl::Room | Ctl::Point) {
             let mut own = !value.is_null();
             // Nothing is worked out for a limit: without a number there is none.
             let limit = f.name == "max_temp_c";
             let name = if own { String::new() } else { tr(if limit { "form-any" } else if f.ctl == Ctl::Room { "form-none" } else if f.name == "most" { "form-unknown" } else if unread(f.name, v) { "form-not-measured" } else { "form-auto" }) };
             let said = crate::access::of(&tr(f.label), &name);
+            let name = if f.ctl == Ctl::Point && !own { tr("form-none") } else { name };
             if crate::ui::checkbox(ui, &mut own, name).on_hover_text(tr("form-auto-hint")).accessible_name(said.trim_end_matches(", ")).changed() {
-                value = if own { if let Some(n) = crate::trials::first(f.name, v) { json!((n * 10.0).round() / 10.0) } else if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
+                // A place is clicked, once one is wanted.
+                if f.ctl == Ctl::Point {
+                    *pick = own.then_some(f.name);
+                }
+                value = if own && f.ctl == Ctl::Point { json!([0, 0, 0]) } else if own { if let Some(n) = crate::trials::first(f.name, v) { json!((n * 10.0).round() / 10.0) } else if f.ctl == Ctl::Room { json!([40, 0, 10]) } else { json!(first_value(f.name, v)) } } else { Value::Null };
             }
             if !own {
                 sums.remove(f.name);
@@ -1555,6 +1561,28 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
                     }
                 }));
                 pick_button(ui, skin, f.name, pick, &crate::access::of(&tr(f.label), &tr("form-pick-part")), "form-pick-part");
+            }
+            Ctl::OnBoard => {
+                let board = v.get("part").and_then(Value::as_u64).and_then(|id| app.doc.part(id)).and_then(|p| match &p.shape {
+                    gp_kernel::shape::Shape::Device(key) => gp_kernel::devices::find(key),
+                    _ => None,
+                });
+                let names: Vec<&str> = board.iter().flat_map(|d| &d.components).map(|c| c.name.as_str()).collect();
+                let now = value.as_str().filter(|n| names.contains(n)).map(str::to_owned);
+                value = now.as_ref().map_or(Value::Null, |n| json!(n));
+                ui.add_enabled_ui(!names.is_empty(), |ui| {
+                    let shown = now.clone().unwrap_or_else(|| tr("form-hot-whole"));
+                    egui::ComboBox::from_id_salt(salt).width(ui.available_width() - 8.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                        if ui.selectable_label(now.is_none(), tr("form-hot-whole")).clicked() {
+                            value = Value::Null;
+                        }
+                        for (i, name) in names.iter().enumerate() {
+                            if ui.push_id(i, |ui| ui.selectable_label(now.as_deref() == Some(name), *name)).inner.clicked() {
+                                value = json!(name);
+                            }
+                        }
+                    });
+                }).response.on_disabled_hover_text(tr("form-hot-no-board"));
             }
             Ctl::Parts => {
                 let ids: Vec<Id> = serde_json::from_value(value.clone()).unwrap_or_default();

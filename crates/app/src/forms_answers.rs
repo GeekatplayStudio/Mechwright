@@ -488,6 +488,37 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "run_mechanism" => return crate::running::answer(v),
         "add_test_print" => return crate::trials::pieces(v),
         "compare_test_print" => return crate::trials::answer(v),
+        "check_heat" => {
+            let rows = v["near"].as_array().map_or(&[][..], Vec::as_slice);
+            let (gap, hot) = (short(n(v, "gap_mm")), short(n(v, "temperature_c")));
+            let trouble = v["trouble"].as_u64().unwrap_or(0);
+            let (tone, key) = match (rows.len(), trouble) {
+                (0, _) => (Tone::Good, "answer-heat-clear"),
+                (_, 0) => (Tone::Good, "answer-heat-holds"),
+                _ => (Tone::Warn, "answer-heat-soft"),
+            };
+            a.judge(tone, trf(key, &[&gap, &hot, &trouble]));
+            if !rows.is_empty() {
+                a.head = ["answer-part", "answer-heat-away", "form-material", "answer-heat-result"].map(tr).to_vec();
+            }
+            for r in rows {
+                let away = if r["touches"] == true { tr("print-touching") } else { crate::measure!("{} mm", short(n(r, "gap_mm"))) };
+                let stands = r["keeps_shape_to_c"].as_f64().map_or_else(|| "—".to_owned(), |t| format!("{} °C", short(t)));
+                let state = match r["state"].as_str() {
+                    Some("holds") => "heat-holds",
+                    Some("near_limit") => "heat-near",
+                    Some("softens") => "heat-softens",
+                    _ => "heat-unknown",
+                };
+                let text = |name: &str| r[name].as_str().unwrap_or("").to_owned();
+                a.rows.push(vec![text("part_name"), away, format!("{}, {stands}", text("material_name")), tr(state)]);
+            }
+            let better: Vec<&str> = v["materials_that_hold"].as_array().into_iter().flatten().filter_map(|m| m["name"].as_str()).collect();
+            if !better.is_empty() {
+                a.say(trf("answer-heat-better", &[&better.join(", ")]));
+            }
+            a.note = tr("answer-heat-note");
+        }
         "measure_gap" => {
             let gap = n(v, "gap_mm");
             a.judge(Tone::Plain, if v["beyond_search"] == true { trf("answer-gap-far", &[&short(gap)]) } else if gap <= 0.0 { tr("print-touching") } else { trf("print-gap", &[&short(gap)]) });

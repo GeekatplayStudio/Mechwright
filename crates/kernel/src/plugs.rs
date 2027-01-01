@@ -259,6 +259,17 @@ fn block([lo, hi]: [[f64; 3]; 2]) -> Manifold {
     Manifold::cube(size, false).translate(Vec3::new(lo[0], lo[1], lo[2]))
 }
 
+/// A speck at a place, to measure from.
+pub(crate) fn spot(at: [f64; 3], half: f64) -> Result<Solid> {
+    Solid::checked(block([at.map(|v| v - half), at.map(|v| v + half)]))
+}
+
+/// The room a component itself takes on its board.
+pub(crate) fn body(dev: &Device, c: &Component) -> Result<Solid> {
+    let (z0, z1) = heights(dev, c);
+    Solid::checked(block([[c.x, c.y, z0], [c.x + c.w, c.y + c.d, z1]]))
+}
+
 // ---------------------------------------------------------------------------
 // The stand-in that shows the room
 // ---------------------------------------------------------------------------

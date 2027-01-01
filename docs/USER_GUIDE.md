@@ -407,6 +407,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Space for a fit | How much room to leave for a tight, sliding or loose fit |
 | Will it add up | Whether sizes in a row always leave a gap. See [Tolerance stack](#tolerance-stack). |
 | Gap between two parts | The smallest distance between the two selected parts |
+| Near something hot | Which printed parts a motor, lamp or chip may soften. See [Near something hot](#near-something-hot). |
 | Open in slicer | Every slicer found on this computer |
 | Assembly sheet | A page to print that shows [how the pieces go together](#the-assembly-sheet) |
 | Drawing sheet, Record turntable | See [Pictures and drawings](#pictures-and-drawings) |
@@ -1400,6 +1401,7 @@ Some forms change nothing. They answer, and the answer follows what you choose:
 | Space for a fit | Print menu | The space to leave for a press, snug, sliding or loose fit |
 | Will it add up | Print menu | The gap that is left when each size is a little off |
 | Gap between two parts | Print menu | The smallest distance between them |
+| Near something hot | Print menu | Which printed parts stand too close to something hot for their material |
 | Does it run? | Print menu | Whether a mechanism runs, how fast and [for how long](#does-it-run) |
 | Compare with a test print | Print menu | How stiff, strong or slippery [your prints](#test-prints) are, against the usual values |
 
@@ -2123,6 +2125,21 @@ The crosshair measures a size in the views: click one face, then the other. The 
 - **As a rule** is the gap for about 997 of 1000 sets, if the sizes are off independently of each other. When more sets than that miss the gap you want, the answer says about how many in a thousand. A printer is often off the same way every time, so do not lean on it too much for parts from one machine.
 
 The answer also names the size that adds most to the uncertainty. That is the one worth printing more exactly, or measuring.
+
+### Near something hot
+
+![A motor at 80 °C, and the two parts beside it that would get soft](images/manual/heat.png)
+
+PLA gets soft at about 55 °C, PETG at about 75 °C. A motor, a lamp, a heat sink or a power chip can be hotter than that. Print → Near something hot… finds the printed parts that stand too close.
+
+1. **Gets hot**: choose the part, or click it with the crosshair.
+2. For a board from the library, **Which of it** takes one component instead of the whole board. For a chip that is not in the list, tick **Only this place** and click it on the board.
+3. **How hot**: the hottest its surface gets. Measure it, or look in its data sheet.
+4. **Keep away**: how far parts that do not stand this temperature have to stay. With 0, only what touches it is found.
+
+The table lists every printed part within that distance, with its material, the temperature at which this material starts to give way, and what that means here. "Close to its limit" is less than 15 °C of room: under steady load plastic gives way slowly before it gets soft. Below it are materials that would hold. Parts without a material of their own count as the one under More.
+
+This compares a distance and a material, nothing else. It does not work out how warm the air gets: in a closed case that can be more than you think, so leave openings above whatever is hot.
 
 ### What it costs
 

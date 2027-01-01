@@ -1089,3 +1089,7 @@ square ⇒ квадратное
 keyway ⇒ со шпонкой
 spline ⇒ шлицевое
 double_d ⇒ с двумя лысками
+`component` is for a board from the library ⇒ `component` — только для платы из библиотеки
+this board has no component "{0}"; device_info lists them ⇒ у этой платы нет компонента «{0}»; их список даёт device_info
+`temperature` is 30 to 400 °C ⇒ `temperature` — от 30 до 400 °C
+`gap` is 0 to 200 mm ⇒ `gap` — от 0 до 200 мм

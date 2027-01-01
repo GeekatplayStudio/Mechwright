@@ -164,6 +164,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`cut_plug_room`](#cut_plug_room) | yes | Cut openings as large as the plugs into what keeps them out, as check_plug_room finds it |
 | [`show_plug_room`](#show_plug_room) | yes | Show the room that the plugs, cards and leads of a board need as a see-through part that goes with the board and is never printed |
 | [`lay_cable`](#lay_cable) | yes | Lay a cable from one connector to another, or from any place to any other: it finds a free way round all visible parts, bends no tighter than it is allowed to where there is room, and says how long a cable to buy |
+| [`check_heat`](#check_heat) | no | Find printed parts that stand too close to something hot for their material: a motor, a lamp, a heat sink, or one component of a board |
 | [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners, arcs, mirrored sides |
 | [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: bend lines into arcs, add rules, give them other numbers, move corners |
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
@@ -2392,6 +2393,19 @@ Lay a cable from one connector to another, or from any place to any other: it fi
 | `name` | string |  | Name shown in the parts list. |
 | `through` | [integer, …] |  | Printed parts it may go through. |
 | `to` | object |  | Where it ends, in the same manner. `way` points away from what it is fixed to there too. Required for a new cable. |
+
+## `check_heat`
+
+Find printed parts that stand too close to something hot for their material: a motor, a lamp, a heat sink, or one component of a board. Say how hot its surface gets and how far plastic that does not stand this has to stay away. Each printed part that touches it or is closer than that is compared with the temperature its material keeps its shape at. No temperature of the air or of the parts is calculated. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `component` | string |  | For a board: only this component of it gets hot, by its name in device_info. |
+| `gap` | number |  | How far parts that do not stand this temperature stay away, mm. Default 5. |
+| `material` | string |  | Material of parts that have none of their own. Default: that of the printer settings. |
+| `part` | integer | yes | The part that gets hot. |
+| `point` | [number, …] |  | Only this place gets hot, and the gap is measured from it, [x, y, z] in mm: for a chip that the library does not know. |
+| `temperature` | number | yes | How hot its surface gets, °C: 30 to 400. |
 
 ## `add_sketch`
 

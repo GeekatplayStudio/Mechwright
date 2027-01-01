@@ -257,6 +257,7 @@ const FORMS: &[(&str, &str, &str)] = &[
     ("print-material", "recommend_material", icon::FLASK),
     ("print-fits", "fit_clearance", icon::GAUGE),
     ("print-stack", "tolerance_stack", icon::PLUS_MINUS),
+    ("print-heat", "check_heat", icon::THERMOMETER_HOT),
     ("print-gap-between", "measure_gap", icon::ARROWS_OUT_LINE_HORIZONTAL),
 ];
 
@@ -502,7 +503,7 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "bool-union" | "bool-subtract" | "bool-intersect" | "modify-snap" | "modify-cut-clearance" | "joint-ball" | "print-gap-between" => (chosen < 2, "why-select-two"),
         "joint-add-hinge" | "joint-add-slider" | "modify-cut-plane" | "modify-split" | "add-connector" | "add-fan" | "add-pattern" => (chosen != 1, "why-select-one"),
         "modify-cut-seat" => (!crate::components::can_seat(&app.doc), "why-no-component"),
-        "file-record-turntable" | "file-record-video" | "file-drawing" | "print-sheet" | "file-export" | "file-export-again" | "file-publish" | "tool-split" | "print-arrange" | "print-parts" | "print-strength" | "mode-edit" => (app.doc.parts.is_empty(), "why-no-parts"),
+        "file-record-turntable" | "file-record-video" | "file-drawing" | "print-sheet" | "file-export" | "file-export-again" | "file-publish" | "tool-split" | "print-arrange" | "print-parts" | "print-heat" | "print-strength" | "mode-edit" => (app.doc.parts.is_empty(), "why-no-parts"),
         "parts-all-hide" | "parts-all-lock" | "parts-all-see-through" => (app.doc.parts.is_empty(), "why-no-parts"),
         "edit-unlock-all" => (!app.doc.parts.iter().any(|p| p.locked), "why-none-locked"),
         "parts-all-solid" => (!app.doc.parts.iter().any(|p| p.see_through), "why-none-see-through"),

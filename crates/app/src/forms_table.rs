@@ -63,6 +63,8 @@ pub enum Ctl {
     SpringPart,
     /// A part that was drawn and pulled up.
     DrawnPart,
+    /// A component of the board that is chosen at `part`.
+    OnBoard,
     /// Room around an axis: how wide, and from where to where along it.
     Room,
     Parts,
@@ -635,6 +637,14 @@ pub const SPECS: &[Spec] = &[
         f("a", "form-first", Ctl::Part),
         f("b", "form-second", Ctl::Part),
     ], |_, v| other_part(v, "a", "b")),
+    spec("print-heat", "check_heat", Does::Answers, "", &[
+        f("part", "form-hot-part", Ctl::Part),
+        f("component", "form-hot-component", Ctl::OnBoard).auto().when("point", UNSET),
+        f("point", "form-hot-point", Ctl::Point).auto(),
+        f("temperature", "form-hot-c", Ctl::Num(30.0, 400.0, " °C")),
+        f("gap", "form-hot-gap", Ctl::Mm(0.0, 200.0)),
+        f("material", "form-material-usual", Ctl::Material).more(),
+    ], fine),
     spec("file-publish", "export_package", Does::Writes, "do-write", &[
         f("folder", "form-folder", Ctl::Folder),
         f("title", "form-title", Ctl::Text),
@@ -1412,6 +1422,7 @@ pub fn usual(key: &str) -> Value {
         "joint-curve" => json!({"points": [[0, 0], [90, 5], [180, 5], [270, 0]], "between": "stop"}),
         "print-parts" => json!({"wall": 0.8, "infill": 15, "flow": 10, "material": "pla", "prices": {}}),
         "print-stack" => json!({"sizes": [{"name": tr("stack-space"), "size": 40}, {"name": tr("answer-part"), "size": -39.5}], "least": 0, "nozzle": 0.4}),
+        "print-heat" => json!({"temperature": 80, "gap": 5}),
         "print-material" => json!({"process": "", "outdoor": false, "food_contact": false, "max_cost": 5}),
         "print-fits" => json!({"nozzle": 0.4, "layer_height": 0.2, "material": "pla", "correction": 0}),
         "add-fit-test" => json!({}),

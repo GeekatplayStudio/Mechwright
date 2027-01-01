@@ -178,6 +178,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("print-fits"),
         Do("print-stack"),
         Do("print-gap-between"),
+        Do("print-heat"),
         Line,
         Sub(icon::PRINTER, "file-open-in-slicer", &[Row::List(List::Slicers)]),
         Do("file-drawing"),

@@ -77,6 +77,7 @@ pictures![
     "groups.png",
     "guide.png",
     "gusset.png",
+    "heat.png",
     "holders.png",
     "hoses.png",
     "import-step.png",
