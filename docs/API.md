@@ -143,6 +143,8 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_hose_barb`](#add_hose_barb) | yes | Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off |
 | [`add_hose_test`](#add_hose_test) | yes | Add six short rings to try on a hose before a nozzle is printed |
 | [`add_pipe_clamp`](#add_pipe_clamp) | yes | Add a clamp for pipes, tubes or round bars: equal halves with a gap between them, which screws close around the pipe |
+| [`change_belt`](#change_belt) | yes | Change a belt or chain that is on its wheels: give one wheel another number of teeth or another diameter, or move one of two wheels, with its shaft, until the belt fits exactly |
+| [`set_following`](#set_following) | yes | Say whether a belt goes along when its wheels are moved, or the seats of a bought part (bearing, motor, nut) when that part is moved |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2119,6 +2121,25 @@ Add a clamp for pipes, tubes or round bars: equal halves with a gap between them
 | `screw` | string |  | Size of the screws. Default M4; its hole also takes a wood screw of that size. |
 | `wall` | number |  | Least material around the pipe, mm. Default 4. |
 | `width` | number |  | Wall: length of the clamp along the pipe, mm. Default 16. |
+
+## `change_belt`
+
+Change a belt or chain that is on its wheels: give one wheel another number of teeth or another diameter, or move one of two wheels, with its shaft, until the belt fits exactly. The belt is led round the wheels again, and the joints turn at the new ratio. Without `size` and `fit` it only tells how the belt fits. A belt also follows by itself when a wheel is moved.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `fit` | boolean |  | Move the wheel (default: the second one) until a whole belt fits exactly. Only with two wheels. Default false. |
+| `part` | integer | yes | The belt or chain, or one of its wheels. |
+| `size` | number |  | New number of teeth of that wheel, or for a round belt its diameter, mm. Then `part` is the wheel. |
+
+## `set_following`
+
+Say whether a belt goes along when its wheels are moved, or the seats of a bought part (bearing, motor, nut) when that part is moved. Both do so unless switched off here.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `on` | boolean | yes | true: it goes along. false: it stays as it is. |
+| `part` | integer | yes | The belt, or the bought part that stands in a seat. |
 
 ## `add_traced_tray`
 

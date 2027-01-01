@@ -538,7 +538,7 @@ pub struct Drive {
     pub right_distance: Option<f64>,
 }
 
-fn turn_of(kind: Kind, size: f64, at: DVec2) -> Turn {
+pub(crate) fn turn_of(kind: Kind, size: f64, at: DVec2) -> Turn {
     match kind {
         Kind::Toothed(b) => Turn { at, radius: b.pitch * size / TAU, around: b.pitch * size },
         Kind::Round(_) => Turn { at, radius: size / 2.0, around: PI * size },
@@ -548,7 +548,7 @@ fn turn_of(kind: Kind, size: f64, at: DVec2) -> Turn {
 
 /// The belt's step: teeth or links come in whole numbers of these. A chain
 /// closes only with an even number of links.
-fn step_of(kind: Kind) -> Option<f64> {
+pub(crate) fn step_of(kind: Kind) -> Option<f64> {
     match kind {
         Kind::Toothed(b) => Some(b.pitch),
         Kind::Round(_) => None,
@@ -583,10 +583,15 @@ pub fn distance_for(kind: Kind, a: f64, b: f64, length: f64) -> Result<f64> {
 
 fn wheel_of(s: &Setup, i: usize) -> Result<Wheel> {
     let bore = s.bores.get(i).or(s.bores.last()).copied().unwrap_or(0.0);
-    match s.kind {
-        Kind::Toothed(b) => pulley(b, s.sizes[i] as u32, s.width, bore, s.rims, s.play),
-        Kind::Round(cord) => round_pulley(cord, s.sizes[i], bore),
-        Kind::Chain(c) => sprocket(c, s.sizes[i] as u32, bore, s.play),
+    one_wheel(s.kind, s.sizes[i], bore, s.width, s.rims, s.play)
+}
+
+/// A wheel for a belt or chain of this kind.
+pub(crate) fn one_wheel(kind: Kind, size: f64, bore: f64, width: f64, rims: bool, play: f64) -> Result<Wheel> {
+    match kind {
+        Kind::Toothed(b) => pulley(b, size as u32, width, bore, rims, play),
+        Kind::Round(cord) => round_pulley(cord, size, bore),
+        Kind::Chain(c) => sprocket(c, size as u32, bore, play),
     }
 }
 
@@ -859,15 +864,29 @@ impl Strand {
         }
     }
 
+    fn route(&self) -> Result<Route> {
+        route(&self.wheels.iter().map(|w| Turn { at: DVec2::new(w[0], w[1]), radius: w[2], around: w[3] }).collect::<Vec<_>>())
+    }
+
+    /// Length of the way round the wheels, mm.
+    pub fn way(&self) -> Result<f64> {
+        Ok(self.route()?.length)
+    }
+
+    /// How each wheel has to be turned so that its gaps meet the teeth.
+    pub(crate) fn phases(&self) -> Result<Vec<f64>> {
+        let r = self.route()?;
+        Ok((0..self.wheels.len()).map(|i| r.phase(i)).collect())
+    }
+
     /// What it looks like, its middle at height 0.
     pub fn solid(&self) -> Result<Solid> {
         // These numbers may come from a file, and anything can stand there.
         if self.wheels.iter().any(|w| w.iter().any(|v| !v.is_finite()) || w[2] == 0.0 || w[3] <= 0.0) {
             return bad("a wheel of this belt has a size that cannot be: its radius and the length around it must be more than 0");
         }
-        let turns: Vec<Turn> = self.wheels.iter().map(|w| Turn { at: DVec2::new(w[0], w[1]), radius: w[2], around: w[3] }).collect();
         let reach: Vec<(DVec2, f64)> = self.wheels.iter().map(|w| (DVec2::new(w[0], w[1]), w[4])).collect();
-        let r = route(&turns)?;
+        let r = self.route()?;
         if !(r.length > 0.0 && r.length <= LONGEST) {
             return bad(format!("this belt would be {:.0} mm long: at most {LONGEST:.0} mm here", r.length));
         }

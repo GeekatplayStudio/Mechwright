@@ -27,6 +27,7 @@ pub mod fea;
 pub mod gear_loads;
 pub mod gear_mount;
 pub mod gear_train;
+pub mod follow;
 pub mod form;
 pub mod fits;
 pub mod gear_parts;

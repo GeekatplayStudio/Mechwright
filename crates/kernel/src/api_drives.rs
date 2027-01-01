@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_color, round, schema};
 use crate::drives::{self, Drive, Setup};
+use crate::follow::{OnWheel, OnWheels};
 use crate::fits::{self, By, Fit, FitNote, Kind};
 use crate::gears::{driven_angle, mesh_pair};
 use crate::reducers::{self, Cycloid, FlexCup, Plan, Wanted};
@@ -319,10 +320,11 @@ impl Session {
             let right = d.right_distance.map_or(String::new(), |r| format!(" The nearest distance that suits one is {} mm, now it is {} mm.", round(r), round(d.distance)));
             return Err(bad(format!("no whole {} fits these shafts.{right} Set `idler` to take up the slack{}", if chain { "chain" } else { "belt" }, if count == 2 { ", or `move_second` to move the second shaft." } else { "." })));
         }
-        self.place_belt(&d, &shafts, &order, &frame, args, chain)
+        self.place_belt(&d, &setup, &shafts, &order, &frame, args, chain)
     }
 
-    fn place_belt(&mut self, d: &Drive, shafts: &[Shaft], order: &[usize], frame: &DMat4, args: &Value, chain: bool) -> Result<Value> {
+    #[allow(clippy::too_many_arguments)]
+    fn place_belt(&mut self, d: &Drive, setup: &Setup, shafts: &[Shaft], order: &[usize], frame: &DMat4, args: &Value, chain: bool) -> Result<Value> {
         let middle = d.wheels.iter().map(|w| w.wheel.middle).fold(0.0, f64::max);
         let what = if chain { "Sprocket" } else { "Pulley" };
         let mut list: Vec<New> = Vec::new();
@@ -356,6 +358,19 @@ impl Session {
         }
         let joints_before = self.doc.clone();
         let (ids, mut rows) = self.add_moving(list, frame, args)?;
+        // It goes along when its wheels are moved.
+        let n = d.wheels.len();
+        let bore = |i: usize| setup.bores.get(i).or(setup.bores.last()).copied().unwrap_or(0.0);
+        let mut nth = 0;
+        let wheels = d.wheels.iter().zip(&ids).map(|(w, id)| {
+            let own = bore(if w.idler { usize::MAX } else { nth });
+            nth += usize::from(!w.idler);
+            OnWheel { part: *id, size: w.size, middle: w.wheel.middle, bore: own, idler: w.idler }
+        });
+        let wheels_of = OnWheels { wheels: wheels.collect(), rims: setup.rims, play: setup.play, printed: d.printed.as_ref().and(ids.get(n + 1).copied()), loose: false };
+        if let Some(part) = ids.get(n).and_then(|id| self.doc.part_mut(*id)) {
+            part.belt = Some(wheels_of);
+        }
         if d.printed.is_some() {
             if let Some(part) = ids.last().and_then(|id| self.doc.part_mut(*id)) {
                 part.material = materials::find("tpu-95a").map(|m| m.id.clone());
@@ -406,14 +421,7 @@ impl Session {
             let off = goal - s.at;
             let off = off - axis * off.dot(axis);
             if off.length() > 1e-6 {
-                let mut all = self.doc.descendants(s.id);
-                all.push(s.id);
-                for part in self.doc.parts.iter_mut().filter(|p| all.contains(&p.id)) {
-                    part.transform.pos = (DVec3::from_array(part.transform.pos) + off).to_array();
-                }
-                for j in self.doc.joints.iter_mut().filter(|j| all.contains(&j.part)) {
-                    j.origin = (DVec3::from_array(j.origin) + off).to_array();
-                }
+                crate::follow::shift(&mut self.doc, s.id, off);
             }
             if self.doc.joint_of(s.id).is_none_or(|j| j.kind != JointKind::Hinge) {
                 let at = s.at + off;

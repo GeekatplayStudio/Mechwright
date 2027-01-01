@@ -485,7 +485,7 @@ impl Session {
         let (tool, sizes) = components::seat_tool(&shape, &here, &at, gap, slit)?;
         let tool = tool.transformed(&self.doc.pose(holder));
         let removed = self.carve(target, &tool)?;
-        self.keep_shape(target, &before, CutShape::Seat { of: Box::new(shape), at: to_transform(&at), slit }, Kind::Pocket, a.fit, gap, a.by)?;
+        self.keep_shape(target, &before, CutShape::Seat { of: Box::new(shape), at: to_transform(&at), slit, from: Some(component), loose: false }, Kind::Pocket, a.fit, gap, a.by)?;
         let sizes: serde_json::Map<String, Value> = sizes.into_iter().map(|(k, v)| (k.to_string(), json!(round(v)))).collect();
         Ok(json!({"component": component, "target": target, "kind": kind, "fit": a.fit.id(), "gap_per_side": round(gap), "sizes_mm": sizes, "removed_mm3": round(removed)}))
     }

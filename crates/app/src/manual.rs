@@ -29,6 +29,7 @@ pictures![
     "apart.png",
     "barbs.png",
     "beam.png",
+    "belt-properties.png",
     "beside.png",
     "boards.png",
     "bolts.png",

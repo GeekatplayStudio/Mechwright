@@ -237,7 +237,17 @@ pub enum CutShape {
     Around(Vec<Child>),
     Connector { kind: String, depth: f64, position: [f64; 3], direction: [f64; 3] },
     /// The seat of a bought part or a nut that stands `at` this place.
-    Seat { of: Box<Shape>, at: Transform, slit: bool },
+    /// `from` is that part in the project: its seat goes along with it,
+    /// unless it is `loose`.
+    Seat {
+        of: Box<Shape>,
+        at: Transform,
+        slit: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Id>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        loose: bool,
+    },
 }
 
 /// What tells one solid from another, well enough to notice any change made
@@ -271,7 +281,7 @@ pub fn build_cuts(body: &Child, cuts: &[Cut], fonts: &dyn FontProvider) -> Resul
                 let tool = crate::extras::connector_cutter(kind, cut.gap, *depth, DVec3::from_array(*position), DVec3::from_array(*direction))?;
                 out = out.boolean(&tool, BoolOp::Subtract)?;
             }
-            CutShape::Seat { of, at, slit } => {
+            CutShape::Seat { of, at, slit, .. } => {
                 let (tool, _) = crate::components::seat_tool(of, &out, &at.matrix(), cut.gap, *slit)?;
                 out = out.boolean(&tool, BoolOp::Subtract)?;
             }

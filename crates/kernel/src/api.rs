@@ -42,6 +42,8 @@ pub use pieces::split;
 mod hoses;
 #[path = "api_trace.rs"]
 mod traced;
+#[path = "api_follow.rs"]
+mod following;
 #[path = "api_clamps.rs"]
 mod clamped;
 pub use clamped::pipe_clamp;
@@ -548,6 +550,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(pieces::tools());
     all.extend(hoses::tools());
     all.extend(clamped::tools());
+    all.extend(following::tools());
     all.extend(traced::tools());
     all.extend(formed::tools());
     all.extend(drive::tools());
@@ -1132,7 +1135,11 @@ impl Session {
         let log_before = self.log.clone();
         let path_before = self.path.clone();
         self.trace.clear();
-        let result = crate::guarded(|| self.dispatch(tool, args));
+        let result = crate::guarded(|| {
+            let mut out = self.dispatch(tool, args)?;
+            self.go_along(tool, &before, &mut out);
+            Ok(out)
+        });
         if result.is_err() {
             self.doc = before;
             self.path = path_before;
@@ -1175,7 +1182,8 @@ impl Session {
         }
         object_args(args)?;
         let changed = self.doc.clone();
-        let out = self.dispatch(tool, args)?;
+        let mut out = self.dispatch(tool, args)?;
+        self.go_along(tool, &changed, &mut out);
         if !spec.read_only && self.doc != changed {
             self.trace.push((tool.to_string(), args.clone()));
         }
@@ -2353,6 +2361,7 @@ impl Session {
                     .or_else(|| self.dispatch_splitting(other, args))
                     .or_else(|| self.dispatch_hoses(other, args))
                     .or_else(|| self.dispatch_clamps(other, args))
+                    .or_else(|| self.dispatch_follow(other, args))
                     .or_else(|| self.dispatch_traced(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))

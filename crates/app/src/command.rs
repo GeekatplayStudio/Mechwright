@@ -296,6 +296,8 @@ const COVERED: &[(&str, &str)] = &[
     ("remove_joint", "window-side-panel"),
     ("list_joints", "window-side-panel"),
     ("detach_spring", "window-side-panel"),
+    ("change_belt", "window-side-panel"),
+    ("set_following", "window-side-panel"),
     ("list_devices", "add-device"),
     ("list_components", "add-bearing"),
     ("component_info", "add-bearing"),

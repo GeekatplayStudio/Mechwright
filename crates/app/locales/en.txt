@@ -3284,3 +3284,24 @@ answer-wheel-hangs = A wheel hangs over a smaller one below it and needs support
 answer-planetary-box = The output turns once for {0} turns of the motor, the same way.
 answer-ring-teeth = Teeth of the ring
 buy-screw = Socket head screw
+
+# What goes along with other parts: belts and seats
+follow-seat = The seat for {0} in {1} moved with it
+follow-tilted = The wheels are no longer parallel, so the belt stayed where it was
+follow-beside = One wheel stands {0} mm out of line with the belt, so the belt stayed where it was
+follow-close = The wheels are in each other's way
+follow-inside = One wheel stands inside the loop, where the belt does not touch it
+follow-formed = A wheel was scaled or bent, and its teeth no longer suit a belt. Undo that, and give it another number of teeth in Properties
+follow-away = It no longer stands in the part that held it. The seat stayed where it was
+follow-changed = The part with the seat was changed since, so the seat stayed where it was. Cut it again with Cut a seat for a component
+belt-teeth = teeth
+belt-size-hint = Makes this wheel again with another size. It stays where it is, the belt goes round it again, and the joints turn at the new ratio.
+belt-idler-hint = Move it to tighten the belt
+belt-distance = The shafts are {0} mm apart. This belt fits exactly at {1} mm
+belt-slack = The way round the wheels is {0} mm off from a whole belt. Move the idler or a wheel
+belt-fit = Move the wheel until the belt fits
+belt-fit-hint = Moves this wheel, or the second one, with its shaft, to the nearest distance that suits a whole belt.
+belt-follows = Goes along with its wheels
+belt-follows-hint = When a wheel is moved, the belt is led round it again. Switched off, it stays as it is.
+seat-follows = Its seat goes along with it
+seat-follows-hint = When you move this component, the seat that was cut for it is cut again where it stands. Switched off, the seat stays.

@@ -57,6 +57,9 @@ pub struct Part {
     /// What is bought and goes into it: magnets, screws, rods.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<crate::bought::Bought>,
+    /// The wheels it runs on, when it is a belt or chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belt: Option<crate::follow::OnWheels>,
 }
 
 /// The other place of a piece that is laid out to print.
@@ -429,6 +432,7 @@ impl Document {
             form: crate::form::Form::default(),
             home: None,
             needs: Vec::new(),
+            belt: None,
         });
         id
     }
@@ -480,6 +484,8 @@ impl Document {
             if p.parent.is_some_and(|parent| ids.contains(&parent)) {
                 p.parent = None;
             }
+            // A belt that lost a wheel stays as it is.
+            p.belt.take_if(|b| b.wheels.iter().any(|w| ids.contains(&w.part)));
         }
         let gone: Vec<Id> = self.joints.iter().filter(|j| ids.contains(&j.part)).map(|j| j.id).collect();
         self.joints.retain(|j| !gone.contains(&j.id));
@@ -495,6 +501,7 @@ impl Document {
             if let Some(i) = part.parent.and_then(|up| from.iter().position(|id| *id == up)) {
                 part.parent = to.get(i).copied().or(part.parent);
             }
+            crate::follow::copied(part, |id| from.iter().position(|f| *f == id).and_then(|i| to.get(i).copied()));
         }
     }
 

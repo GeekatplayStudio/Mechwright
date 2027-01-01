@@ -1010,10 +1010,14 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         own_fields(app, ui, id);
         crate::gear_match::of_part(app, ui, id);
         crate::springs::fields(app, ui, id);
+        crate::follows::belt_section(app, ui, id);
         crate::fit_fields::of_part(app, ui, id);
     }
     bolt_buttons(app, ui, ids);
     crate::components::seat_button(app, ui, ids);
+    if let [id] = ids[..] {
+        crate::follows::seat_choice(app, ui, id);
+    }
     crate::gear_match::button(app, ui, ids);
     let rare: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Rare).collect();
     let text = matches!(ids, [id] if app.doc.part(*id).is_some_and(|p| matches!(p.shape, Shape::Text { .. })));

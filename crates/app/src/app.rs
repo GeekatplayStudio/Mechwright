@@ -1041,6 +1041,7 @@ impl App {
         // A group whose last part went goes with it, as part of the same step.
         self.doc.tidy_groups();
         if !busy && !same_design(&self.doc, &self.committed) {
+            crate::follows::go_along(self);
             let said = crate::changes::between(&self.committed, &self.doc, &|id| self.scene.built(id).map(|b| b.report.size));
             for line in said {
                 self.log(Level::Info, "log-design", line);
@@ -1111,6 +1112,11 @@ impl App {
     #[cfg(test)]
     pub fn undo_steps(&self) -> usize {
         self.undo.len()
+    }
+
+    /// The project as it was after the last finished edit.
+    pub fn committed(&self) -> &Document {
+        &self.committed
     }
 
     pub fn can_undo(&self) -> bool {

@@ -1502,6 +1502,16 @@ Belts and chains come only in whole teeth and links, a chain in an even number. 
 
 **On shafts that are there.** Select the parts that are the shafts, the driving one first, and open the form. Cylinders and any parts with a hinge will do, as long as they point the same way. The wheels go on them, with holes that suit, and the shafts turn together from then on. "Move the second shaft" puts it, with what is attached to it, where the belt fits exactly. If the shafts must stay where they are, switch that off and tick **Idler** under More: one more wheel that presses on the slack side takes up what is left. Three shafts or more can share one belt; they always need the idler.
 
+**Changing it later.** Move a wheel or its shaft, and when you let go the belt is led round the wheels again. A message says which belt to buy now. Select the belt or one of its wheels to see all of them in Properties:
+
+![Properties of a belt: the teeth of each wheel, the distance it fits at, and the button that moves the wheel there](images/manual/belt-properties.png)
+
+- Type another number of **teeth** (for a round belt, another diameter). The wheel is made again where it stands, and the joints turn at the new ratio.
+- **Move the wheel until the belt fits** puts the wheel, with its shaft, at the nearest distance that suits a whole belt. With an idler, move the idler instead.
+- **Goes along with its wheels** can be switched off, to keep the belt as it is.
+
+When the wheels are no longer parallel or in line, or one is in the way of another, the belt stays where it was and Properties says why. Belts from older versions do not know their wheels; make the drive again to use this.
+
 Leave a way to tighten the belt in your design, such as slots for the motor's screws. A chain should hang through by 1 to 2 % of the distance between the shafts.
 
 The teeth of a GT2 pulley are only half a millimetre thick at the tip, so the Print panel warns about thin walls. That is how the belt is made. Print them with a 0.4 mm nozzle or finer and slowly, or take HTD 5M, whose teeth are thicker.
@@ -1543,7 +1553,7 @@ To build it, grease the teeth and the pins. Put the sun in first, then the plane
 
 The housing has no holes for mounting yet, since every motor has others. Add a plate or lugs of your own and join them to the housing. How much force the gearbox can carry is not worked out here; [Will the teeth hold?](#will-the-teeth-hold) checks gears with the same teeth.
 
-The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive`, `add_gearbox` and `add_planetary_gearbox`.
+The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive`, `add_gearbox` and `add_planetary_gearbox`. `change_belt` gives a wheel another size or moves it until the belt fits, and `set_following` switches off what goes along.
 
 ## Springs
 
@@ -1645,7 +1655,9 @@ A seat is everything a component needs in the part that holds it:
 
 The space all round follows the [fit](#fits) in the form (under More), your printer and the material of the part. A ball bearing starts with a press fit; a linear bearing, a magnet and a nut with a snug one; motors, shafts and the rest with a sliding one. A press fit still shows a small gap, because printed holes come out smaller than drawn.
 
-For a component that is already in place, move it where it belongs, select it and the part, and choose Modify → **Cut a seat for a component**, or press the same button in Properties. Only the walls that meet the component are cut. The seat does not follow the component: when you move it, undo the seat and cut it again. If a seat breaks out at the side of the part, [Print](#the-print-panel) marks the thin wall that is left.
+For a component that is already in place, move it where it belongs, select it and the part, and choose Modify → **Cut a seat for a component**, or press the same button in Properties. Only the walls that meet the component are cut. If a seat breaks out at the side of the part, [Print](#the-print-panel) marks the thin wall that is left.
+
+**The seat goes along with its component.** Move the bearing or the motor inside the part, by hand or by number, and its seat is cut again where it stands now, in the same step for Undo. Move the part alone, or both together, and the seat stays as it is in the part. It also stays when you take the component out to look at it, and when the part was cut or reshaped after the seat was made; a message says so. To leave a seat where it is, select the component and switch off **Its seat goes along with it** in Properties. This works for seats cut with this version; older ones have to be cut once more.
 
 ### Printed parts for shafts and belts
 
