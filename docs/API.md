@@ -30,6 +30,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`update_part`](#update_part) | yes | Change a part |
 | [`delete_parts`](#delete_parts) | yes | Delete parts, with their joints |
 | [`duplicate_parts`](#duplicate_parts) | yes | Copy parts |
+| [`unlink_parts`](#unlink_parts) | yes | Let linked copies go their own way: what is done to the others no longer happens to them |
 | [`list_elements`](#list_elements) | no | List the points, edges and flat faces of a part with their ids and measurements, for the edit tools |
 | [`chamfer_edges`](#chamfer_edges) | yes | Cut a flat bevel along edges (or fill one into inner corners) |
 | [`fillet_edges`](#fillet_edges) | yes | Round edges off (or round inner corners in, which lowers stress there) |
@@ -573,7 +574,16 @@ Copy parts. Returns the new ids.
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `ids` | [integer, …] | yes | Part ids. |
+| `linked` | boolean |  | The copies share one shape with the original: what is done to the shape of one is done to all. Place, name, colour and material stay each part's own. Default false. A copy of a linked part is linked anyway. |
 | `offset` | [number, …] |  | Shift of the copies, mm. Default [10, 10, 0]. |
+
+## `unlink_parts`
+
+Let linked copies go their own way: what is done to the others no longer happens to them.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | [integer, …] | yes | Part ids. |
 
 ## `list_elements`
 
@@ -1006,6 +1016,7 @@ Make copies of parts turned about an axis: four legs from one, spokes, bolt circ
 | `axis` | [number, …] |  | Direction of the axis. Default [0, 0, 1]. |
 | `count` | integer | yes | How many copies to add (3 copies of one leg make four legs). |
 | `ids` | [integer, …] | yes | Parts to copy. |
+| `linked` | boolean |  | The copies share one shape with the original: what is done to the shape of one is done to all. Place, name, colour and material stay each part's own. Default false. A copy of a linked part is linked anyway. |
 | `origin` | [number, …] |  | A point on the axis. Default [0, 0, 0]. |
 
 ## `arrange_plate`

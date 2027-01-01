@@ -404,6 +404,8 @@ impl Session {
         if let Some(part) = self.doc.part_mut(id) {
             part.become_solid(&b);
         }
+        // Half of it is another part now, which its copies would not get.
+        self.doc.let_go(&[id]);
         let new = self.doc.add(Shape::from_solid(&a), Fill::Solid, source.transform);
         let jointed = self.doc.joints.iter().any(|j| j.part == id);
         if let Some(part) = self.doc.part_mut(new) {

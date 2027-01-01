@@ -26,6 +26,7 @@ pub mod extras;
 pub mod layout;
 pub mod licence;
 pub mod linkage;
+pub mod linked;
 pub mod fasteners;
 pub mod fea;
 pub mod gear_loads;

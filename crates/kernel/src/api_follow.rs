@@ -36,6 +36,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 fn told(all: &[Followed]) -> Value {
     json!(all.iter().map(|f| match &f.did {
         Did::Belt { strand, off } => json!({"part": f.part, "what": "belt", "to_buy": strand.to_buy(), "mismatch_mm": round(off.abs())}),
+        Did::Linked { copies } => json!({"part": f.part, "what": "linked copies", "count": copies}),
         Did::Seat { of } => json!({"part": f.part, "what": "seat", "of": of}),
         Did::Not { of, why } => json!({"part": f.part, "what": "nothing", "of": of, "why": why.to_string()}),
     }).collect::<Vec<_>>())
@@ -43,13 +44,23 @@ fn told(all: &[Followed]) -> Value {
 
 impl Session {
     /// After a tool has changed the project: what goes along does so now.
-    pub(super) fn go_along(&mut self, tool: &str, before: &Document, out: &mut Value) {
+    pub(super) fn go_along(&mut self, tool: &str, args: &Value, before: &Document, out: &mut Value) {
         // These put a whole project in place, or ran their steps one by one.
         if matches!(tool, "new_project" | "open_project" | "batch" | "run_script") || self.doc == *before {
             return;
         }
         self.settle(out);
-        let all = follow::follow(before, &mut self.doc, self.fonts.as_ref());
+        // A part that gets a shape and a place in one call is moved alone;
+        // its linked copies take only the shape.
+        let mut put = None;
+        if let Some(now) = args.get("id").and_then(Value::as_u64).and_then(|id| self.doc.part(id)).filter(|p| p.alike.is_some() && (args.get("position").is_some() || args.get("rotation").is_some())) {
+            let mut b = before.clone();
+            if let Some(p) = b.part_mut(now.id) {
+                p.transform = now.transform;
+            }
+            put = Some(b);
+        }
+        let all = follow::follow(put.as_ref().unwrap_or(before), &mut self.doc, self.fonts.as_ref());
         if let (false, Some(out)) = (all.is_empty(), out.as_object_mut()) {
             out.insert("followed".into(), told(&all));
         }

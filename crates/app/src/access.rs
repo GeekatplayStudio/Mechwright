@@ -1600,6 +1600,46 @@ pub mod tests {
     }
 
     #[test]
+    fn linked_copies_change_together_in_one_step() {
+        let mut bench = Bench::new("linked");
+        bench.boxes(1);
+        bench.app.selection = vec![bench.app.doc.parts[0].id];
+        bench.settle();
+        assert!(crate::command::why_not(&bench.app, "edit-unlink").is_some());
+        bench.app.duplicate_linked();
+        bench.settle();
+        bench.app.copy_count = 2;
+        bench.app.copy_offset = [60.0, 0.0, 0.0];
+        bench.app.make_copies();
+        bench.settle();
+        assert_eq!(bench.app.doc.parts.len(), 4, "a copy of a linked part is linked");
+        let first = bench.app.doc.parts[0].id;
+        assert_eq!(bench.app.doc.linked_with(first).len(), 3);
+        // One is changed by hand, and the others with it: one step to undo.
+        let steps = bench.app.undo_steps();
+        let old = widths(&bench);
+        bench.app.doc.part_mut(first).unwrap().shape = gp_kernel::shape::Shape::Box { size: [33.0, 10.0, 10.0] };
+        let nodes = bench.settle();
+        assert_eq!((widths(&bench), bench.app.undo_steps()), (vec![33.0; 4], steps + 1));
+        assert!(crate::terminal::whole(&bench.app).contains("3 linked copies"));
+        // The mark in the list of parts selects them all.
+        let mark = nodes.iter().find(|n| n.1.label().is_some_and(|l| l.contains(&tr("linked-select")))).expect("a mark at each linked part");
+        let b = mark.1.bounds().unwrap();
+        click(&mut bench, egui::pos2((b.x0 + b.x1) as f32 / 2.0, (b.y0 + b.y1) as f32 / 2.0));
+        assert_eq!(bench.app.selection.len(), 4);
+        bench.app.undo();
+        assert_eq!(widths(&bench), old);
+        // One goes its own way.
+        bench.app.selection = vec![first];
+        bench.app.let_go_of_copies();
+        bench.settle();
+        bench.app.doc.part_mut(first).unwrap().shape = gp_kernel::shape::Shape::Box { size: [44.0, 10.0, 10.0] };
+        bench.settle();
+        assert_eq!(widths(&bench).iter().filter(|w| **w == 44.0).count(), 1);
+        assert_eq!(bench.app.doc.linked_with(bench.app.doc.parts[1].id).len(), 2);
+    }
+
+    #[test]
     fn a_size_follows_the_name_that_is_typed_into_it() {
         let mut bench = Bench::new("follows");
         bench.app.run_command("set_variable", json!({"name": "wall", "value": "3"})).unwrap();

@@ -129,6 +129,7 @@ impl Session {
                 if let Some(part) = self.doc.part_mut(id) {
                     part.become_solid(&own);
                 }
+                self.doc.let_go(&[id]);
                 id
             } else {
                 self.doc.add(Shape::from_solid(&own), Fill::Solid, source.transform)

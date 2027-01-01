@@ -122,6 +122,8 @@ fn schema(fields: &[Field]) -> Value {
     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
 }
 
+const LINKED: Field = ("linked", "boolean", "The copies share one shape with the original: what is done to the shape of one is done to all. Place, name, colour and material stay each part's own. Default false. A copy of a linked part is linked anyway.", false);
+
 const PLACE: [Field; 9] = [
     ("position", "vec3", "Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0].", false),
     ("rotation", "vec3", "Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0].", false),
@@ -325,7 +327,8 @@ pub fn tools() -> Vec<ToolSpec> {
             ("shape", "object", "New shape parameters, as returned by `get_part`.", false),
         ]), false),
         t("delete_parts", "Delete parts, with their joints.", schema(&[("ids", "ids", "Part ids.", true)]), false),
-        t("duplicate_parts", "Copy parts. Returns the new ids.", schema(&[("ids", "ids", "Part ids.", true), ("offset", "vec3", "Shift of the copies, mm. Default [10, 10, 0].", false)]), false),
+        t("duplicate_parts", "Copy parts. Returns the new ids.", schema(&[("ids", "ids", "Part ids.", true), ("offset", "vec3", "Shift of the copies, mm. Default [10, 10, 0].", false), LINKED]), false),
+        t("unlink_parts", "Let linked copies go their own way: what is done to the others no longer happens to them.", schema(&[("ids", "ids", "Part ids.", true)]), false),
         t("list_elements", "List the points, edges and flat faces of a part with their ids and measurements, for the edit tools. Edges report their length, the angle between their two faces and whether they are convex. Changes nothing.", schema(&[
             ("id", "integer", "Part id.", true),
             ("kind", "string", "vertex, edge or face. Default edge.", false),
@@ -515,6 +518,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("axis", "vec3", "Direction of the axis. Default [0, 0, 1].", false),
             ("origin", "vec3", "A point on the axis. Default [0, 0, 0].", false),
             ("angle", "number", "Degrees covered. Default 360.", false),
+            LINKED,
         ]), false),
         t("arrange_plate", "Lay parts out side by side on the print plate, each resting on Z = 0, with a gap between them. Parts keep the way up they have.", schema(&[
             ("ids", "ids", "Parts to arrange. Default: every visible part except stand-in boards.", false),
@@ -1095,6 +1099,9 @@ impl Session {
         if part.see_through {
             v["see_through"] = json!(true);
         }
+        if part.alike.is_some() {
+            v["linked_with"] = json!(self.doc.linked_with(part.id));
+        }
         match self.solid(part) {
             Ok(solid) => {
                 let world = solid.transformed(&self.doc.pose(part));
@@ -1221,7 +1228,7 @@ impl Session {
         self.trace.clear();
         let result = crate::guarded(|| {
             let mut out = self.dispatch(tool, args)?;
-            self.go_along(tool, &before, &mut out);
+            self.go_along(tool, args, &before, &mut out);
             Ok(out)
         });
         if result.is_err() {
@@ -1267,7 +1274,7 @@ impl Session {
         object_args(args)?;
         let changed = self.doc.clone();
         let mut out = self.dispatch(tool, args)?;
-        self.go_along(tool, &changed, &mut out);
+        self.go_along(tool, args, &changed, &mut out);
         if !spec.read_only && self.doc != changed {
             self.trace.push((tool.to_string(), args.clone()));
         }
@@ -1571,6 +1578,9 @@ impl Session {
                 let ids: Vec<Id> = need(args, "ids")?;
                 for id in &ids {
                     self.part(*id)?;
+                }
+                if arg(args, "linked")?.unwrap_or(false) {
+                    self.doc.link(&ids);
                 }
                 let new = self.doc.duplicate(&ids, arg(args, "offset")?.unwrap_or([10.0, 10.0, 0.0]));
                 Ok(json!({"ids": new}))
@@ -2071,10 +2081,23 @@ impl Session {
                 }
                 Ok(json!({"ids": new}))
             }
+            "unlink_parts" => {
+                let ids: Vec<Id> = need(args, "ids")?;
+                for id in &ids {
+                    self.part(*id)?;
+                }
+                match self.doc.let_go(&ids) {
+                    0 => Err(bad("none of these parts is a linked copy")),
+                    n => Ok(json!({"unlinked": n})),
+                }
+            }
             "circular_copy" => {
                 let ids: Vec<Id> = need(args, "ids")?;
                 for id in &ids {
                     self.part(*id)?;
+                }
+                if arg(args, "linked")?.unwrap_or(false) {
+                    self.doc.link(&ids);
                 }
                 let new = self.doc.circular_copy(&ids, arg(args, "origin")?.unwrap_or_default(), arg(args, "axis")?.unwrap_or([0.0, 0.0, 1.0]), need(args, "count")?, arg(args, "angle")?.unwrap_or(360.0))?;
                 Ok(json!({"ids": new}))

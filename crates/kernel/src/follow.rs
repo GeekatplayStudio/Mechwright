@@ -84,6 +84,8 @@ pub enum Did {
     Belt { strand: Strand, off: f64 },
     /// Its seat for this part was cut again.
     Seat { of: Id },
+    /// So many linked copies were changed in the same way.
+    Linked { copies: usize },
     /// It stays as it was.
     Not { of: Id, why: Why },
 }
@@ -263,7 +265,8 @@ fn laid_out(doc: &Document, id: Id) -> bool {
 /// and cut seats where their parts stand now. What cannot go along stays as
 /// it was, and says why.
 pub fn follow(before: &Document, doc: &mut Document, fonts: &dyn FontProvider) -> Vec<Followed> {
-    let mut out = Vec::new();
+    let alike = |all: Vec<(Id, usize)>| all.into_iter().map(|(part, copies)| Followed { part, did: Did::Linked { copies } });
+    let mut out: Vec<Followed> = alike(crate::linked::follow(before, doc)).collect();
     let belts: Vec<Id> = doc
         .parts
         .iter()
@@ -274,8 +277,13 @@ pub fn follow(before: &Document, doc: &mut Document, fonts: &dyn FontProvider) -
         out.extend(refit(doc, part).map(|did| Followed { part, did }));
     }
     let holders: Vec<Id> = doc.parts.iter().filter(|p| seats(p).any(|(of, loose)| !loose && touched(before, doc, of))).map(|p| p.id).collect();
-    for part in holders {
-        out.extend(recut(before, doc, part, fonts).into_iter().map(|did| Followed { part, did }));
+    if !holders.is_empty() {
+        // A seat that was cut again is cut again in the copies too.
+        let between = doc.clone();
+        for part in holders {
+            out.extend(recut(before, doc, part, fonts).into_iter().map(|did| Followed { part, did }));
+        }
+        out.extend(alike(crate::linked::follow(&between, doc)));
     }
     out
 }

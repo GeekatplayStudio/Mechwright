@@ -524,6 +524,8 @@ pub struct App {
     pub copy_offset: [f64; 3],
     pub copy_turn: [f64; 3],
     pub copy_count: u32,
+    /// Copies in a row share their shape with the original.
+    pub copy_linked: bool,
     /// The handle under the pointer: (axis, true for a turn ring).
     pub handle_hover: Option<(usize, crate::viewport::Grip)>,
     /// Alt-drag on empty space is turning the view.
@@ -846,6 +848,7 @@ impl App {
             copy_offset: [20.0, 0.0, 0.0],
             copy_turn: [0.0; 3],
             copy_count: 1,
+            copy_linked: false,
             handle_hover: None,
             orbiting: false,
             view_woke: None,
@@ -2568,6 +2571,17 @@ impl App {
         }
     }
 
+    /// Copies that share their shape with the original from now on.
+    pub fn duplicate_linked(&mut self) {
+        self.doc.link(&self.selection);
+        self.duplicate_selection();
+    }
+
+    /// The selected parts are changed on their own from now on.
+    pub fn let_go_of_copies(&mut self) {
+        self.doc.let_go(&self.selection);
+    }
+
     /// Alt on a drag: leave the selected parts where they are and carry
     /// on with copies of them.
     pub fn copy_for_drag(&mut self) {
@@ -2603,6 +2617,9 @@ impl App {
             return;
         }
         let from = self.selection.clone();
+        if self.copy_linked {
+            self.doc.link(&from);
+        }
         let mut last = Vec::new();
         for n in 1..=count {
             let k = f64::from(n);

@@ -151,6 +151,9 @@ fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
     if old.group != new.group {
         out.push(tr("change-group"));
     }
+    if old.alike != new.alike {
+        out.push(tr(if new.alike.is_some() { "change-linked" } else { "change-unlinked" }));
+    }
     if old.parent != new.parent {
         out.push(tr("change-parent"));
     }

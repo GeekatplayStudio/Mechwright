@@ -63,6 +63,9 @@ pub struct Part {
     /// Which of its numbers follow variables.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formulas: Vec<crate::variables::Formula>,
+    /// The number of its set of linked copies (see `linked`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alike: Option<Id>,
 }
 
 /// The other place of a piece that is laid out to print.
@@ -449,6 +452,7 @@ impl Document {
             needs: Vec::new(),
             belt: None,
             formulas: Vec::new(),
+            alike: None,
         });
         id
     }
@@ -589,6 +593,8 @@ impl Document {
         let below: Vec<Id> = ids.iter().flat_map(|i| self.descendants(*i)).collect();
         let parent = members[0].parent.filter(|p| !ids.contains(p) && !below.contains(p));
         let group = members[0].group;
+        // A linked body takes its copies along, unless one of them is in it.
+        let alike = members[0].alike.filter(|a| members[1..].iter().all(|m| m.alike != Some(*a)));
         // It stands where its first member stood, for the same reason.
         let formulas = crate::variables::only_places(&members[0].formulas);
         // What is only cut away brings nothing along.
@@ -611,6 +617,7 @@ impl Document {
             p.group = group;
             p.needs = needs;
             p.formulas = formulas;
+            p.alike = alike;
         }
         // The result is listed where its body was, even when that group
         // had no other part left.

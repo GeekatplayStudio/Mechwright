@@ -220,7 +220,7 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Inside | Solid or Hollow, the wall, an open top |
 | Position | Where it stands, and under it how it is turned |
 | Scale and bend | Stretching, leaning, twisting and bending the whole part. See [Scale and bend](#scale-and-bend). |
-| Copies | A row of copies: the step, the turn of each, and how many |
+| Copies | A row of copies: the step, the turn of each, how many, and whether they are [linked](#linked-copies) |
 | Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
 | Material and strength | What it will be printed in, and the way to the [strength check](#strength) |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
@@ -332,7 +332,7 @@ New, Open, Save and [Import model](#bringing-in-a-model-from-another-program); E
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); **Variables…**, [numbers with a name](#variables); copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); **Variables…**, [numbers with a name](#variables); copy and paste, duplicate and delete; Duplicate linked and Make independent for [linked copies](#linked-copies); Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
@@ -750,6 +750,7 @@ After you make a part, the Select tool takes over, so you can move it straight a
 | Alt + drag a part, an arrow or a ring | Pull a copy off it. The copy stays selected, so doing it again makes the next one. |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste, also into another project |
 | Ctrl+D, Delete | Duplicate, delete |
+| Ctrl+Shift+D | Duplicate as a [linked copy](#linked-copies) |
 | Page Down, Page Up | Select the next part, or the one before, in the order of the parts list |
 | Arrow keys | Move the selection one step of the grid, as the view shows it. With Ctrl, a tenth of a step. In the Perspective view, Shift with up and down moves it straight up and down. |
 | Right-click, or Shift+F10 | The ring of commands |
@@ -824,6 +825,20 @@ Clicks go through a locked part to what is behind it, and rectangles, the lasso 
 | See-through | The cube | Edit → All parts → Make all see-through, or the top cube |
 
 All three are saved with the project, and Undo takes them back.
+
+### Linked copies
+
+![Four linked legs; the mark at the right of each name selects them all](images/manual/linked.png)
+
+Four legs, eight clips, a row of brackets: make one, and the rest as linked copies. They share one shape. A size you change, a hole you cut, a bend or an edit of the points in one of them happens to all of them at once, and one Undo takes it back.
+
+Edit → **Duplicate linked** (Ctrl+Shift+D) makes one. For a row, tick **Linked** in Properties → Copies before you press Copy in a row; Modify → Copy in a circle has the same box. A copy of a linked part is linked too, also one pulled off with Alt.
+
+Each copy keeps its own place, turn, name, colour and material. When a side of one is pulled, the others grow at the same side of their own, however they are turned.
+
+In the parts list a linked part has an equals sign at the right. Click it to select the whole set. **Make independent**, in the Edit menu and in Properties → Copies, lets a part go its own way. A part that is mirrored or cut in two becomes independent by itself. Pasted parts and belts are never linked.
+
+In a script, `duplicate_parts` and `circular_copy` take `linked=true`, and `unlink_parts` lets go.
 
 ### Combining parts
 

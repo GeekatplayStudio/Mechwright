@@ -466,6 +466,7 @@ pub const SPECS: &[Spec] = &[
         f("origin", "form-round", Ctl::Point),
         f("axis", "joint-axis", Ctl::Axis),
         f("angle", "form-covers", Ctl::Num(1.0, 360.0, "°")),
+        f("linked", "props-copies-linked", Ctl::Flag),
     ], fine),
     spec("modify-snap", "snap_parts", Does::Changes, "do-move", &[
         f("part", "form-moves", Ctl::Part),
@@ -1370,7 +1371,7 @@ pub fn usual(key: &str) -> Value {
         "add-opengrid-snap" => json!({"count": 4, "head": true}),
         "add-gridfinity-plate" => json!({"system": "gridfinity", "columns": 4, "rows": 3, "magnets": false}),
         "add-gridfinity-bin" => json!({"columns": 2, "rows": 1, "units": 6, "across": 2, "along": 1, "label": true, "scoop": false, "lip": true, "magnets": false, "wall": 1.2}),
-        "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360}),
+        "modify-circle" => json!({"count": 3, "origin": [0, 0, 0], "axis": [0, 0, 1], "angle": 360, "linked": false}),
         "modify-snap" => json!({"side": "top", "gap": 0, "center": true}),
         "modify-split" => json!({"printer": [220, 220, 220], "join": "pins", "magnet_height": 3, "clearance": 0.1, "fit": "snug", "count": 0, "pieces_x": 0, "pieces_y": 0, "pieces_z": 0, "numbers": true, "assembled": false}),
         "add-join-test" => json!({"join": "pins", "magnet_height": 3, "clearance": 0.1, "fit": "snug"}),

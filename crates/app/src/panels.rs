@@ -385,6 +385,10 @@ fn part_row(app: &App, ui: &mut Ui, part: &Part, inside: bool, renaming: &mut Op
         // The mark stands at the right edge; the name has the rest.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             warning(app, ui, &part.name, &[part.id], acts);
+            let others = app.doc.linked_with(part.id);
+            if !others.is_empty() && icon_button(ui, icon::EQUALS, app.skin.muted, &format!("{}\n{}", trf("linked-with", &[&others.len()]), tr("linked-select"))).accessible_name(crate::access::of(&part.name, &tr("linked-select"))).clicked() {
+                acts.push(Act::Pick(std::iter::once(part.id).chain(others).collect(), false));
+            }
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| name_cell(ui, Row::Part(part.id), text, selected, &[part.id], renaming, acts, lit));
         });
     });
@@ -594,6 +598,14 @@ mod closed {
         let mut all = ids.iter().filter_map(|id| app.doc.part(*id)).map(say);
         let first = all.next().unwrap_or_default();
         if all.all(|s| s == first) { first } else { tr("what-differs") }
+    }
+
+    pub fn copies(app: &App, ids: &[Id]) -> String {
+        match ids {
+            [id] if !app.doc.linked_with(*id).is_empty() => trf("linked-with", &[&app.doc.linked_with(*id).len()]),
+            _ if ids.iter().any(|id| app.doc.part(*id).is_some_and(|p| p.alike.is_some())) => tr("linked-some"),
+            _ => tr("what-copies"),
+        }
     }
 
     pub fn size(app: &App, ids: &[Id]) -> String {
@@ -1321,11 +1333,27 @@ pub fn form_refusal(error: &str) -> String {
 }
 
 /// Copies in a row, by typed step, turn and number.
-fn copies(app: &mut App, ui: &mut Ui) {
+fn copies(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+    let linked = |id: &Id| app.doc.part(*id).is_some_and(|p| p.alike.is_some());
+    let (some, all) = (ids.iter().any(linked), ids.iter().all(linked));
+    if some {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(closed::copies(app, ids));
+            if ui.button(format!("{}  {}", icon::NOT_EQUALS, tr("edit-unlink"))).on_hover_text(tr("edit-unlink-hint")).clicked() {
+                app.let_go_of_copies();
+            }
+        });
+    }
     ui.label(RichText::new(tr("props-copies-step")).weak().small());
     vec3(ui, &mut app.copy_offset, PLACE, "mm");
     ui.label(RichText::new(tr("props-copies-turn")).weak().small());
     vec3(ui, &mut app.copy_turn, TURN, "");
+    if all {
+        // What a copy of a linked part is anyway is no choice.
+        ui.add_enabled(false, egui::Checkbox::new(&mut true, tr("props-copies-linked"))).on_disabled_hover_text(tr("linked-anyway"));
+    } else {
+        ui.checkbox(&mut app.copy_linked, tr("props-copies-linked")).on_hover_text(tr("props-copies-linked-hint"));
+    }
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("props-copies-count")).weak());
         ui.add(crate::number::plain(&mut app.copy_count).range(1..=200));
@@ -1448,8 +1476,8 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
     if section(app, ui, if formed { "form-set" } else { "form" }, &tr("props-form"), formed, |a| closed::form(a, &ids)) {
         form(app, ui, &ids);
     }
-    if section(app, ui, "copies", &tr("props-copies"), false, |_| tr("what-copies")) {
-        copies(app, ui);
+    if section(app, ui, "copies", &tr("props-copies"), false, |a| closed::copies(a, &ids)) {
+        copies(app, ui, &ids);
     }
     if let [id] = ids[..] {
         // Closed until the part has a joint; each way is remembered apart.

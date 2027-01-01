@@ -82,6 +82,7 @@ pictures![
     "layout.png",
     "library.png",
     "licence.png",
+    "linked.png",
     "lock.png",
     "measure.png",
     "mechanisms.png",

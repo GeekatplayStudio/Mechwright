@@ -65,6 +65,8 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("edit-copy"),
         Do("edit-paste"),
         Do("edit-duplicate"),
+        Do("edit-duplicate-linked"),
+        Do("edit-unlink"),
         Do("edit-delete"),
         Do("edit-rename"),
         Line,

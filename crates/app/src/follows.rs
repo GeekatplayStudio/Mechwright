@@ -29,14 +29,15 @@ pub fn go_along(app: &mut App) {
     let before = app.committed().clone();
     let mut after = app.doc.clone();
     let all = match gp_kernel::guarded(|| Ok(follow::follow(&before, &mut after, &app.fonts))) {
-        Ok(all) if !all.is_empty() => all,
-        _ => return,
+        Ok(all) => all,
+        Err(_) => return,
     };
     app.doc = after;
     for f in &all {
         let name = |id: Id| app.doc.part(id).map_or_else(String::new, |p| p.name.clone());
         match &f.did {
             Did::Belt { strand, .. } => app.toast(crate::forms_answers::belt_to_buy(strand), ToastKind::Info),
+            Did::Linked { copies } => app.toast(trf("follow-linked", &[&name(f.part), copies]), ToastKind::Info),
             Did::Seat { of } => app.toast(trf("follow-seat", &[&name(*of), &name(f.part)]), ToastKind::Info),
             // A belt that cannot run is told by its name, a seat by that of
             // the part that should stand in it.
