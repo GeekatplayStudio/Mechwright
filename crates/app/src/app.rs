@@ -747,6 +747,8 @@ pub(crate) fn same_design(a: &Document, b: &Document) -> bool {
         && a.parts.iter().zip(&b.parts).all(|(x, y)| x.same_made(y))
         && a.groups == b.groups
         && a.variables == b.variables
+        && a.variants == b.variants
+        && a.recipes == b.recipes
         && a.springs == b.springs
         && a.links == b.links
         && a.joints.len() == b.joints.len()

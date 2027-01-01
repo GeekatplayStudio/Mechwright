@@ -78,6 +78,7 @@ pub mod trace;
 pub mod traced_tray;
 pub mod trials;
 pub mod variables;
+pub mod variants;
 
 pub use glam;
 pub use mesh::{MeshReport, Solid, TriMesh};

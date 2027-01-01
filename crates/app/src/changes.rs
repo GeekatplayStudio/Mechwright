@@ -174,6 +174,14 @@ pub fn between(old: &Document, new: &Document, size: &dyn Fn(Id) -> Option<[f64;
         }
     }
     out.extend(old.variables.iter().filter(|o| new.variables.iter().all(|v| v.id != o.id)).map(|o| trf("change-variable-gone", &[&o.name])));
+    for v in &new.variants {
+        match old.variants.iter().find(|o| o.id == v.id) {
+            Some(o) if o.name != v.name && o.values == v.values => out.push(trf("change-variant-name", &[&o.name, &v.name])),
+            Some(o) if o.values == v.values || new.variables != old.variables => {}
+            _ => out.push(trf("change-variant", &[&v.name])),
+        }
+    }
+    out.extend(old.variants.iter().filter(|o| new.variants.iter().all(|v| v.id != o.id)).map(|o| trf("change-variant-gone", &[&o.name])));
     let combined = combined(old, new);
     let told = combined.is_some();
     out.extend(combined);

@@ -373,6 +373,9 @@ pub struct Document {
     /// Named numbers that sizes and places can follow.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<crate::variables::Variable>,
+    /// Sets of values for them: one design in several sizes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<crate::variants::Variant>,
     /// How sets of parts were made, to make them again with other numbers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recipes: Vec<crate::recipe::Recipe>,
@@ -381,7 +384,7 @@ pub struct Document {
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), variables: Vec::new(), recipes: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), variables: Vec::new(), variants: Vec::new(), recipes: Vec::new(), next_id: 1 }
     }
 }
 
@@ -1192,7 +1195,7 @@ impl Document {
         }
         // A file that was edited by hand or damaged: two things with one
         // number would be changed and deleted together.
-        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).chain(doc.springs.iter().map(|s| s.id)).chain(doc.variables.iter().map(|v| v.id)).collect();
+        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).chain(doc.springs.iter().map(|s| s.id)).chain(doc.variables.iter().map(|v| v.id)).chain(doc.variants.iter().map(|v| v.id)).collect();
         let most = ids.iter().copied().max().unwrap_or(0);
         ids.sort_unstable();
         if ids.first() == Some(&0) || ids.windows(2).any(|w| w[0] == w[1]) {

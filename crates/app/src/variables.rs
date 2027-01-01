@@ -1,6 +1,8 @@
 //! Named numbers: the window that lists them, and the number fields of
 //! Properties, which can follow one.
 
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
 use eframe::egui::{self, Align, Layout, Response, RichText, Ui};
 use egui_phosphor::regular as icon;
 use gp_kernel::formula;
@@ -29,6 +31,10 @@ pub struct State {
     wrong: Option<String>,
     /// The name that was not known, and when that was said.
     told: Option<(String, f64)>,
+    /// What a variant is to be called.
+    variant: String,
+    /// The files of all variants, while they are written.
+    writing: Option<Receiver<Result<usize, String>>>,
 }
 
 /// Why something is refused, in the user's language.
@@ -44,6 +50,10 @@ pub fn why(w: &Why) -> String {
         Why::Unbuilt { part, why } => trf("var-no-build", &[part, why]),
         Why::NoField => tr("var-no-field"),
         Why::Many => tr("var-no-more"),
+        Why::VariantName(_) => tr("variant-no-name"),
+        Why::TakenVariant(name) => trf("variant-no-taken", &[name]),
+        Why::NoVariant(name) => trf("variant-unknown", &[name]),
+        Why::NoVariables => tr("variant-no-variables"),
     }
 }
 
@@ -273,9 +283,109 @@ enum Ask {
     Delete(String),
     Select(Vec<Id>),
     Add,
+    Keep,
+    Use(String),
+    Forget(String),
+    Export,
+}
+
+/// Every variant as a file of its own, in the format that was exported last.
+fn export(app: &mut App, state: &mut State) {
+    let Some(folder) = rfd::FileDialog::new().set_title(tr("variant-export")).pick_folder() else { return };
+    write_all(app, state, folder);
+}
+
+fn write_all(app: &App, state: &mut State, folder: std::path::PathBuf) {
+    let (tell, answer) = channel();
+    let (doc, title, format, wake) = (app.doc.clone(), app.stem(), format(app), app.wake.clone());
+    std::thread::spawn(move || {
+        let mut session = gp_kernel::api::Session::new(Box::new(crate::forms::Fonts), Vec::new());
+        session.doc = doc;
+        let made = session.call("export_variants", &serde_json::json!({"folder": folder, "title": title, "format": format}));
+        let _ = tell.send(made.map(|m| m["files"].as_array().map_or(0, Vec::len)).map_err(|e| e.to_string()));
+        wake.request_repaint();
+    });
+    state.writing = Some(answer);
+}
+
+#[cfg(test)]
+pub fn write_to(app: &mut App, folder: std::path::PathBuf) {
+    let mut state = std::mem::take(&mut app.variables);
+    write_all(app, &mut state, folder);
+    app.variables = state;
+}
+
+/// The format of the files of the variants.
+fn format(app: &App) -> &'static str {
+    gp_kernel::export::Format::from_extension(&app.settings.export.format).map_or("3mf", |f| f.extension())
+}
+
+/// Say when the files of the variants are written.
+fn written(app: &mut App) {
+    let Some(answer) = &app.variables.writing else { return };
+    let done = match answer.try_recv() {
+        Err(TryRecvError::Empty) => return,
+        Err(TryRecvError::Disconnected) => Err(tr("variant-stopped")),
+        Ok(done) => done,
+    };
+    app.variables.writing = None;
+    match done {
+        Ok(files) => app.toast(trf("variant-exported", &[&files]), ToastKind::Good),
+        Err(e) => app.fail(trf("toast-save-failed", &[&e])),
+    }
+}
+
+/// The part of the window for one design in several sizes.
+fn variants(app: &App, ui: &mut Ui, state: &mut State, ask: &mut Option<Ask>) {
+    let skin = &app.skin;
+    let all = &app.doc.variants;
+    let now = app.doc.variant_in_use();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("variants")).strong());
+        ui.label(RichText::new(tr("variants-how")).color(skin.muted).small());
+    });
+    ui.horizontal(|ui| {
+        let shown = now.map_or_else(|| tr(if all.is_empty() { "variants-none" } else { "variant-own" }), |v| v.name.clone());
+        ui.add_enabled_ui(!all.is_empty(), |ui| {
+            let list = egui::ComboBox::from_id_salt("variant").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                for v in all {
+                    let values: Vec<String> = v.values.iter().map(|(name, text)| format!("{name} = {text}")).collect();
+                    if ui.selectable_label(now.is_some_and(|n| n.id == v.id), &v.name).on_hover_text(values.join("\n")).clicked() {
+                        *ask = Some(Ask::Use(v.name.clone()));
+                    }
+                }
+            });
+            list.response.accessible_name(tr("variant-use"));
+        });
+        let bin = ui.add_enabled(now.is_some(), egui::Button::new(icon::TRASH).frame(false)).on_disabled_hover_text(tr("variant-delete-needs"));
+        if crate::access::tip(bin, now.map_or_else(|| tr("variant-delete"), |v| crate::access::of(&v.name, &tr("variant-delete")))).clicked() && let Some(v) = now {
+            *ask = Some(Ask::Forget(v.name.clone()));
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let busy = state.writing.is_some();
+            let why = tr(if busy { "variant-writing" } else { "variant-export-needs" });
+            let hint = trf("variant-export-hint", &[&format(app).to_uppercase()]);
+            if ui.add_enabled(!busy && !all.is_empty(), egui::Button::new(format!("{}  {}", icon::EXPORT, tr("variant-export")))).on_hover_text(hint).on_disabled_hover_text(why).clicked() {
+                *ask = Some(Ask::Export);
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        let field = ui.add(egui::TextEdit::singleline(&mut state.variant).hint_text(tr("variant-example")).desired_width(170.0)).accessible_name(tr("variant-name"));
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let name = state.variant.trim();
+        let again = app.doc.variant(name).is_some();
+        let why = if app.doc.variables.is_empty() { Some("variant-no-variables") } else if name.is_empty() { Some("variant-no-name") } else { None };
+        let button = ui.add_enabled(why.is_none(), egui::Button::new(tr(if again { "variant-again" } else { "variant-keep" })));
+        let button = button.on_hover_text(tr("variant-keep-hint")).on_disabled_hover_text(tr(why.unwrap_or("variant-keep-hint")));
+        if why.is_none() && (button.clicked() || enter) {
+            *ask = Some(Ask::Keep);
+        }
+    });
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
+    written(app);
     if !app.variables.open {
         return;
     }
@@ -317,7 +427,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
         });
         // Always the same height, however many there are.
-        let high = 190.0f32.min(room.height() - 260.0).max(90.0);
+        let high = 190.0f32.min(room.height() - 350.0).max(90.0);
         egui::ScrollArea::vertical().id_salt("variables-list").max_height(high).min_scrolled_height(high).auto_shrink([false, false]).show(ui, |ui| {
             if list.is_empty() {
                 ui.label(RichText::new(tr("var-none")).color(skin.muted));
@@ -397,6 +507,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ask = Some(Ask::Add);
             }
         });
+        ui.separator();
+        variants(app, ui, &mut state, &mut ask);
         // Room for a reason is always there, so nothing moves when one comes.
         let line = ui.text_style_height(&egui::TextStyle::Small);
         ui.allocate_ui_with_layout(egui::vec2(wide, 2.0 * line + 4.0), Layout::top_down(Align::Min), |ui| {
@@ -420,6 +532,28 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let done = app.doc.set_variable(&name, &text, &app.fonts).map(drop);
             crate::remake::tell_left(app, &before);
             Some(done)
+        }
+        Some(Ask::Use(name)) => {
+            let before = app.doc.clone();
+            let done = app.doc.use_variant(&name, &app.fonts).map(drop);
+            crate::remake::tell_left(app, &before);
+            if done.is_ok() {
+                // A change of it is kept under the same name.
+                state.variant = name;
+            }
+            Some(done)
+        }
+        Some(Ask::Keep) => {
+            let done = app.doc.save_variant(&state.variant, &[], &app.fonts).map(drop);
+            if done.is_ok() {
+                app.toast(trf("variant-kept", &[&state.variant.trim()]), ToastKind::Good);
+            }
+            Some(done)
+        }
+        Some(Ask::Forget(name)) => Some(app.doc.remove_variant(&name)),
+        Some(Ask::Export) => {
+            export(app, &mut state);
+            None
         }
         Some(Ask::Name(name, to)) => Some(app.doc.rename_variable(&name, &to)),
         Some(Ask::Delete(name)) => Some(app.doc.remove_variable(&name).map(drop)),

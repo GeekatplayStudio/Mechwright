@@ -141,6 +141,10 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`set_variable`](#set_variable) | yes | Make a named number, or give one another value |
 | [`delete_variable`](#delete_variable) | yes | Delete a named number |
 | [`set_formula`](#set_formula) | yes | Let a size or the place of a part follow variables, such as `wall*2` |
+| [`save_variant`](#save_variant) | yes | Keep the values of all variables under a name, such as small or large: one design in several sizes |
+| [`use_variant`](#use_variant) | yes | Give the variables the values a variant keeps |
+| [`delete_variant`](#delete_variant) | yes | Forget a variant |
+| [`export_variants`](#export_variants) | no | Write the design once for each variant, into files named after them |
 | [`cut_around`](#cut_around) | yes | Draw lines all around a part, so that its middle can be moved, turned or stretched |
 | [`draw_inner_outline`](#draw_inner_outline) | yes | Draw the outline of a face once more inside it, so that its middle is a face of its own: to be pulled, moved, stretched or bridged |
 | [`remove_elements`](#remove_elements) | yes | Take elements away and close the part again |
@@ -2073,6 +2077,44 @@ Let a size or the place of a part follow variables, such as `wall*2`. It changes
 | `formula` | string | yes | A sum with names of variables in it. Empty: the size keeps its value and follows nothing. |
 | `id` | integer | yes | Part id. |
 | `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
+
+## `save_variant`
+
+Keep the values of all variables under a name, such as small or large: one design in several sizes. A variant of that name gets the new values. Nothing else changes; switch with `use_variant`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the variant. |
+| `new_name` | string |  | Only give a variant that is there another name. |
+| `values` | object |  | Values that differ from those of now, as {wall: 3, width: "wall*20"}. Tried before they are kept. Default: the values of now. |
+
+## `use_variant`
+
+Give the variables the values a variant keeps. Everything that follows them changes at once; when a part cannot, nothing changes.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the variant. |
+
+## `delete_variant`
+
+Forget a variant. The variables and the parts stay as they are.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the variant. |
+
+## `export_variants`
+
+Write the design once for each variant, into files named after them. The project stays as it is.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `folder` | string | yes | Absolute path of the folder. It is created if missing. |
+| `format` | string |  | 3mf (default), stl, obj, glb, ply or step. |
+| `ids` | array |  | Only these parts. Default: everything that is shown, bought parts left out. |
+| `names` | array |  | Only these variants. Default: all. |
+| `title` | string |  | What the file names begin with. Default: the name of the project file. |
 
 ## `cut_around`
 

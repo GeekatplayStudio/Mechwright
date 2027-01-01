@@ -624,7 +624,7 @@ mm, cm, m, in, ft and mil are understood. Without a unit a length is in millimet
 
 ### Variables
 
-![The window Variables with four named numbers; in Properties the sizes of the front wall follow them](images/manual/variables.png)
+![The window Variables with four named numbers and three variants; in Properties the sizes of the front wall follow them](images/manual/variables.png)
 
 A wall thickness, the diameter of a shaft or the width of a box is often needed in several parts. Give it a name once, and change it in one place later.
 
@@ -652,6 +652,7 @@ In the window:
 - **Used by** says how many sizes follow. Point at it for the list, click it to select those parts.
 - Type over a **name** to rename the variable. Everything that uses it is renamed with it.
 - The bin deletes a variable. What followed it keeps the size it has.
+- **Variants** keep all values under a name: [one design in several sizes](#one-design-in-several-sizes).
 
 A name starts with a letter and has letters, digits and `_`; letters of any language will do. Units such as `mm` or `in` cannot be names. Small and capital letters are the same.
 
@@ -667,6 +668,23 @@ A name starts with a letter and has letters, digits and `_`; letters of any lang
 - **In an outline** the rule list shows what a number follows, such as `= wide*2`. When several numbers of one outline change, they change together.
 
 In the fields of a form a name works too, and what the form makes [follows it](#changing-what-a-form-made). Forms that change or copy parts you already have take the value the name has now, and do not change later.
+
+### One design in several sizes
+
+A box in small, medium and large, a bracket for three widths of shelf: that is one design with other values for its [variables](#variables). Each set of values is kept as a **variant**, in the lower part of the window Variables.
+
+1. Let the sizes that differ follow variables.
+2. Give the variables the values of the first size, type a name such as `small` below the list of variants, and press **Keep these values**.
+3. Do the same for the other sizes.
+
+| Do this | What happens |
+|---|---|
+| Choose a variant in the list | Its variables get their values back, and everything that follows them changes, as one step of Undo. Point at a name in the open list to read its values. |
+| Change a variable afterwards | The list shows **Other values**: no variant fits them. Press **Replace its values** to keep them under the name that stands in the field. |
+| The bin | Forgets the variant that is chosen. The parts stay as they are. |
+| **Export all…** | Writes the design once for each variant into a folder, such as `shelf-small.3mf` and `shelf-large.3mf`, in the format you exported last. The project itself stays as it is. |
+
+A variant holds what was typed, so a sum such as `width/2` stays a sum. It does not hold places, colours or which parts are hidden: those are the same in all variants. A variable you make later is left alone by variants from before; keep their values again to add it. When a variant cannot be built any more, because the design has changed since, nothing changes and the foot of the window says which part is the reason.
 
 ### Outlines with rules
 

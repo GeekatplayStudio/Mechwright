@@ -1091,6 +1091,7 @@ pub mod tests {
         }),
         ("variables", |b| {
             b.app.run_command("set_variable", json!({"name": "wall", "value": "2"})).unwrap();
+            b.app.run_command("save_variant", json!({"name": "thin"})).unwrap();
             b.app.variables.open = true;
         }),
         ("outline", |b| {
@@ -1637,6 +1638,71 @@ pub mod tests {
         bench.settle();
         assert_eq!(widths(&bench).iter().filter(|w| **w == 44.0).count(), 1);
         assert_eq!(bench.app.doc.linked_with(bench.app.doc.parts[1].id).len(), 2);
+    }
+
+    /// One design in several sizes: kept under a name, chosen again, and each
+    /// written to a file of its own.
+    #[test]
+    fn a_design_switches_between_variants_in_the_window() {
+        let mut bench = Bench::new("variants");
+        bench.app.run_command("set_variable", json!({"name": "wide", "value": "30"})).unwrap();
+        bench.boxes(1);
+        let id = bench.app.doc.parts[0].id;
+        bench.app.run_command("set_formula", json!({"id": id, "field": "width", "formula": "wide"})).unwrap();
+        bench.app.variables.open = true;
+        let spot = |bench: &mut Bench, name: &str| {
+            let nodes = bench.settle();
+            let b = nodes.iter().find(|n| n.1.label().is_some_and(|l| l.contains(name))).unwrap_or_else(|| panic!("no {name}")).1.bounds().unwrap();
+            egui::pos2((b.x0 + b.x1) as f32 / 2.0, (b.y0 + b.y1) as f32 / 2.0)
+        };
+        let keep = |bench: &mut Bench, name: &str| {
+            let at = spot(bench, &tr("variant-name"));
+            click(bench, at);
+            bench.press(egui::Modifiers::COMMAND, Key::A);
+            bench.frame(vec![Event::Text(name.into())]);
+            bench.press(NONE, Key::Enter);
+            bench.settle();
+        };
+        bench.settle();
+        let steps = bench.app.undo_steps();
+        keep(&mut bench, "tiny");
+        assert_eq!((bench.app.doc.variants.len(), bench.app.undo_steps()), (1, steps + 1), "a step that can be undone");
+        bench.app.run_command("set_variable", json!({"name": "wide", "value": "70"})).unwrap();
+        bench.settle();
+        assert!(bench.app.doc.variant_in_use().is_none());
+        keep(&mut bench, "huge");
+        // Chosen from the list.
+        let at = spot(&mut bench, &tr("variant-use"));
+        click(&mut bench, at);
+        let at = spot(&mut bench, "tiny");
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!((widths(&bench), bench.app.doc.variant_in_use().map(|v| v.name.as_str())), (vec![30.0], Some("tiny")));
+        // Its name stands in the field: another value is kept under it.
+        bench.app.run_command("set_variable", json!({"name": "wide", "value": "25"})).unwrap();
+        let at = spot(&mut bench, &tr("variant-again"));
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!((bench.app.doc.variants.len(), bench.app.doc.variant("tiny").unwrap().value("wide")), (2, Some("25")));
+        // Files of all of them.
+        let folder = std::env::temp_dir().join(format!("mechwright-all-variants-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        crate::variables::write_to(&mut bench.app, folder.clone());
+        for _ in 0..400 {
+            bench.settle();
+            if crate::terminal::whole(&bench.app).contains("2 files written") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(std::fs::read_dir(&folder).map_or(0, Iterator::count), 2, "{}", crate::terminal::whole(&bench.app));
+        let _ = std::fs::remove_dir_all(&folder);
+        let at = spot(&mut bench, &tr("variant-delete"));
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!((bench.app.doc.variants.len(), widths(&bench)), (1, vec![25.0]));
+        bench.app.undo();
+        assert_eq!(bench.app.doc.variants.len(), 2);
     }
 
     #[test]

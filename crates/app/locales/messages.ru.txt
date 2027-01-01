@@ -1009,6 +1009,18 @@ this gear does not drive another one. Match it with a gear first ⇒ эта ше
 {0} mounting post(s) are cut back to clear parts under the board; they support the board on one side of the hole only. ⇒ {0} {0|стойка подрезана|стойки подрезаны|стоек подрезаны}, чтобы не задеть детали под платой: {0|она держит|они держат|они держат} плату только с одной стороны отверстия.
 {0}: the id "{1}" is used twice. ⇒ {0}: обозначение «{1}» использовано дважды.
 
+`{0}` cannot be the name of a variant: give 1 to 60 letters ⇒ `{0}` не может быть именем варианта: нужно от 1 до 60 букв
+there is a variant `{0}` already ⇒ вариант `{0}` уже есть
+there is no variant `{0}` ⇒ варианта `{0}` нет
+there is no such variant ⇒ такого варианта нет
+a variant keeps the values of variables, and there are none yet ⇒ вариант хранит значения переменных, а их пока нет
+give `values` or `new_name`, not both ⇒ укажите либо значения, либо новое имя, но не то и другое
+the value of `{0}` is a number or a text such as "wall*2" ⇒ значение `{0}` — число или выражение, например "wall*2"
+`values` is an object, such as wall: 3 ⇒ значения задаются парами, например wall: 3
+`folder` has to be an absolute path ⇒ нужен полный путь к папке
+there are no variants yet; make some with save_variant ⇒ вариантов пока нет
+the variant "{0}" cannot be made: {1} ⇒ вариант «{0}» не построить: {1}
+
 # Words that stand in the sentences above
 belt ⇒ ремень
 chain ⇒ цепь

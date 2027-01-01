@@ -70,6 +70,12 @@ pub enum Why {
     Unbuilt { part: String, why: String },
     NoField,
     Many,
+    /// A variant cannot be called so.
+    VariantName(String),
+    TakenVariant(String),
+    NoVariant(String),
+    /// A variant keeps the values of variables, and there are none.
+    NoVariables,
 }
 
 impl std::fmt::Display for Why {
@@ -84,6 +90,10 @@ impl std::fmt::Display for Why {
             Why::Unbuilt { part, why } => write!(f, "\"{part}\" cannot be built with it: {why}"),
             Why::NoField => f.write_str("this part or piece has no such size"),
             Why::Many => write!(f, "there are {MOST} variables, which is the most"),
+            Why::VariantName(n) => write!(f, "`{n}` cannot be the name of a variant: give 1 to 60 letters"),
+            Why::TakenVariant(n) => write!(f, "there is a variant `{n}` already"),
+            Why::NoVariant(n) => write!(f, "there is no variant `{n}`"),
+            Why::NoVariables => f.write_str("a variant keeps the values of variables, and there are none yet"),
         }
     }
 }
@@ -366,16 +376,37 @@ impl Document {
             }
         };
         known.value(text, true)?;
-        // Another one may divide by it.
-        let all = next.values();
-        if let Some(v) = next.variables.iter().find(|v| all.get(&v.name).is_none()) {
+        next.take_over(self, fonts).map(|ids| {
+            *self = next;
+            ids
+        })
+    }
+
+    /// Give several variables another value at once.
+    pub fn set_variables(&mut self, values: &[(String, String)], fonts: &dyn FontProvider) -> Answer<Vec<Id>> {
+        let mut next = self.clone();
+        next.settle();
+        for (name, text) in values {
+            let v = next.variables.iter_mut().find(|v| formula::same(&v.name, name.trim())).ok_or_else(|| Why::Unknown(name.trim().to_owned()))?;
+            v.text = text.trim().to_owned();
+        }
+        let ids = next.take_over(self, fonts)?;
+        *self = next;
+        Ok(ids)
+    }
+
+    /// Bring everything in line with the variables, which have changed since
+    /// `before`. Gives the parts that changed.
+    fn take_over(&mut self, before: &Document, fonts: &dyn FontProvider) -> Answer<Vec<Id>> {
+        // One may divide by another, or need itself.
+        let all = self.values();
+        if let Some(v) = self.variables.iter().find(|v| all.get(&v.name).is_none()) {
             return Err(Why::Text(format!("{} = {}", v.name, v.text)));
         }
-        let mut ids = next.carry_out(fonts)?;
-        ids.extend(next.match_again(self));
+        let mut ids = self.carry_out(fonts)?;
+        ids.extend(self.match_again(before));
         ids.sort_unstable();
         ids.dedup();
-        *self = next;
         Ok(ids)
     }
 
@@ -454,6 +485,7 @@ impl Document {
         for f in self.recipes.iter_mut().flat_map(|r| &mut r.formulas) {
             f.text = formula::replace(&f.text, name, by);
         }
+        self.reword_variants(name, by);
     }
 
     /// Take a variable away. What used it keeps the value it has now.
@@ -463,6 +495,7 @@ impl Document {
         let value = self.values().get(&v.name).unwrap_or_default();
         self.reword(&v.name, &digits(value));
         self.variables.retain(|x| x.id != v.id);
+        self.forget_in_variants(&v.name);
         // A formula without a name in it is only a number.
         let mut count = 0;
         for p in &mut self.parts {
