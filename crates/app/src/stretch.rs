@@ -161,7 +161,7 @@ impl Stretch {
                 }
                 // A side never passes the opposite one.
                 size = size.clamp(self.size / 100.0, self.size * 100.0).max(0.1);
-                self.says = format!("{:.2} mm", size).replace(".00 mm", " mm");
+                self.says = crate::measure!("{:.2} mm", size).replace(".00 mm", " mm");
                 size / self.size
             }
             None => {

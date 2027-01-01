@@ -315,7 +315,7 @@ fn drawing(app: &mut App, ui: &mut Ui) {
                 }
             }
             let mut step = app.settings.grid_step;
-            let field = ui.add(crate::number::mm(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(" mm")).labelled_by(label);
+            let field = ui.add(crate::number::mm(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).labelled_by(label);
             if field.changed() {
                 app.set_grid(step);
             }
@@ -323,7 +323,7 @@ fn drawing(app: &mut App, ui: &mut Ui) {
         ui.end_row();
         let p = &mut app.settings.params;
         let label = ui.label(tr("settings-wall")).on_hover_text(tr("hint-wall")).id;
-        ui.add(crate::number::mm(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm")).labelled_by(label);
+        ui.add(crate::number::mm(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).labelled_by(label);
         ui.end_row();
         let label = ui.label(tr("settings-segments")).on_hover_text(tr("hint-segments")).id;
         ui.add(crate::number::plain(&mut p.segments).range(6..=360)).labelled_by(label);

@@ -63,22 +63,22 @@ pub fn spring(v: &Value) -> Answer {
     let kind = SpringKind::ALL.into_iter().find(|k| v["spring"] == k.name()).unwrap_or(SpringKind::Coil);
     let (load, way) = if kind.twists() { (tr("unit-torque"), "°") } else { (tr("unit-force"), " mm") };
     let travel = n(v, "travel").unwrap_or(0.0);
-    a.judge(Tone::Plain, trf("answer-spring-gives", &[&format!("{} {load}", short(n(v, "load").unwrap_or(0.0))), &format!("{}{way}", short(travel))]));
+    a.judge(Tone::Plain, trf("answer-spring-gives", &[&crate::measure!("{} {load}", short(n(v, "load").unwrap_or(0.0))), &crate::measure!("{}{way}", short(travel))]));
     life(&mut a, v);
     if v["chosen"] == true {
         // In the order of the form; the movement was not chosen.
         let sizes = kind.sizes().iter().filter(|s| s.0 != "travel").filter_map(|(name, ..)| {
             let unit = if ["turns", "folds"].contains(name) { "" } else { " mm" };
-            Some(format!("{} {}{unit}", tr(label(kind, name)).to_lowercase(), short(v["sizes"][*name].as_f64()?)))
+            Some(crate::measure!("{} {}{unit}", tr(label(kind, name)).to_lowercase(), short(v["sizes"][*name].as_f64()?)))
         });
         a.say(trf("answer-spring-chosen", &[&sizes.collect::<Vec<_>>().join(", ")]));
     }
     let limit = n(v, "travel_at_limit").unwrap_or(0.0);
     if let Some(closed) = n(v, "closed_at") {
         if closed <= limit {
-            a.say(trf("answer-spring-closes", &[&format!("{}{way}", short(closed))]));
+            a.say(trf("answer-spring-closes", &[&crate::measure!("{}{way}", short(closed))]));
         } else {
-            a.say(trf("answer-spring-stop", &[&format!("{}{way}", short(limit))]));
+            a.say(trf("answer-spring-stop", &[&crate::measure!("{}{way}", short(limit))]));
         }
     }
     if let Some(bends) = n(v, "bends_out_at") {
@@ -99,13 +99,13 @@ pub fn spring(v: &Value) -> Answer {
         _ => "lies-side",
     });
     let mut row = |key: &str, text: String| a.rows.push(vec![tr(key), text]);
-    row("answer-rate", format!("{} {load}/{}", short(n(v, "rate").unwrap_or(0.0)), way.trim()));
+    row("answer-rate", crate::measure!("{} {load}/{}", short(n(v, "rate").unwrap_or(0.0)), way.trim()));
     row("answer-used", format!("{} %", short(n(v, "used_percent").unwrap_or(0.0))));
-    row("answer-limit", format!("{}{way}", short(limit)));
+    row("answer-limit", crate::measure!("{}{way}", short(limit)));
     for (name, key) in [("closed_height", "answer-closed"), ("overall_length", "answer-overall"), ("fits_pin", "answer-pin")] {
         // The free length of a pushed coil is typed in the form already.
         if let Some(mm) = n(v, name).filter(|_| name != "overall_length" || kind != SpringKind::Coil) {
-            row(key, format!("{} mm", short(mm)));
+            row(key, crate::measure!("{} mm", short(mm)));
         }
     }
     a.note = format!("{lies}\n{}", tr(if v["bought"] == true { "answer-spring-note-metal" } else { "answer-spring-note" }));
@@ -240,7 +240,7 @@ fn size_field(ui: &mut Ui, spec: &mut SpringSpec, name: &str, from: f64, to: f64
     let whole = ["folds", "waves", "rings"].contains(&name);
     let unit = if whole || name == "turns" { "" } else if name == "travel" && kind.twists() { "°" } else { " mm" };
     let field = if unit == " mm" { crate::number::mm(size) } else { crate::number::plain(size) };
-    ui.add(field.speed(if whole || unit == "°" { 0.5 } else { 0.05 }).range(from..=to).max_decimals(if whole { 0 } else { 2 }).suffix(unit));
+    ui.add(field.speed(if whole || unit == "°" { 0.5 } else { 0.05 }).range(from..=to).max_decimals(if whole { 0 } else { 2 }).suffix(crate::i18n::units(unit)));
     if whole {
         *size = size.round();
     }

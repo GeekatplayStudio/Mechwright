@@ -197,7 +197,7 @@ pub fn prices(app: &App, ui: &mut Ui, value: &mut Value, v: &Values) {
         let mut n = now;
         let mut changed = false;
         crate::forms::row(ui, name, Some(hint), |ui| {
-            changed = ui.add(crate::number::in_unit(&mut n, &unit).speed(0.1).range(0.0..=1.0e6).max_decimals(2).suffix(unit.as_str())).changed();
+            changed = ui.add(crate::number::in_unit(&mut n, &unit).speed(0.1).range(0.0..=1.0e6).max_decimals(2).suffix(crate::i18n::units(unit.as_str()))).changed();
         });
         changed.then_some(n)
     };

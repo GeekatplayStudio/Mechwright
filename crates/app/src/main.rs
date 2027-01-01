@@ -49,6 +49,7 @@ mod variables;
 mod number;
 mod panels;
 mod menus;
+mod messages;
 mod pie;
 mod render;
 mod settings;

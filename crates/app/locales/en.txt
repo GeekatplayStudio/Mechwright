@@ -1043,6 +1043,7 @@ form-click = Click the place or the part in a view. Esc cancels.
 form-pick-place = Choose the place with a click in a view
 form-pick-part = Choose the part with a click in a view
 form-enter = The Enter key does the same
+quoted = “{0}”
 form-refused = This does not work: {0}
 form-written = The files are in {0}
 form-no-hinge = That part does not turn on a hinge

@@ -609,20 +609,20 @@ mod closed {
     }
 
     pub fn size(app: &App, ids: &[Id]) -> String {
-        app.scene.bounds(&app.doc, Some(ids)).map_or(String::new(), |(lo, hi)| format!("{} mm", (hi - lo).to_array().map(short).join(" × ")))
+        app.scene.bounds(&app.doc, Some(ids)).map_or(String::new(), |(lo, hi)| crate::measure!("{} mm", (hi - lo).to_array().map(short).join(" × ")))
     }
 
     pub fn inside(app: &App, ids: &[Id]) -> String {
         same(app, ids, |p| match p.fill {
             Fill::Solid => tr("fill-solid"),
-            Fill::Shell { wall, .. } => format!("{} · {} {} mm", tr("fill-hollow"), tr("label-wall"), short(wall)),
+            Fill::Shell { wall, .. } => crate::measure!("{} · {} {} mm", tr("fill-hollow"), tr("label-wall"), short(wall)),
         })
     }
 
     pub fn position(app: &App, ids: &[Id]) -> String {
         same(app, ids, |p| {
             let turned = p.transform.rot_deg;
-            let at = format!("{} mm", three(p.transform.pos));
+            let at = crate::measure!("{} mm", three(p.transform.pos));
             if turned == [0.0; 3] { at } else { format!("{at} · {}°", three(turned)) }
         })
     }
@@ -638,7 +638,7 @@ mod closed {
     pub fn joint(app: &App, id: Id) -> String {
         let own: Vec<String> = app.doc.joints.iter().filter(|j| j.part == id).map(|j| {
             let (name, unit) = if j.kind == JointKind::Hinge { ("joint-hinge", "°") } else { ("joint-slider", " mm") };
-            if j.limited { format!("{} {}…{}{unit}", tr(name), short(j.min), short(j.max)) } else { tr(name) }
+            if j.limited { crate::measure!("{} {}…{}{unit}", tr(name), short(j.min), short(j.max)) } else { tr(name) }
         }).collect();
         if own.is_empty() { tr("what-none") } else { own.join(" · ") }
     }
@@ -649,7 +649,7 @@ mod closed {
 
     pub fn measured(app: &App, ids: &[Id]) -> String {
         let volume: f64 = ids.iter().filter_map(|id| app.scene.built(*id)).map(|b| b.report.volume).sum();
-        format!("{} cm³", short(volume / 1000.0))
+        crate::measure!("{} cm³", short(volume / 1000.0))
     }
 }
 
@@ -708,7 +708,7 @@ fn one_number(ui: &mut Ui, width: f32, values: &[f64], look: Look, prefix: &str,
         (false, true) => field.prefix(format!("{prefix} = ")),
     };
     if !look.unit.trim().is_empty() && !mixed {
-        field = field.suffix(look.unit);
+        field = field.suffix(crate::i18n::units(look.unit));
     }
     // No zeros after the last digit that says something.
     let decimals = look.decimals;
@@ -743,7 +743,7 @@ fn side_by_side(ui: &mut Ui, n: usize, unit: &str, mut field: impl FnMut(&mut Ui
                     field(ui, i, each);
                 }
                 if !unit.is_empty() {
-                    ui.label(RichText::new(unit).weak());
+                    ui.label(RichText::new(crate::i18n::units(unit)).weak());
                 }
             });
         }
@@ -955,7 +955,7 @@ fn name_and_colour(app: &mut App, ui: &mut Ui, ids: &[Id]) {
 fn measured_size(app: &App, ui: &mut Ui, ids: &[Id]) {
     if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(ids)) {
         let s = hi - lo;
-        ui.label(RichText::new(format!("{} × {} × {} mm", short(s.x), short(s.y), short(s.z))).monospace()).on_hover_text(tr("props-size-measured"));
+        ui.label(RichText::new(crate::measure!("{} × {} × {} mm", short(s.x), short(s.y), short(s.z))).monospace()).on_hover_text(tr("props-size-measured"));
     }
 }
 
@@ -1143,7 +1143,7 @@ fn bolt_buttons(app: &mut App, ui: &mut Ui, ids: &[Id]) {
 fn text_style(app: &mut App, ui: &mut Ui, id: Id) {
     let Some(Shape::Text { style, .. }) = app.doc.part_mut(id).map(|p| &mut p.shape) else { return };
     let small = |ui: &mut Ui, key: &str, hint: &str, value: &mut f64, low: f64| {
-        row(ui, &tr(key), |ui| drop(ui.add(crate::number::mm(value).speed(0.05).range(low..=20.0).max_decimals(2).suffix(" mm")).on_hover_text(tr(hint))));
+        row(ui, &tr(key), |ui| drop(ui.add(crate::number::mm(value).speed(0.05).range(low..=20.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).on_hover_text(tr(hint))));
     };
     small(ui, "label-text-bevel", "hint-text-bevel", &mut style.bevel, 0.0);
     small(ui, "label-text-round", "hint-text-round", &mut style.round, 0.0);
@@ -1402,7 +1402,7 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
         return;
     }
     if let Some(e) = built.iter().find_map(|b| b.1.solid.as_ref().err()) {
-        ui.label(RichText::new(format!("{}  {e}", icon::WARNING)).color(skin.danger));
+        ui.label(RichText::new(format!("{}  {}", icon::WARNING, crate::messages::said(e))).color(skin.danger));
         return;
     }
     let volume: f64 = built.iter().map(|b| b.1.report.volume).sum();
@@ -1432,7 +1432,7 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
             ui.end_row();
         };
         line("info-size", format!("{} × {} × {}", short(size[0]), short(size[1]), short(size[2])), "");
-        line("info-volume", format!("{} cm³", short(volume / 1000.0)), "");
+        line("info-volume", crate::measure!("{} cm³", short(volume / 1000.0)), "");
         line("info-weight", trf("info-about-grams", &[&short(if grams < 10.0 { (grams * 10.0).round() / 10.0 } else { grams.round() })]), "info-weight-hint");
         line("info-triangles", triangles.to_string(), "");
     });
@@ -1540,8 +1540,8 @@ fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
             });
             row(ui, &tr("joint-limits"), |ui| {
                 crate::ui::checkbox(ui, &mut j.limited, "");
-                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.min, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-from"));
-                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.max, unit).speed(1.0).suffix(unit)).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-to"));
+                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.min, unit).speed(1.0).suffix(crate::i18n::units(unit))).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-from"));
+                ui.add_enabled(j.limited, crate::number::in_unit(&mut j.max, unit).speed(1.0).suffix(crate::i18n::units(unit))).on_disabled_hover_text(tr("why-limits")).accessible_name(tr("joint-to"));
             });
         });
         if j.limited {
@@ -1553,7 +1553,7 @@ fn one_joint(app: &mut App, ui: &mut Ui, joint: Id) {
         let mut v = j.value;
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("joint-value")).weak());
-            if ui.add(egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(unit).max_decimals(1)).changed() {
+            if ui.add(egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(crate::i18n::units(unit)).max_decimals(1)).changed() {
                 drive = Some((j.id, v));
             }
         });
@@ -1635,7 +1635,7 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
             }
         });
         let mut v = if j.limited { j.value } else { (j.value - lo).rem_euclid(hi - lo) + lo };
-        let slider = egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(unit).max_decimals(1);
+        let slider = egui::Slider::new(&mut v, lo..=hi).custom_parser(move |t| crate::number::by_unit(t, unit)).suffix(crate::i18n::units(unit)).max_decimals(1);
         if ui.name_inputs(whose, |ui| ui.add_enabled(!driven, slider)).on_disabled_hover_text(tr("why-driven")).changed() {
             drive = Some((j.id, v));
         }

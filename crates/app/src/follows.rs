@@ -85,7 +85,7 @@ pub fn belt_section(app: &mut App, ui: &mut Ui, id: Id) {
             } else {
                 let [least, most] = follow::sizes(kind, w.bore, on.play);
                 let mut size = w.size;
-                let field = if round { crate::number::mm(&mut size).speed(0.5).max_decimals(1).suffix(" mm") } else { crate::number::plain(&mut size).speed(0.1).max_decimals(0).suffix(format!(" {}", tr("belt-teeth"))) };
+                let field = if round { crate::number::mm(&mut size).speed(0.5).max_decimals(1).suffix(crate::i18n::units(" mm")) } else { crate::number::plain(&mut size).speed(0.1).max_decimals(0).suffix(format!(" {}", tr("belt-teeth"))) };
                 // Typed through to the end before the wheel is made.
                 if ui.add(field.range(least..=most).update_while_editing(false)).on_hover_text(tr("belt-size-hint")).changed() {
                     asked = Some((i, if round { size } else { size.round() }));

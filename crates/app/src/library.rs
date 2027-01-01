@@ -13,6 +13,7 @@ use gp_kernel::shape::{Shape, Transform};
 
 use crate::app::{App, ToastKind};
 use crate::i18n::{tr, trf};
+use crate::messages::said;
 use crate::ui::mm;
 
 /// What the library dialogs remember between frames.
@@ -351,7 +352,7 @@ pub fn device_facts(ui: &mut Ui, id: &str) {
         return;
     };
     ui.label(RichText::new(format!("{} · {}", d.name, d.maker)).strong());
-    ui.label(RichText::new(format!("{} × {} × {} mm", d.board.width, d.board.depth, d.board.thickness)).monospace());
+    ui.label(RichText::new(crate::measure!("{} × {} × {} mm", d.board.width, d.board.depth, d.board.thickness)).monospace());
     ui.label(trf("device-counts", &[&d.holes.len(), &d.components.len()]));
     ui.label(RichText::new(tr(accuracy_key(d.accuracy))).small()).on_hover_text(&d.source);
     if !d.notes.is_empty() {
@@ -409,7 +410,7 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec, sizes: bool) {
         ui.label(tr("fastener-size"));
         egui::ComboBox::from_id_salt("fastener_size").selected_text(spec.size.name()).show_ui(ui, |ui| {
             for size in MetricSize::ALL {
-                ui.selectable_value(&mut spec.size, size, format!("{}  ·  {} mm", size.name(), size.pitch()));
+                ui.selectable_value(&mut spec.size, size, crate::measure!("{}  ·  {} mm", size.name(), size.pitch()));
             }
         });
         ui.end_row();
@@ -462,7 +463,7 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec, sizes: bool) {
         ui.end_row();
     });
     if let Err(e) = spec.build() {
-        ui.label(RichText::new(format!("{}  {e}", icon::WARNING)).small().weak());
+        ui.label(RichText::new(format!("{}  {}", icon::WARNING, said(&e.to_string()))).small().weak());
     }
 }
 
@@ -492,7 +493,7 @@ fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
             let on = d.picked.as_deref() == Some(dev.id.as_str());
             let mark = if dev.accuracy == Accuracy::Approximate { "  ≈" } else { "" };
             let row = egui::Button::selectable(on, format!("{}{mark}", dev.name)).truncate();
-            if ui.add(row).on_hover_text(format!("{} · {} · {} × {} mm", dev.name, dev.maker, dev.board.width, dev.board.depth)).clicked() {
+            if ui.add(row).on_hover_text(crate::measure!("{} · {} · {} × {} mm", dev.name, dev.maker, dev.board.width, dev.board.depth)).clicked() {
                 d.picked = Some(dev.id.clone());
             }
         }
@@ -701,7 +702,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                         for c in parts.iter().take(12) {
                             let (key, name) = (crate::components::form_of(c), crate::components::title(c, 100.0));
                             let glyph = THINGS.iter().find(|t| t.key == key).map_or("", |t| t.icon);
-                            if ui.add(egui::Button::new(format!("{glyph}   {name}   {} mm", c.size_text())).frame(false).truncate()).clicked() {
+                            if ui.add(egui::Button::new(crate::measure!("{glyph}   {name}   {} mm", c.size_text())).frame(false).truncate()).clicked() {
                                 choose = Some((key, Some(c.id.clone())));
                             }
                         }
@@ -813,7 +814,7 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
             pick = Some(None);
         }
         for m in materials::library() {
-            let hint = format!("{:.0} MPa · {:.2} g/cm³\n{}", m.tensile_strength_mpa, m.density_g_cm3, m.good_for.join(", "));
+            let hint = crate::measure!("{:.0} MPa · {:.2} g/cm³\n{}", m.tensile_strength_mpa, m.density_g_cm3, m.good_for.join(", "));
             if ui.selectable_label(current.as_deref() == Some(m.id.as_str()), &m.name).on_hover_text(hint).clicked() {
                 pick = Some(Some(m.id.clone()));
             }
@@ -828,7 +829,7 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
         ui.label(RichText::new(tr("material-hint")).weak().small());
         return;
     };
-    let mut facts = format!("{:.0} MPa · {:.0} MPa", material.tensile_strength_mpa, material.tensile_modulus_mpa);
+    let mut facts = crate::measure!("{:.0} MPa · {:.0} MPa", material.tensile_strength_mpa, material.tensile_modulus_mpa);
     if let Some(t) = material.heat_deflection_c {
         facts += &format!(" · {t:.0} °C");
     }
@@ -864,7 +865,7 @@ pub fn quick(app: &mut App, ui: &mut Ui, id: Id, material: &'static Material) {
         ui.label(tr("strength-force"));
         ui.horizontal(|ui| {
             changed |= ui.add(crate::number::plain(&mut s.force_n).speed(1.0).range(0.0..=1.0e6).suffix(format!(" {}", tr("unit-force")))).changed();
-            ui.label(RichText::new(format!("≈ {:.1} kg", s.force_n / 9.81)).weak().small());
+            ui.label(RichText::new(crate::measure!("≈ {:.1} kg", s.force_n / 9.81)).weak().small());
         });
         ui.end_row();
         ui.label(tr(if s.load < 2 { "strength-axis" } else { "strength-along" }));
@@ -908,7 +909,7 @@ pub fn quick(app: &mut App, ui: &mut Ui, id: Id, material: &'static Material) {
     }
     match &s.report {
         Some((_, Ok(r))) => report(ui, &skin, r),
-        Some((_, Err(e))) => drop(ui.label(RichText::new(format!("{}  {e}", icon::WARNING)).color(skin.danger))),
+        Some((_, Err(e))) => drop(ui.label(RichText::new(format!("{}  {}", icon::WARNING, said(e))).color(skin.danger))),
         None => {}
     }
     ui.add(egui::Label::new(RichText::new(tr("strength-disclaimer")).weak().small()).wrap());
@@ -931,12 +932,12 @@ fn report(ui: &mut Ui, skin: &crate::skin::Skin, r: &StrengthReport) {
         };
         let factor = if r.safety_factor.is_finite() { format!("{:.2}  (≥ {:.1})", r.safety_factor, r.target_safety_factor) } else { "∞".into() };
         line("strength-factor", factor);
-        line("strength-stress", format!("{:.1} / {:.1} MPa", r.max_stress_mpa, r.allowable_stress_mpa));
-        line("strength-deflection", format!("{:.2} mm", r.deflection_mm));
+        line("strength-stress", crate::measure!("{:.1} / {:.1} MPa", r.max_stress_mpa, r.allowable_stress_mpa));
+        line("strength-deflection", crate::measure!("{:.2} mm", r.deflection_mm));
         if let Some(b) = r.buckling_load_n {
-            line("strength-buckling", format!("{b:.0} N"));
+            line("strength-buckling", crate::measure!("{b:.0} N"));
         }
-        line("strength-mass", format!("{:.1} g  ·  ${:.2}", r.mass_g, r.cost_usd));
+        line("strength-mass", crate::measure!("{:.1} g  ·  ${:.2}", r.mass_g, r.cost_usd));
     });
     if r.across_layers {
         ui.label(RichText::new(format!("{}  {}", icon::WARNING, tr("strength-across-layers"))).color(skin.warning).small());
@@ -945,7 +946,7 @@ fn report(ui: &mut Ui, skin: &crate::skin::Skin, r: &StrengthReport) {
         ui.add_space(4.0);
         ui.label(RichText::new(tr("strength-suggestions")).strong().small());
         for s in &r.suggestions {
-            let extra = format!("→ {:.1}×,  {:+.1} g", s.predicted_safety_factor, s.extra_mass_g);
+            let extra = crate::measure!("→ {:.1}×,  {:+.1} g", s.predicted_safety_factor, s.extra_mass_g);
             ui.label(RichText::new(format!("•  {}  ({extra})", s.text)).small());
         }
     }

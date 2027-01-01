@@ -654,7 +654,7 @@ fn entries(app: &App, lang: &str) -> Vec<Entry> {
     }
     for step in crate::ui::GRID_STEPS {
         let on = lit(app.settings.snap && app.settings.grid_step == step);
-        list.push(Entry::new(lang, "grid-menu", format!("grid-step:{step}"), under("grid-menu", format!("{step} mm")), move |a, _| a.set_grid(step)).on(on));
+        list.push(Entry::new(lang, "grid-menu", format!("grid-step:{step}"), under("grid-menu", crate::measure!("{step} mm")), move |a, _| a.set_grid(step)).on(on));
     }
     for what in crate::beside::Beside::ALL {
         list.push(Entry::new(lang, "view-beside", what.key(), both("view-beside", what.key()), move |a, _| a.settings.beside = what).on(lit(app.settings.beside == what)));

@@ -1382,9 +1382,9 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, (v, sums): (&mut Values, 
                 });
             }
             Ctl::Sizes(list) => {
-                egui::ComboBox::from_id_salt(salt).selected_text(format!("{number} mm")).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(salt).selected_text(crate::measure!("{number} mm")).show_ui(ui, |ui| {
                     for size in list {
-                        if ui.selectable_label(number == *size, format!("{size} mm")).clicked() {
+                        if ui.selectable_label(number == *size, crate::measure!("{size} mm")).clicked() {
                             value = json!(size);
                         }
                     }
@@ -2410,6 +2410,10 @@ pub(crate) mod tests {
                             continue;
                         }
                         apply(&mut app);
+                        let names = app.doc.parts.iter().map(|p| &p.name).chain(app.doc.groups.iter().map(|g| &g.name));
+                        for name in names.filter(|n| !crate::messages::knows_name(n)) {
+                            say(format!("“{name}” has no name in names.ru.txt"));
+                        }
                         let made: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
                         // As it comes back from a file it is what it was.
                         app.doc = Document::from_json(&serde_json::to_string(&app.doc).unwrap()).unwrap();

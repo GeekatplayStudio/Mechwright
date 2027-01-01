@@ -49,7 +49,7 @@ const SNAP_PX: f32 = 10.0;
 pub(crate) fn fmt_mm(v: f64) -> String {
     let s = format!("{v:.2}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    format!("{s} mm")
+    crate::measure!("{s} mm")
 }
 
 pub(crate) const AXES: [DVec3; 3] = [DVec3::X, DVec3::Y, DVec3::Z];

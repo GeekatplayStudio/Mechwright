@@ -1,0 +1,1049 @@
+# What the kernel says, for the Russian window: English ⇒ Russian.
+# {0}, {1}… stand for names and numbers, {0|деталь|детали|деталей} for the
+# word that goes with a count. A test names the sentences that are missing.
+
+`{0}` is not an axis; use x, y or z ⇒ `{0}` — не ось; выберите x, y или z
+`{0}` is not a process; use fdm, resin or sls ⇒ `{0}` — не способ печати; выберите: филамент, смола или порошок
+`{0}` is not a group of openings; use {1} ⇒ `{0}` — не группа вырезов; выберите: {1}
+`{0}` is not a way to hold the board; use pilot, bolt or peg ⇒ `{0}` — не способ закрепить плату; выберите: саморезы, болты или штифты
+there is no device called `{0}`; call list_devices ⇒ платы с названием `{0}` нет
+argument `{0}`: {1} ⇒ аргумент `{0}`: {1}
+argument `{0}` is required ⇒ нужен аргумент `{0}`
+the arguments must be an object, like {0} ⇒ аргументы должны быть объектом, например {0}
+{0} is saved as a .{1} file; give a `path` ending in .{2} ⇒ {0} сохраняется в файле .{1}; укажите путь с окончанием .{2}
+`{0}` is not a colour; write it like #d9a441 ⇒ `{0}` — не цвет; запишите его так: #d9a441
+the plate needs a width and a depth above 0, and more than its free edges ⇒ ширина и глубина стола должны быть больше 0 и больше его свободных краёв
+`tower` must be from 0 to half the width of the plate ⇒ место для башни очистки: от 0 до половины ширины стола
+`{0}` is not a reference; write it like $0.id ⇒ `{0}` — не ссылка; запишите её так: $0.id
+`{0}` refers to call {1}, which has not run yet ⇒ `{0}` ссылается на вызов {1}, который ещё не выполнен
+`{0}`: there is no `{1}` in that result ⇒ `{0}`: в том результате нет `{1}`
+there is no part with id {0}; call list_parts ⇒ детали с номером {0} нет
+part {0} ({1}) is not a closed solid and was not exported ⇒ деталь {0} ({1}) — не замкнутое тело, она не экспортирована
+a {0} cannot be hollow ⇒ эту деталь нельзя сделать полой: {0}
+give `rotation` or `direction`, not both ⇒ укажите поворот или направление, но не оба сразу
+`direction` has no length ⇒ у направления нулевая длина
+give `position` or `center`, not both ⇒ укажите положение или центр, но не оба сразу
+unknown tool `{0}` ⇒ неизвестный инструмент `{0}`
+there is nothing to {0} ⇒ нет шагов для {0}
+there is no checkpoint called `{0}`; there are: {1} ⇒ контрольной точки с названием `{0}` нет; есть: {1}
+`{0}` cannot be used inside a batch or a script ⇒ `{0}` нельзя использовать внутри пакета команд или скрипта
+give a `path`: this project has not been saved before ⇒ укажите путь к файлу: этот проект ещё не сохраняли
+give exactly one of `rect`, `circle_diameter`, `polygon` or `path` ⇒ укажите только что-то одно: прямоугольник, диаметр круга, контур или путь
+`path` needs `path_width` ⇒ для пути нужна его ширина
+no fonts were found on this computer ⇒ на этом компьютере не найдено ни одного шрифта
+`{0}` is not a head; use socket_cap, hex, countersunk, pan or none ⇒ `{0}` — не головка; выберите: цилиндрическая с шестигранником, шестигранная, потайная, полукруглая или без головки
+`{0}` is not a fastener; use bolt, nut, washer or standoff ⇒ `{0}` — не крепёж; выберите: болт, гайка, шайба или стойка
+argument `mate_teeth` is required ⇒ укажите число зубьев парной шестерни
+`wall` must be 0 (solid) or more, in millimetres ⇒ толщина стенки должна быть 0 (сплошная деталь) или больше, в миллиметрах
+`infill` is a percentage, from 0 to 100 ⇒ заполнение указывают в процентах, от 0 до 100
+`{0}` is not an element kind; use vertex, edge or face ⇒ `{0}` — не вид элемента; выберите: точка, ребро или грань
+`mirror` is x, y or z ⇒ ось отражения — x, y или z
+unknown operation `{0}`; use join, cut or intersect ⇒ неизвестное действие `{0}`; выберите: объединить, вырезать или оставить пересечение
+that part was not made with combine ⇒ эта деталь не собрана из других
+unknown joint kind `{0}`; use hinge or slider ⇒ неизвестный тип соединения `{0}`; выберите: шарнир или ползун
+`axis` cannot be [0, 0, 0] ⇒ ось не может быть [0, 0, 0]
+give both `min` and `max`, or neither ⇒ укажите оба предела, наименьший и наибольший, или ни одного
+there is no joint with id {0}; call list_joints ⇒ соединения с номером {0} нет
+`axis` has no direction ⇒ у оси нет направления
+there is no joint with id {0} ⇒ соединения с номером {0} нет
+a joint cannot drive itself ⇒ соединение не может вести само себя
+that would make a loop: the driver already follows the driven joint ⇒ получился бы круг: ведущее соединение уже следует за ведомым
+the driver of a cam curve must turn: give a hinge ⇒ ведущее соединение для движения по кривой должно вращаться: укажите шарнир
+joint {0} is not driven by another joint ⇒ у соединения {0} нет ведущего соединения
+`{0}` is not a lid; use lipped, flat or none ⇒ `{0}` — не крышка; выберите: с бортиком, плоская или без крышки
+`{0}` is not an end; use min or max ⇒ `{0}` — не конец детали; выберите конец с меньшей (min) или с большей (max) координатой
+`{0}` is not a load; use tension, compression, cantilever or supported ⇒ `{0}` — не нагрузка; выберите: растяжение, сжатие, балка, зажатая с одного конца, или балка на двух опорах
+the mesh is not a closed solid ⇒ сетка — не замкнутое тело
+width, depth and height must be greater than 0 ⇒ ширина, глубина и высота должны быть больше 0
+`normal` has no direction ⇒ у нормали нет направления
+none of these parts is a linked copy ⇒ среди этих деталей нет связанных копий
+`{0}` is not a view; use iso, front, back, left, right, top or bottom ⇒ `{0}` — не вид; выберите: изометрия, спереди, сзади, слева, справа, сверху или снизу
+there is nothing to draw ⇒ рисовать нечего
+`path` must end in .png ⇒ путь должен заканчиваться на .png
+call {0} ({1}): {2} ⇒ вызов {0} ({1}): {2}
+give the script as `path` or as `text` ⇒ укажите файл скрипта или его текст
+a .zip pack already holds one file per part; leave `separate` out ⇒ в архиве .zip и так по одному файлу на деталь; не указывайте отдельные файлы
+`{0}` is not a format; use 3mf, stl, obj, glb, ply or step ⇒ `{0}` — не формат; выберите 3mf, stl, obj, glb, ply или step
+`format` is only for a .zip pack; otherwise the extension of `path` chooses the format ⇒ формат указывают только для архива .zip; в остальных случаях его задаёт расширение файла
+`quads` is only for .obj files ⇒ четырёхугольники возможны только в файлах .obj
+{0} open edges: the surface has holes, so it has no inside; close them or rebuild the shape ⇒ {0} {0|открытое ребро|открытых ребра|открытых рёбер}: в поверхности есть дыры, поэтому у неё нет внутренней части; закройте их или постройте форму заново
+{0} edges are shared by more than two faces or wound both ways; separate the touching pieces or join them properly ⇒ у {0} {0|ребра|рёбер|рёбер} больше двух граней или соседние грани повёрнуты в разные стороны; раздвиньте касающиеся куски или соедините их как следует
+{0} faces have no area; they are harmless for printing but can confuse other programs ⇒ у {0} {0|грани|граней|граней} нет площади; печати это не мешает, но может сбить с толку другие программы
+the surface is inside out: its faces point inward; flip the normals ⇒ поверхность вывернута наизнанку: её грани смотрят внутрь; переверните нормали
+the shape cannot be built: {0} ⇒ форму не построить: {0}
+`path` must end in .3mf, .stl, .obj, .glb, .ply, .step or .zip ⇒ путь должен заканчиваться на .3mf, .stl, .obj, .glb, .ply, .step или .zip
+`path` must be a full path ending in .csv ⇒ нужен полный путь с окончанием .csv
+every size needs a `size` in mm ⇒ у каждого размера должно быть значение в мм
+{0} is bought, not printed: its material is not in the library. Ask for a printed part ⇒ {0} — покупная деталь, она не печатается, и её материала нет в библиотеке. Выберите печатную деталь
+name a point on the face that is pushed, in `pushed` ⇒ укажите точку на грани, на которую давят
+`direction` must not be all 0 ⇒ направление не может состоять из одних нулей
+the pushed faces look every way; give a `direction` ⇒ нагруженные грани смотрят во все стороны; укажите направление
+`{0}` is not a load; use force, pressure or weight ⇒ `{0}` — не нагрузка; выберите: сила, давление или вес
+`{0}` is not a detail; use coarse, usual or fine ⇒ `{0}` — не подробность; выберите: грубо, обычно или точно
+The stress right at the edge of a held face is higher. There it depends on how the part is really held, so it is left out of the weakest place. ⇒ У самого края закреплённой грани напряжение выше. Там оно зависит от того, как деталь закреплена на самом деле, поэтому в самом слабом месте не учтено.
+Narrow gaps (see gaps_joined_mm) are too small for the bricks, which join both sides: the part is weaker than this says. Use detail = fine, or check one side as a part of its own. ⇒ Узкие зазоры (gaps_joined_mm) слишком малы для кубиков, и те соединяют обе стороны: деталь слабее, чем показано. Выберите точную подробность или проверьте одну сторону как отдельную деталь.
+A thin wall or arm carries load with too few bricks across it and may be much weaker than this says. Use detail = fine, or beam formulas for a plain arm. ⇒ Нагрузку несёт тонкая стенка или лапка, а кубиков поперёк неё слишком мало: она может быть намного слабее, чем показано. Выберите точную подробность, а для простой лапки — формулы балки.
+Smaller bricks would give clearly another answer: do not rely on this one. Use detail = fine. ⇒ С кубиками поменьше ответ был бы заметно другим: не полагайтесь на этот. Выберите точную подробность.
+Some pieces of the part (loose_pieces) hang together with nothing that is held. They were left out. ⇒ Некоторые куски детали (loose_pieces) не соединены ни с чем закреплённым. Они не учтены.
+The walls are thinner than two bricks: read the stress as a rough guide, or use detail = fine. ⇒ Стенки тоньше двух кубиков: считайте напряжение грубым ориентиром или выберите точную подробность.
+The result still changes with the size of the bricks; use detail = fine. ⇒ Результат ещё зависит от размера кубиков; выберите точную подробность.
+The part moves so far that the calculation, made for small movements, no longer fits. ⇒ Деталь смещается так сильно, что расчёт, сделанный для малых смещений, уже не подходит.
+`path` must be a full path ending in .py ⇒ нужен полный путь с окончанием .py
+`{0}` is not a follower; use roller or flat ⇒ `{0}` — не толкатель; выберите: с роликом или с плоским торцом
+`{0}` is not a kind of clamp; use wall or pair ⇒ `{0}` — не вид хомута; выберите: на стену или для двух труб
+`{0}` is 1 to 20 ⇒ `{0}`: от 1 до 20
+`{0}` is at most {1} here: bins are at least {2} mm wide ⇒ `{0}`: здесь не больше {1}, потому что ширина ячейки не меньше {2} мм
+`shafts` needs at least two different parts ⇒ нужны валы хотя бы из двух разных деталей
+the shafts are not parallel: a belt or chain needs shafts that point the same way ⇒ валы не параллельны: для ремня или цепи они должны смотреть в одну сторону
+the shafts are in the same line: a belt or chain needs shafts beside each other ⇒ валы стоят на одной линии: для ремня или цепи они должны быть рядом друг с другом
+`{0}` is not a chain; use 25 or 35 ⇒ `{0}` — не цепь; выберите 25 или 35
+`{0}` is not a belt; use gt2, htd5m or round ⇒ `{0}` — не ремень; выберите: gt2, htd5m или круглый
+`sizes` needs one whole number of teeth for each shaft ⇒ для каждого вала укажите целое число зубьев
+the distance of the shafts must be more than zero ⇒ расстояние между валами должно быть больше нуля
+the shafts are more than 5000 mm apart: too far for a belt or chain here ⇒ между валами больше 5000 мм: для ремня или цепи это слишком далеко
+`move_second` works with two shafts; use an idler with more ⇒ сдвинуть второй вал можно, только когда валов два; если их больше, поставьте натяжной ролик
+the shafts are too close together: {0} ⇒ валы стоят слишком близко: {0}
+no whole {0} fits these shafts.{1} Set `idler` to take up the slack{2} ⇒ между этими валами не встаёт {0} с целым числом зубьев или звеньев.{1} Поставьте натяжной ролик, чтобы выбрать слабину{2}
+The chain goes only {0} degrees round the wheel with {1} teeth; 120 or more keeps it from jumping. Put the shafts further apart. ⇒ Цепь охватывает звёздочку с {1} {1|зубом|зубьями|зубьями} всего на {0}°; чтобы она не соскакивала, нужно не меньше 120°. Раздвиньте валы.
+Only {0} teeth hold on the wheel with {1} teeth; 6 or more give the belt its full strength. ⇒ На шкиве с {1} {1|зубом|зубьями|зубьями} в зацеплении только {0} зуб.; ремень держит в полную силу, когда их не меньше 6.
+The shafts are {0} mm away from the exact distance: leave a way to tighten it. ⇒ Расстояние между валами отличается от точного на {0} мм: предусмотрите натяжку.
+The idler needs a shaft of its own; it turns the other way. ⇒ Натяжному ролику нужна своя ось; он крутится в обратную сторону.
+a shaft lost its hinge ⇒ вал потерял свой шарнир
+this would make a loop: the first shaft is already driven by the other one. Name the driving shaft first ⇒ получился бы круг: первый вал уже ведётся вторым. Укажите ведущий вал первым
+The disc turns off centre: a single one shakes at speed, two balance each other. ⇒ Диск вращается не по центру: один на скорости трясётся, два уравновешивают друг друга.
+there is no material called `{0}` ⇒ материала с названием `{0}` нет
+`{0}` is not a plan; use small, few or exact ⇒ `{0}` — не вариант редуктора; выберите: самый малый, меньше шестерён или точнее скорость
+the cut does not touch the part; check `position` and `direction` ⇒ вырез не касается детали; проверьте положение и направление
+Path bar ⇒ Пруток по пути
+`clearance` is 0 to 3 mm ⇒ зазор: от 0 до 3 мм
+cannot read {0}: {1} ⇒ не удалось прочитать {0}: {1}
+`wall` is at least 0.4 mm ⇒ толщина стенки: не меньше 0,4 мм
+`clearance` is 0 to 2 mm ⇒ зазор: от 0 до 2 мм
+the walls leave no room inside: make the box wider or `wall` thinner ⇒ стенки не оставляют места внутри: сделайте коробку шире или стенку тоньше
+the box is lower than its floor: make `height` larger or `wall` thinner ⇒ коробка ниже своего дна: сделайте её выше или стенку тоньше
+`rim` is at least 0.5 mm and no more than the box is deep inside ⇒ бортик: не меньше 0,5 мм и не больше глубины коробки внутри
+the cam needs a hinge joint to turn on: add one with `add_joint` ⇒ кулачку нужен шарнир, на котором он вращается: сначала добавьте его
+`{0}` is not a follower; use flat or roller ⇒ `{0}` — не толкатель; выберите: с плоским торцом или с роликом
+`normal` has no length ⇒ у нормали нулевая длина
+the plane does not pass through the part ⇒ плоскость не проходит через деталь
+`min_wall` is 0.05 to 20 mm ⇒ наименьшая толщина стенки: от 0,05 до 20 мм
+`path` must end in .svg ⇒ путь должен заканчиваться на .svg
+`{0}` is not a language of the sheet; use en or ru ⇒ `{0}` — не язык чертежа; выберите en или ru
+Nobody said how thick the shaft is. Give `shaft` with apply_fits. ⇒ Толщина вала не указана. Введите диаметр вала, чтобы задать посадку.
+The part was changed after it was made; making it anew would undo that. ⇒ Деталь изменили после создания; если построить её заново, это пропадёт.
+The case is a plain solid. Make it again with another `clearance`. ⇒ Корпус — готовое тело. Создайте его заново с другим зазором.
+The teeth are too small for the room this printer needs. A larger module or a finer nozzle helps. ⇒ Зубья слишком малы для зазора, который нужен этому принтеру. Поможет больший модуль или более тонкое сопло.
+argument `fit` is a text ⇒ посадку указывают текстом
+`diameter` is more than 0 and at most 500 mm ⇒ диаметр: больше 0 и не больше 500 мм
+`fit`, `shaft` and `gap` need `places`; call fit_report for their names ⇒ для посадки, вала и зазора нужно указать места; их названия даёт fit_report
+`shaft` is more than 0 and at most 500 mm ⇒ диаметр вала: больше 0 и не больше 500 мм
+there is no place `{0}`; call fit_report ⇒ места `{0}` нет; список мест даёт fit_report
+this part is no belt on wheels, and no seat was cut for it ⇒ эта деталь — не ремень на колёсах, и гнездо под неё не вырезано
+this part is no belt or chain on wheels, and no wheel of one ⇒ эта деталь — не ремень и не цепь на колёсах и не колесо такой передачи
+`size` is for a wheel: name the wheel as `part` ⇒ размер задают колесу: выберите колесо, а не ремень
+this belt does not know its wheels ⇒ этот ремень не знает своих колёс
+a {0} has exact sizes or is bought: it is not scaled or bent ⇒ масштаб и изгиб здесь не задать: у детали точные размеры, или она покупная ({0})
+`{0}` is not one of the shafts here; use {1} ⇒ вал `{0}` здесь не подходит; выберите: {1}
+`{0}` is not a kind of pin; use printed or metal ⇒ `{0}` — не вид оси; выберите: печатная или металлическая
+unknown gear kind `{0}`; use {1} ⇒ неизвестный тип шестерни `{0}`; выберите: {1}
+`{0}` is not a shaft; use {1} ⇒ `{0}` — не форма вала; выберите: {1}
+`{0}` is not a web; use solid, holes or spokes ⇒ `{0}` — не вид тела колеса; выберите: сплошное, отверстия или спицы
+`hub_diameter` is needed for a collar ⇒ для ступицы нужен её диаметр
+`{0}` is not a change; use best, {1} ⇒ `{0}` — не способ подогнать шестерни; выберите: лучший (best), {1}
+`gears` is empty: name one gear of a train, or all that are to be mounted ⇒ шестерни не указаны: назовите одну шестерню передачи или все, которые нужно поставить на оси
+give at least one of `vertices`, `edges` or `faces` ⇒ укажите хотя бы что-то одно: точки, рёбра или грани
+`faces` takes two face ids ⇒ укажите номера ровно двух граней
+an MP4 needs ffmpeg, which was not found on this computer; install it, or record a .gif instead ⇒ для MP4 нужна программа ffmpeg, а на этом компьютере она не найдена; установите её или запишите .gif
+ffmpeg did not finish: {0} ⇒ ffmpeg не завершил работу: {0}
+ffmpeg could not write the video; check that the folder can be written to ⇒ ffmpeg не смог записать видео; проверьте, можно ли записывать в эту папку
+give `ids`, or `show_all` ⇒ укажите детали или выберите показ всех
+The wheel moves in steps, so the two joints are not linked: set each by hand, or use `link_joints` with a rocking term for a rough preview. ⇒ Колесо движется шагами, поэтому эти два соединения не связаны: задавайте положение каждого вручную или для грубого просмотра свяжите их качающимся движением (link_joints).
+no typical heat-set insert size is stored for {0}; use M2 to M6 ⇒ для {0} нет обычного размера вплавляемой втулки; выберите от M2 до M6
+`{0}` is not a kind of boss; use heat_set, self_tap or through ⇒ `{0}` — не вид стойки под винт; выберите: вплавляемая втулка, саморез или винт насквозь
+{0} boss ⇒ Стойка под винт {0}
+give a `material`, or `modulus` and `strength` ⇒ укажите материал или модуль упругости и прочность
+N·mm per degree ⇒ Н·мм на градус
+N per mm ⇒ Н на мм
+It breaks or bends for good before it gets this far. ⇒ Она сломается или останется погнутой раньше, чем сдвинется так далеко.
+It works, with little in reserve; printed plastic will slowly lose force. ⇒ Работает, но почти без запаса; печатный пластик со временем понемногу теряет силу.
+It works with a comfortable reserve. ⇒ Работает с хорошим запасом.
+Beam and spring formulas for an even material. Printed parts are weaker across their layers: print the spring so its layers run along the strip. ⇒ Это формулы балок и пружин для однородного материала. Печатные детали слабее поперёк слоёв: печатайте пружину так, чтобы слои шли вдоль полосы.
+`scale` must be greater than 0 ⇒ масштаб должен быть больше 0
+could not be mended into a closed solid: {0} ⇒ не удалось исправить до замкнутого тела: {0}
+nothing could be imported from {0}: {1} ⇒ из {0} ничего не удалось импортировать: {1}
+there is nothing to check ⇒ проверять нечего
+`clearance` is 0 to 5 mm ⇒ зазор: от 0 до 5 мм
+give at least one tool part, and not the body itself ⇒ укажите хотя бы одну деталь, которой вырезают, но не ту, из которой вырезают
+a part cannot be placed against itself ⇒ деталь нельзя приставить к ней самой
+`{0}` is not a side; use top, bottom, left, right, front or back ⇒ `{0}` — не сторона; выберите: сверху, снизу, слева, справа, спереди или сзади
+there are no parts to list ⇒ нет деталей для списка
+`path` must end in .gif or .mp4 ⇒ путь должен заканчиваться на .gif или .mp4
+`{0}` cannot be `{1}`; use over or into ⇒ `{0}` не может быть `{1}`; выберите: надевается на шланг или входит в шланг
+`{0}` does not hold a hose here; use plain, taper or screw ⇒ `{0}` здесь не держит шланг; выберите: простая посадка, лёгкий конус или винт сбоку
+only add_nozzle can have a screw; use plain or taper ⇒ винт сбоку бывает только у насадки; выберите простую посадку или лёгкий конус
+`{0}` is not a mouth; use round, oval, slot, over or into ⇒ `{0}` — не выход насадки; выберите: круглый, овальный, плоская щель, на второй шланг или во второй шланг
+`{0}` is not a pipe thread here; use g1/8, g1/4, g3/8, g1/2, g3/4, g1 or ght ⇒ такой трубной резьбы здесь нет: `{0}`; выберите g1/8, g1/4, g3/8, g1/2, g3/4, g1 или ght
+`end` cannot be `{0}`; use barb, branch, thread or plug ⇒ другой конец не может быть `{0}`; выберите: второй шланг, ещё два шланга, трубная резьба или заглушка
+Hose branch ⇒ Тройник для шлангов
+Coupling, half with the ring ⇒ Быстрое соединение, половина с кольцом
+Coupling, other half ⇒ Быстрое соединение, вторая половина
+Barbed fitting ⇒ Штуцер «ёлочка»
+Test ring {0} ⇒ Пробное кольцо {0}
+there is no component called `{0}`; call list_components ⇒ компонента с названием `{0}` нет
+`clearance` is 0 to 3 mm per side ⇒ зазор: от 0 до 3 мм с каждой стороны
+The distance is for a belt that is neither slack nor stretched: leave a way to tighten it. ⇒ Расстояние дано для ремня, который не провисает и не растянут: предусмотрите натяжку.
+`{0}` is not a way to hold a knob; use nut or shaft ⇒ `{0}` — не способ закрепить ручку; выберите: гайка внутри или на валу
+`{0}` is not a kind of collar; use clamp or set_screw ⇒ `{0}` — не вид кольца на вал; выберите: прорезь и винт или стопорный винт
+Shaft collar ⇒ Кольцо на вал
+`{0}` is not a kind of coupler; use rigid or flexible ⇒ `{0}` — не вид муфты; выберите: жёсткая или немного гнётся
+Cable clip ⇒ Клипса для кабеля
+`{0}` is not a profile; use 2020, 2040, 3030 or 4040 ⇒ `{0}` — не профиль; выберите 2020, 2040, 3030 или 4040
+Corner bracket ⇒ Угловой кронштейн
+Truss plate ⇒ Ферма-пластина
+`{0}` is not a pattern; use isogrid or hexagon ⇒ `{0}` — не узор; выберите: треугольники или соты
+this is a bought part; it cannot be hollowed out ⇒ это покупная деталь; её нельзя облегчить проёмами
+`{0}` is not a way to mount it; use plate or face ⇒ `{0}` — не способ установки; выберите: на столе или на грани
+choose the part that holds it, so that its seat can be cut ⇒ выберите деталь, которая его держит, чтобы вырезать под него гнездо
+choose the component and the part that holds it, not the same part twice ⇒ выберите компонент и деталь, которая его держит, а не одну и ту же деталь дважды
+a seat is cut into a part you print, and this one is bought ⇒ гнездо вырезают в печатной детали, а эта покупная
+this part has no seat: choose a component from the library, or a nut ⇒ для этой детали гнезда нет: выберите компонент из библиотеки или гайку
+`{0}` is not a way to hold a beam; use both_ends or one_end ⇒ `{0}` — не способ закрепить балку; выберите: на двух концах или на одном
+`{0}` is not a kind of gusset; use straight or curved ⇒ `{0}` — не вид косынки; выберите: прямая или вогнутая
+a gusset is joined to a part you print, and this one is bought ⇒ косынку присоединяют к печатной детали, а эта покупная
+the gussets do not touch the part all the way; check the two faces, or make them smaller ⇒ косынки прилегают к детали не полностью; проверьте обе грани или сделайте косынки меньше
+the gussets lie inside the part and change nothing ⇒ косынки лежат внутри детали и ничего не меняют
+there is no such piece; `list_pieces` gives the paths ⇒ такой части нет; список частей даёт `list_pieces`
+"{0}" is not made of pieces ⇒ «{0}» не состоит из частей
+`offset` must be three numbers, in millimetres ⇒ сдвиг — это три числа в миллиметрах
+`board` must be a board from the library: see list_devices and add_device ⇒ нужна плата из библиотеки: сначала добавьте её
+there is no board with connectors here: add one with add_device ⇒ здесь нет платы с разъёмами: сначала добавьте её
+nothing to cut: no printed part that is not locked keeps a plug out ⇒ вырезать нечего: ни одна незаблокированная печатная деталь не мешает штекерам
+part {0} ({1}) is not a closed solid; run check_mesh and fix it before packaging ⇒ деталь {0} ({1}) — не замкнутое тело; проверьте сетку и исправьте её, прежде чем собирать файлы для публикации
+cannot make the folder {0}: {1} ⇒ не удалось создать папку {0}: {1}
+`steps` is 2 to 720 ⇒ число шагов: от 2 до 720
+there is nothing to print ⇒ печатать нечего
+`nozzle` is 0.1 to 2 mm ⇒ сопло: от 0,1 до 2 мм
+`{0}` cannot make parts again ⇒ `{0}` не может сделать детали заново
+it is not known how this part was made, or it has sizes of its own: change those with `update_part` ⇒ неизвестно, как сделана эта деталь, или у неё есть собственные размеры: измените их в её свойствах
+`{0}` has no argument `{1}`; it has: {2} ⇒ у `{0}` нет аргумента `{1}`; есть: {2}
+`{0}` is no number, so it cannot follow a variable ⇒ `{0}` — не число, поэтому не может следовать за переменной
+the formula of `{0}` is a text such as "wall*2" ⇒ формула для `{0}` — это текст, например «wall*2»
+`{0}` is for a spring without a part: this one knows its own ⇒ `{0}` указывают для пружины без детали: эта пружина сама знает своё значение
+that part is not a spring made with add_clock_spring, add_coil_spring and so on. For a spring drawn by hand leave `part` out and give its `rate` ⇒ эта деталь — не готовая пружина из библиотеки. Для пружины, нарисованной вручную, не указывайте деталь, а задайте жёсткость
+give the spring's `part`, or its `rate` ⇒ укажите деталь-пружину или жёсткость
+`most` must be greater than 0 ⇒ наибольший ход пружины должен быть больше 0
+`room` is [diameter, from, to] with a diameter above 0 and `to` above `from` ⇒ место для пружины — это [диаметр, начало, конец]: диаметр больше 0, а конец выше начала
+no attached spring has the id {0}; call list_joints ⇒ прикреплённой пружины с номером {0} нет
+no spring with id {0} pushes a joint; call list_joints ⇒ ни одна пружина с номером {0} не толкает соединение
+the wheel {0} does not turn: give it a hinge first ⇒ колесо {0} не вращается: сначала дайте ему шарнир
+nothing can move here: add a joint first (add_joint) ⇒ двигаться здесь нечему: сначала добавьте соединение
+say which `joint` leads, or attach a spring to it (attach_spring) ⇒ укажите, какое соединение движется первым, или прикрепите к нему пружину
+that joint is gone ⇒ этого соединения больше нет
+give `from` or `wind`, not both ⇒ укажите начальное положение или взвод пружины, но не оба сразу
+the spring is closed when it is moved by {0}: `wind` it less ⇒ пружина уже закрыта при {0}: взведите её меньше
+Moved by {0} the spring breaks or stays bent: it holds {1}. ⇒ При {0} пружина сломается или останется погнутой: она выдерживает {1}.
+no spring pushes this joint, so there is nothing to wind; attach_spring first, or give `from` ⇒ это соединение не толкает ни одна пружина, взводить нечего; сначала прикрепите пружину или укажите начальное положение
+nothing pushes: attach a spring (attach_spring), give a `push`, or let it fall by its weight (`down`) ⇒ ничто не толкает: прикрепите пружину, задайте толчок или пусть механизм движется под своим весом
+`walls_mm` must be greater than 0 and `infill_percent` 0 to 100 ⇒ толщина стенок должна быть больше 0, а заполнение — от 0 до 100 %
+The teeth of {0} are close to breaking under the full spring (safety {1}). ⇒ Зубья детали {0} близки к поломке при полной пружине (запас {1}).
+There is little push to spare: {0} times what it needs. A bit more friction stops it. ⇒ Запас толчка мал: {0} от нужного. Чуть больше трения — и механизм встанет.
+With more friction it stops much earlier. Print a test of the bearings before the whole. ⇒ При большем трении он остановится намного раньше. Напечатайте пробу подшипников до всего остального.
+The bearing of {0} alone takes {1} % of the energy: a thinner pin, a ball bearing or a little grease helps most there. ⇒ Одна опора детали {0} забирает {1} % энергии: там больше всего помогут тонкая ось, шарикоподшипник или немного смазки.
+No bearing was found for {0}: a pin of 6 mm is assumed. ⇒ Опора не найдена: {0}. Принята ось 6 мм.
+No spring is attached and no push is given: only its weight could move it. ⇒ Пружины нет и толчок не задан: сдвинуть его может только собственный вес.
+"{0}" was not drawn as an outline or a wall ⇒ «{0}» не нарисована как контур или стенка
+an open line needs a `width` ⇒ незамкнутой линии нужна ширина
+there is no rule {0} ⇒ правила {0} нет
+this outline is filled; only a wall has a `width` ⇒ этот контур сплошной; ширина есть только у стенки
+`printer` is at least {0} mm each way ⇒ рабочая область принтера — не меньше {0} мм по каждой стороне
+`{0}` is at most 100 ⇒ `{0}` — не больше 100
+this is a bought part: it cannot be split ⇒ это покупная деталь: её нельзя разделить
+none of these parts knows a second place: only pieces that were laid out to print do ⇒ ни у одной из этих деталей нет второго места: оно есть только у частей, разложенных для печати
+`path` must end in .html ⇒ имя файла должно оканчиваться на .html
+`{0}` is not a language of the page; use en or ru ⇒ языка `{0}` у страницы нет; возможны en и ru
+there is nothing to show ⇒ показывать нечего
+`{0}` cannot be chosen by its force; use coil, pull, zigzag or leaf ⇒ пружину `{0}` нельзя подобрать по силе; возможны: витая на сжатие, витая на растяжение, змейка или полоса
+`{0}`: use once, sometimes or many ⇒ `{0}`: укажите, как часто она работает: один или несколько раз, время от времени или много раз
+`{0}` is not a leaf spring; use single or arch ⇒ `{0}` — не пластинчатая пружина; возможны: полоса или дуга
+`{0}` is not a wire; use flat or round ⇒ `{0}` — не сечение проволоки; возможны: плоское или круглое
+`{0}` is not an end; use ground or closed ⇒ `{0}` — не вид концов; возможны: срезаны плоско или как есть
+About. Fold it a few times while it is new, towards the side where the strip is, and let the lines of the first layers run across the fold. ⇒ Примерно. Согните петлю несколько раз, пока она новая, в ту сторону, где полоска, и пусть линии первых слоёв идут поперёк сгиба.
+this cannot be made of metal here ⇒ из металла это здесь сделать нельзя
+`{0}` is not a battery size here; use aa, aaa, c, d or 18650 ⇒ размера батарейки `{0}` здесь нет; возможны: AA, AAA, C, D или 18650
+`{0}` is not a shape here; use rectangle, round or hexagon ⇒ формы `{0}` здесь нет; возможны: прямоугольная, круглая или шестигранная
+`{0}` is not a lid; use none, cap, screw or slide ⇒ `{0}` — не вид крышки; возможны: без крышки, входит между стенками, на резьбе или выдвижная
+`{0}` is not a kind of pocket; use round or hex ⇒ `{0}` — не вид гнезда; возможны: круглое или шестигранное
+a spool is held by a screw or a rod through its hole: set `mount` to none ⇒ рулон держится на винте или прутке, который проходит через его отверстие: выберите крепление «Ничем»
+`{0}` is not a kind of holder; use hook, pegs, rack, pockets, ring, cradle, housing or spool ⇒ `{0}` — не вид держателя; возможны: крючок, штыри, полка, гнёзда, кольцо, держатель для электроники, корпус или держатель для рулона
+`{0}` is not a kind of channel; use flat or corner ⇒ `{0}` — не вид профиля; возможны: плоский или угловой
+Light channel ⇒ Профиль для светодиодной ленты
+openGrid board ⇒ Доска openGrid
+Gridfinity base ⇒ Основание Gridfinity
+`{0}` is not a grid here; use opengrid, opengrid_lite or gridfinity ⇒ сетки `{0}` здесь нет; возможны: openGrid, openGrid Lite или Gridfinity
+`count` is 1 to 50 ⇒ количество — от 1 до 50
+openGrid snap ⇒ Защёлка openGrid
+Gridfinity bin ⇒ Ящик Gridfinity
+Links and evidence were gathered in December 2026. A page can change; check its licence before using a file. ⇒ Ссылки и доказательства собраны в декабре 2026 года. Страница может измениться; проверьте её лицензию, прежде чем брать файл.
+`{0}` is not a known sheet; use a4, letter, a3 or tabloid ⇒ листа `{0}` программа не знает; возможны: A4, Letter, A3 или Tabloid
+`corners` needs four places ⇒ нужны четыре угла листа
+nothing was found on the sheet: raise `sensitivity`, or take the photo in even light ⇒ на листе ничего не найдено: увеличьте чувствительность или снимите при ровном свете
+`{0}` cannot be made; use tray or outlines ⇒ `{0}` сделать нельзя; возможны: лоток или отдельные формы
+`pocket_depth` is 1 to 100 mm ⇒ глубина гнёзд — от 1 до 100 мм
+`test` is bend, break or slide; the bars for `layers` come with `break` ⇒ проба — это изгиб, излом или скольжение; бруски для печати стоя входят в пробу на излом
+say which `spring`: the id of a spring part ⇒ укажите пружину: номер детали-пружины
+part {0} is not a spring made here (add_coil_spring and others) ⇒ деталь {0} — не пружина, сделанная здесь
+this spring is bought: its maker says how stiff it is, and a test says nothing about a printing material ⇒ эта пружина покупная: её жёсткость указывает изготовитель, и проба ничего не скажет о материале для печати
+`value` is a number or a text such as "wall*2" ⇒ значение — это число или выражение, например "wall*2"
+give a `value` or a `new_name` ⇒ укажите значение или новое имя
+there is no such variable ⇒ такой переменной нет
+`{0}` cannot follow a formula; use one of: {1}, rule_0, hole_0, round_0 ⇒ `{0}` не может следовать за выражением; возможны: {1}, rule_0, hole_0, round_0
+`{0}` follows nothing ⇒ `{0}` ни за чем не следует
+Bambu Studio has not been set up on this computer: start it once and choose your printer ⇒ Bambu Studio на этом компьютере ещё не настроена: запустите её один раз и выберите свой принтер
+no printer is chosen in Bambu Studio: start it and choose one ⇒ в Bambu Studio не выбран принтер: запустите её и выберите его
+no print settings are chosen in Bambu Studio: start it and choose them ⇒ в Bambu Studio не выбраны настройки печати: запустите её и выберите их
+the printer preset "{0}" was not found in Bambu Studio ⇒ профиль принтера «{0}» не найден в Bambu Studio
+the print settings "{0}" were not found in Bambu Studio ⇒ настройки печати «{0}» не найдены в Bambu Studio
+{0} is not a filament; Bambu Studio prints filament only ⇒ {0} — не филамент, а Bambu Studio печатает только филаментом
+Bambu Studio has no {0} filament for the printer "{1}" ⇒ В Bambu Studio нет филамента {0} для принтера «{1}»
+Bambu Studio could not be started: {0} ⇒ Не удалось запустить Bambu Studio: {0}
+Bambu Studio did not write the project: {0} ⇒ Bambu Studio не записала проект: {0}
+the size of the plate of "{0}" is not known ⇒ размер стола принтера «{0}» неизвестен
+its project is not written as expected ⇒ её проект записан не так, как ожидалось
+Bambu Studio was not found on this computer ⇒ Bambu Studio на этом компьютере не найдена
+the roller is 6 to 100 mm wide ⇒ диаметр ролика — от 6 до 100 мм
+the room round the pin is 0 to 1 mm ⇒ зазор вокруг оси — от 0 до 1 мм
+the base radius is at most 1000 mm, and the shaft hole cannot be negative ⇒ малый радиус — не больше 1000 мм, а отверстие под вал не может быть отрицательным
+no cam can make this curve with a flat face: it changes its speed at once. Let it stop or pass smoothly at each point, or use a roller ⇒ с плоским торцом ни один кулачок не повторит эту кривую: скорость в ней меняется мгновенно. Сделайте в каждой точке остановку или плавный переход либо возьмите ролик
+the curve is level: the follower would not move ⇒ кривая ровная: толкатель не сдвинется
+the follower would move more than 500 mm: too far for a cam here ⇒ толкатель сдвинулся бы больше чем на 500 мм: для кулачка здесь это слишком далеко
+the shaft hole leaves no cam around it: at most {0} mm ⇒ отверстие под вал не оставляет места кулачку: не больше {0} мм
+the curve is too sharp for this cam: the base radius must be at least {0} mm ⇒ кривая слишком резкая для этого кулачка: малый радиус должен быть не меньше {0} мм
+"{0}" keeps a plain opening: {1}. ⇒ «{0}» остаётся с простым отверстием: {1}.
+there is no room for a collar under the lid; leave {0} mm above the tallest part ⇒ под крышкой нет места для бортика; оставьте {0} мм над самой высокой деталью платы
+what is beside it leaves no room for one ⇒ соседние детали не оставляют для этого места
+`{0}` is not a latch; use {1} ⇒ `{0}` — не вид защёлки; возможны: {1}
+Divider, front to back ⇒ Перегородка, спереди назад
+Divider, side to side ⇒ Перегородка, слева направо
+`{0}` is at least {1} here ⇒ `{0}` здесь не меньше {1}
+`{0}` is at most {1} here ⇒ `{0}` здесь не больше {1}
+latches that move need a hinge at the back: set `hinge`, or use magnets ⇒ подвижным защёлкам нужны петли сзади: включите петли или возьмите магниты
+a handle needs a latch on both sides of it: set `latches` to 2 ⇒ с ручкой нужны защёлки по обе стороны от неё: выберите 2
+with a handle `{0}` is at least {1} mm ⇒ с ручкой `{0}` — не меньше {1} мм
+`{0}` is at least {1} mm for this lid and what is on the case ⇒ `{0}` — не меньше {1} мм для этой крышки и того, что есть на кейсе
+`length` is {0} to {1} mm ⇒ длина — от {0} до {1} мм
+a nut trap is cut for a nut; for a bolt use “Cut the holes for a bolt” ⇒ это гнездо вырезают под гайку; для болта используйте «Проходное отверстие»
+the component does not lie inside this part; move it to where it is held first ⇒ компонент не находится внутри этой детали; сначала поставьте его туда, где он будет держаться
+the wall beside the bearing is thicker than {0} mm, so a slit cannot open it; make the housing narrower on that side, or leave the slit out ⇒ стенка рядом с подшипником толще {0} мм, прорезь не даст ей разойтись; сделайте корпус с этой стороны уже или обойдитесь без прорези
+there is no wall beside the bearing to slit ⇒ рядом с подшипником нет стенки для прорези
+this board has no seat; build a case for it instead ⇒ для этой платы нет гнезда; вместо него сделайте ей корпус
+only the housing of a linear bearing gets a slit ⇒ прорезь нужна только корпусу линейного подшипника
+this part has no length to set ⇒ у этой детали нельзя задать длину
+`{0}` is {1} to {2} mm ⇒ `{0}` — от {1} до {2} мм
+`{0}` is not a way to mount; use {1} ⇒ `{0}` — не способ крепления; возможны: {1}
+this way to mount it needs a back at least {0} mm wide and {1} mm high ⇒ для этого крепления нужна спинка не меньше {0} мм в ширину и {1} мм в высоту
+`columns` and `rows` are 1 to 30 ⇒ отделений в ряд и в глубину может быть от 1 до 30
+rows, a slope, a label tab, a lowered front and a wall mount need a rectangular container ⇒ для отделений в глубину, ската, полочки для надписи, низкого переда и настенного крепления нужна прямоугольная ёмкость
+a hexagonal container has one compartment ⇒ в шестигранной ёмкости только одно отделение
+the compartments would be narrower than 4 mm: use fewer, or a larger container ⇒ отделения вышли бы уже 4 мм: уменьшите их число или увеличьте ёмкость
+the slices would be too narrow: use fewer, or a larger container ⇒ дольки вышли бы слишком узкими: уменьшите их число или увеличьте ёмкость
+a lid that screws on needs a round container ⇒ для крышки на резьбе нужна круглая ёмкость
+a jar with a screw lid is at least 24 mm across and {0} mm high ⇒ банка с крышкой на резьбе — не меньше 24 мм в диаметре и {0} мм в высоту
+a jar with a screw lid needs a wall of at least 1.2 mm ⇒ банке с крышкой на резьбе нужна стенка не тоньше 1,2 мм
+the neck of this jar would be {0} mm wide inside: use a thinner wall or a jar at least {1} mm across ⇒ горлышко этой банки было бы внутри шириной {0} мм: возьмите стенку тоньше или банку диаметром не меньше {1} мм
+a lid that slides needs a rectangular container ⇒ для выдвижной крышки нужна прямоугольная ёмкость
+a sliding lid needs a wall of at least 1.6 mm ⇒ для выдвижной крышки нужна стенка не тоньше 1,6 мм
+a sliding lid needs a full front ⇒ для выдвижной крышки нужен перед полной высоты
+with a sliding lid `radius` is at most {0} mm ⇒ с выдвижной крышкой скругление углов — не больше {0} мм
+a lid needs a full front ⇒ для крышки нужен перед полной высоты
+a container that stacks has no lid ⇒ у ёмкости, на которую встаёт такая же, не бывает крышки
+the container is too low for its floor and the one that stands in it: make `height` larger ⇒ ёмкость слишком низкая для дна и той, что встаёт сверху: увеличьте высоту
+the container is too low for its floor and lid: make `height` larger ⇒ ёмкость слишком низкая для дна и крышки: увеличьте высоту
+with a lid and this way to mount it the container is at least {0} mm high ⇒ с крышкой и этим креплением высота ёмкости — не меньше {0} мм
+`{0}` of the drawer is {1} to 2000 mm ⇒ `{0}` ящика — от {1} до 2000 мм
+`bins` are 1 to {0} ⇒ ячеек может быть от 1 до {0}
+`bins`: bin {0} is smaller than {1} mm ⇒ ячейка {0} меньше {1} мм
+`bins`: bin {0} reaches out of the drawer ⇒ ячейка {0} выходит за пределы ящика
+`bins`: bins {0} and {1} overlap ⇒ ячейки {0} и {1} перекрываются
+`gap` is 0 to 5 mm ⇒ зазор — от 0 до 5 мм
+`{0}` is {1} to 2000 mm: a cell is {2} mm ⇒ `{0}` — от {1} до 2000 мм: одна клетка — {2} мм
+the drawer is too large: at most 900 cells ⇒ ящик слишком большой: не больше 900 клеток
+Holes and roundings ⇒ Отверстия и скругления
+Overall size, mm ⇒ Габариты, мм
+Positions from the lower left corner of a view ⇒ Положения от левого нижнего угла вида
+Sizes in mm. Third-angle views. ⇒ Размеры в мм. Вид сверху над передним.
+a {0} pulley needs {1} to 400 teeth: a smaller one bends the belt too sharply ⇒ у шкива {0} может быть от {1} до 400 зубьев: меньший слишком круто гнёт ремень
+a sprocket needs 9 to 150 teeth ⇒ у звёздочки может быть от 9 до 150 зубьев
+the shaft hole cannot be negative ⇒ отверстие под вал не может быть отрицательным
+the shaft hole is too wide for this wheel: at most {0} mm ⇒ отверстие под вал слишком широкое для этого колеса: не больше {0} мм
+this wheel bends the belt too sharply: make it at least {0} mm ⇒ это колесо слишком круто гнёт ремень: сделайте его не меньше {0} мм
+a belt needs at least two wheels ⇒ ремню нужно хотя бы два колеса
+two wheels stand too close together ⇒ два колеса стоят слишком близко друг к другу
+the belt does not touch every wheel: one of them stands inside the loop ⇒ ремень касается не всех колёс: одно из них стоит внутри петли
+this belt is too short for the two wheels ⇒ этот ремень слишком короткий для двух колёс
+there is no room for an idler between the wheels: put the shafts further apart or use smaller wheels ⇒ между колёсами нет места для натяжного ролика: раздвиньте валы или возьмите колёса поменьше
+a drive needs at least two wheels ⇒ передаче нужно хотя бы два колеса
+the play must be 0 to 1 mm ⇒ зазор должен быть от 0 до 1 мм
+the wheels are in each other's way: the shafts must be at least {0} mm apart ⇒ колёса мешают друг другу: между валами должно быть не меньше {0} мм
+two of the shafts are too close together for these wheels ⇒ два вала стоят слишком близко для этих колёс
+there is no belt called `{0}` ⇒ ремня `{0}` нет
+a wheel of this belt has a size that cannot be: its radius and the length around it must be more than 0 ⇒ у колеса этого ремня невозможный размер: его радиус и длина по окружности должны быть больше 0
+this belt would be {0} mm long: at most {1} mm here ⇒ длина этого ремня была бы {0} мм: здесь можно не больше {1} мм
+the mesh in this file is damaged ({0}); import the part again ⇒ сетка в этом файле повреждена ({0}); импортируйте деталь заново
+a point is not a number ⇒ координата точки — не число
+a triangle uses a point that does not exist ⇒ треугольник использует точку, которой нет
+its triangles and faces do not belong together ⇒ её треугольники и грани не соответствуют друг другу
+a face has a measure that is not a number ⇒ у грани есть размер, который не является числом
+a face uses a triangle that does not exist ⇒ грань использует треугольник, которого нет
+the outline of a face is not its own ⇒ контур грани ей не принадлежит
+an edge uses a point or a face that does not exist ⇒ ребро использует точку или грань, которой нет
+a line uses a point that does not exist ⇒ линия использует точку, которой нет
+the mesh is not a closed surface; repair its holes and doubled faces first ⇒ поверхность сетки не замкнута; сначала исправьте дыры и двойные грани
+the mesh has no triangles ⇒ в сетке нет треугольников
+the mesh refers to points that do not exist; import it again ⇒ сетка ссылается на точки, которых нет; импортируйте её заново
+the mesh has triangles with no area; repair it before editing ⇒ в сетке есть треугольники без площади; исправьте её, прежде чем менять форму
+pushing this face in by {0} mm would remove the whole part; use a smaller distance ⇒ если вдавить эту грань на {0} мм, от детали ничего не останется; возьмите расстояние поменьше
+this push does not leave a clean printable part; try a slightly different distance ⇒ после такого сдвига грани не получается чистая деталь для печати; попробуйте немного другое расстояние
+the mesh encloses no volume (it is flat or inside out) ⇒ сетка не охватывает никакого объёма (она плоская или вывернута наизнанку)
+part of the selection no longer exists; select it again ⇒ части выбранного больше нет; выберите заново
+the move distance is not a number ⇒ расстояние сдвига — не число
+select a point, an edge or a face to move ⇒ выберите точку, ребро или грань, чтобы двигать
+this move would squash part of the surface flat; move it less far ⇒ такой сдвиг сплющил бы часть поверхности; сдвиньте меньше
+this move would turn the part inside out; move it less far ⇒ такой сдвиг вывернул бы деталь наизнанку; сдвиньте меньше
+this move would make the part pass through itself; move it less far ⇒ при таком сдвиге деталь прошла бы сквозь саму себя; сдвиньте меньше
+this move would fold a face over itself; move it less far ⇒ при таком сдвиге грань сложилась бы сама на себя; сдвиньте меньше
+that edge no longer exists; select it again ⇒ этого ребра больше нет; выберите заново
+the split point must lie between the two ends of the edge ⇒ точка деления должна лежать между концами ребра
+that face no longer exists; select it again ⇒ этой грани больше нет; выберите заново
+the distance is not a number ⇒ расстояние — не число
+the inset cannot be negative ⇒ отступ не может быть отрицательным
+one of the selected edges is almost flat, so there is nothing to cut or round there ⇒ одно из выбранных рёбер почти плоское, срезать или скруглять там нечего
+the {0} of {1} mm does not leave a clean printable part here; try a slightly different value ⇒ {0} в {1} мм не даёт здесь чистую деталь для печати; попробуйте немного другое значение
+the {0} must be greater than 0 ⇒ нужно значение больше 0: {0}
+select at least one edge ⇒ выберите хотя бы одно ребро
+one of the selected edges no longer exists; select it again ⇒ одного из выбранных рёбер больше нет; выберите заново
+the {0} of {1} mm is too large for the faces beside the selected edges; the largest that fits is {2} mm ⇒ {0} в {1} мм не помещается на гранях рядом с выбранными рёбрами; наибольшее, что помещается, — {2} мм
+edge section could not be triangulated ⇒ сечение ребра не удалось разбить на треугольники
+select two points or more, or an edge, to merge ⇒ чтобы слить, выберите две или больше точек либо ребро
+these points cannot come together: the part would touch itself. Merge points that are next to each other ⇒ эти точки нельзя свести вместе: деталь коснулась бы самой себя. Сливайте соседние точки
+one of the faces no longer exists; select them again ⇒ одной из граней больше нет; выберите их заново
+select two different faces to bridge ⇒ для моста выберите две разные грани
+a face with a hole in it cannot be bridged ⇒ от грани с отверстием мост провести нельзя
+these two faces touch; bridge faces that lie apart ⇒ эти две грани соприкасаются; для моста выберите грани, которые не касаются друг друга
+the walls between these faces would pass through the part or through each other; draw a smaller outline inside the faces first ⇒ стенки между этими гранями прошли бы сквозь деталь или друг сквозь друга; сначала нарисуйте внутри граней контур поменьше
+between 1 and 50 lines can be cut at once ⇒ за один раз можно провести от 1 до 50 линий
+the line has to lie between the two ends of the edge ⇒ линия должна лежать между концами ребра
+there is a line at this place already ⇒ на этом месте уже есть линия
+the cut would run along edges that are there already; put it at another place ⇒ разрез прошёл бы по рёбрам, которые уже есть; выберите другое место
+no line can be cut here; choose a longer edge ⇒ здесь нельзя провести линию; выберите ребро подлиннее
+the margin has to be greater than 0 ⇒ отступ должен быть больше 0
+the outline of this face cannot be drawn smaller; try another margin ⇒ контур этой грани нельзя нарисовать меньше; попробуйте другой отступ
+an inset of {0} mm leaves nothing of this face; use a smaller inset ⇒ при отступе {0} мм от этой грани ничего не остаётся; возьмите отступ поменьше
+this size does not leave a clean printable part here; try a slightly different value ⇒ с таким размером здесь не получается чистая деталь для печати; попробуйте немного другое значение
+the two halves of the part are not the same here; switch Mirror off, or choose another axis ⇒ половины детали здесь разные; отключите «Зеркально» или выберите другую ось
+select points, lines or faces to remove ⇒ выберите точки, линии или грани, чтобы убрать их
+remove points, lines and faces one kind at a time ⇒ убирайте точки, линии и грани по отдельности: за один раз что-то одно
+these are all faces of the part; delete the part instead ⇒ это все грани детали; лучше удалите саму деталь
+what these faces leave open cannot be closed; choose all faces of the hole, the pocket or the boss ⇒ то, что эти грани оставят открытым, нельзя закрыть; выберите все грани отверстия, кармана или выступа
+the part would touch itself without these faces; choose all faces of the hole, the pocket or the boss ⇒ без этих граней деталь коснулась бы самой себя; выберите все грани отверстия, кармана или выступа
+the same face would close this again; choose all faces of the hole, the pocket or the boss ⇒ это место закрыла бы снова такая же грань; выберите все грани отверстия, кармана или выступа
+the part would pass through itself without these faces; choose all faces of the hole, the pocket or the boss ⇒ без этих граней деталь прошла бы сквозь саму себя; выберите все грани отверстия, кармана или выступа
+only lines that were drawn can be removed; the part needs the edges at which it bends. Remove a face or a point, or merge points ⇒ убрать можно только проведённые линии; рёбра, на которых деталь изгибается, ей нужны. Уберите грань или точку либо слейте точки
+the part bends at this line now, so it is needed ⇒ теперь деталь изгибается на этой линии, поэтому она нужна
+the part would pass through itself without this point ⇒ без этой точки деталь прошла бы сквозь саму себя
+this point cannot be removed: what is left would not close ⇒ эту точку нельзя убрать: то, что останется, не замкнётся
+smoothing takes 1 to 5 steps ⇒ сглаживание делает от 1 до 5 шагов
+this would make too many triangles; take fewer steps, or a part with fewer faces ⇒ получилось бы слишком много треугольников; сделайте меньше шагов или возьмите деталь, у которой меньше граней
+this shape folds over itself when it is smoothed; draw lines around its thin places first ⇒ при сглаживании эта форма складывается сама на себя; сначала проведите линии вокруг её тонких мест
+{0} is too large for a pack ⇒ {0}: файл слишком большой для архива
+the {0} file did not read back as it was written ({1}); it was not saved ⇒ файл {0} прочитался не так, как был записан ({1}); он не сохранён
+parts are missing ⇒ не хватает деталей
+{0} is not closed ⇒ {0}: поверхность не замкнута
+the volume is different ⇒ объём другой
+a path needs at least two points ⇒ пути нужно хотя бы две точки
+two points of the path are in the same place ⇒ две точки пути находятся в одном месте
+unknown connector `{0}`; one of: {1} ⇒ неизвестный разъём `{0}`; возможны: {1}
+fan sizes are 25, 30, 40, 50, 60, 80, 92, 120 and 140 mm ⇒ вентиляторы бывают 25, 30, 40, 50, 60, 80, 92, 120 и 140 мм
+the board file is nested too deeply to be a board ⇒ в файле платы слишком много вложенных уровней: это не похоже на плату
+the board file has a `)` too many ⇒ в файле платы лишняя скобка `)`
+the board file ends in the middle of a list ⇒ файл платы обрывается посреди списка
+an arc on Edge.Cuts has an angle that is not a number ⇒ у дуги на слое Edge.Cuts угол — не число
+the board outline on Edge.Cuts is not closed: a line, arc or curve ends where no other begins ⇒ контур платы на слое Edge.Cuts не замкнут: линия, дуга или кривая кончается там, где не начинается другая
+the file has no board outline on the Edge.Cuts layer ⇒ в файле нет контура платы на слое Edge.Cuts
+an escape wheel has 8 to 60 teeth ⇒ у спускового колеса от 8 до 60 зубьев
+the wheel is too small for its teeth and bore ⇒ колесо слишком мало для своих зубьев и отверстия
+{0} is not a supported thread size; choose one of M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10 or M12 ⇒ размера резьбы {0} здесь нет; выберите M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10 или M12
+{0} must be at most {1} mm ⇒ {0} — не больше {1} мм
+clearance must be between 0 and 2 mm ⇒ зазор должен быть от 0 до 2 мм
+pan heads are not standardised for {0}; choose another head ⇒ для {0} нет стандартной полукруглой головки; выберите другую
+countersunk heads are not standardised for {0}; choose another head ⇒ для {0} нет стандартной потайной головки; выберите другую
+outer diameter must be at least {0} mm to leave a wall around the {1} thread ⇒ наружный диаметр должен быть не меньше {0} мм, чтобы вокруг резьбы {1} осталась стенка
+length must be more than {0} mm so some thread is left below the countersunk head ⇒ длина должна быть больше {0} мм, чтобы под потайной головкой осталась резьба
+length must be at least one turn of the thread, {0} mm ⇒ длина должна быть не меньше одного витка резьбы, {0} мм
+no typical heat-set insert size is stored for {0}; use a size from M2 to M6 ⇒ для {0} нет обычного размера вплавляемой втулки; выберите размер от M2 до M6
+a hole can be made at most 2 mm smaller or 4 mm larger than its table size ⇒ отверстие можно сделать не больше чем на 2 мм меньше или на 4 мм больше табличного размера
+holes can only be cut for bolts; choose a bolt ⇒ отверстия можно вырезать только под болты; выберите болт
+the bolt position must be finite numbers ⇒ положение болта должно быть задано обычными числами
+a pushed face is on a piece that does not hang together with what is held ⇒ нагруженная грань находится на куске, который не соединён с закреплённым
+the calculation did not settle; hold a larger face, or check that the part has no pieces hanging by a thread ⇒ расчёт не сошёлся; закрепите грань побольше или проверьте, нет ли у детали кусков, которые держатся на волоске
+the part is too thin for this calculation ⇒ деталь слишком тонкая для этого расчёта
+choose at least one face that is held ⇒ выберите хотя бы одну закреплённую грань
+the held face is too small: the part would turn about it ⇒ закреплённая грань слишком мала: деталь повернулась бы вокруг неё
+choose at least one face that is pushed ⇒ выберите хотя бы одну нагруженную грань
+everything that is pushed is held as well, so nothing can move ⇒ всё, что нагружено, также и закреплено, поэтому ничего не может сдвинуться
+the walls must be thicker than 0 and the infill between 0 and 100 percent ⇒ стенки должны быть толще 0, а заполнение — от 0 до 100 процентов
+choose what pushes: a face, or the part's own weight ⇒ выберите, что давит: грань или собственный вес детали
+the same face is held as well as pushed; choose another for one of them ⇒ одна и та же грань и закреплена, и нагружена; выберите для чего-то одного другую
+the force must be greater than 0 ⇒ сила должна быть больше 0
+`{0}` is not a fit; use press, snug, slide, loose or print_in_place ⇒ `{0}` — такой посадки нет; бывает прессовая, плотная, скользящая, свободная и печать в сборе
+the nozzle must be 0.05 to 3 mm ⇒ сопло должно быть от 0,05 до 3 мм
+the layer height must be 0.02 to 2 mm ⇒ высота слоя должна быть от 0,02 до 2 мм
+the correction must be -0.3 to 0.5 mm ⇒ поправка должна быть от -0,3 до 0,5 мм
+`{0}` is not a place; call fit_report ⇒ `{0}` — такого места посадки нет
+a gap is 0 to 5 mm per side ⇒ зазор — от 0 до 5 мм с каждой стороны
+there is no place `{0}` any more; call fit_report ⇒ места посадки `{0}` больше нет
+say the diameter of the shaft first ⇒ сначала укажите диаметр вала
+this part is a plain solid: its gaps cannot be set again, make it anew ⇒ эта деталь — готовое тело: её зазоры нельзя задать заново, создайте её ещё раз
+`{0}` cannot be made anew by this version ⇒ эта версия не умеет делать `{0}` заново
+`{0}` cannot be made anew: what it was made from was not kept ⇒ `{0}` нельзя сделать заново: исходные данные не сохранились
+the wheels are no longer parallel ⇒ колёса больше не параллельны
+one wheel stands {0} mm out of line with the belt ⇒ одно колесо стоит на {0} мм в стороне от линии ремня
+two of the wheels are in each other's way ⇒ два колеса мешают друг другу
+one wheel stands inside the loop, where the belt does not touch it ⇒ одно колесо стоит внутри петли, ремень его не касается
+a wheel was scaled or bent, and its teeth no longer suit a belt: give it another size with change_belt ⇒ колесо растянуто или изогнуто, и его зубья больше не подходят ремню: задайте ему другой размер
+it no longer stands in the part that held it, so its seat stayed where it was ⇒ компонент больше не стоит в детали, которая его держала, поэтому гнездо осталось на месте
+the part with the seat was changed since the seat was cut, so the seat stayed where it was ⇒ деталь с гнездом изменили после того, как его вырезали, поэтому гнездо осталось на месте
+the idler takes up the slack: move it instead of giving it another size ⇒ натяжной ролик выбирает слабину ремня: сдвиньте его, а не меняйте его размер
+a wheel has a whole number of teeth ⇒ число зубьев колеса должно быть целым
+only a belt on two wheels can be fitted this way; with more, move the idler ⇒ так можно подогнать только ремень на двух колёсах; если их больше, сдвиньте натяжной ролик
+no belt suits these two wheels here ⇒ для этих двух колёс здесь не подходит ни один ремень
+`scale` is 0.01 to 100 times ⇒ масштаб — от 0,01 до 100 раз
+`squeeze` is -90 to 300 percent ⇒ сжатие или выпуклость — от -90 до 300 процентов
+`taper` is 1 to 1000 percent ⇒ сужение — от 1 до 1000 процентов
+`twist` is -1440 to 1440 degrees ⇒ скручивание — от -1440 до 1440 градусов
+`bend` is -340 to 340 degrees ⇒ изгиб — от -340 до 340 градусов
+`tilt` is -75 to 75 degrees ⇒ наклон — от -75 до 75 градусов
+the bend is at most {0} degrees for a part this wide and low ⇒ для такой широкой и низкой детали изгиб не больше {0}°
+that much folds the part into itself: use less ⇒ при таком значении деталь складывается сама в себя: уменьшите его
+the pinion of a crown gear has 8 to 200 teeth ⇒ у пары торцевой шестерни от 8 до 200 зубьев
+a crown gear of this module is at least {0} mm thick ⇒ торцевая шестерня с таким модулем должна быть не тоньше {0} мм
+a crown gear needs more teeth for a pinion of {0}: at least {1} ⇒ для пары с {0} {0|зубом|зубьями|зубьями} у торцевой шестерни слишком мало зубьев: нужно не меньше {1}
+no crown gear can be made for this pinion: give it more teeth or another pressure angle ⇒ к этой паре торцевая шестерня не подойдёт: дайте паре больше зубьев или другой угол зацепления
+this is not a crown gear ⇒ это не торцевая шестерня
+there is no part {0} ⇒ детали {0} нет
+the board does not exist ⇒ такой доски нет
+choose a printed part as the board, not a gear or something bought ⇒ выберите доской печатную деталь, а не шестерню и не покупную
+the board is locked: unlock it, so that pins can be put on it ⇒ доска заблокирована: снимите блокировку, чтобы поставить на неё оси
+none of these gears can be mounted. {0} ⇒ ни одну из этих шестерён нельзя закрепить. {0}
+`{0}` is at {1} {2} here ⇒ `{0}`: здесь {1} {2}
+a shaft with a key is not printed: use spline, hex, square, d or double_d ⇒ вал со шпонкой не печатают: возьмите шлицевой, шестигранный, квадратный, с одной лыской или с двумя
+two or three wheels go in one piece ⇒ одной деталью делаются два или три колеса
+the gap between two wheels is 0 to 20 mm ⇒ промежуток между двумя колёсами — от 0 до 20 мм
+the room round the knob's post is 0.05 to 1 mm ⇒ зазор вокруг стержня ручки — от 0,05 до 1 мм
+the clearance of a gearbox is 0.05 to 0.6 mm ⇒ зазор в редукторе — от 0,05 до 0,6 мм
+the output shaft is round, d, double_d, hex, square or spline ⇒ выходной вал бывает круглый, с одной лыской, с двумя лысками, шестигранный, квадратный или шлицевой
+the first and the last part must be gears: the one that drives and the one that is driven ⇒ первая и последняя детали должны быть шестернями: ведущей и ведомой
+the gear that drives and the gear that is driven must be two gears ⇒ ведущая и ведомая должны быть двумя разными шестернями
+a train is laid out between spur, helical or herringbone gears; for a worm, a bevel gear, a ring or a rack use match_gears ⇒ передачу можно разложить между прямозубыми, косозубыми или шевронными шестернями; для червяка, конической или коронной шестерни и рейки используйте «Подогнать шестерни»
+the two gears must stand on parallel shafts; shafts at an angle need a bevel, worm or crossed pair, which match_gears makes ⇒ две шестерни должны стоять на параллельных валах; для валов под углом нужна коническая, червячная или винтовая пара, её делает «Подогнать шестерни»
+the ratio must be between 0.001 and 1000 ⇒ передаточное число должно быть от 0,001 до 1000
+the two gears stand on one shaft: there is no room for gears between them ⇒ обе шестерни стоят на одном валу: между ними нет места для других
+the teeth of these two gears lean opposite ways, so they can only turn against each other: an even number of gears fits between them. Give the driven gear the other hand to turn it the same way ⇒ зубья этих двух шестерён наклонены в разные стороны, поэтому они могут вращаться только навстречу друг другу: между ними подходит чётное число шестерён. Чтобы ведомая вращалась в ту же сторону, смените наклон её зубьев
+the teeth of these two gears lean the same way, so they can only turn the same way: an odd number of gears fits between them. Give the driven gear the other hand to turn it the other way ⇒ зубья этих двух шестерён наклонены в одну сторону, поэтому они могут вращаться только в одну сторону: между ними подходит нечётное число шестерён. Чтобы ведомая вращалась в другую сторону, смените наклон её зубьев
+no layout was found in which the gears between clear each other and the driven gear stays as it is: give the two gears more room, or more gears between them ⇒ не нашлось расположения, при котором промежуточные шестерни ничего не задевают, а ведомая остаётся как есть: дайте двум шестерням больше места или поставьте между ними больше шестерён
+the teeth of the two gears give a ratio of {0}, and {1} is asked for. Gears between cannot change that unless two of them share a shaft, and for that the driven gear must stand a gear's width higher or lower than the driver. Change the teeth of one of the two, or move one along its shaft ⇒ зубья двух шестерён дают передаточное число {0}, а нужно {1}. Шестерни между ними изменят его, только если две из них сидят на одном валу, а для этого ведомая должна стоять выше или ниже ведущей на ширину шестерни. Измените число зубьев одной из двух или сдвиньте одну вдоль её вала
+the two gears stand on different levels: two gears on one shaft are needed between them, so give at least two gears ⇒ две шестерни стоят на разных уровнях: между ними нужны две шестерни на одном валу, поэтому задайте не меньше двух
+the two gears reach into each other: their shafts are {0} mm apart and need more than {1} mm for a gear between them ⇒ две шестерни заходят друг в друга: между их валами {0} мм, а чтобы между ними встала шестерня, нужно больше {1} мм
+to turn the same way the two gears need a gear between them: give one ⇒ чтобы вращаться в одну сторону, двум шестерням нужна шестерня между ними: задайте одну
+to turn the same way an odd number of gears between is needed, and none of the sizes possible fits this distance: give one gear more, or move the two ⇒ чтобы вращаться в одну сторону, между ними нужно нечётное число шестерён, но ни один возможный размер не подходит к этому расстоянию: добавьте ещё одну шестерню или сдвиньте эти две
+to turn against each other the two gears must touch, or have an even number of gears between them: give two, or move the two ⇒ чтобы вращаться навстречу, две шестерни должны касаться друг друга или иметь между собой чётное число шестерён: задайте две или сдвиньте эти две
+no gears of 12 to 120 teeth bridge this distance: give more gears, or move the two nearer ⇒ шестерни с числом зубьев от 12 до 120 не перекрывают это расстояние: задайте больше шестерён или сдвиньте эти две ближе
+there is no part with id {0} ⇒ детали с номером {0} нет
+select the main gear first, then the gears to match to it ⇒ сначала выберите главную шестерню, затем те, которые нужно к ней подогнать
+select at least two gears: the first is the main one, the others are matched to it ⇒ выберите не меньше двух шестерён: первая — главная, остальные подгоняются к ней
+a ratio can be set for two gears only ⇒ передаточное число можно задать только для двух шестерён
+the ratio must be between 0.01 and 400 ⇒ передаточное число должно быть от 0,01 до 400
+the first part must be a gear; the others are matched to it ⇒ первая деталь должна быть шестернёй: остальные подгоняются к ней
+the main gear cannot be given a joint ⇒ главной шестерне нельзя дать шарнир
+pressure angle must be between 10° and 35° ⇒ угол зацепления должен быть от 10° до 35°
+needs at least {0} teeth ⇒ нужно не меньше {0} {0|зуба|зубьев|зубьев}
+a gear has at most {0} teeth here ⇒ у шестерни здесь не больше {0} {0|зуба|зубьев|зубьев}
+a worm has at most {0} threads here ⇒ у червяка здесь не больше {0} {0|захода|заходов|заходов}
+the worm is too long for so fine a thread: at most {0} mm at this module ⇒ червяк слишком длинный для такой мелкой резьбы: при этом модуле не больше {0} мм
+the teeth of a spiral bevel gear lean by at most 45 degrees ⇒ у конической шестерни угол спирали не больше 45 градусов
+bore and backlash cannot be negative ⇒ отверстие под вал и зазор не могут быть отрицательными
+the backlash is larger than the teeth: keep it well below the module ⇒ зазор больше самих зубьев: он должен быть намного меньше модуля
+the shaft hole leaves too little around it: at most {0} mm here ⇒ вокруг отверстия под вал останется слишком мало: здесь не больше {0} мм
+the smallest gear inside a ring has fewer teeth than the ring ⇒ у самой малой шестерни внутри коронной зубьев должно быть меньше, чем у коронной
+a ring for a gear of {0} teeth needs more teeth than {1} ⇒ коронной шестерне для малой с {0} {0|зубом|зубьями|зубьями} нужно больше зубьев, чем {1}
+this is not a bevel gear ⇒ это не коническая шестерня
+the shafts of two bevel gears must stand at 2 to 170 degrees to each other ⇒ валы двух конических шестерён должны стоять под углом от 2 до 170 градусов друг к другу
+this bevel gear would be nearly flat: use a smaller angle between the shafts or more equal tooth counts ⇒ эта коническая шестерня вышла бы почти плоской: уменьшите угол между валами или сделайте числа зубьев ближе друг к другу
+one of the two bevel gears is far larger than the other: keep the ratio under about 4 ⇒ одна из двух конических шестерён намного больше другой: держите передаточное число примерно до 4
+both gears need the same module ⇒ у обеих шестерён должен быть один модуль
+both gears need the same pressure angle ⇒ у обеих шестерён должен быть один угол зацепления
+automatic meshing needs two spur, helical or herringbone gears ⇒ автоматически сцепляются только две прямозубые, косозубые или шевронные шестерни
+helical gears on parallel shafts need equal and opposite helix angles ⇒ косозубым шестерням на параллельных валах нужны равные углы наклона зубьев в разные стороны
+a ring gear works with a spur gear inside it ⇒ коронная шестерня работает с прямозубой внутри неё
+a gear with {0} teeth would jam in this ring of {1}: it takes gears of {2} to {3} teeth ⇒ шестерня с {0} {0|зубом|зубьями|зубьями} заклинит в этой коронной, где зубьев {1}: к ней подходят шестерни с числом зубьев от {2} до {3}
+`columns` and `rows` are 1 to 20 ⇒ столбцов и рядов — от 1 до 20
+`units` is 2 to 30, of 7 mm each ⇒ высота — от 2 до 30 шагов по 7 мм
+`wall` is 0.8 to 2.6 mm ⇒ стенка — от 0,8 до 2,6 мм
+`across` and `along` are 1 to 20 compartments ⇒ отделений в ширину и в глубину — от 1 до 20
+the compartments would be narrower than 8 mm: use fewer, or a larger bin ⇒ отделения выйдут уже 8 мм: уменьшите их число или возьмите ящик больше
+later steps have changed the same thing ⇒ более поздние шаги меняли то же самое
+later steps need what this step made ⇒ более поздним шагам нужно то, что создал этот шаг
+a part could not be built without this step ⇒ без этого шага деталь не построить
+`{0}` is 1 to {1} ⇒ `{0}`: от 1 до {1}
+holes that are open at the front need one row: set `rows` to 1, or `slot` to 0 ⇒ отверстия с проёмом спереди делаются только в один ряд: задайте один ряд или проём 0
+a housing for a gauge stands or is stuck on: set `mount` to none ⇒ корпус для прибора стоит или клеится: выберите крепление «Ничем: стоит или клеится»
+`frame` is at least {0} mm: it holds the walls ⇒ рамка должна быть не меньше {0} мм: на ней держатся стенки
+the channel is too narrow for screws: use a wider strip, or tape ⇒ профиль слишком узкий для винтов: возьмите ленту шире или скотч
+a model to import must end in .step, .stp, .stl, .obj or .3mf ⇒ импортируемая модель должна быть файлом .step, .stp, .stl, .obj или .3mf
+the file holds no triangles ⇒ в файле нет треугольников
+font problem: {0} ⇒ ошибка шрифта: {0}
+the result is empty ⇒ в результате ничего не осталось
+geometry error: {0} ⇒ ошибка геометрии: {0}
+file error: {0} ⇒ ошибка файла: {0}
+{0} must be greater than 0 ⇒ {0}: нужно число больше 0
+licences are not on sale yet ⇒ лицензии пока не продаются
+The request is too long. ⇒ Запрос слишком длинный.
+The request was cut short. ⇒ Запрос оборвался.
+Send a Content-Length. ⇒ Укажите Content-Length.
+Send JSON. ⇒ Отправьте JSON.
+The body is not valid JSON. ⇒ Тело запроса — неправильный JSON.
+Give the file as `path`. ⇒ Укажите файл в поле `path`.
+`path` must be an absolute path on a local drive. ⇒ В `path` нужен полный путь на локальном диске.
+A project is saved to a file ending in .gpb. ⇒ Проект сохраняется в файл с расширением .gpb.
+The folder of `path` does not exist. ⇒ Папки из `path` не существует.
+Web pages cannot send files to Mechwright Studio. ⇒ Веб-страницы не могут отправлять файлы в Mechwright Studio.
+Wrong address. ⇒ Неверный адрес.
+Only GET and POST are accepted. ⇒ Принимаются только GET и POST.
+Wrong or missing token. Read it again from the app card. ⇒ Токен неверный или не указан. Прочитайте его заново из карточки приложения.
+Mechwright Studio writes .3mf, .stl, .obj, .glb, .ply and .step files. ⇒ Mechwright Studio записывает файлы .3mf, .stl, .obj, .glb, .ply и .step.
+Mechwright Studio opens .gpb projects and takes in .step, .stp, .stl, .obj, .3mf, .mws and .kicad_pcb files. ⇒ Mechwright Studio открывает проекты .gpb и принимает файлы .step, .stp, .stl, .obj, .3mf, .mws и .kicad_pcb.
+There is no file at `path`. ⇒ По пути из `path` файла нет.
+Too many requests. Wait a minute. ⇒ Слишком много запросов. Подождите минуту.
+Nothing here. ⇒ Здесь ничего нет.
+no answer ⇒ нет ответа
+the answer was not JSON ⇒ ответ пришёл не в формате JSON
+the request was refused ⇒ запрос отклонён
+the bars are too narrow for the pin: make `width` at least the pin diameter plus 3 mm ⇒ звенья слишком узкие для такой оси: ширина должна быть хотя бы на 3 мм больше диаметра оси
+the point on the coupler is too far away ⇒ точка на шатуне слишком далеко
+the point on the coupler is too close to one of its pins: keep {0} mm from both ⇒ точка на шатуне слишком близко к одному из его пальцев: оставьте не меньше {0} мм до обоих
+with these lengths the crank cannot turn all the way round: the shortest and the longest bar together must be shorter than the other two together, and the shortest must be the crank, or the ground bar when both are to go round ⇒ с такими длинами кривошип не сделает полный оборот: самое короткое и самое длинное звено вместе должны быть короче двух остальных вместе, а самым коротким должен быть кривошип или стойка, если полный оборот должны делать оба
+Upper arm ⇒ Верхняя планка
+the rod is too short: the block would run into the crank. Make it at least {0} mm ⇒ шатун слишком короткий: ползун заденет кривошип. Сделайте его не короче {0} мм
+`points` needs at least two points of the curve, as [[angle, value], …] ⇒ в `points` нужно не меньше двух точек кривой, в виде [[угол, значение], …]
+the angles in `points` are 0 to 360 degrees ⇒ углы точек кривой — от 0 до 360 градусов
+the values in `points` at 0 and 360 degrees must be the same: the curve repeats every turn ⇒ значения кривой при 0 и 360 градусах должны совпадать: она повторяется каждый оборот
+two of the `points` have the same angle ⇒ у двух точек кривой одинаковый угол
+`between` is stop, through or straight, not `{0}` ⇒ между точками можно останавливаться в каждой, проходить плавно или двигаться равномерно, а `{0}` — такого способа нет
+the roller is 6 to 100 mm wide, and its `clearance` 0 to 1 mm ⇒ ширина ролика — от 6 до 100 мм, его зазор — от 0 до 1 мм
+the cam's joint has no axis ⇒ у шарнира кулачка нет оси
+`direction` runs along the cam's shaft; the follower has to push from the side ⇒ направление идёт вдоль вала кулачка, а толкатель должен упираться сбоку
+the cam has no thickness along its shaft ⇒ у кулачка нет толщины вдоль вала
+the cam does not reach the follower on that side of its shaft ⇒ с этой стороны вала кулачок не достаёт до толкателя
+the id is missing ⇒ не указан id
+the name is missing ⇒ не указано название
+the density must be a positive number in g/cm³ ⇒ плотность должна быть положительным числом в г/см³
+the tensile strength must be greater than 0 ⇒ прочность на разрыв должна быть больше 0
+the tensile modulus must be greater than 0 ⇒ модуль упругости при растяжении должен быть больше 0
+the elongation must not be negative ⇒ удлинение не может быть отрицательным
+the layer adhesion factor must be above 0 and at most 1 ⇒ коэффициент сцепления слоёв должен быть больше 0 и не больше 1
+the relative cost must be between 1 and 5 ⇒ относительная цена должна быть от 1 до 5
+optional strength, modulus and price values must be greater than 0 ⇒ необязательные значения прочности, модуля упругости и цены должны быть больше 0
+the shrinkage must be 0 to 10 percent ⇒ усадка должна быть от 0 до 10 процентов
+the extra gap must be -0.2 to 1 mm ⇒ дополнительный зазор должен быть от -0,2 до 1 мм
+"materials" must be a list ⇒ "materials" должно быть списком
+expected a list of materials ⇒ здесь нужен список материалов
+there is no material with the id "{0}" ⇒ материала с id «{0}» нет
+The materials folder {0} could not be read: {1}. ⇒ Не удалось прочитать папку материалов {0}: {1}.
+{0} could not be read: {1}. ⇒ Не удалось прочитать {0}: {1}.
+{0} is not a valid materials file: {1}. ⇒ {0} — неправильный файл материалов: {1}.
+{0}: skipped a second material with the id "{1}". ⇒ {0}: пропущен второй материал с id «{1}».
+shell thickness must be greater than 0 ⇒ толщина стенок должна быть больше 0
+infill must be between 0 and 100 percent ⇒ заполнение должно быть от 0 до 100 процентов
+volume and surface area must not be negative ⇒ объём и площадь поверхности не могут быть отрицательными
+the cutting plane at {0} = {1} mm misses the part, which runs from {2} to {3} mm along {4} ⇒ разрез {0} = {1} мм не проходит через деталь: вдоль {4} она занимает место от {2} до {3} мм
+at least one sample is needed to look for the weakest section ⇒ чтобы найти самое слабое сечение, нужна хотя бы одна проба
+no plane perpendicular to {0} cuts the part ⇒ ни один разрез поперёк {0} не проходит через деталь
+the force must be 0 or more newtons ⇒ сила должна быть 0 Н или больше
+the load direction must differ from the direction the beam runs in ⇒ нагрузка не может идти в том же направлении, что и сама балка
+the part has no length along {0} ⇒ у детали нет длины вдоль {0}
+the part is not in one piece along {0}: nothing is cut at {1} = {2} mm ⇒ вдоль {0} деталь не цельная: при {1} = {2} мм резать нечего
+the target safety factor must be 1 or more ⇒ нужный запас прочности должен быть 1 или больше
+the bore leaves no cam around it ⇒ при таком отверстии под вал от кулачка ничего не останется
+`{0}` is not a cam; use eccentric, harmonic or snail ⇒ `{0}` — такого кулачка нет; бывает круг со смещением, плавный вверх и вниз или с медленным подъёмом и сбросом
+a ratchet needs 6 to 120 teeth ⇒ храповику нужно от 6 до 120 зубьев
+the teeth or the bore are too large for this wheel ⇒ зубья или отверстие под вал слишком велики для этого колеса
+a Geneva wheel has 3 to 12 slots ⇒ у мальтийского креста от 3 до 12 пазов
+the pin is too thick, or the bore too wide, for this crank radius ⇒ для такого расстояния до пальца палец слишком толстый или отверстие под вал слишком широкое
+a hinge needs an odd number of knuckles, 3 to 21 ⇒ число петель на оси должно быть нечётным, от 3 до 21
+the knuckles come out shorter than 1.5 mm; use fewer or a longer hinge ⇒ петли выходят короче 1,5 мм: уменьшите их число или увеличьте длину
+the dovetail angle is 40 to 85 degrees (60 is usual) ⇒ угол ласточкина хвоста — от 40 до 85 градусов (обычно 60)
+the tail is too deep for its width at this angle ⇒ хвост слишком глубокий для своей ширины при таком угле
+the wall around the hole would be thinner than 0.8 mm ⇒ стенка вокруг отверстия выйдет тоньше 0,8 мм
+a planetary set has 2 to 8 planets ⇒ в планетарной передаче от 2 до 8 сателлитов
+the rim around the ring's teeth must be at least 0.8 mm ⇒ обод вокруг зубьев венца должен быть не меньше 0,8 мм
+the sun and the planets have 4 to 1000 teeth each ⇒ у солнца и у каждого сателлита от 4 до 1000 зубьев
+these tooth counts cannot be assembled with {0} evenly spaced planets: sun + ring teeth ({1}) must divide by the number of planets ⇒ с такими числами зубьев {0} {0|сателлит|сателлита|сателлитов} не расставить ровно: сумма зубьев солнца и венца ({1}) должна делиться на число сателлитов
+the planets would touch each other; use fewer planets or a larger sun ⇒ сателлиты соприкоснутся: уменьшите их число или увеличьте солнце
+no ring fits around these gears; use a few more teeth on the sun ⇒ к этим шестерням не подходит ни один венец: добавьте солнцу несколько зубьев
+shape has no volume ⇒ у формы нет объёма
+a screw needs a part that goes over the hose: set `side` to over, or `hold` to taper ⇒ винту нужна деталь, которая надевается на шланг: выберите «Надевается на шланг» или крепление «Лёгким конусом»
+there is no such piece ⇒ такой части нет
+the others are cut out of this piece: a copy of it would be cut out as well ⇒ остальные вырезаны из этой части: её копия тоже была бы вырезана
+the others are cut out of this piece: it cannot be left out ⇒ остальные вырезаны из этой части: её нельзя пропустить
+one piece has to stay ⇒ одна часть должна остаться
+the others are cut out of this piece: take them out first ⇒ остальные вырезаны из этой части: сначала уберите их
+it stopped with an error ⇒ остановлен из-за ошибки
+{0} has no connector that a plug goes into ⇒ {0}: нет разъёма, в который вставляется штекер
+the room around a plug is 0 to 10 mm ⇒ место вокруг штекера — от 0 до 10 мм
+choose a board from the library: only those have plugs ⇒ выберите плату из библиотеки: штекеры есть только у таких
+a price cannot be below 0 ⇒ цена не может быть меньше 0
+`{0}` is not a kind of shaft hole; use {1} ⇒ `{0}` — такой формы отверстия под вал нет; бывает {1}
+the hub has to be at least {0} mm high for an {1} set screw, or 0 for none ⇒ для стопорного винта {1} ступица должна быть не ниже {0} мм; 0 — без ступицы
+a GT2 pulley has {0} to 200 teeth ⇒ у шкива GT2 от {0} до 200 зубьев
+`{0}` is not a kind of pulley; use gt2, v or round ⇒ `{0}` — такого вида шкива нет; бывает GT2, клиновой или круглый
+the shaft hole leaves too little material: at most {0} mm fits here ⇒ вокруг отверстия под вал останется слишком мало: сюда подходит не больше {0} мм
+a pulley has 8 to 400 teeth ⇒ у шкива от 8 до 400 зубьев
+the pulleys would touch: their shafts have to be at least {0} mm apart ⇒ шкивы коснутся друг друга: между валами должно быть не меньше {0} мм
+`grips` is 3 to 40, or 0 for a round knob ⇒ выемок — от 3 до 40 или 0 для круглой ручки
+this knob is too small for an {0} nut: make it at least {1} mm wide and {2} mm high ⇒ эта ручка слишком мала для гайки {0}: сделайте её не меньше {1} мм в ширину и {2} мм в высоту
+the collar has to be at least {0} mm wide outside ⇒ кольцо должно быть снаружи не меньше {0} мм в ширину
+an {0} screw needs a collar at least {1} mm long ⇒ для винта {0} нужно кольцо длиной не меньше {1} мм
+the coupler has to be at least {0} mm wide outside for its set screws ⇒ муфта должна быть снаружи не меньше {0} мм в ширину, чтобы вместить стопорные винты
+the coupler has to be at least {0} mm long ⇒ муфта должна быть не короче {0} мм
+a hub has 2 to 12 screws ⇒ в ступице от 2 до 12 винтов
+the flange has to be at least {0} mm wide for the screw heads beside the hub ⇒ фланец должен быть не меньше {0} мм в ширину, чтобы рядом со ступицей поместились головки винтов
+the screws do not fit beside each other on this flange ⇒ винты не помещаются рядом на этом фланце
+an {0} screw needs a foot at least {1} mm wide and {2} mm high ⇒ для винта {0} нужно основание не меньше {1} мм в ширину и {2} мм в высоту
+the washer of an {0} screw does not fit between the ribs of this bracket; make it at most {1} mm thick ⇒ шайба винта {0} не помещается между рёбрами этого уголка: сделайте его не толще {1} мм
+an outline needs at least 3 points ⇒ контуру нужно не меньше 3 точек
+a wall needs at least 2 points ⇒ стенке нужно не меньше 2 точек
+the outline encloses no area ⇒ контур не охватывает никакой площади
+these parts cannot be made again: how they were made was not kept ⇒ эти детали нельзя сделать заново: не сохранилось, как они были сделаны
+`{0}` belongs to the parts: change it there ⇒ `{0}` относится к самим деталям: измените это там
+"{0}" was changed since it was made; give `anyway` to make it again without those changes ⇒ «{0}» изменили после создания; отметьте «Всё равно сделать заново», и эти изменения пропадут
+these parts cannot be made again ⇒ эти детали нельзя сделать заново
+none of these parts is there any more ⇒ ни одной из этих деталей больше нет
+a cycloidal reducer reduces 5 to 60 times ⇒ циклоидный редуктор замедляет в 5–60 раз
+use one disc, or two that balance each other ⇒ возьмите один диск или два, которые уравновешивают друг друга
+the play must be 0 to 0.6 mm, and the shaft hole not negative ⇒ зазор должен быть от 0 до 0,6 мм, а отверстие под вал не может быть отрицательным
+too small for this reduction: the lobes would be finer than the play between the parts. Use a larger diameter or a smaller reduction ⇒ слишком мало для такого передаточного числа: выступы диска выйдут мельче зазора между деталями. Увеличьте диаметр или уменьшите передаточное число
+there is no room for the output pins: use a larger diameter, a smaller shaft hole or one disc ⇒ нет места для выходных пальцев: увеличьте диаметр, уменьшите отверстие под вал или возьмите один диск
+these sizes do not make a cup: check teeth, module, shaft hole and length ⇒ с такими размерами стакан не получается: проверьте зубья, модуль, отверстие под вал и длину
+a strain-wave drive reduces 15 to 80 times ⇒ волновая передача замедляет в 15–80 раз
+the play must be 0 to 0.4 mm ⇒ зазор должен быть от 0 до 0,4 мм
+the wall of the cup must be at least 0.4 mm ⇒ стенка стакана должна быть не тоньше 0,4 мм
+the teeth would be too fine to print: use a diameter of at least {0} mm, or a smaller reduction ⇒ зубья получатся слишком мелкими для печати: возьмите диаметр не меньше {0} мм или меньшее передаточное число
+the wall is too thick to bend: at most {0} mm here ⇒ стенка слишком толстая и не согнётся: здесь не больше {0} мм
+the shaft hole is too wide for the plug ⇒ отверстие под вал слишком широкое для овального кулака
+this gearbox only makes slower: the wanted speed must be below the motor's ⇒ этот редуктор только замедляет: нужная скорость должна быть ниже скорости мотора
+the reduction is more than 5000 times: use a worm or a cycloidal reducer first ⇒ замедление больше чем в 5000 раз: сначала поставьте червяк или циклоидный редуктор
+no gears up to module 6 hold this torque: use a stronger material or less torque ⇒ шестерни до модуля 6 не выдержат такой момент: возьмите материал прочнее или уменьшите момент
+joint {0} follows joint {1}: choose the one that leads ⇒ соединение {0} следует за соединением {1}: выберите ведущее
+joint {0} does not follow joint {1}, so nothing can push it here ⇒ соединение {0} не следует за соединением {1}, поэтому здесь его ничто не толкает
+joint {0} is not a hinge that follows joint {1}: wheels have to be driven by it ⇒ соединение {0} — не шарнир, который следует за соединением {1}: колёса должны приводиться от него
+friction is 0 to 1.5: about 0.3 for dry plastic ⇒ трение — от 0 до 1,5: для сухого пластика около 0,3
+the time must be greater than 0, and the start and the push must be numbers ⇒ время должно быть больше 0, а начало и толчок должны быть числами
+select at least two parts to combine ⇒ выберите хотя бы две детали, чтобы сложить их
+there is no such part ⇒ такой детали нет
+the parent part does not exist ⇒ детали, к которой нужно прикрепить, нет
+a part cannot be attached to itself or to something attached to it ⇒ деталь нельзя прикрепить к самой себе или к тому, что прикреплено к ней
+the axis has no direction ⇒ у оси нет направления
+`count` is 1 to 1000 ⇒ количество — от 1 до 1000
+nothing to copy: give part ids and a count of at least 1 ⇒ копировать нечего: укажите детали и количество не меньше 1
+a ball joint needs two different parts that exist ⇒ шаровому шарниру нужны две разные существующие детали
+the ball must be more than 1 mm across, and the stem and clearance must not be negative ⇒ шар должен быть больше 1 мм в диаметре, а ножка и зазор не могут быть отрицательными
+the stem ({0} mm) must be clearly thinner than the ball ({1} mm) ⇒ ножка ({0} мм) должна быть заметно тоньше шара ({1} мм)
+the opening half-angle must be between {0} and 85 degrees: wider than the stem, narrower than the ball ⇒ половина угла раскрытия должна быть от {0} до 85°: шире ножки, но уже шара
+the direction has no length ⇒ у направления нет длины
+the part is scaled or bent: set that back first, so that the board fits inside ⇒ у детали изменён масштаб или изгиб: сначала верните их обратно, чтобы плата поместилась внутри
+the part is solid: give it a wall thickness first, so there is room inside for the board ⇒ деталь сплошная: сначала задайте толщину стенки, чтобы внутри было место для платы
+select a bolt first: holes are cut where a bolt sits ⇒ сначала выберите болт: отверстия вырезаются там, где он стоит
+only bolts cut holes; this is a nut, washer or standoff ⇒ отверстия вырезают только болты, а это гайка, шайба или стойка
+no part to cut: the bolt has to pass through another part ⇒ вырезать не в чем: болт должен проходить через другую деталь
+automatic meshing needs a spur, helical, herringbone, bevel or crown gear ⇒ автоматически подогнать можно только прямозубую, косозубую, шевронную, коническую или торцевую шестерню
+these two gears do not fit each other ⇒ эти две шестерни не подходят друг к другу
+this file was saved by a newer version ⇒ этот файл сохранён более новой версией программы
+this file is damaged: two of its parts, joints or groups have the same number ⇒ этот файл повреждён: у двух его деталей, соединений или групп одинаковый номер
+script line {0}: {1} ⇒ строка сценария {0}: {1}
+a text value is missing its closing quote ⇒ у текстового значения нет закрывающей кавычки
+bad text value {0}: {1} ⇒ неверное текстовое значение {0}: {1}
+`{0}` is not a number ⇒ `{0}` — не число
+unexpected character `{0}` ⇒ неожиданный знак `{0}`
+a calculation did not give a finite number (division by zero?) ⇒ вычисление не дало конечного числа (деление на ноль?)
+not a number ⇒ не число
+expected `{0}` ⇒ ожидалось `{0}`
+{0} needs numbers, but got {1} ⇒ для {0} нужны числа, а получено {1}
+too many brackets inside each other ⇒ слишком много скобок друг в друге
+expected a name after `.` ⇒ после `.` ожидалось имя
+there is no `{0}` in {1} ⇒ нет `{0}` в {1}
+there is no item {0} in {1} ⇒ нет элемента {0} в {1}
+a value is missing ⇒ не хватает значения
+expected a key inside `{0}` ⇒ внутри `{0}` ожидался ключ
+`{0}` has not been given a value yet ⇒ `{0}` ещё не получило значения
+unexpected `{0}` ⇒ неожиданный знак `{0}`
+`{0}` takes one number ⇒ `{0}` принимает одно число
+`{0}` is not a function; there are sin, cos, tan, asin, acos, atan, sqrt, abs, round, floor, ceil, min and max ⇒ `{0}` — не функция; есть sin, cos, tan, asin, acos, atan, sqrt, abs, round, floor, ceil, min и max
+`{0}` is the name of a tool and cannot hold a value ⇒ `{0}` — имя инструмента и не может хранить значение
+there is something left over after the value ⇒ после значения осталось что-то лишнее
+expected `key=value` ⇒ ожидалось `ключ=значение`
+expected `=` after `{0}` ⇒ после `{0}` ожидалось `=`
+the last line ends in `\` but nothing follows ⇒ последняя строка кончается на `\`, но за ней ничего нет
+the space around the shaft is 0 to 5 mm ⇒ зазор вокруг вала — от 0 до 5 мм
+the flat of a D shaft is measured to its far side: more than {0} and less than {1} mm ⇒ лыска вала D измеряется до дальнего края: больше {0} и меньше {1} мм
+the two flats must be less than {0} mm apart, and more than a fifth of that ⇒ между двумя лысками должно быть меньше {0} мм, но больше пятой части этого
+the shaft hole leaves no material around it: it can reach {0} mm from the middle here ⇒ вокруг отверстия под вал не остаётся материала: здесь оно может доходить до {0} мм от середины
+the hub is too thin around its hole: make it at least {0} mm wide ⇒ ступица слишком тонкая вокруг отверстия: сделайте её не уже {0} мм
+the hub is wider than what it stands on: at most {0} mm ⇒ ступица шире того, на чём стоит: не больше {0} мм
+the hub is too low for its set screw: make it at least {0} mm high ⇒ ступица слишком низкая для стопорного винта: сделайте её не ниже {0} мм
+top radius cannot be negative ⇒ верхний радиус не может быть отрицательным
+font “{0}” was not found ⇒ шрифт «{0}» не найден
+a hull needs at least four points that are not all in one plane ⇒ телу вокруг точек нужно не меньше четырёх точек, не лежащих в одной плоскости
+there is no device called `{0}` in the library ⇒ в библиотеке нет устройства `{0}`
+these rules cannot all be kept at once ⇒ эти правила нельзя соблюсти все сразу
+the cutouts do not fit the corners ⇒ вырезы не сочетаются с углами
+only a closed outline can have holes ⇒ отверстия бывают только в замкнутом контуре
+a hole must be at least 0.01 mm wide ⇒ отверстие должно быть не уже 0,01 мм
+rules work for outlines of up to {0} corners; this one has {1} ⇒ правила работают для контуров до {0} {0|угла|углов|углов}; здесь {1} {1|угол|угла|углов}
+a corner is out of reach ⇒ угол слишком далеко
+there is no line {0}; they count from 0 to {1} ⇒ линии {0} нет; счёт идёт от 0 до {1}
+a line can be bent by up to {0} degrees ⇒ линию можно согнуть не больше чем на {0}°
+line {0} is bent twice ⇒ линия {0} согнута дважды
+there is no corner {0}; they count from 0 to {1} ⇒ угла {0} нет; счёт идёт от 0 до {1}
+a rule between two things needs two different ones ⇒ для правила между двумя элементами нужны два разных
+that corner is on the line itself ⇒ этот угол лежит на самой линии
+line {0} is straight: only a bent line has a radius ⇒ линия {0} прямая: радиус есть только у согнутой линии
+a radius must be at least 0.01 mm ⇒ радиус должен быть не меньше 0,01 мм
+only neighbours can run into each other ⇒ плавно переходить друг в друга могут только соседние линии
+two straight lines cannot run into each other: bend one of them first ⇒ две прямые линии не могут плавно переходить друг в друга: сначала согните одну из них
+an angle must be more than 0 and less than 180 degrees ⇒ угол должен быть больше 0° и меньше 180°
+a length must be at least 0.01 mm ⇒ длина должна быть не меньше 0,01 мм
+a distance must not be less than 0 ⇒ расстояние не может быть меньше 0
+line {0} would have no length ⇒ у линии {0} не осталось бы длины
+the outline would cross itself ⇒ контур пересёк бы сам себя
+a cutout would be outside the outline ⇒ вырез оказался бы вне контура
+the outline has no such number ⇒ у контура нет такого размера
+there is no corner {0} ⇒ угла {0} нет
+there is no hole {0} ⇒ отверстия {0} нет
+there is no cutout {0} ⇒ выреза {0} нет
+there is no line {0} ⇒ линии {0} нет
+only a corner between two lines can be rounded ⇒ скруглить можно только угол между двумя линиями
+a radius must not be less than 0 ⇒ радиус не может быть меньше 0
+corner {0} is at a bent line and cannot be rounded: let the lines run into each other instead ⇒ угол {0} находится у согнутой линии, его нельзя скруглить: сделайте вместо этого плавный переход линий
+the rounding of corner {0} does not fit on its lines ⇒ скругление угла {0} не помещается на его линиях
+only a filled outline can have holes ⇒ отверстия бывают только в заполненном контуре
+the holes leave nothing of the outline ⇒ отверстия ничего не оставляют от контура
+{0} has not been set up on this computer: start it once and choose your printer ⇒ {0} на этом компьютере ещё не настроен: запустите его один раз и выберите свой принтер
+the settings of {0} could not be read ⇒ не удалось прочитать настройки {0}
+no printer is chosen in {0}: start it and choose one ⇒ в {0} не выбран принтер: запустите его и выберите принтер
+no print settings are chosen in {0}: start it and choose them ⇒ в {0} не выбраны настройки печати: запустите его и выберите их
+the printer preset "{0}" was not found in {1} ⇒ профиль принтера «{0}» не найден в {1}
+the print settings "{0}" were not found in {1} ⇒ настройки печати «{0}» не найдены в {1}
+{0} is not a filament; {1} prints filament only ⇒ {0} — не филамент; {1} печатает только филаментом
+{0} has no {1} filament for the printer "{2}" ⇒ в {0} нет филамента {1} для принтера «{2}»
+the settings of {0} were not found ⇒ настройки {0} не найдены
+PrusaSlicer could not be started: {0} ⇒ PrusaSlicer не запускается: {0}
+PrusaSlicer has not been set up on this computer: start it once and choose your printer ⇒ PrusaSlicer на этом компьютере ещё не настроен: запустите его один раз и выберите свой принтер
+no printer is chosen in PrusaSlicer: start it and choose one ⇒ в PrusaSlicer не выбран принтер: запустите его и выберите принтер
+no print settings are chosen in PrusaSlicer: start it and choose them ⇒ в PrusaSlicer не выбраны настройки печати: запустите его и выберите их
+PrusaSlicer does not say which filaments go with "{0}": {1} ⇒ PrusaSlicer не сообщает, какие филаменты подходят к «{0}»: {1}
+PrusaSlicer does not print "{0}" on the printer "{1}" ⇒ PrusaSlicer не печатает с настройками «{0}» на принтере «{1}»
+the design is printed in {0} filaments and the printer "{1}" has room for {2} ⇒ для проекта нужно {0} {0|филамент|филамента|филаментов}, а в принтере «{1}» есть место только для {2}
+PrusaSlicer has no filament for this printer ⇒ PrusaSlicer не знает филамента для этого принтера
+{0} is not a filament; PrusaSlicer prints filament only ⇒ {0} — не филамент; PrusaSlicer печатает только филаментом
+PrusaSlicer has no {0} filament for the printer "{1}" ⇒ PrusaSlicer не знает филамента {0} для принтера «{1}»
+PrusaSlicer did not write its settings: {0} ⇒ PrusaSlicer не записал свои настройки: {0}
+PrusaSlicer does not say how large the plate of this printer is ⇒ PrusaSlicer не сообщает размер стола этого принтера
+the design is on {0} plates and PrusaSlicer has {1} ⇒ проект занимает {0} {0|стол|стола|столов}, а в PrusaSlicer их не больше {1}
+at most {0} mm, or the arm breaks. A longer or thinner arm bends further ⇒ не больше {0} мм, иначе лапка сломается. Более длинная или тонкая лапка гнётся дальше
+at least {0} mm for an arm this thick ⇒ не меньше {0} мм для лапки такой толщины
+at most {0} mm for this bar, or it breaks ⇒ не больше {0} мм для этого прутка, иначе клипса сломается
+at least {0} mm, or it breaks when the bar goes in ⇒ не меньше {0} мм, иначе клипса сломается, когда вставляют пруток
+at most {0} mm, or the bar falls out ⇒ не больше {0} мм, иначе пруток выпадет
+at least {0} mm to bend this far ⇒ не меньше {0} мм, чтобы так согнуться
+at most {0} mm: thinner than the leaves ⇒ не больше {0} мм: тоньше створок
+`{0}` is not a joint here; use {1} ⇒ `{0}` — здесь нет такого соединения; возможны {1}
+`printer` is at least 40 mm in {0} ⇒ место в принтере по оси {0} должно быть не меньше 40 мм
+`size` is {0} to {1} mm for this joint, or 0 ⇒ размер этого соединения — от {0} до {1} мм или 0
+`magnet_height` is 1 to 10 mm ⇒ толщина магнита — от 1 до 10 мм
+`clearance` is 0 to 0.6 mm ⇒ зазор — от 0 до 0,6 мм
+`count` is at most 12 ⇒ соединений на грани — не больше 12
+that would be more than {0} pieces: use a larger printer or a smaller part ⇒ получилось бы больше чем {0} {0|часть|части|частей}: возьмите принтер побольше или деталь поменьше
+that would be {0} pieces, more than {1}: use a larger printer or a smaller part ⇒ получилось бы {0} {0|часть|части|частей}, а можно не больше {1}: возьмите принтер побольше или деталь поменьше
+the part fits the printer as it is: say how many pieces you want in `pieces_x`, `pieces_y` or `pieces_z` ⇒ деталь и так помещается в принтер: укажите, сколько частей нужно по X, Y или Z
+choose a joint to try ⇒ выберите соединение для пробы
+there is no such spring or joint ⇒ такой пружины или такого соединения нет
+that part is not a spring ⇒ эта деталь — не пружина
+the axis of the spring does not lie along the axis of the joint: turn the spring ⇒ ось пружины не совпадает с осью соединения: поверните пружину
+the spring does not push along the joint: turn the spring ⇒ пружина толкает не вдоль соединения: поверните пружину
+the spring pushes straight at the axis of the hinge and does not turn it: move it aside or turn it ⇒ пружина давит прямо на ось шарнира и не вращает его: сдвиньте её в сторону или поверните
+a spring that is twisted works on a hinge, not on a slider ⇒ пружина на закручивание работает на шарнире, а не на ползуне
+at least {0} ⇒ не меньше {0}
+at most {0} ⇒ не больше {0}
+at least {0} mm: two lines of the nozzle ⇒ не меньше {0} мм: две линии сопла
+at least {0} mm for this wire ⇒ не меньше {0} мм для этой проволоки
+at most {0} turns, or they touch ⇒ не больше {0} витков, иначе они соприкоснутся
+at least {0} turns, or they are too steep ⇒ не меньше {0} витков, иначе они слишком крутые
+at least {0} mm for these turns ⇒ не меньше {0} мм для стольких витков
+at least {0} mm for this thickness ⇒ не меньше {0} мм для этой толщины
+at most {0} mm for this wire ⇒ не больше {0} мм для этой проволоки
+at most {0} mm, or the turns are too steep ⇒ не больше {0} мм, иначе витки слишком крутые
+at most {0}, then it is closed ⇒ не больше {0}: дальше она сжата полностью
+at most {0}, or it breaks or stays bent. Longer or thinner moves further ⇒ не больше {0}, иначе сломается или останется погнутой. Ход больше у более длинной или тонкой
+at least {0} mm, then it is closed ⇒ не меньше {0} мм: дальше она сжата полностью
+at most {0} mm, its length when free ⇒ не больше {0} мм, её длины в покое
+at most {0} mm, or there is no room for the spring ⇒ не больше {0} мм, иначе пружине нет места
+at most {0} mm for this length ⇒ не больше {0} мм для этой длины
+at most {0} mm, or it turns inside out ⇒ не больше {0} мм, иначе она вывернется
+at most {0} mm for this diameter ⇒ не больше {0} мм для этого диаметра
+at most {0} mm for so many waves ⇒ не больше {0} мм для стольких волн
+at least {0} mm for these folds ⇒ не меньше {0} мм для стольких изгибов
+no such spring fits: a length of {0} mm would do ⇒ такая пружина не помещается: хватило бы длины {0} мм
+no such spring fits: a width of {0} mm would do ⇒ такая пружина не помещается: хватило бы ширины {0} мм
+no such spring fits: at most {0} mm of travel would do ⇒ такая пружина не помещается: ход может быть не больше {0} мм
+no printed spring of this size does it: spring steel would ⇒ печатная пружина такого размера не справится: справится пружинная сталь
+no spring of this size does it: ask for less force or travel, or give it more room ⇒ ни одна пружина такого размера не справится: уменьшите силу или ход либо дайте больше места
+`{0}` is not a spring metal; use {1} ⇒ `{0}` — не металл для пружин; возможны {1}
+a spring is chosen by its force for coil, pull, leaf and zigzag; the others are made by their sizes ⇒ по силе подбирают пружины сжатия и растяжения, пластинчатую и змейку; остальные задают размерами
+the movement must be 0 or more ⇒ ход должен быть не меньше 0
+the coil is too tight for its wire: coil_diameter must be more than 1.5 times the wire thickness ⇒ витки слишком тесные для этой проволоки: диаметр витков должен быть больше её толщины более чем в 1,5 раза
+`{0}` is not a spring; use coil, spiral or leaf ⇒ `{0}` — не пружина; возможны витая, часовая и пластинчатая
+a chain needs at least two sizes ⇒ для расчёта нужно хотя бы два размера подряд
+every size must be a number ⇒ каждый размер должен быть числом
+plus and minus are amounts: they cannot be below 0 ⇒ плюс и минус — это величины отклонений: они не могут быть меньше 0
+{0} is not a closed solid, so it cannot be written as STEP ⇒ {0} — не замкнутое тело, поэтому его нельзя записать в STEP
+this STEP file holds more than {0} parts ⇒ в этом файле STEP больше чем {0} {0|деталь|детали|деталей}
+this STEP file holds no solids, only lines or loose surfaces ⇒ в этом файле STEP нет тел, только линии или отдельные поверхности
+this STEP file cannot be read: {0} ⇒ этот файл STEP нельзя прочитать: {0}
+its lists are too deep ⇒ слишком глубоко вложенные списки
+a reference has no number ⇒ у ссылки нет номера
+a number is garbled ⇒ испорчено число
+it ends in the middle ⇒ файл обрывается на середине
+it has a sign that does not belong there ⇒ в нём есть знак, которого там быть не должно
+it does not begin like one ⇒ он начинается не так, как файл STEP
+an entity has no number ⇒ у элемента нет номера
+#{0} is garbled ⇒ элемент #{0} испорчен
+it holds nothing ⇒ в нём ничего нет
+the wall is too thick: with a {0} of {1} mm it can be at most {2} mm ⇒ стенка слишком толстая: при размере {1} мм ({0}) она может быть не больше {2} мм
+`{0}` is not a beam section; use {1} ⇒ `{0}` — не сечение балки; возможны {1}
+at most 5000 mm ⇒ не больше 5000 мм
+the gussets would run into each other; space them at least {0} mm apart ⇒ косынки упрутся друг в друга: расстояние между ними должно быть не меньше {0} мм
+a face needs a direction ⇒ грани нужно направление
+the two faces look the same way or face each other; click two faces that meet in a corner ⇒ эти две грани смотрят в одну сторону или друг на друга; щёлкните две грани, которые сходятся в углу
+the two faces form an outer corner; a gusset goes into an inner one ⇒ эти две грани образуют внешний угол, а косынка ставится во внутренний
+`bays` is 1 to 60 ⇒ число треугольников — от 1 до 60
+the bars fill the plate: make them thinner than {0} mm, or take fewer bays ⇒ стержни закроют всю пластину: сделайте их тоньше {0} мм или возьмите меньше треугольников
+the smallest cell is 1 mm and the thinnest rib 0.4 mm ⇒ самый маленький проём — 1 мм, самое тонкое ребро — 0,4 мм
+that would be tens of thousands of openings; take larger cells ⇒ получились бы десятки тысяч проёмов; возьмите крупнее
+this part is not a flat plate ⇒ эта деталь — не плоская пластина
+the plate is too small for this edge; nothing is left to hollow out ⇒ пластина слишком мала для таких полей: вырезать нечего
+the ribs leave no openings; take a larger cell ⇒ рёбра не оставляют проёмов; возьмите проём крупнее
+no opening of this size fits on the plate; take smaller cells or a narrower edge ⇒ проём такого размера не помещается на пластине; возьмите проёмы мельче или поля уже
+the openings would cut the plate apart; take thicker ribs or a wider edge ⇒ проёмы разрезали бы пластину на части; возьмите рёбра толще или поля шире
+the text has no visible characters ⇒ в тексте нет видимых знаков
+bevel and roundness cannot be negative ⇒ фаска и скругление не могут быть отрицательными
+nothing is left of the letters: the roundness or the thinning is more than half a stroke ⇒ от букв ничего не осталось: скругление или утончение больше половины толщины штриха
+the bend is too tight for letters of this size: use a smaller angle ⇒ изгиб слишком крутой для букв такого размера: уменьшите угол
+the photo cannot be read: {0} ⇒ фотографию нельзя прочитать: {0}
+this photo cannot be read: use a JPEG, PNG or WebP file ({0}) ⇒ эту фотографию нельзя прочитать: нужен файл JPEG, PNG или WebP ({0})
+the photo is too small: it needs at least 200 pixels each way ⇒ фотография слишком мала: нужно не меньше 200 пикселей по каждой стороне
+`{0}` is {1} to {2} ⇒ `{0}` — от {1} до {2}
+`corners` are parts of the width and height of the photo, from 0 to 1 ⇒ углы задаются долями ширины и высоты фотографии, от 0 до 1
+the four corners do not make a sheet ⇒ четыре угла не образуют лист
+no sheet of paper was found in the photo: give its corners, or take a photo with all of a white sheet on a darker table ⇒ лист бумаги на фотографии не найден: укажите его углы или снимите весь белый лист на более тёмном столе
+there is nothing to make pockets for ⇒ гнёзда делать не для чего
+`{0}` must be at least {1} mm for these pockets ⇒ `{0}` — для этих гнёзд нужно не меньше {1} мм
+`{0}` is at most 1000 mm ⇒ `{0}` — не больше 1000 мм
+`{0}` is not a test: use {1} ⇒ `{0}` — такой пробы нет; возможны {1}
+`{0}` is {1}: it must be more than 0 and at most {2} ⇒ `{0}` — {1}, а должно быть больше 0 и не больше {2}
+`thickness` is {0}: this piece is drawn {1} mm thick there ⇒ указана толщина {0} мм, а по чертежу этот образец там толщиной {1} мм
+`moved` is {0}: the strip stands out by only {1} mm ⇒ указано смещение {0} мм, а полоска выступает только на {1} мм
+{0} bends round without breaking, so this test says nothing about it ⇒ {0} гнётся и не ломается, поэтому эта проба о нём ничего не скажет
+a spring is compared with its own calculation ⇒ пружина сравнивается с её собственным расчётом
+`weight` must be more than 0 and at most 100000 g ⇒ груз должен быть больше 0 и не больше 100000 г
+`moved` must be more than 0 ⇒ смещение должно быть больше 0
+the calculation gives no load for that movement ⇒ расчёт не даёт нагрузки для такого смещения
+a spring comes from the Library, by its own sizes ⇒ пружину берут из библиотеки, с её собственными размерами
+not from the project's releases ⇒ не из выпусков проекта
+what came is not the program ⇒ получена не программа, а что-то другое
+`{0}` cannot be a name: it starts with a letter, has only letters, digits and _, and is no unit ⇒ `{0}` не может быть именем: имя начинается с буквы, в нём только буквы, цифры и _, и это не единица измерения
+there is a variable `{0}` already ⇒ переменная `{0}` уже есть
+`{0}` is no number or sum that has a value ⇒ `{0}` — не число и не выражение, у которого есть значение
+there is no variable `{0}` ⇒ переменной `{0}` нет
+`{0}` would need itself ⇒ `{0}` зависела бы от самой себя
+{0} of "{1}" would be {2}; it has to be from {3} to {4} ⇒ {0} у «{1}» получится {2}; можно от {3} до {4}
+"{0}" cannot be built with it: {1} ⇒ «{0}» не построить с таким значением: {1}
+this part or piece has no such size ⇒ у этой детали или части нет такого размера
+there are {0} variables, which is the most ⇒ уже есть {0} {0|переменная|переменные|переменных}, больше нельзя
+
+# Boards and their cases
+"{0}" reaches {1} mm into its wall opening, so the board goes in tilted, that edge first. ⇒ «{0}» входит в проём стенки на {1} мм, поэтому плату вставляйте наклонно, этим краем вперёд.
+"{0}" sits {1} mm behind the wall; a plug may not reach it. ⇒ «{0}» стоит в {1} мм за стенкой; штекер может не достать до него.
+, or `move_second` to move the second shaft. ⇒ , или разрешите сдвинуть второй вал.
+Only {0} mm is left above the tallest part. ⇒ Над самой высокой деталью платы остаётся только {0} мм.
+Parts under the board leave no room for support rails; the board rests on those parts. ⇒ Детали под платой не оставляют места для опорных полок; плата лежит на этих деталях.
+Some mounting holes are too small for a screw, so those posts carry a peg instead. ⇒ Некоторые крепёжные отверстия малы для винта, поэтому на этих стойках вместо него штырёк.
+The board has less than the {0} mm clearance to the walls; it may be a tight fit. ⇒ До стенок меньше {0} мм зазора; плата может войти туго.
+The case is too small for ventilation slots. ⇒ Корпус слишком мал для прорезей вентиляции.
+The device folder {0} could not be read: {1}. ⇒ Не удалось прочитать папку устройств {0}: {1}.
+The plug of "{0}" is taller than the inside: make it {1} mm higher, or the top stops the plug. ⇒ Штекер для «{0}» выше, чем место внутри: сделайте корпус выше на {1} мм, иначе верх не пустит штекер.
+This board has no mounting holes: it rests on two rails and needs the lid, glue or tape to hold it down. ⇒ У этой платы нет крепёжных отверстий: она лежит на двух полках, и её нужно прижать крышкой, клеем или лентой.
+a lipped lid needs a top clearance of at least 0.9 mm ⇒ крышке с бортиком нужен зазор сверху не меньше 0,9 мм
+an M{0} screw does not pass through the {1} mm mounting holes of {2}: {3} ⇒ винт M{0} не проходит в крепёжные отверстия {1} мм платы {2}: {3}
+choose the gear on the motor's shaft ⇒ выберите шестерню на валу мотора
+cutout margin cannot be negative ⇒ запас вокруг выреза не может быть отрицательным
+screw size must be between M1 and M8 ⇒ винт должен быть от M1 до M8
+standoff height {0} mm leaves no room for the parts under the board, which need {1} mm; use at least that, or leave it out ⇒ стойки высотой {0} мм не оставляют места деталям под платой, им нужно {1} мм; укажите не меньше или оставьте автоматически
+the 3MF file holds more than 1 GB of model data ⇒ в файле 3MF больше 1 ГБ данных модели
+the box is too low for {0}: make the inside at least {1} mm high (it is {2} mm) ⇒ коробка слишком низкая, {0} не помещается: высота внутри должна быть не меньше {1} мм (сейчас {2} мм)
+the box is too small for {0}: make the inside at least {1} x {2} mm (it is {3} x {4} mm) ⇒ коробка слишком мала, {0} не помещается: внутри должно быть не меньше {1} × {2} мм (сейчас {3} × {4} мм)
+the case is too small for a lipped lid; use a flat lid ⇒ корпус слишком мал для крышки с бортиком; выберите плоскую крышку
+the device data needs fixing first: {0} ⇒ сначала нужно исправить данные устройства: {0}
+this gear does not drive another one. Match it with a gear first ⇒ эта шестерня не вращает другую. Сначала подгоните к ней шестерню
+{0} cannot be negative ⇒ {0}: отрицательное значение невозможно
+{0} is not a panel-mounted part, so it has no cutout ⇒ {0} не ставится в стенку, поэтому выреза у неё нет
+{0} is not a valid device file: {1}. ⇒ {0} — неправильный файл устройства: {1}.
+{0} mounting post(s) are cut back to clear parts under the board; they support the board on one side of the hole only. ⇒ {0} {0|стойка подрезана|стойки подрезаны|стоек подрезаны}, чтобы не задеть детали под платой: {0|она держит|они держат|они держат} плату только с одной стороны отверстия.
+{0}: the id "{1}" is used twice. ⇒ {0}: обозначение «{1}» использовано дважды.
+
+# Words that stand in the sentences above
+belt ⇒ ремень
+chain ⇒ цепь
+chamfer ⇒ фаска
+fillet radius ⇒ радиус скругления
+length ⇒ длина
+depth ⇒ глубина
+width ⇒ ширина
+height ⇒ высота
+radius ⇒ радиус
+thickness ⇒ толщина
+most ⇒ не больше
+least ⇒ не меньше
+undo ⇒ отмены
+redo ⇒ возврата
+a project ⇒ проект
+a script ⇒ сценарий
+box ⇒ короб
+cone ⇒ конус
+cylinder ⇒ цилиндр
+prism ⇒ призма
+pyramid ⇒ пирамида
+sphere ⇒ шар
+ellipsoid ⇒ эллипсоид
+wall ⇒ стенка
+extrusion ⇒ контур
+text ⇒ текст
+gear ⇒ шестерня
+fastener ⇒ крепёж
+spring ⇒ пружина
+mesh ⇒ сетка
+device ⇒ плата
+round ⇒ круглое
+hex ⇒ шестигранное
+square ⇒ квадратное
+keyway ⇒ со шпонкой
+spline ⇒ шлицевое
+double_d ⇒ с двумя лысками

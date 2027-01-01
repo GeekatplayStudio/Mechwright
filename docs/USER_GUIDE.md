@@ -481,6 +481,8 @@ File → Settings, or Ctrl+comma. Each change works at once.
 | Files | Saving automatically, and where settings and plugins are kept |
 | Other apps | Whether other programs may send files here, whether [assistants may work in the open project](#working-together-with-an-assistant), and where Blender and Meshwright are |
 
+The language goes for everything in the window: menus, forms, units, reasons why something cannot be done, and the names new parts get. Parts that are there already keep their names. Scripts, the API and assistants always speak English, so that a script works in every language.
+
 ### Changing a key
 
 ![The list of keys](images/manual/keys.png)

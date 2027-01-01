@@ -17,7 +17,7 @@ const CMD_SHIFT: Modifiers = Modifiers { shift: true, ..Modifiers::COMMAND };
 
 /// A number in millimetres that can be dragged or typed exactly.
 pub fn mm(ui: &mut Ui, value: &mut f64) -> egui::Response {
-    ui.add(crate::number::mm(value).speed(0.1).range(0.0..=100_000.0).max_decimals(3).suffix(" mm"))
+    ui.add(crate::number::mm(value).speed(0.1).range(0.0..=100_000.0).max_decimals(3).suffix(crate::i18n::units(" mm")))
 }
 
 pub fn labelled_mm(ui: &mut Ui, label: &str, value: &mut f64) -> egui::Response {
@@ -814,12 +814,12 @@ fn option(app: &mut App, ui: &mut Ui, opt: Opt) {
         Opt::Elements => crate::edit::options(app, ui),
         Opt::Measured => {
             if let [a, b] = app.measure[..] {
-                ui.label(strong(format!("{:.3} mm", (b - a).length()), app.skin.sized(13.0)));
+                ui.label(strong(crate::measure!("{:.3} mm", (b - a).length()), app.skin.sized(13.0)));
             }
         }
         Opt::Wall => {
             ui.label(RichText::new(tr("label-wall")).weak());
-            ui.add(crate::number::mm(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" mm")).on_hover_text(tr("hint-wall"));
+            ui.add(crate::number::mm(&mut p.wall).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).on_hover_text(tr("hint-wall"));
         }
         Opt::OpenTop => drop(crate::ui::checkbox(ui, &mut p.open_top, tr("label-open-top"))),
         Opt::Infill => {
@@ -1016,7 +1016,7 @@ pub fn options_items(app: &mut App, ui: &mut Ui) {
 fn text_control(ui: &mut Ui, opt: Opt, fonts: &crate::fonts::SystemFonts, text: &mut String, font: &mut String, size: &mut f64, height: &mut f64, style: &mut gp_kernel::text::TextStyle) {
     let small = |ui: &mut Ui, key: &str, hint: &str, value: &mut f64, low: f64| {
         ui.label(RichText::new(tr(key)).weak());
-        ui.add(crate::number::mm(value).speed(0.05).range(low..=20.0).max_decimals(2).suffix(" mm")).on_hover_text(tr(hint));
+        ui.add(crate::number::mm(value).speed(0.05).range(low..=20.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).on_hover_text(tr(hint));
     };
     // In a narrow column the wide fields give way.
     let room = ui.available_width();
@@ -1090,7 +1090,7 @@ fn grid_menu(app: &mut App, ui: &mut Ui) {
     ui.set_min_width(170.0);
     for step in GRID_STEPS {
         let here = app.settings.snap && app.settings.grid_step == step;
-        if ui.selectable_label(here, format!("{step} mm")).clicked() {
+        if ui.selectable_label(here, crate::measure!("{step} mm")).clicked() {
             app.set_grid(step);
             ui.close();
         }
@@ -1098,7 +1098,7 @@ fn grid_menu(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("grid-other")).weak());
         let mut step = app.settings.grid_step;
-        if ui.add(crate::number::mm(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(" mm")).changed() {
+        if ui.add(crate::number::mm(&mut step).speed(0.05).range(0.1..=100.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).changed() {
             app.set_grid(step);
         }
     });

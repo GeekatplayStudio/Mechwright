@@ -1017,7 +1017,7 @@ impl App {
     /// Say something: in the terminal, and in a message over the views
     /// while the terminal is not in sight.
     pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
-        let text = text.into();
+        let text = crate::messages::said(&text.into());
         self.log(kind.into(), "log-window", text.as_str());
         // `until` is filled in when first shown, where the clock is known.
         self.toasts.push(Toast { text, kind, until: 0.0 });
@@ -1072,6 +1072,7 @@ impl App {
         // A group whose last part went goes with it, as part of the same step.
         self.doc.tidy_groups();
         if !busy && !same_design(&self.doc, &self.committed) {
+            crate::messages::name_new(&mut self.doc, &self.committed);
             crate::variables::settle(self);
             crate::follows::go_along(self);
             let said = crate::changes::between(&self.committed, &self.doc, &|id| self.scene.built(id).map(|b| b.report.size));

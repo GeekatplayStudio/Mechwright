@@ -29,7 +29,7 @@ pub fn title(c: &Component, length: f64) -> String {
 fn sizes(c: &Component) -> String {
     match c.kind() {
         "shaft" | "magnet" | "profile" if !c.id.ends_with("-d") => String::new(),
-        _ => format!("{} mm", c.size_text()),
+        _ => crate::measure!("{} mm", c.size_text()),
     }
 }
 
@@ -100,7 +100,7 @@ pub fn chooser(ui: &mut Ui, skin: &crate::skin::Skin, salt: (&str, &str), kinds:
 /// The sizes of a component by name, on one line.
 fn facts_line(c: &Component) -> String {
     let list = c.numbers().into_iter().map(|(name, v)| format!("{} {}", tr(&format!("size-{}", name.replace('_', "-"))).to_lowercase(), crate::forms_answers::short(v)));
-    format!("{}: {} mm", c.name, list.collect::<Vec<_>>().join(", "))
+    crate::measure!("{}: {} mm", c.name, list.collect::<Vec<_>>().join(", "))
 }
 
 /// What is known about a component, in Properties. False when the part is
@@ -112,7 +112,7 @@ pub fn facts(ui: &mut Ui, part: &mut Part) -> bool {
     egui::Grid::new(("component", &c.id)).num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
         if c.is_stock() {
             ui.label(tr("label-length"));
-            let field = crate::number::mm(&mut length).speed(0.5).range(kernel::LENGTHS[0]..=kernel::LENGTHS[1]).max_decimals(2).suffix(" mm");
+            let field = crate::number::mm(&mut length).speed(0.5).range(kernel::LENGTHS[0]..=kernel::LENGTHS[1]).max_decimals(2).suffix(crate::i18n::units(" mm"));
             if ui.add(field).changed() {
                 // The range of the field is that of the stock.
                 let _ = kernel::set_length(part, length);
@@ -121,7 +121,7 @@ pub fn facts(ui: &mut Ui, part: &mut Part) -> bool {
         }
         for (name, v) in c.numbers() {
             ui.label(tr(&format!("size-{}", name.replace('_', "-"))));
-            ui.label(RichText::new(format!("{} mm", crate::forms_answers::short(v))).monospace());
+            ui.label(RichText::new(crate::measure!("{} mm", crate::forms_answers::short(v))).monospace());
             ui.end_row();
         }
     });

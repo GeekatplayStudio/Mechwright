@@ -154,7 +154,7 @@ impl Book {
         let before = *value;
         let (response, named) = self.show(ui, field, |ui, formula, editing| {
             let speed = if formula.is_some() { 0.0 } else { speed };
-            let mut drag = if field.is_length() && unit != "°" { number::mm(value) } else { number::plain(value) }.speed(speed).range(range).max_decimals(decimals).suffix(unit).update_while_editing(false);
+            let mut drag = if field.is_length() && unit != "°" { number::mm(value) } else { number::plain(value) }.speed(speed).range(range).max_decimals(decimals).suffix(crate::i18n::units(unit)).update_while_editing(false);
             if let Some(text) = formula {
                 let text = text.to_owned();
                 drag = drag.prefix("= ").custom_formatter(move |v, _| if editing { text.clone() } else { crate::panels::trimmed(v, decimals) });
@@ -199,7 +199,7 @@ pub fn in_form(ui: &mut Ui, name: &str, sums: &mut Sums, value: &mut f64, (unit,
     let mut book = Book::of_one(Field::Wall, sums.get(name).map(String::as_str));
     let changed = ui.push_id(name, |ui| {
         book.show(ui, Field::Wall, |ui, formula, editing| {
-            let mut drag = number::in_unit(value, if decimals == 0 { "#" } else { unit }).speed(if formula.is_some() { 0.0 } else { speed }).range(range).max_decimals(decimals).suffix(unit);
+            let mut drag = number::in_unit(value, if decimals == 0 { "#" } else { unit }).speed(if formula.is_some() { 0.0 } else { speed }).range(range).max_decimals(decimals).suffix(crate::i18n::units(unit));
             if let Some(text) = formula {
                 let text = text.to_owned();
                 drag = drag.prefix("= ").custom_formatter(move |v, _| if editing { text.clone() } else { crate::panels::trimmed(v, decimals) });

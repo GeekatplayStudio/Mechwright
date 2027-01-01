@@ -262,7 +262,7 @@ pub fn show(app: &App, ui: &mut Ui, d: &mut GearDialog) {
             if beside {
                 ui.label(tr("gear-distance"));
                 let distance = gp_kernel::gears::mesh_pair(&d.spec, &mate).map(|m| m.center_distance).unwrap_or(0.0);
-                ui.label(strong(format!("{distance:.3} mm"), skin.sized(13.0)));
+                ui.label(strong(crate::measure!("{distance:.3} mm"), skin.sized(13.0)));
                 ui.end_row();
             }
         });
@@ -428,7 +428,7 @@ fn more(ui: &mut Ui, spec: &mut GearSpec) {
                     ui.label(tr(if double { "gear-flats" } else { "gear-flat" })).on_hover_text(tr("gear-flat-hint"));
                     let mut flat = spec.shaft.flat_for(spec.bore);
                     let least = spec.bore * if double { 0.21 } else { 0.51 };
-                    if ui.add(crate::number::mm(&mut flat).speed(0.02).range(least..=spec.bore * 0.99).max_decimals(2).suffix(" mm")).changed() {
+                    if ui.add(crate::number::mm(&mut flat).speed(0.02).range(least..=spec.bore * 0.99).max_decimals(2).suffix(crate::i18n::units(" mm"))).changed() {
                         spec.shaft.flat = Some(flat);
                     }
                     ui.end_row();
@@ -462,7 +462,7 @@ fn more(ui: &mut Ui, spec: &mut GearSpec) {
             ui.add(crate::number::plain(&mut spec.pressure_angle_deg).speed(0.5).range(14.5..=30.0).suffix("°"));
             ui.end_row();
             ui.label(tr("gear-backlash")).on_hover_text(tr("gear-backlash-hint"));
-            ui.add(crate::number::mm(&mut spec.backlash).speed(0.01).range(0.0..=1.0).max_decimals(2).suffix(" mm"));
+            ui.add(crate::number::mm(&mut spec.backlash).speed(0.01).range(0.0..=1.0).max_decimals(2).suffix(crate::i18n::units(" mm")));
             ui.end_row();
             ui.label(tr("gear-flank")).on_hover_text(tr("gear-flank-hint"));
             ui.add(crate::number::plain(&mut spec.flank_points).range(2..=16));
@@ -482,10 +482,10 @@ fn hub_and_web(ui: &mut Ui, spec: &mut GearSpec) {
     let least = 2.0 * (spec.shaft.reach(spec.bore) + 1.2);
     if let Some(hub) = &mut spec.hub {
         ui.label(tr("gear-hub-diameter"));
-        ui.add(crate::number::mm(&mut hub.diameter).speed(0.1).range(least..=500.0).max_decimals(2).suffix(" mm"));
+        ui.add(crate::number::mm(&mut hub.diameter).speed(0.1).range(least..=500.0).max_decimals(2).suffix(crate::i18n::units(" mm")));
         ui.end_row();
         ui.label(tr("gear-hub-height"));
-        ui.add(crate::number::mm(&mut hub.height).speed(0.1).range(1.0..=200.0).max_decimals(2).suffix(" mm"));
+        ui.add(crate::number::mm(&mut hub.height).speed(0.1).range(1.0..=200.0).max_decimals(2).suffix(crate::i18n::units(" mm")));
         ui.end_row();
         ui.label(tr("gear-hub-screw")).on_hover_text(tr("gear-hub-screw-hint"));
         let name = |s: f64| if s > 0.0 { format!("M{s}") } else { tr("gear-hub-no-screw") };

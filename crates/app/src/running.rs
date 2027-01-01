@@ -129,7 +129,7 @@ pub fn answer(v: &Value) -> Answer {
     let start = &v["spring_at_start"];
     if start.is_object() {
         let (way, load) = if start["unit"].as_str().is_some_and(|u| u.starts_with("deg")) { ("°", tr("unit-torque")) } else { (" mm", tr("unit-force")) };
-        a.say(trf("run-spring", &[&format!("{}{way}", short(n(start, "moved"))), &format!("{} {load}", short(n(start, "load")))]));
+        a.say(trf("run-spring", &[&crate::measure!("{}{way}", short(n(start, "moved"))), &crate::measure!("{} {load}", short(n(start, "load")))]));
     }
     if runs && !little && v["push_to_need"].is_object() {
         a.say(trf("run-spare", &[&about(n(&v["push_to_need"], "times"))]));
@@ -262,7 +262,7 @@ fn chart(app: &App, ui: &mut Ui, line: &[[f64; 2]], hinge: bool) {
     let small = TextStyle::Small.resolve(ui.style());
     let words = ui.text_style_height(&TextStyle::Small);
     let (rect, response) = ui.allocate_exact_size(vec2((ui.available_width() - 4.0).max(80.0), 72.0 + 2.0 * words), egui::Sense::hover());
-    let top = format!("{} {unit}", short(high));
+    let top = crate::measure!("{} {unit}", short(high));
     let said = format!("{}: {top}, {}", tr("run-chart"), seconds(end));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &said));
     let plot = Rect::from_min_max(rect.min + vec2(6.0, words + 4.0), rect.max - vec2(6.0, words + 4.0));
@@ -289,8 +289,8 @@ fn chart(app: &App, ui: &mut Ui, line: &[[f64; 2]], hinge: bool) {
         paint.line_segment([pos2(at(here[0], 0.0).x, plot.top()), pos2(at(here[0], 0.0).x, plot.bottom())], Stroke::new(1.0, skin.muted));
         dot(here);
         let gone = (place(line, here[0]) - line[0][1]).abs();
-        let gone = if hinge { trf("run-turned", &[&short(gone / 360.0)]) } else { format!("{} mm", short(gone)) };
-        response.on_hover_text_at_pointer(format!("{}\n{} {unit}\n{gone}", seconds(here[0]), short(here[1])));
+        let gone = if hinge { trf("run-turned", &[&short(gone / 360.0)]) } else { crate::measure!("{} mm", short(gone)) };
+        response.on_hover_text_at_pointer(crate::measure!("{}\n{} {unit}\n{gone}", seconds(here[0]), short(here[1])));
     }
 }
 
@@ -309,9 +309,9 @@ pub fn springs(app: &mut App, ui: &mut Ui, joint: Id) {
             let (way, load) = if k.twists() { ("°", tr("unit-torque")) } else { (" mm", tr("unit-force")) };
             let most = k.closed.min(k.limit);
             if now > most + 1e-6 {
-                warn = Some(trf("spring-past", &[&format!("{}{way}", short(most))]));
+                warn = Some(trf("spring-past", &[&crate::measure!("{}{way}", short(most))]));
             }
-            format!("{}{way} · {} {load}", short(now), short(k.load(now)))
+            crate::measure!("{}{way} · {} {load}", short(now), short(k.load(now)))
         });
         ui.push_id(w.id, |ui| {
             ui.horizontal_wrapped(|ui| {

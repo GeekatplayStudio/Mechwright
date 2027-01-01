@@ -386,7 +386,7 @@ fn listed(app: &mut App, ui: &mut Ui, list: List) {
         }
         List::Grid => {
             for step in crate::ui::GRID_STEPS {
-                if ui.selectable_label(app.settings.snap && app.settings.grid_step == step, format!("{step} mm")).clicked() {
+                if ui.selectable_label(app.settings.snap && app.settings.grid_step == step, crate::measure!("{step} mm")).clicked() {
                     app.set_grid(step);
                     ui.close();
                 }

@@ -670,7 +670,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let field = |ui: &mut Ui, v: &mut [f64; 3], suffix: &str, speed: f64, low: f64| {
         let mut three = |ui: &mut Ui, width: f32| {
             for (i, name) in ["X", "Y", "Z"].iter().enumerate() {
-                ui.add_sized([width, crate::skin::CONTROL], crate::number::in_unit(&mut v[i], suffix).speed(speed).range(low..=100_000.0).max_decimals(3).prefix(format!("{name} ")).suffix(suffix));
+                ui.add_sized([width, crate::skin::CONTROL], crate::number::in_unit(&mut v[i], suffix).speed(speed).range(low..=100_000.0).max_decimals(3).prefix(format!("{name} ")).suffix(crate::i18n::units(suffix)));
             }
         };
         if each >= 58.0 { drop(ui.horizontal(|ui| three(ui, each))) } else { three(ui, ui.available_width().min(160.0)) }
@@ -1288,7 +1288,7 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         }
         if let (Some(drag), Some(p)) = (&s.gizmo, cam.project(rect, pivot)) {
             let text = match drag.grip {
-                Grip::Move => format!("{:+.2} mm", drag.value),
+                Grip::Move => crate::measure!("{:+.2} mm", drag.value),
                 Grip::Turn => format!("{:+.1}°", drag.value),
                 Grip::Scale => format!("× {:.2}", drag.value),
             };

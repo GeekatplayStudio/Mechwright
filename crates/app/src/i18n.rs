@@ -104,11 +104,42 @@ fn form(n: u64, forms: usize) -> usize {
 }
 
 /// Translation with `{0}`, `{1}`… replaced by `args`, and `{0|part|parts}`
-/// by the word that goes with the count in `{0}`.
+/// by the word that goes with the count in `{0}`. A sentence of the kernel
+/// among them comes in the language of the window.
 pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
-    let mut out = tr(key);
-    for (i, a) in args.iter().enumerate() {
-        let text = a.to_string();
+    let args: Vec<String> = args.iter().map(|a| crate::messages::said(&a.to_string())).collect();
+    fill(tr(key), &args)
+}
+
+/// Units of measure, as they stand behind a number.
+const UNITS: [(&str, &[(&str, &str)]); 1] = [("ru", &[("mm²", "мм²"), ("mm³", "мм³"), ("cm³", "см³"), ("mm", "мм"), ("cm", "см"), ("MPa", "МПа"), ("GPa", "ГПа"), ("kg", "кг"), ("g", "г"), ("g/m", "г/м"), ("N·mm", "Н·мм"), ("N", "Н")])];
+
+/// A text with a measure in it (`40 × 30 mm`), or a unit alone (` mm`), with
+/// the units of the language of the window.
+pub fn units(text: &str) -> String {
+    let code = language();
+    let Some((_, known)) = UNITS.iter().find(|u| u.0 == code) else { return text.to_owned() };
+    text.split_inclusive(char::is_whitespace)
+        .map(|word| {
+            // `N/mm` is two of them.
+            if let Some((a, b)) = word.split_once('/').filter(|(a, b)| !a.is_empty() && !b.trim().is_empty() && !word.trim().ends_with("/m")) {
+                return format!("{}/{}", units(a), units(b));
+            }
+            let plain = word.trim_end_matches([' ', ',', ';', '.', ')', '\n']);
+            known.iter().find(|u| u.0 == plain).map_or_else(|| word.to_owned(), |u| word.replacen(u.0, u.1, 1))
+        })
+        .collect()
+}
+
+/// `format!` for a text with a measure in it.
+#[macro_export]
+macro_rules! measure {
+    ($($all:tt)*) => { $crate::i18n::units(&format!($($all)*)) };
+}
+
+/// A text with its `{0}`, `{1}`… filled in.
+pub fn fill(mut out: String, args: &[String]) -> String {
+    for (i, text) in args.iter().enumerate() {
         let start = format!("{{{i}|");
         while let Some(from) = out.find(&start) {
             let Some(length) = out[from..].find('}') else { break };
@@ -117,7 +148,7 @@ pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
             let word = words[form(text.parse().unwrap_or(0), words.len())].to_owned();
             out.replace_range(from..=from + length, &word);
         }
-        out = out.replace(&format!("{{{i}}}"), &text);
+        out = out.replace(&format!("{{{i}}}"), text);
     }
     out
 }
@@ -125,6 +156,17 @@ pub fn trf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn measures_have_the_units_of_the_language() {
+        assert_eq!(units("40 × 30.5 mm"), "40 × 30.5 mm");
+        set_language("ru");
+        assert_eq!(units("40 × 30.5 mm"), "40 × 30.5 мм");
+        assert_eq!(units(" mm"), " мм");
+        assert_eq!(units("12 N/mm, 3 g\n5 MPa · 1.2 g/m"), "12 Н/мм, 3 г\n5 МПа · 1.2 г/м");
+        assert_eq!(crate::number::length("12 мм"), Some(12.0));
+        set_language("en");
+    }
 
     #[test]
     fn counted_words_agree_with_their_number() {

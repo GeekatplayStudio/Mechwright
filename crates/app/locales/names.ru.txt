@@ -1,0 +1,188 @@
+# The names new parts and groups get, for the Russian window: English ⇒ Russian.
+# A number at the end (“box 3”) stays and is not written here.
+
+# Shapes that are drawn
+box ⇒ Короб
+cone ⇒ Конус
+cylinder ⇒ Цилиндр
+prism ⇒ Призма
+pyramid ⇒ Пирамида
+sphere ⇒ Шар
+ellipsoid ⇒ Эллипсоид
+wall ⇒ Стенка
+extrusion ⇒ Контур
+text ⇒ Текст
+gear ⇒ Шестерня
+fastener ⇒ Крепёж
+spring ⇒ Пружина
+mesh ⇒ Фигура
+hull ⇒ Оболочка
+rock ⇒ Камень
+group ⇒ Группа
+
+# Gears and drives
+Anchor ⇒ Анкер
+Anchor escapement ⇒ Анкерный спуск
+ANSI {0} chain (not printed) ⇒ Цепь ANSI {0} (не печатается)
+{0} chain (not printed) ⇒ Цепь {0} (не печатается)
+Ball bearing ⇒ Шариковый подшипник
+Ball bearing {0} ⇒ Шариковый подшипник {0}
+Base ⇒ Основание
+Belt drive ⇒ Ременная передача
+Belt pulley ⇒ Шкив для ремня
+Cam ⇒ Кулачок
+Cam from a curve ⇒ Кулачок по кривой
+Carrier with shaft ⇒ Водило с валом
+Chain drive ⇒ Цепная передача
+Compound gear ⇒ Двойная шестерня
+Connecting rod ⇒ Шатун
+Crank ⇒ Кривошип
+Crank and slider ⇒ Кривошип и ползун
+Crank arm ⇒ Плечо рукоятки
+Crank cap ⇒ Колпачок рукоятки
+Crank knob ⇒ Ручка рукоятки
+Cycloidal disc ⇒ Циклоидный диск
+Cycloidal reducer ⇒ Циклоидный редуктор
+Double gear ⇒ Двойная шестерня
+Dovetail rail ⇒ Направляющая «ласточкин хвост»
+Dovetail slide ⇒ Ласточкин хвост
+Dovetail slider ⇒ Ползун «ласточкин хвост»
+Eccentric shaft ⇒ Эксцентриковый вал
+Escape wheel ⇒ Спусковое колесо
+Follower ⇒ Толкатель
+Four-bar linkage ⇒ Шарнирный четырёхзвенник
+Gear frame ⇒ Рама для шестерён
+Gear motor {0} ⇒ Мотор-редуктор {0}
+Gearbox cover ⇒ Крышка редуктора
+Gearbox from speeds ⇒ Редуктор по скоростям
+Gearbox housing ⇒ Корпус редуктора
+Geneva drive ⇒ Мальтийский механизм
+Geneva driver ⇒ Поводок мальтийского креста
+Geneva wheel ⇒ Мальтийский крест
+Ground bar ⇒ Стойка механизма
+GT2 pulley {0} ⇒ Шкив GT2 {0}
+Idler ⇒ Натяжной ролик
+Linear bearing {0} ⇒ Линейный подшипник {0}
+Motor gear ⇒ Шестерня мотора
+Output gear ⇒ Выходная шестерня
+Output plate ⇒ Выходной диск
+Oval plug ⇒ Овальный кулак
+Pawl ⇒ Собачка
+Planet gear ⇒ Сателлит
+Planet pin ⇒ Ось сателлита
+Planetary gearbox ⇒ Планетарный редуктор
+Planetary gears ⇒ Планетарная передача
+Pulley ⇒ Шкив
+Rack ⇒ Рейка
+Ratchet and pawl ⇒ Храповик с собачкой
+Ratchet wheel ⇒ Храповик
+Ring gear ⇒ Коронная шестерня
+Rocker ⇒ Коромысло
+Roller ⇒ Ролик
+Round belt (not printed) ⇒ Круглый ремень (не печатается)
+{0} belt (not printed) ⇒ Ремень {0} (не печатается)
+Second crank ⇒ Второй кривошип
+Servo {0} ⇒ Сервопривод {0}
+Slider block ⇒ Ползун
+Spacer ⇒ Втулка
+Sprocket ⇒ Звёздочка
+Stepper motor {0} ⇒ Шаговый двигатель {0}
+Strain-wave drive ⇒ Волновая передача
+Sun gear ⇒ Солнечная шестерня
+Toothed cup ⇒ Зубчатый стакан
+Toothed ring ⇒ Зубчатое кольцо
+Upper arm ⇒ Верхняя планка
+
+# Parts for building
+Aluminium profile {0} ⇒ Алюминиевый профиль {0}
+Beam ⇒ Балка
+Corner bracket ⇒ Уголок для профиля
+Coupler ⇒ Муфта для валов
+Foot ⇒ Ножка
+Gusset ⇒ Косынка
+Handle ⇒ Ручка
+Hub ⇒ Ступица
+Knob ⇒ Ручка-барашек
+Lead screw {0} ⇒ Ходовой винт {0}
+Magnet {0} ⇒ Магнит {0}
+Path bar ⇒ Пруток по пути
+Pin ⇒ Штифт
+Pipe clamp ⇒ Хомут для трубы
+Plate ⇒ Пластина
+Shaft ⇒ Вал
+Shaft collar ⇒ Кольцо на вал
+Smooth shaft {0} ⇒ Гладкий вал {0}
+Truss plate ⇒ Ферма-пластина
+{0} boss ⇒ Стойка {0}
+
+# Springs, snaps and hinges
+Bow spring ⇒ Пружина-дуга
+Catch ⇒ Зацеп
+Clock spring ⇒ Часовая пружина
+Coil spring ⇒ Пружина сжатия
+Cone spring ⇒ Коническая пружина
+Disc spring ⇒ Тарельчатая пружина
+Hinge leaf ⇒ Створка петли
+Hinge leaf with pin ⇒ Створка петли с осью
+Hinge pin ⇒ Ось петли
+Leaf spring ⇒ Пластинчатая пружина
+Living hinge ⇒ Гибкая петля
+Pin hinge, printed in place ⇒ Петля на оси, печатается в сборе
+Pull spring ⇒ Пружина растяжения
+Snap clip ⇒ Клипса
+Snap hook ⇒ Защёлка с крючком
+Torsion spring ⇒ Пружина кручения
+Wave spring ⇒ Волновая пружина
+Zigzag spring ⇒ Пружина-змейка
+
+# Containers and holders
+Bin ⇒ Ячейка
+Box ⇒ Коробка
+Cable clip ⇒ Клипса для кабеля
+Case ⇒ Корпус
+Container ⇒ Контейнер
+Cover ⇒ Накладка
+Cradle ⇒ Ложемент
+Drawer base ⇒ Основание для ящика
+Drawer bins ⇒ Ячейки для ящика
+Gridfinity base ⇒ Основание Gridfinity
+Gridfinity bin ⇒ Ячейка Gridfinity
+Handle pin ⇒ Ось ручки
+Holder ⇒ Держатель
+Hook ⇒ Крючок
+Housing ⇒ Корпус подшипника
+Joiner ⇒ Соединитель
+Latch ⇒ Замок
+Latch pin ⇒ Ось замка
+LED strip channel ⇒ Канал для светодиодной ленты
+Lever ⇒ Рычаг
+Lever pin ⇒ Ось рычага
+Lid ⇒ Крышка
+Light channel ⇒ Канал для света
+openGrid board ⇒ Доска openGrid
+openGrid snap ⇒ Защёлка openGrid
+openGrid snaps ⇒ Защёлки openGrid
+Pegs ⇒ Штырьки
+Ring holder ⇒ Держатель-кольцо
+Seal ⇒ Уплотнение
+Spool ⇒ Катушка
+Tool tray ⇒ Лоток для инструментов
+
+# Hoses and test prints
+Barbed fitting ⇒ Штуцер
+Bend test strip ⇒ Полоска на изгиб
+Break test lying ⇒ Брусок на излом, лёжа
+Break test standing ⇒ Брусок на излом, стоя
+Coupling, half with the ring ⇒ Соединение, половина с кольцом
+Coupling, other half ⇒ Соединение, другая половина
+Fit test ⇒ Пробник посадок
+Fit test pins ⇒ Штифты пробника
+Fit test plate ⇒ Пластина пробника
+Fit test tongue ⇒ Язычок пробника
+Hose branch ⇒ Тройник для шлангов
+Joint test ⇒ Проба соединения
+Nozzle ⇒ Насадка
+Slide test block ⇒ Ползун на трение
+Slide test rail ⇒ Дорожка на трение
+Test print ⇒ Пробная печать
+Test ring ⇒ Пробное кольцо

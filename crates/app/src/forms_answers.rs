@@ -83,12 +83,12 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_escapement" => a.say(trf("answer-anchor", &[&short(n(v, "anchor_swing_deg"))])),
         "add_curve_cam" => {
             a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))]));
-            a.rows = vec![vec![tr("answer-cam-wide"), format!("{} mm", short(n(v, "cam_diameter_mm")))]];
+            a.rows = vec![vec![tr("answer-cam-wide"), crate::measure!("{} mm", short(n(v, "cam_diameter_mm")))]];
             if let Some(push) = v["steepest_push_deg"].as_f64() {
                 a.rows.push(vec![tr("answer-cam-push"), trf("answer-cam-push-at", &[&short(push), &format!("{:.0}", n(v, "steepest_at"))])]);
             }
             if let Some(wide) = v["face_mm"].as_f64() {
-                a.rows.push(vec![tr("answer-cam-face"), format!("{} mm", short(wide))]);
+                a.rows.push(vec![tr("answer-cam-face"), crate::measure!("{} mm", short(wide))]);
             }
             if v["note"].is_string() {
                 let gentle = v["gentle_base_radius_mm"].as_f64();
@@ -109,7 +109,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_belt_drive" | "add_chain_drive" => belt_answer(&mut a, tool == "add_chain_drive", asked, v),
         "add_cycloidal_drive" => {
             a.say(trf("answer-reducer", &[&num(asked, "ratio")]));
-            a.rows = vec![vec![tr("answer-free-turn"), format!("{}°", short(n(v, "backlash_deg")))], vec![tr("label-height"), format!("{} mm", short(n(v, "height_mm")))]];
+            a.rows = vec![vec![tr("answer-free-turn"), format!("{}°", short(n(v, "backlash_deg")))], vec![tr("label-height"), crate::measure!("{} mm", short(n(v, "height_mm")))]];
             if num(asked, "discs") < 2.0 {
                 a.judge(Tone::Warn, tr("answer-one-disc"));
             }
@@ -129,7 +129,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.rows.push(vec![
                     format!("{}{}", if built { "● " } else { "" }, tr(&format!("plan-{name}"))),
                     stages.join("\n"),
-                    format!("{}\n{} mm\n{}", trf("answer-rpm", &[&short(n(p, "output_rpm"))]), size.join(" × "), trf("answer-arrives", &[&format!("{:.0}", n(p, "efficiency") * 100.0)])),
+                    crate::measure!("{}\n{} mm\n{}", trf("answer-rpm", &[&short(n(p, "output_rpm"))]), size.join(" × "), trf("answer-arrives", &[&format!("{:.0}", n(p, "efficiency") * 100.0)])),
                 ]);
                 if built {
                     a.say(trf("answer-motor-torque", &[&short(n(p, "motor_torque_nm"))]));
@@ -140,7 +140,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "split_model" => {
             let many = |name: &str| v[name].as_array().map_or(0, Vec::len);
             a.say(trf("answer-pieces", &[&many("pieces")]));
-            a.rows = v["joints"].as_array().into_iter().flatten().map(|j| vec![tr(&format!("join-{}", j["kind"].as_str().unwrap_or("none"))), format!("{} mm", short(n(j, "size_mm"))), n(j, "count").to_string()]).collect();
+            a.rows = v["joints"].as_array().into_iter().flatten().map(|j| vec![tr(&format!("join-{}", j["kind"].as_str().unwrap_or("none"))), crate::measure!("{} mm", short(n(j, "size_mm"))), n(j, "count").to_string()]).collect();
             if !a.rows.is_empty() {
                 a.head = vec![tr("answer-joint"), tr("label-size"), tr("answer-how-many")];
             }
@@ -164,12 +164,12 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_drawer_base" => {
             let strip = |i: usize| short(v["strips_mm"][i].as_f64().unwrap_or(0.0));
             a.say(trf("answer-cells", &[&v["cells"][0], &v["cells"][1], &v["plates_mm"].as_array().map_or(0, Vec::len)]));
-            a.rows = vec![vec![tr("answer-strips-side"), format!("{} / {} mm", strip(0), strip(1))], vec![tr("answer-strips-front"), format!("{} / {} mm", strip(2), strip(3))]];
+            a.rows = vec![vec![tr("answer-strips-side"), crate::measure!("{} / {} mm", strip(0), strip(1))], vec![tr("answer-strips-front"), crate::measure!("{} / {} mm", strip(2), strip(3))]];
         }
         "add_join_test" => a.shopping(v),
         "add_case" => {
             let sizes = |name: &str| v[name].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect::<Vec<_>>().join(" × ");
-            a.rows = vec![vec![tr("answer-room"), format!("{} mm", sizes("inside_mm"))], vec![tr("answer-outside"), format!("{} mm", sizes("overall_mm"))]];
+            a.rows = vec![vec![tr("answer-room"), crate::measure!("{} mm", sizes("inside_mm"))], vec![tr("answer-outside"), crate::measure!("{} mm", sizes("overall_mm"))]];
             if v["latch_stretch_percent"].is_number() {
                 a.rows.push(vec![tr("answer-latch"), format!("{} %", short(n(v, "latch_stretch_percent")))]);
             }
@@ -178,8 +178,8 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_nozzle" | "add_hose_branch" => {
             let part = n(v, "mouth_percent_of_hose");
             a.rows = vec![
-                vec![tr("answer-hose-way"), format!("{} mm²", short(n(v, "hose_area_mm2")))],
-                vec![tr(if tool == "add_nozzle" { "form-nozzle-mouth" } else { "answer-hose-both" }), format!("{} mm² · {part} %", short(n(v, "mouth_area_mm2")))],
+                vec![tr("answer-hose-way"), crate::measure!("{} mm²", short(n(v, "hose_area_mm2")))],
+                vec![tr(if tool == "add_nozzle" { "form-nozzle-mouth" } else { "answer-hose-both" }), crate::measure!("{} mm² · {part} %", short(n(v, "mouth_area_mm2")))],
             ];
             if part < 97.0 {
                 a.judge(if part < 40.0 { Tone::Warn } else { Tone::Plain }, tr("answer-hose-narrow"));
@@ -191,12 +191,12 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
         }
         "add_hose_barb" => {
-            a.rows = vec![vec![tr("answer-barb-ridge"), format!("Ø{} mm", short(n(v, "ridge_mm")))]];
+            a.rows = vec![vec![tr("answer-barb-ridge"), crate::measure!("Ø{} mm", short(n(v, "ridge_mm")))]];
             if v["narrowest_mm"].is_number() {
-                a.rows.push(vec![tr("answer-hose-narrowest"), format!("Ø{} mm · {} %", short(n(v, "narrowest_mm")), n(v, "narrowest_percent_of_hose"))]);
+                a.rows.push(vec![tr("answer-hose-narrowest"), crate::measure!("Ø{} mm · {} %", short(n(v, "narrowest_mm")), n(v, "narrowest_percent_of_hose"))]);
             }
             if v["spanner_mm"].is_number() {
-                a.rows.push(vec![tr("answer-spanner"), format!("{} mm", short(n(v, "spanner_mm")))]);
+                a.rows.push(vec![tr("answer-spanner"), crate::measure!("{} mm", short(n(v, "spanner_mm")))]);
             }
             if v["needs_supports"] == true {
                 a.judge(Tone::Warn, tr("answer-hose-supports"));
@@ -214,24 +214,24 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, tr("answer-traced-coarse"));
             }
             a.head = vec![tr("answer-traced-tool"), tr("label-length"), tr("label-width")];
-            a.rows = all.iter().map(|o| vec![o["number"].to_string(), format!("{} mm", short(o["size_mm"][0].as_f64().unwrap_or(0.0))), format!("{} mm", short(o["size_mm"][1].as_f64().unwrap_or(0.0)))]).collect();
+            a.rows = all.iter().map(|o| vec![o["number"].to_string(), crate::measure!("{} mm", short(o["size_mm"][0].as_f64().unwrap_or(0.0))), crate::measure!("{} mm", short(o["size_mm"][1].as_f64().unwrap_or(0.0)))]).collect();
             a.note = tr("answer-traced-check");
         }
         "add_pipe_clamp" => {
-            a.rows = vec![vec![tr("answer-clamp-through"), format!("{} mm", short(n(v, "through_mm")))], vec![tr("answer-clamp-screws"), n(v, "screws").to_string()]];
+            a.rows = vec![vec![tr("answer-clamp-through"), crate::measure!("{} mm", short(n(v, "through_mm")))], vec![tr("answer-clamp-screws"), n(v, "screws").to_string()]];
             if v["buy"].is_null() {
                 a.note = tr("answer-clamp-wall");
             }
             a.shopping(v);
         }
         "add_hose_coupling" => {
-            a.rows = vec![vec![tr("answer-hose-narrowest"), format!("{} mm²", short(n(v, "narrowest_area_mm2")))]];
+            a.rows = vec![vec![tr("answer-hose-narrowest"), crate::measure!("{} mm²", short(n(v, "narrowest_area_mm2")))]];
             a.note = tr("answer-hose-poles");
             a.shopping(v);
         }
         "add_hose_test" => {
             a.head = vec![tr("answer-notches"), tr("answer-each-side")];
-            a.rows = v["rings"].as_array().into_iter().flatten().map(|r| vec![n(r, "notches").to_string(), format!("{} mm", short(n(r, "clearance")))]).collect();
+            a.rows = v["rings"].as_array().into_iter().flatten().map(|r| vec![n(r, "notches").to_string(), crate::measure!("{} mm", short(n(r, "clearance")))]).collect();
             a.note = tr("answer-hose-test");
             a.shopping(v);
         }
@@ -239,7 +239,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_compound_gear" => {
             a.head = vec![tr("answer-train-teeth"), tr("gear-module"), tr("form-outside"), tr("form-tooth-width")];
             for w in v["wheels"].as_array().into_iter().flatten() {
-                a.rows.push(vec![n(w, "teeth").to_string(), short(n(w, "module")), format!("{} mm", short(n(w, "outer_diameter"))), format!("{} mm", short(n(w, "width_mm")))]);
+                a.rows.push(vec![n(w, "teeth").to_string(), short(n(w, "module")), crate::measure!("{} mm", short(n(w, "outer_diameter"))), crate::measure!("{} mm", short(n(w, "width_mm")))]);
             }
             if v["needs_support"] == true {
                 a.judge(Tone::Warn, tr("answer-wheel-hangs"));
@@ -248,7 +248,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_crank" => a.shopping(v),
         "add_planetary_gearbox" => {
             a.say(trf("answer-planetary-box", &[&short(n(v, "input_turns_per_output_turn"))]));
-            a.rows = vec![vec![tr("answer-ring-teeth"), short(n(v, "ring_teeth"))], vec![tr("answer-outside"), format!("Ø{} × {} mm", short(n(v, "diameter_mm")), short(n(v, "height_mm")))]];
+            a.rows = vec![vec![tr("answer-ring-teeth"), short(n(v, "ring_teeth"))], vec![tr("answer-outside"), crate::measure!("Ø{} × {} mm", short(n(v, "diameter_mm")), short(n(v, "height_mm")))]];
             a.shopping(v);
         }
         "add_ball_joint" => a.say(trf("answer-ball", &[&short(n(v, "tilt_deg")), &short(n(v, "snap_mm"))])),
@@ -298,8 +298,8 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             let pitch = n(v, "belt_to_buy") / n(v, "belt_teeth").max(1.0);
             a.judge(Tone::Good, trf("answer-belt", &[&short(n(v, "belt_to_buy")), &n(v, "belt_teeth")]));
             a.rows = vec![
-                vec![tr("answer-belt-exact"), format!("{:.1} mm", n(v, "belt_length"))],
-                vec![tr("answer-belt-apart"), format!("{:.2} mm", n(v, "centre_distance"))],
+                vec![tr("answer-belt-exact"), crate::measure!("{:.1} mm", n(v, "belt_length"))],
+                vec![tr("answer-belt-apart"), crate::measure!("{:.2} mm", n(v, "centre_distance"))],
                 vec![tr("answer-belt-mesh"), short(n(v, "teeth_in_mesh"))],
                 vec![tr("answer-belt-turns"), short(n(v, "turns_of_second_per_turn_of_first"))],
             ];
@@ -319,7 +319,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "cut_seat" => {
             a.say(trf("answer-seat", &[&crate::fit_fields::mm(n(v, "gap_per_side"))]));
             let sizes = v["sizes_mm"].as_object().into_iter().flatten();
-            a.rows = sizes.map(|(name, size)| vec![tr(&format!("seat-{}", name.replace('_', "-"))), format!("{} mm", short(size.as_f64().unwrap_or(0.0)))]).collect();
+            a.rows = sizes.map(|(name, size)| vec![tr(&format!("seat-{}", name.replace('_', "-"))), crate::measure!("{} mm", short(size.as_f64().unwrap_or(0.0)))]).collect();
         }
         "add_pulley" => a.say(trf("answer-pulley", &[&short(n(v, "pitch_diameter"))])),
         "add_hub" => a.say(trf("answer-hub", &[&short(n(v, "screw_circle"))])),
@@ -334,12 +334,12 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             };
             a.judge(tone, trf(key, &[&short(n(v, "load_n")), &short(carries), &short(carries / 9.81)]));
             a.rows = vec![
-                vec![tr("answer-beam-bends"), format!("{} mm", short(n(v, "deflection_mm")))],
-                vec![tr("answer-beam-stress"), format!("{} MPa", short(n(v, "stress_mpa")))],
-                vec![tr("answer-beam-area"), format!("{} mm²", short(n(v, "area_mm2")))],
+                vec![tr("answer-beam-bends"), crate::measure!("{} mm", short(n(v, "deflection_mm")))],
+                vec![tr("answer-beam-stress"), crate::measure!("{} MPa", short(n(v, "stress_mpa")))],
+                vec![tr("answer-beam-area"), crate::measure!("{} mm²", short(n(v, "area_mm2")))],
                 vec![tr("answer-beam-upright"), format!("{} mm⁴", short(n(v, "ixx_mm4")))],
                 vec![tr("answer-beam-sideways"), format!("{} mm⁴", short(n(v, "iyy_mm4")))],
-                vec![tr("answer-beam-weight"), format!("{} g/m", short(1000.0 * n(v, "weight_kg_per_m")))],
+                vec![tr("answer-beam-weight"), crate::measure!("{} g/m", short(1000.0 * n(v, "weight_kg_per_m")))],
             ];
             let way = if asked.get("support").and_then(Value::as_str) == Some("one_end") { "answer-beam-one-end" } else { "answer-beam-both-ends" };
             a.note = format!("{} {}", trf(way, &[&v["material"].as_str().unwrap_or("")]), trf("answer-beam-note", &[&n(v, "target_safety_factor")]));
@@ -363,7 +363,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             a.head = vec![tr("form-material"), tr("answer-strength"), tr("answer-heat"), tr("answer-cost")];
             for m in found.iter().take(8) {
                 let heat = m.heat_deflection_c.map_or_else(|| "—".to_owned(), |t| format!("{} °C", short(t)));
-                a.rows.push(vec![m.name.clone(), format!("{} MPa", short(m.tensile_strength_mpa)), heat, format!("{}/5", m.relative_cost)]);
+                a.rows.push(vec![m.name.clone(), crate::measure!("{} MPa", short(m.tensile_strength_mpa)), heat, format!("{}/5", m.relative_cost)]);
             }
         }
         "fit_clearance" => {
@@ -372,7 +372,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             a.head = vec![tr("answer-fit"), tr("answer-each-side"), tr(if hole { "answer-hole" } else { "answer-for" })];
             for f in v["fits"].as_array().into_iter().flatten() {
                 let id = f["fit"].as_str().unwrap_or("").replace('_', "-");
-                a.rows.push(vec![tr(&format!("fit-{id}")), format!("{} mm", short(n(f, "clearance_per_side_mm"))), if hole { format!("{} mm", short(n(f, "hole_diameter_mm"))) } else { tr(&format!("fit-{id}-use")) }]);
+                a.rows.push(vec![tr(&format!("fit-{id}")), crate::measure!("{} mm", short(n(f, "clearance_per_side_mm"))), if hole { crate::measure!("{} mm", short(n(f, "hole_diameter_mm"))) } else { tr(&format!("fit-{id}-use")) }]);
             }
             a.note = tr(if hole { "answer-hole-note" } else { "answer-fit-note" });
         }
@@ -388,7 +388,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             };
             a.judge(tone, trf(key, &[&short(low), &short(least), &v["fails_per_1000"].as_f64().unwrap_or(0.0).max(1.0)]));
             let between = |a: f64, b: f64| trf("stack-from-to", &[&short(a), &short(b)]);
-            a.rows = vec![vec![tr("stack-drawn"), format!("{} mm", short(n(v, "gap_mm")))], vec![tr("stack-worst"), between(low, high)], vec![tr("stack-likely"), between(from, to)]];
+            a.rows = vec![vec![tr("stack-drawn"), crate::measure!("{} mm", short(n(v, "gap_mm")))], vec![tr("stack-worst"), between(low, high)], vec![tr("stack-likely"), between(from, to)]];
             let row = v["widest_row"].as_u64().unwrap_or(0) + 1;
             let name = v["widest"].as_str().filter(|n| !n.is_empty()).map_or_else(|| trf("stack-row", &[&row]), str::to_owned);
             // Only when one size stands out: of equals none is to blame.
@@ -411,7 +411,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             for g in v["gears"].as_array().into_iter().flatten() {
                 let teeth = |t: &Value| t["teeth"].as_u64().map_or_else(String::new, |z| z.to_string());
                 let (was, is) = (teeth(&g["was"]), teeth(&g["is"]));
-                a.rows.push(vec![g["name"].as_str().unwrap_or("").to_owned(), if was == is { is } else { format!("{was} → {is}") }, format!("{} mm", short(n(g, "moved_mm")))]);
+                a.rows.push(vec![g["name"].as_str().unwrap_or("").to_owned(), if was == is { is } else { format!("{was} → {is}") }, crate::measure!("{} mm", short(n(g, "moved_mm")))]);
             }
         }
         "mount_gears" => {
@@ -439,7 +439,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                     }
                 }
                 let posts = g["posts"].as_u64().unwrap_or(0);
-                let size = |key: &str| if g["mounted"] == true && posts == 0 { format!("{} mm", short(n(g, key))) } else { "—".to_owned() };
+                let size = |key: &str| if g["mounted"] == true && posts == 0 { crate::measure!("{} mm", short(n(g, key))) } else { "—".to_owned() };
                 let pin = if posts > 0 { trf("mount-posts", &[&posts]) } else { size("pin_diameter") };
                 a.rows.push(vec![name, pin, size("hole_diameter")]);
             }
@@ -499,7 +499,7 @@ fn small_thing(b: &Value) -> (String, String) {
         _ => ("buy-rod", "Ø"),
     };
     let wide = format!("{wide}{}", short(n(b, "diameter")));
-    (tr(key), if n(b, "length") > 0.0 { format!("{wide} × {} mm", short(n(b, "length"))) } else { wide })
+    (tr(key), if n(b, "length") > 0.0 { crate::measure!("{wide} × {} mm", short(n(b, "length"))) } else { wide })
 }
 
 /// One thing that has to be bought: named in the user's language when it
@@ -552,7 +552,7 @@ fn belt_answer(a: &mut Answer, chain: bool, asked: &Values, v: &Value) {
     a.judge(Tone::Plain, belt_to_buy(&belt));
     let holds = n(v, "holds");
     a.rows = vec![
-        vec![tr("answer-distance"), format!("{} mm", short_mm(n(v, "center_distance_mm")))],
+        vec![tr("answer-distance"), crate::measure!("{} mm", short_mm(n(v, "center_distance_mm")))],
         vec![tr("answer-driven-turns"), short(n(v, "driven_turns_per_driver_turn").abs())],
         if chain || round { vec![tr("answer-wrap"), format!("{:.0}°", n(v, "wrap_deg"))] } else { vec![tr("answer-hold"), short(holds)] },
     ];

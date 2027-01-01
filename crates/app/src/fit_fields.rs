@@ -32,7 +32,7 @@ fn list(ui: &mut Ui, salt: impl egui::AsIdSalt, spoken: &str, now: Result<Fit, S
     let shown = now.clone().map_or_else(|words| words, name);
     let box_ = egui::ComboBox::from_id_salt(salt).width(wide).truncate().selected_text(shown).show_ui(ui, |ui| {
         for fit in Fit::ALL {
-            let line = format!("{}   {} mm", name(fit), mm(gap_of(fit)));
+            let line = crate::measure!("{}   {} mm", name(fit), mm(gap_of(fit)));
             let hint = tr(&format!("fit-{}-use", fit.id().replace('_', "-")));
             if ui.selectable_label(now == Ok(fit), line).on_hover_text(hint).clicked() {
                 chosen = Some(fit);
@@ -60,7 +60,7 @@ pub fn gap_around(app: &App, ui: &mut Ui, key: &str, name: &str, value: &mut f64
         *fit = Some(new);
         *value = gap_of(new);
     }
-    let field = ui.add(crate::number::mm(value).speed(0.01).range(range.0..=range.1).max_decimals(3).suffix(" mm"));
+    let field = ui.add(crate::number::mm(value).speed(0.01).range(range.0..=range.1).max_decimals(3).suffix(crate::i18n::units(" mm")));
     if field.on_hover_text(tr("fit-number-hint")).changed() {
         *fit = None;
     }
@@ -182,7 +182,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
             ui.label(&title);
             if p.kind == Kind::Bore {
                 let shaft = held(ui, (id, i, "shaft"), p.inside.unwrap_or(0.0), |ui, v| {
-                    let field = crate::number::mm(v).speed(0.1).range(0.0..=200.0).max_decimals(2).prefix("Ø ").suffix(" mm");
+                    let field = crate::number::mm(v).speed(0.1).range(0.0..=200.0).max_decimals(2).prefix("Ø ").suffix(crate::i18n::units(" mm"));
                     ui.add(field).on_hover_text(tr("fit-shaft-hint")).accessible_name(tr("fit-shaft"))
                 });
                 if let Some(d) = shaft.filter(|d| *d > 0.0) {
@@ -195,7 +195,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
             }
             let gap = p.gap.unwrap_or(0.0);
             if !p.adjustable {
-                ui.label(format!("{} mm", mm(gap)));
+                ui.label(crate::measure!("{} mm", mm(gap)));
                 ui.label(RichText::new(icon::LOCK_SIMPLE).weak()).on_hover_text(why_not(p));
             } else {
                 let now = match p.by {
@@ -207,7 +207,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
                 if let Some(fit) = fit {
                     order = Some(json!({"places": ids, "fit": fit.id()}));
                 }
-                let typed = held(ui, (id, i, "gap"), gap, |ui, v| ui.add(crate::number::mm(v).speed(0.01).range(0.0..=5.0).max_decimals(3).suffix(" mm")).on_hover_text(tr("fit-number-hint")).accessible_name(crate::access::of(&title, &tr("fit-gap"))));
+                let typed = held(ui, (id, i, "gap"), gap, |ui, v| ui.add(crate::number::mm(v).speed(0.01).range(0.0..=5.0).max_decimals(3).suffix(crate::i18n::units(" mm"))).on_hover_text(tr("fit-number-hint")).accessible_name(crate::access::of(&title, &tr("fit-gap"))));
                 if let Some(v) = typed {
                     order = Some(json!({"places": ids, "gap": v}));
                 }

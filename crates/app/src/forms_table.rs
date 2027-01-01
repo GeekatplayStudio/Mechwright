@@ -1736,7 +1736,12 @@ pub fn explain(spec: Option<&Spec>, error: &str) -> (&'static str, String) {
             return (field, tr(key));
         }
     }
-    limits(spec, error).unwrap_or_else(|| ("", trf("form-refused", &[&error])))
+    limits(spec, error).unwrap_or_else(|| {
+        // An input the kernel names is the field of that name.
+        let named: Vec<&Field> = spec.map_or(&[][..], |s| s.fields).iter().filter(|f| error.contains(&format!("`{}`", f.name))).collect();
+        let text = named.iter().fold(trf("form-refused", &[&error]), |text, f| text.replace(&format!("`{}`", f.name), &trf("quoted", &[&tr(f.label)])));
+        (named.first().map_or("", |f| f.name), text)
+    })
 }
 
 /// The first thing that is missing or cannot work.

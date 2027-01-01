@@ -743,7 +743,7 @@ fn by_faces(app: &mut App, ui: &mut Ui) {
                 ui.add(crate::number::plain(&mut s.newton).speed(1.0).range(0.01..=1.0e6).suffix(format!(" {}", tr("unit-force")))).on_hover_text(trf("stress-kilos", &[&short(s.newton / 9.81)]));
             }
             Push::Pressure => {
-                ui.add(crate::number::plain(&mut s.mpa).speed(0.01).range(1.0e-4..=1000.0).max_decimals(4).suffix(" MPa")).on_hover_text(trf("stress-bars", &[&short(s.mpa * 10.0)]));
+                ui.add(crate::number::plain(&mut s.mpa).speed(0.01).range(1.0e-4..=1000.0).max_decimals(4).suffix(crate::i18n::units(" MPa"))).on_hover_text(trf("stress-bars", &[&short(s.mpa * 10.0)]));
             }
             Push::Weight => {}
         }
@@ -950,7 +950,7 @@ pub fn overlay(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         let at = a.out.moved_at;
         let moved = a.surface.iter().flatten().min_by(|x, y| (x.0 - at).length_squared().total_cmp(&(y.0 - at).length_squared())).map_or(DVec3::ZERO, |c| c.2);
         if let Some(p) = cam.project(rect, pose.transform_point3(at + moved * enlarged(app, a))) {
-            word(p + Vec2::new(0.0, -14.0), format!("{} mm", small(a.out.moved)), skin.text);
+            word(p + Vec2::new(0.0, -14.0), crate::measure!("{} mm", small(a.out.moved)), skin.text);
         }
     }
     if crate::viewport::marks_in(app, index) {
@@ -966,7 +966,7 @@ fn legend(app: &App, painter: &egui::Painter, rect: Rect, a: &Answer) {
             let share = |t: f64| format!("{} %", short(top(&a.out) * t * 100.0));
             (tr("stress-legend-stress"), vec![(1.0, share(1.0)), (0.5, share(0.5)), (0.0, "0 %".into())])
         }
-        Show::Bend => (tr("stress-legend-bend"), vec![(1.0, format!("{} mm", small(a.out.moved))), (0.5, format!("{} mm", small(a.out.moved / 2.0))), (0.0, "0 mm".into())]),
+        Show::Bend => (tr("stress-legend-bend"), vec![(1.0, crate::measure!("{} mm", small(a.out.moved))), (0.5, crate::measure!("{} mm", small(a.out.moved / 2.0))), (0.0, crate::i18n::units("0 mm"))]),
         Show::Idle => (tr("stress-legend-idle"), vec![(0.0, tr("stress-legend-little")), (1.0, tr("stress-legend-works"))]),
     };
     let note = (s.show == Show::Bend).then(|| trf("stress-legend-times", &[&short(enlarged(app, a))]));

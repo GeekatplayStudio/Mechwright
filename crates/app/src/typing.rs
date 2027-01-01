@@ -387,7 +387,7 @@ pub fn card(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
                 return text(format!("{}|", app.typing.text), &digits, if app.typing.refused { skin.danger } else { skin.text });
             }
             let n = format!("{:.2}", value(app, *s));
-            text(format!("{}{}", n.trim_end_matches('0').trim_end_matches('.'), s.unit()), &digits, skin.text)
+            text(crate::measure!("{}{}", n.trim_end_matches('0').trim_end_matches('.'), s.unit()), &digits, skin.text)
         })
         .collect();
     let foot = if app.typing.refused { text(tr("typing-refused"), &small, skin.danger) } else { text(tr("typing-keys"), &small, skin.muted) };

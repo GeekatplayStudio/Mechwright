@@ -83,7 +83,7 @@ pub fn label(app: &App, painter: &Painter, cam: &Camera, rect: Rect) {
     let Some(at) = cam.project(rect, DVec3::new((lo.x + hi.x) / 2.0, lo.y, lo.z)) else { return };
     let s = what.size();
     let number = |v: f64| crate::panels::trimmed(v, 2);
-    let size = if s.x == s.y { format!("⌀ {} × {} mm", number(s.x), number(s.z)) } else { format!("{} × {} mm", number(s.x), number(s.y)) };
+    let size = if s.x == s.y { crate::measure!("⌀ {} × {} mm", number(s.x), number(s.z)) } else { crate::measure!("{} × {} mm", number(s.x), number(s.y)) };
     let galley = painter.layout_no_wrap(format!("{}  {size}", tr(what.key())), app.skin.font(12.0), app.skin.text);
     let plate = Rect::from_center_size(at + Vec2::new(0.0, 18.0), galley.size() + Vec2::new(10.0, 4.0));
     if rect.contains_rect(plate) {

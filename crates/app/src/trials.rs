@@ -66,7 +66,7 @@ pub fn first(name: &str, v: &Values) -> Option<f64> {
 /// What to do with a piece, and what to expect of it.
 fn expect(a: &mut Answer, test: &str, v: &Value) {
     let twisted = v["unit"] == "degrees";
-    let went = format!("{}{}", short(n(v, "expected")), if twisted { "°" } else { " mm" });
+    let went = crate::measure!("{}{}", short(n(v, "expected")), if twisted { "°" } else { " mm" });
     a.judge(Tone::Plain, match test {
         "bend" => trf("trial-expect-bend", &[&short(n(v, "weight_g")), &went]),
         "slide" => trf("trial-expect-slide", &[&went]),
@@ -117,7 +117,7 @@ pub fn answer(v: &Value) -> Answer {
         (_, Some("degrees")) => (1.0, "°"),
         _ => (1.0, " mm"),
     };
-    let shown = |name: &str| format!("{}{unit}", short(n(v, name) / divide));
+    let shown = |name: &str| crate::measure!("{}{unit}", short(n(v, name) / divide));
     a.head = vec![String::new(), tr("trial-calculated"), tr("trial-measured")];
     // With which weight: it may have been left to the program.
     let row = match v["weight_g"].as_f64() {
@@ -127,7 +127,7 @@ pub fn answer(v: &Value) -> Answer {
     a.rows = vec![vec![row, shown("expected"), shown("measured")]];
     if v["value"].is_object() {
         let unit = if what == "friction" { "" } else { " MPa" };
-        a.rows.push(vec![tr(&format!("trial-{what}")), format!("{}{unit}", short(n(&v["value"], "usual"))), format!("{}{unit}", short(n(&v["value"], "yours")))]);
+        a.rows.push(vec![tr(&format!("trial-{what}")), crate::measure!("{}{unit}", short(n(&v["value"], "usual"))), crate::measure!("{}{unit}", short(n(&v["value"], "yours")))]);
     }
     a.note = trf("trial-sure", &[&n(v, "sure_percent")]);
     a
@@ -141,7 +141,7 @@ pub fn real(a: &mut Answer, v: &Value) {
     }
     if r["went"].is_number() {
         let unit = if r["went_unit"] == "turns" { tr("trial-turns") } else { "mm".to_owned() };
-        a.judge(Tone::Plain, trf("run-real-way", &[&format!("{} {unit}", short(n(r, "went"))), &format!("{} {unit}", short(n(r, "went_expected")))]));
+        a.judge(Tone::Plain, trf("run-real-way", &[&crate::measure!("{} {unit}", short(n(r, "went"))), &crate::measure!("{} {unit}", short(n(r, "went_expected")))]));
     }
     if r["seconds"].is_number() {
         a.judge(Tone::Plain, trf("run-real-time", &[&short(n(r, "seconds")), &short(n(v, "seconds"))]));
@@ -228,9 +228,9 @@ pub fn settings(app: &mut App, ui: &mut Ui) {
                         continue;
                     }
                     let of = |x: &materials::Material| match i {
-                        0 => format!("{} MPa", short(x.tensile_modulus_mpa)),
-                        1 => format!("{} MPa", short(x.tensile_strength_mpa)),
-                        2 => format!("{} MPa", short(x.tensile_strength_mpa * x.layer_adhesion_factor)),
+                        0 => crate::measure!("{} MPa", short(x.tensile_modulus_mpa)),
+                        1 => crate::measure!("{} MPa", short(x.tensile_strength_mpa)),
+                        2 => crate::measure!("{} MPa", short(x.tensile_strength_mpa * x.layer_adhesion_factor)),
                         _ => short(x.friction.unwrap_or(USUAL_FRICTION)),
                     };
                     ui.label(&usual.name);

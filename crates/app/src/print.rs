@@ -1012,7 +1012,7 @@ pub fn limit_fields(app: &mut App, ui: &mut Ui) {
             ui.label(tr(name)).on_hover_text(tr("print-limit-hint"));
             ui.horizontal(|ui| {
                 let mut shown = now;
-                if ui.add(crate::number::mm(&mut shown).speed(0.01).range(0.05..=10.0).max_decimals(2).suffix(" mm")).changed() {
+                if ui.add(crate::number::mm(&mut shown).speed(0.01).range(0.05..=10.0).max_decimals(2).suffix(crate::i18n::units(" mm"))).changed() {
                     *value = shown;
                 }
                 if *value > 0.0 {
@@ -1065,7 +1065,7 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
         });
         ui.end_row();
         ui.label(RichText::new(tr("print-layer")).color(muted)).on_hover_text(tr("print-layer-hint"));
-        ui.add(crate::number::mm(&mut p.layer).speed(0.01).range(0.04..=1.0).max_decimals(2).suffix(" mm"));
+        ui.add(crate::number::mm(&mut p.layer).speed(0.01).range(0.04..=1.0).max_decimals(2).suffix(crate::i18n::units(" mm")));
         ui.end_row();
         ui.label(RichText::new(tr("print-tower")).color(muted)).on_hover_text(tr("print-tower-hint"));
         crate::ui::checkbox(ui, &mut p.tower, tr("print-tower-room")).on_hover_text(tr("print-tower-hint"));
@@ -1090,7 +1090,7 @@ pub fn correction_fields(app: &mut App, ui: &mut Ui) {
             for g in gp_kernel::fits::TEST_GAPS {
                 let to = gp_kernel::fits::correction_from(g, &plain);
                 let on = (p.correction - to).abs() < 1e-6;
-                if ui.selectable_label(on, format!("{:.0}", g * 100.0)).on_hover_text(format!("{g:.2} mm")).clicked() {
+                if ui.selectable_label(on, format!("{:.0}", g * 100.0)).on_hover_text(crate::measure!("{g:.2} mm")).clicked() {
                     p.correction = to;
                 }
             }
@@ -1098,7 +1098,7 @@ pub fn correction_fields(app: &mut App, ui: &mut Ui) {
         ui.end_row();
         ui.label(tr("fit-correction")).on_hover_text(tr("fit-correction-hint"));
         ui.horizontal(|ui| {
-            ui.add(crate::number::mm(&mut p.correction).speed(0.005).range(-0.3..=0.5).max_decimals(3).suffix(" mm"));
+            ui.add(crate::number::mm(&mut p.correction).speed(0.005).range(-0.3..=0.5).max_decimals(3).suffix(crate::i18n::units(" mm")));
             if p.correction != 0.0 && ui.button(tr("fit-correction-none")).clicked() {
                 p.correction = 0.0;
             }
@@ -1132,7 +1132,7 @@ fn describe(app: &App, p: &Problem) -> String {
     }
     let who = names(app, &p.parts);
     let what = match (&p.cause, p.check) {
-        (Cause::Unbuilt(e) | Cause::Failed(e), _) => e.clone(),
+        (Cause::Unbuilt(e) | Cause::Failed(e), _) => crate::messages::said(e),
         (Cause::Gap(g), _) => {
             let place = crate::fit_fields::place_name(g.kind);
             let key = if g.typed { "print-gap-typed" } else { "print-gap-other" };
@@ -1142,7 +1142,7 @@ fn describe(app: &App, p: &Problem) -> String {
             let j = app.doc.joints.iter().find(|j| j.id == *joint);
             let turns = j.is_none_or(|j| j.kind != gp_kernel::scene::JointKind::Slider);
             let whose = j.map_or(String::new(), |j| names(app, &[j.part]));
-            trf("print-runs-into", &[&whose, &format!("{:.0}{}", value, if turns { "°" } else { " mm" })])
+            trf("print-runs-into", &[&whose, &crate::measure!("{:.0}{}", value, if turns { "°" } else { " mm" })])
         }
         (Cause::TooBig, _) => tr("print-too-big"),
         (Cause::OverEdge, _) => tr("print-over-edge"),

@@ -28,7 +28,7 @@ pub fn unit(joint: &Joint) -> &'static str {
 
 /// Where a joint stands: "285.5°" or "12 mm".
 pub fn stands(joint: &Joint, value: f64) -> String {
-    format!("{}{}", number((value * 10.0).round() / 10.0), unit(joint))
+    crate::measure!("{}{}", number((value * 10.0).round() / 10.0), unit(joint))
 }
 
 /// The names of parts, or how many when they are too many to read.
