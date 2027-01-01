@@ -1017,6 +1017,7 @@ pub mod tests {
         app.settings_form.open = false;
         app.library.open = false;
         app.export_form = None;
+        crate::outline::close(app);
         (app.show_about, app.show_shortcuts, app.licence.open) = (false, false, false);
         (app.command.open, app.command.form) = (false, None);
         (app.pie, app.flyout, app.confirm_discard) = (None, None, None);
@@ -1073,6 +1074,13 @@ pub mod tests {
         ("export", |b| {
             select(b, 1);
             crate::exporting::open(&mut b.app);
+        }),
+        ("outline", |b| {
+            let made = b.app.run_command("add_extrusion", json!({"rect": [40, 30], "corner_radius": 4, "height": 5})).unwrap();
+            b.app.selection = vec![made["id"].as_u64().unwrap()];
+            crate::outline::open(&mut b.app);
+            b.app.outline.chosen = vec![crate::outline::Thing::Line(0)];
+            assert!(b.app.outline.of.is_some());
         }),
         ("search", |b| crate::command::toggle(&mut b.app)),
         ("command form", |b| crate::command::open_form(&mut b.app, "add_box", &json!({}))),

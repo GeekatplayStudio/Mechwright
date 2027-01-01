@@ -47,7 +47,7 @@ pub fn pass_keys(app: &mut App, ctx: &egui::Context) {
 
 /// Something in the main window waits for the user.
 fn asks(app: &App) -> bool {
-    app.confirm_discard.is_some() || app.command.open || app.command.form.is_some() || app.library.open || app.settings_form.open || app.show_about || app.show_shortcuts || app.licence.open || app.export_form.is_some()
+    app.confirm_discard.is_some() || app.command.open || app.command.form.is_some() || app.library.open || app.settings_form.open || app.show_about || app.show_shortcuts || app.licence.open || app.export_form.is_some() || app.outline.of.is_some()
 }
 
 /// Keyboard shortcuts. Ignored while a text field has the keyboard.
@@ -102,7 +102,7 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
     const AREAS: [&str; 2] = ["view-area-next", "view-area-previous"];
     let function_key = |key: Key| key.name().strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok());
     // Behind an open window or menu, plain keys leave the parts alone.
-    let covered = app.show_shortcuts || app.show_about || app.updates.open() || app.licence.open || app.settings_form.open || app.library.open || app.export_form.is_some() || egui::Popup::is_any_open(&ctx);
+    let covered = app.show_shortcuts || app.show_about || app.updates.open() || app.licence.open || app.settings_form.open || app.library.open || app.export_form.is_some() || app.outline.of.is_some() || egui::Popup::is_any_open(&ctx);
     // Before the commands: Ctrl+Z would take Ctrl+Shift+Z as its own, the
     // Shift being one key more than it asks for.
     if !edits_text && hit(CMD_SHIFT, Key::Z) {
@@ -184,6 +184,8 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             app.flyout = None;
         } else if app.export_form.is_some() {
             app.export_form = None;
+        } else if app.outline.of.is_some() {
+            crate::outline::close(app);
         } else if app.licence.open {
             app.licence.open = false;
         } else if app.show_about || app.show_shortcuts {

@@ -825,6 +825,7 @@ impl Num {
                 (Profile::Ngon { sides, .. }, Num::Sides) => f64::from(*sides),
                 (Profile::Ngon { radius, .. }, Num::Diameter) => radius * 2.0,
                 (Profile::Path { width, .. }, Num::Line) => *width,
+                (Profile::Sketch { width, .. }, Num::Line) if *width > 0.0 => *width,
                 _ => return None,
             },
             (Shape::Hole { length, .. }, Num::Length) => *length,
@@ -865,7 +866,7 @@ impl Num {
                 (Profile::Ellipse { ry, .. }, Num::Depth) => *ry = v / 2.0,
                 (Profile::Ngon { sides, .. }, Num::Sides) => *sides = whole(v, 3),
                 (Profile::Ngon { radius, .. }, Num::Diameter) => *radius = v / 2.0,
-                (Profile::Path { width, .. }, Num::Line) => *width = v,
+                (Profile::Path { width, .. } | Profile::Sketch { width, .. }, Num::Line) => *width = v,
                 _ => {}
             },
             (Shape::Hole { length, .. }, Num::Length) => *length = v,
@@ -1011,6 +1012,9 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     }
     if let [id] = ids[..] {
         own_fields(app, ui, id);
+        if crate::outline::candidate(app) == Some(id) && ui.button(format!("{}  {}", icon::BEZIER_CURVE, tr("modify-outline"))).clicked() {
+            crate::outline::open(app);
+        }
         crate::gear_match::of_part(app, ui, id);
         crate::springs::fields(app, ui, id);
         crate::follows::belt_section(app, ui, id);

@@ -45,6 +45,8 @@ mod traced;
 #[path = "api_cams.rs"]
 mod curved;
 pub use curved::curve_cam;
+#[path = "api_sketch.rs"]
+mod drawn;
 #[path = "api_follow.rs"]
 mod following;
 #[path = "api_clamps.rs"]
@@ -555,6 +557,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(clamped::tools());
     all.extend(following::tools());
     all.extend(curved::tools());
+    all.extend(drawn::tools());
     all.extend(traced::tools());
     all.extend(formed::tools());
     all.extend(drive::tools());
@@ -2405,6 +2408,7 @@ impl Session {
                     .or_else(|| self.dispatch_clamps(other, args))
                     .or_else(|| self.dispatch_follow(other, args))
                     .or_else(|| self.dispatch_cams(other, args))
+                    .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_traced(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))

@@ -367,6 +367,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Item | What it does |
 |---|---|
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
+| Edit outline | Corners, lines, sizes and rules of a part you have drawn. See [Outlines with rules](#outlines-with-rules). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
 | Group, Ungroup | Lists the selected parts under one name in the Parts panel, or takes them out again. See [Groups](#groups). |
 | Mirror | Turns the selection into its mirror image, where it stands. It becomes a plain shape without sizes to type. For a mirrored pair, duplicate the part first. |
@@ -559,6 +560,8 @@ In the top view and the free view you draw on the plate. In the front, back, lef
 - **Outline**: click each corner. Click the first corner again, or press Enter, to close it. Then move up for the height and click.
 - **Wall**: click along a line and press Enter. Then move up for the height and click. The line becomes a wall of the thickness in the options bar.
 
+The corners and lines can be changed later: [Outlines with rules](#outlines-with-rules).
+
 ### Keys while drawing
 
 | Key | Effect |
@@ -615,6 +618,42 @@ Every number field in the program can be given a sum or another unit:
 | `12,5` | 12.5 mm: a comma is a decimal point |
 
 mm, cm, m, in, ft and mil are understood. Without a unit a length is in millimetres. A field for something else, such as an angle or a count, takes sums but no lengths.
+
+### Outlines with rules
+
+![The window Edit outline with a bracket: line 1 is chosen, 60 mm long and kept, and the rules are listed](images/manual/outline.png)
+
+An outline, a rectangle or a wall you have drawn stays a drawing: select the part and press **Edit outline…** in Properties, or choose it in the Modify menu. Drag a corner or a line, or click it and type its size. The part changes along with it, and each change is one step of Undo.
+
+Rules say what must stay as it is. Draw roughly, then say "this line is level", "these two are equally long", "this one is 60 mm". Whatever you change afterwards, every rule still holds and the rest gives way as little as it can.
+
+| Choose | You can set |
+|---|---|
+| A line | Its length. **Level** (along X) or **Upright** (along Y). **New corner** puts a corner in its middle. |
+| Two lines | The angle between them. **Parallel**, **Square** (90°) or **Equal length**. |
+| A corner | Its place, the radius it is rounded with, the angle of its two lines. **Hold here** keeps it where it is. **Remove corner** makes one line of two. |
+| Two corners | The distance between them |
+| A corner and a line | The distance from the corner to the line, straight across |
+
+- Click chooses; Ctrl or Shift with a click adds a second line or corner. The numbers of all lines and corners stand beside the drawing and can be chosen there too, also with the keys.
+- **Keep** makes a rule of a size. Typing a number turns it on by itself; without it the size may change when something else does.
+- Beside each line stand its number, its length and the signs of its rules. A bright length is kept, a grey one is free.
+- The list at the bottom holds all rules. Click one to see what it is about; the cross removes it.
+- "2 sizes still free" says how much is left open. "Every size is set" means nothing can change by itself any more. An outline does not have to be fully set.
+- What cannot be, such as a rule against another rule or an outline that crosses itself, is refused with the reason, and nothing changes.
+- Dragging goes by the grid. Hold Ctrl to ignore it.
+- A wall can be closed to a loop with **Closed loop**. Its thickness is in Properties.
+
+A bracket, for example:
+
+1. Draw an L with Outline, six clicks, and pull it up. Press **Edit outline…**.
+2. Click each line in turn and press Level or Upright.
+3. Click the long line at the bottom and type `60`. Click the long line at the side and type `45`.
+4. Click the end of one leg, Ctrl-click the end of the other, and press **Equal length**. Both legs are now as wide as each other.
+5. Click the end of a leg again and type `12`. Both legs become 12 mm wide; 60 and 45 stay.
+6. Click the inner corner and type a rounding of `6`.
+
+Rules work for outlines of up to 200 corners. Circles, letters and the outlines of imported parts have no corners to edit here; for those there is [Edit mode](#edit-mode-points-edges-and-faces).
 
 ### Hollow parts
 

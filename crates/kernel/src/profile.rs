@@ -28,6 +28,9 @@ pub enum Profile {
     Polygon { points: Vec<Pt> },
     /// A wall: the line through `points` thickened to `width`.
     Path { points: Vec<Pt>, width: f64, closed: bool },
+    /// An outline with rules and rounded corners. Filled when `width` is 0,
+    /// otherwise a wall of that width.
+    Sketch { sketch: crate::sketch::Sketch, width: f64 },
 }
 
 pub(crate) fn signed_area(p: &[Vec2]) -> f64 {
@@ -171,6 +174,7 @@ impl Profile {
                     CrossSection::new(vec![thicken_open(&pts, width)])
                 }
             }
+            Profile::Sketch { sketch, width } => return sketch.profile(*width, segs)?.section(segs),
         };
         if cs.is_empty() || cs.area() <= 1e-12 {
             return Err(KernelError::InvalidDimension("the outline encloses no area".into()));

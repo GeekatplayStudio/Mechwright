@@ -129,6 +129,7 @@ pictures![
     "to-buy.png",
     "toolbar.png",
     "traced-tray.png",
+    "outline.png",
     "typing.png",    "update.png",
     "views.png",
     "window.png",

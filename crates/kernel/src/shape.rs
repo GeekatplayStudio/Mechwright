@@ -168,6 +168,7 @@ impl Shape {
             Shape::Sphere { .. } => "sphere",
             Shape::Ellipsoid { .. } => "ellipsoid",
             Shape::Extrude { profile: Profile::Path { .. }, .. } => "wall",
+            Shape::Extrude { profile: Profile::Sketch { width, .. }, .. } if *width > 0.0 => "wall",
             Shape::Extrude { .. } => "extrusion",
             Shape::Text { .. } => "text",
             Shape::Gear(_) => "gear",

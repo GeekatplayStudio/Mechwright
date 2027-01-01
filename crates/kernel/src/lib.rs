@@ -57,6 +57,7 @@ mod step_round;
 pub mod shaft_bore;
 pub mod structure;
 pub mod shape;
+pub mod sketch;
 pub mod snaps;
 pub mod spring_work;
 pub mod drawers;

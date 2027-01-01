@@ -127,6 +127,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
     ]),
     ("menu-modify", &[
         Do("mode-edit"),
+        Do("modify-outline"),
         Line,
         Do("bool-union"),
         Do("bool-subtract"),

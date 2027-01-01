@@ -40,6 +40,7 @@ mod link;
 mod manual;
 mod mcp;
 mod model;
+mod outline;
 mod number;
 mod panels;
 mod menus;
@@ -200,6 +201,7 @@ impl eframe::App for App {
             painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::tr("drop-hint"), skin.font(20.0), skin.text);
         }
         exporting::show(self, ui);
+        outline::show(self, ui);
         library::dialogs(self, ui);
         settings::show(self, ui);
         self.settings.zoom = ctx.zoom_factor();

@@ -146,6 +146,9 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`change_belt`](#change_belt) | yes | Change a belt or chain that is on its wheels: give one wheel another number of teeth or another diameter, or move one of two wheels, with its shaft, until the belt fits exactly |
 | [`set_following`](#set_following) | yes | Say whether a belt goes along when its wheels are moved, or the seats of a bought part (bearing, motor, nut) when that part is moved |
 | [`add_curve_cam`](#add_curve_cam) | yes | Add a cam whose outline is worked out from the motion you want, with the follower that rides on it: say how high the follower stands at a few angles of the cam |
+| [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners |
+| [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: add rules, give them other numbers, move corners |
+| [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2163,6 +2166,52 @@ Add a cam whose outline is worked out from the motion you want, with the followe
 | `position` | [number, …] |  | Where the middle of the shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `roller` | number |  | Diameter of the roller, mm. Default 10. |
 | `thickness` | number |  | Thickness of the cam, mm. Default 6. |
+
+## `add_sketch`
+
+Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners. Rough corners are enough: they are moved as little as it takes for all rules to hold. Later changes with `change_sketch` keep the rules.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
+| `closed` | boolean |  | Whether the last corner is joined to the first. Default true. An open line needs `width`. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
+| `height` | number | yes | Height, mm. |
+| `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
+| `points` | [[x, y], …] | yes | The corners in order as [[x, y], ...] relative to `position`, mm. |
+| `position` | [number, …] |  | Where the centre of the part's base sits, [x, y, z] in mm. Default [0, 0, 0]. |
+| `rotation` | [number, …] |  | Rotation about X, then Y, then Z, in degrees. Default [0, 0, 0]. |
+| `rounds` | [[x, y], …] |  | Rounded corners as [[corner, radius in mm], ...]. |
+| `rules` | array |  | Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {"rule": "level", "line": 0} along X; {"rule": "upright", "line": 1} along Y; {"rule": "parallel" | "square" | "equal", "line": 0, "to": 2}; {"rule": "length", "line": 0, "mm": 40}; {"rule": "angle", "line": 0, "to": 1, "degrees": 60}, for neighbours the corner they make; {"rule": "place", "corner": 0, "at": [0, 0]} keeps a corner there; {"rule": "distance", "corner": 0, "to": 2, "mm": 50}; {"rule": "offset", "corner": 2, "line": 0, "mm": 30} from a corner to a line. |
+| `segments` | integer |  | Pieces of a full circle for rounded corners. Default 48. |
+| `wall` | number |  | Wall thickness in mm. Omit or 0 for a solid part; otherwise the part is hollow. |
+| `width` | number |  | Makes a wall of this thickness along the line instead of a filled outline, mm. |
+
+## `change_sketch`
+
+Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: add rules, give them other numbers, move corners. The rest gives way as little as it can, and every rule still holds afterwards; what cannot be is refused and changes nothing. The steps are done in the order of this list.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the part. |
+| `move` | array |  | Corners to move: [{"corner": 2, "to": [40, 30]}, ...], in mm. They go as far as the rules let them. |
+| `remove_corner` | integer |  | Take this corner away, with the rules about it and its two lines. |
+| `remove_rules` | [integer, …] |  | Rules to take away, by their number in `sketch_info`. |
+| `rounds` | [[x, y], …] |  | Corners to round as [[corner, radius in mm], ...]; radius 0 makes it sharp again. |
+| `rules` | array |  | Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {"rule": "level", "line": 0} along X; {"rule": "upright", "line": 1} along Y; {"rule": "parallel" | "square" | "equal", "line": 0, "to": 2}; {"rule": "length", "line": 0, "mm": 40}; {"rule": "angle", "line": 0, "to": 1, "degrees": 60}, for neighbours the corner they make; {"rule": "place", "corner": 0, "at": [0, 0]} keeps a corner there; {"rule": "distance", "corner": 0, "to": 2, "mm": 50}; {"rule": "offset", "corner": 2, "line": 0, "mm": 30} from a corner to a line. |
+| `split_line` | integer |  | Put a new corner in the middle of this line. Lines and corners after it count one more. |
+| `width` | number |  | For a wall: its thickness, mm. |
+
+## `sketch_info`
+
+The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the part. |
 
 ## `add_traced_tray`
 

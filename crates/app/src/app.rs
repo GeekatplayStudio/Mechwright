@@ -532,6 +532,7 @@ pub struct App {
     pub gears: crate::gear_match::Cache,
     /// The Export window, while it is open.
     pub export_form: Option<crate::exporting::Choice>,
+    pub outline: crate::outline::State,
     /// Where this project was exported to, for doing it again.
     pub exported_to: Option<(PathBuf, crate::exporting::Choice)>,
     pub writing: Option<crate::exporting::Writing>,
@@ -841,6 +842,7 @@ impl App {
             gears: Default::default(),
             print: Default::default(),
             export_form: None,
+            outline: crate::outline::State::default(),
             exported_to: None,
             writing: None,
             command: Default::default(),
