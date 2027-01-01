@@ -1762,7 +1762,7 @@ When you change the part or the load, the colours go and the old numbers stay, m
 
 Things to know:
 
-- It is an estimate for comparing designs. Compared with textbook formulas for beams and bars it bends within about 1.5 % of them, and the stress away from the ends is within 1 %. That holds for walls along the part's own axes. In a wall that is modelled at an angle the bricks make steps, and with usual detail the stress shown can be about 10 % too low. A print differs more than that from its neighbour: count on a margin.
+- It is an estimate for comparing designs. Compared with textbook formulas for beams and bars it bends within about 1.5 % of them, and the stress away from the ends is within 1 %. In a wall that is modelled at an angle the bricks make steps; with usual detail the stress shown there is within about 6 %. Where fewer than four bricks lie across such a wall it can be 10 to 20 % too low: choose fine detail. At the edge of a small hole it is about 6 % too low. A print differs more than that from its neighbour: count on a margin.
 - **Sharp inner corners** are weaker than shown. The real peak there grows the sharper the corner is, and the small bricks of the calculation cannot show it. Round them.
 - Right at the edge of a held face the stress depends on how the part is really fastened. It is left out of the weakest place, and the card says so.
 - Narrow gaps, such as between a gear and its axle printed in one piece, are often finer than the bricks. The part is then worked out a second time with those gaps wide open, and the card shows the worse numbers and says so. When the answer is still in doubt or close to the limit, it is worked out once more with the smallest bricks. That can take half a minute.

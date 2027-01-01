@@ -1232,14 +1232,27 @@ fn build(s: &Setup, mesh: &TriMesh, wanted: usize, open: bool, watch: &Watch) ->
 
     let mut fixed = vec![false; grid.nodes.len()];
     let mut edge = vec![false; grid.nodes.len()];
+    let mut slanted = Vec::new();
     for (p, _, out) in &held {
         let Some(i) = grid.brick(into(*p, *out)) else { continue };
+        if out.abs().max_element() < 0.999 {
+            slanted.push(i);
+        }
         let half = (out.abs() * cell).element_sum() / 2.0 * 1.001;
         for c in grid.corners[i] {
             edge[c as usize] = true;
             if (grid.node(c as usize) - *p).dot(*out).abs() <= half {
                 fixed[c as usize] = true;
             }
+        }
+    }
+    // A held face at an angle is held in steps, and each step draws stress:
+    // the bricks beside it are as little to be trusted as those at its edge.
+    if !slanted.is_empty() {
+        let mut beside = vec![false; grid.nodes.len()];
+        slanted.iter().flat_map(|i| grid.corners[*i]).for_each(|c| beside[c as usize] = true);
+        for c in grid.corners.iter().filter(|c| c.iter().any(|n| beside[*n as usize])) {
+            c.iter().for_each(|n| edge[*n as usize] = true);
         }
     }
     let points: Vec<DVec3> = (0..fixed.len()).filter(|i| fixed[*i]).map(|i| grid.node(i)).collect();
@@ -1296,8 +1309,9 @@ fn build(s: &Setup, mesh: &TriMesh, wanted: usize, open: bool, watch: &Watch) ->
     Ok(Model { level, force, plastic, filled: share, edge, thin, gap: unseen.gap, total })
 }
 
-/// The six stresses at each node. They do not depend on the modulus.
-fn stresses(level: &Level, filled: &[f64], x: &[f64]) -> Vec<[f64; 6]> {
+/// The six stresses at each node, and which nodes belong to bricks that the
+/// surface runs through. They do not depend on the modulus.
+fn stresses(level: &Level, filled: &[f64], x: &[f64]) -> (Vec<[f64; 6]>, Vec<bool>) {
     let mut sum = vec![[0.0; 6]; level.grid.nodes.len()];
     let mut weight = vec![0.0; sum.len()];
     for (c, f) in level.grid.corners.iter().zip(filled) {
@@ -1315,7 +1329,101 @@ fn stresses(level: &Level, filled: &[f64], x: &[f64]) -> Vec<[f64; 6]> {
         }
     }
     sum.iter_mut().zip(weight).for_each(|(s, w)| s.iter_mut().for_each(|v| *v /= w.max(1e-300)));
-    sum
+    let cut = from_within(level, filled, x, &mut sum);
+    (sum, cut)
+}
+
+/// This full, a brick tells the stress in its middle as it is.
+const FULL: f64 = 0.99;
+/// How far around a node full bricks are looked for, in bricks.
+const AROUND: i64 = 3;
+
+/// Where the surface runs through the bricks, in a wall at an angle or around
+/// a hole, they make steps, and what they say there is too low. Further in
+/// they are right: the stress at such a node is the straight continuation of
+/// that in the middle of the full bricks around it.
+fn from_within(level: &Level, filled: &[f64], x: &[f64], stress: &mut [[f64; 6]]) -> Vec<bool> {
+    let grid = &level.grid;
+    let mut cut = vec![false; stress.len()];
+    for (c, _) in grid.corners.iter().zip(filled).filter(|(_, f)| **f < FULL) {
+        c.iter().for_each(|n| cut[*n as usize] = true);
+    }
+    let nodes: Vec<usize> = (0..cut.len()).filter(|n| cut[*n]).collect();
+    if nodes.is_empty() {
+        return cut;
+    }
+    let middle = |brick: usize| {
+        let c = &grid.corners[brick];
+        let own: [f64; 24] = std::array::from_fn(|i| x[c[i / 3] as usize * 3 + i % 3]);
+        std::array::from_fn::<f64, 6, _>(|q| level.brick.stress.iter().map(|s| s[q].iter().zip(own).map(|(s, u)| s * u).sum::<f64>()).sum::<f64>() / 8.0)
+    };
+    let fitted = |node: usize| -> Option<[f64; 6]> {
+        let at = grid.nodes[node].map(i64::from);
+        // Weighted least squares for a value and three slopes.
+        let (mut left, mut right, mut count) = ([[0.0; 4]; 4], [[0.0; 6]; 4], 0);
+        for dz in -AROUND..AROUND {
+            for dy in -AROUND..AROUND {
+                for dx in -AROUND..AROUND {
+                    let p = [at[0] + dx, at[1] + dy, at[2] + dz];
+                    if (0..3).any(|k| p[k] < 0 || p[k] >= grid.n[k] as i64) {
+                        continue;
+                    }
+                    let i = grid.brick_at[p[0] as usize + grid.n[0] * (p[1] as usize + grid.n[1] * p[2] as usize)];
+                    if i == NONE || filled[i as usize] < FULL {
+                        continue;
+                    }
+                    let d = [dx, dy, dz].map(|v| v as f64 + 0.5);
+                    let w = 1.0 / d.iter().map(|v| v * v).sum::<f64>().powi(2);
+                    let base = [1.0, d[0], d[1], d[2]];
+                    let s = middle(i as usize);
+                    for a in 0..4 {
+                        for b in 0..4 {
+                            left[a][b] += w * base[a] * base[b];
+                        }
+                        for q in 0..6 {
+                            right[a][q] += w * base[a] * s[q];
+                        }
+                    }
+                    count += 1;
+                }
+            }
+        }
+        if count < 6 {
+            return None;
+        }
+        // A slope that too few bricks tell stays small.
+        let firm = left[0][0] * 1e-3;
+        (1..4).for_each(|a| left[a][a] += firm);
+        for a in 0..4 {
+            let p = left[a][a];
+            if p.abs() < 1e-12 {
+                return None;
+            }
+            left[a].iter_mut().for_each(|v| *v /= p);
+            right[a].iter_mut().for_each(|v| *v /= p);
+            for b in (0..4).filter(|b| *b != a) {
+                let f = left[b][a];
+                let (row, known) = (left[a], right[a]);
+                left[b].iter_mut().zip(row).for_each(|(v, r)| *v -= f * r);
+                right[b].iter_mut().zip(known).for_each(|(v, r)| *v -= f * r);
+            }
+        }
+        Some(right[0])
+    };
+    let chunk = nodes.len().div_ceil(threads(nodes.len())).max(1);
+    let found: Vec<Option<[f64; 6]>> = std::thread::scope(|scope| {
+        let fitted = &fitted;
+        let all: Vec<_> = nodes.chunks(chunk).map(|own| scope.spawn(move || own.iter().map(|n| fitted(*n)).collect::<Vec<_>>())).collect();
+        all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+    });
+    for (n, s) in nodes.iter().zip(found) {
+        // Around a small hole the stress climbs faster than straight on, and
+        // the bricks at its edge show more of it: the higher of the two.
+        if let Some(s) = s.filter(|s| von_mises(s) > von_mises(&stress[*n])) {
+            stress[*n] = s;
+        }
+    }
+    cut
 }
 
 fn von_mises(s: &[f64; 6]) -> f64 {
@@ -1448,7 +1556,7 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
         let solver = Solver::new(level);
         let x = solver.solve(&force, watch, 0.3, 0.97)?;
         let level = &solver.levels[0];
-        let sharp = stresses(level, &filled, &x);
+        let (sharp, cut) = stresses(level, &filled, &x);
         watch.check()?;
 
         let strength = s.material.tensile_strength_mpa;
@@ -1464,17 +1572,37 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
         for (c, _) in level.grid.corners.iter().zip(&filled).filter(|(_, f)| **f >= 0.5) {
             c.iter().for_each(|n| sound[*n as usize] = true);
         }
-        let worst = |take: &dyn Fn(usize) -> bool| (0..used.len()).filter(|i| take(*i)).max_by(|a, b| used[*a].total_cmp(&used[*b]));
-        let anywhere = worst(&|i| sound[i]).or_else(|| worst(&|_| true)).unwrap_or(0);
+        // A node of a brick the surface runs through may lie outside the part:
+        // there the surface itself is looked at.
+        struct Spot { at: DVec3, stress: f64, layer: f64, used: f64, edge: bool }
+        let node = |i: usize| Spot { at: level.grid.node(i), stress: stress[i], layer: layer[i], used: used[i], edge: edge[i] };
+        let mut spots: Vec<Spot> = (0..used.len()).filter(|i| sound[*i] && !cut[*i]).map(node).collect();
+        if cut.contains(&true) {
+            let skin: Patch = mesh.tris.iter().map(|t| t.map(|i| mesh.p(i))).collect();
+            for (p, _, out) in spread(&skin, level.grid.cell) {
+                let Some((nodes, weights)) = level.grid.place(p, -out) else { continue };
+                let own = nodes.map(|n| n as usize);
+                if !own.iter().any(|n| cut[*n]) || !own.iter().all(|n| sound[*n]) {
+                    continue;
+                }
+                let v: [f64; 6] = std::array::from_fn(|q| own.iter().zip(weights).map(|(n, w)| sharp[*n][q] * w).sum());
+                let (stress, layer) = (von_mises(&v), between_layers(&v, up));
+                spots.push(Spot { at: p, stress, layer, used: (stress / strength).max(layer / across), edge: own.iter().any(|n| edge[*n]) });
+            }
+        }
+        let worst = |take: &dyn Fn(&Spot) -> bool| spots.iter().filter(|s| take(s)).max_by(|a, b| a.used.total_cmp(&b.used));
+        let any = node((0..used.len()).max_by(|a, b| used[*a].total_cmp(&used[*b])).unwrap_or(0));
+        let anywhere = worst(&|_| true).unwrap_or(&any);
         // Right at a clamp the answer grows without end as bricks get smaller.
-        let away = worst(&|i| sound[i] && !edge[i]).unwrap_or(anywhere);
+        let away = worst(&|s| !s.edge).unwrap_or(anywhere);
         let weakest = Weakest {
-            at: level.grid.node(away),
-            stress: stress[away],
-            between_layers: layer[away],
-            layers: layer[away] / across > stress[away] / strength * (1.0 + 1e-9),
-            safety: 1.0 / used[away].max(1e-12),
+            at: away.at,
+            stress: away.stress,
+            between_layers: away.layer,
+            layers: away.layer / across > away.stress / strength * (1.0 + 1e-9),
+            safety: 1.0 / away.used.max(1e-12),
         };
+        let (most_used, at_edges) = (away.used, (anywhere.used > 1.25 * away.used).then_some(anywhere.used));
         // In a wall of less than two bricks the bending is spread over the
         // whole height of bricks that are partly empty. By the filling the
         // stress is that much higher.
@@ -1492,7 +1620,7 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
         for (c, v) in level.grid.corners.iter().zip(&plastic) {
             let mean = c.iter().map(|n| used[*n as usize]).sum::<f64>() / 8.0;
             all += v;
-            idle += if mean < IDLE * used[away] { *v } else { 0.0 };
+            idle += if mean < IDLE * most_used { *v } else { 0.0 };
         }
         let (volume, surface, ..) = sizes(&mesh);
         let fine_most = most(&x);
@@ -1505,7 +1633,7 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
             most_moved_at,
             moved,
             stress,
-            at_edges: (used[anywhere] > 1.25 * used[away]).then(|| used[anywhere]),
+            at_edges,
             used,
             cell,
             cells,

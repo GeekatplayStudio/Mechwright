@@ -3,7 +3,7 @@
 use std::sync::atomic::AtomicBool;
 
 use gp_kernel::fea::{self, Load, Outcome, Setup, Watch};
-use gp_kernel::glam::DVec3;
+use gp_kernel::glam::{DMat4, DQuat, DVec3};
 use gp_kernel::materials::{self, Axis, PrintSettings};
 use gp_kernel::shape::{Fill, Shape, build};
 use gp_kernel::text::NoFonts;
@@ -287,4 +287,32 @@ fn a_long_rod_held_by_its_side_is_quick() {
     let o = try_solve(&rod, held.clone(), Load::Force { on: on(&rod, DVec3::Z * 300.0, DVec3::Z), newton: DVec3::X }, 10_000);
     println!("{:?} {:?}", start.elapsed(), o.as_ref().map(|o| o.weakest.safety));
     assert!(try_solve(&rod, held.clone(), Load::Force { on: held, newton: DVec3::X }, 2000).err().unwrap().contains("as well as pushed"));
+}
+
+/// The bricks make steps in a wall at an angle. What it says must not depend
+/// on how the wall stands in the grid.
+#[test]
+fn a_wall_at_an_angle_says_the_same_as_a_straight_one() {
+    let (l, b, h, f) = (60.0, 10.0, 3.0, 20.0);
+    let i = b * h * h * h / 12.0;
+    std::thread::scope(|scope| {
+        for (deg, cells, within) in [(5.0f64, 40_000, 7.0), (15.0, 40_000, 7.0), (30.0, 40_000, 5.0), (45.0, 40_000, 5.0), (30.0, 5_000, 10.0)] {
+            scope.spawn(move || {
+                let turn = DQuat::from_rotation_y(deg.to_radians());
+                let solid = bar([l, b, h]).transformed(&DMat4::from_quat(turn));
+                let o = solve(&solid, turn * DVec3::ZERO, &|face| vec![Load::Force { on: face(turn * DVec3::X * l), newton: turn * DVec3::NEG_Z * f }], PrintSettings::solid(), cells);
+                for k in 0..20 {
+                    let x = l * (0.4 + 0.01 * f64::from(k));
+                    for side in [1.0, -1.0] {
+                        let stress = o.at(turn * DVec3::new(x, 1.3, side * h / 2.0)).unwrap().1;
+                        near(stress, f * (l - x) * h / 2.0 / i, within, &format!("{deg} degrees, {cells}, at {x:.1}"));
+                    }
+                }
+                // No false peak where the slanted end is held in steps.
+                assert!(o.weakest.stress < 1.08 * f * l * h / 2.0 / i, "{deg}: {:?}", o.weakest);
+                let (lo, hi) = (turn.inverse() * o.weakest.at).to_array().into_iter().zip([l / 2.0, 0.0, 0.0]).zip([l, b, h]).fold((0.0f64, 0.0f64), |m, ((p, c), s)| (m.0.min(s / 2.0 - (p - c).abs()), m.1.max(p)));
+                assert!(lo > -0.05, "the weakest place lies on the part: {lo}, {hi}");
+            });
+        }
+    });
 }
