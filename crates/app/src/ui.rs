@@ -30,7 +30,7 @@ fn shortcut_text(ui: &Ui, mods: Modifiers, key: Key) -> String {
 }
 
 /// A legal line, the same in every language.
-const COPYRIGHT: &str = "© 2026 Geekatplay Studio. MIT License.";
+const COPYRIGHT: &str = "© 2026 Geekatplay Studio";
 
 /// Keys pressed in a window beside the main one go to the main one, which
 /// knows what they mean now. Letters that are typed there stay there.
@@ -47,7 +47,7 @@ pub fn pass_keys(app: &mut App, ctx: &egui::Context) {
 
 /// Something in the main window waits for the user.
 fn asks(app: &App) -> bool {
-    app.confirm_discard.is_some() || app.command.open || app.command.form.is_some() || app.library.open || app.settings_form.open || app.show_about || app.show_shortcuts || app.export_form.is_some()
+    app.confirm_discard.is_some() || app.command.open || app.command.form.is_some() || app.library.open || app.settings_form.open || app.show_about || app.show_shortcuts || app.licence.open || app.export_form.is_some()
 }
 
 /// Keyboard shortcuts. Ignored while a text field has the keyboard.
@@ -102,7 +102,7 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
     const AREAS: [&str; 2] = ["view-area-next", "view-area-previous"];
     let function_key = |key: Key| key.name().strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok());
     // Behind an open window or menu, plain keys leave the parts alone.
-    let covered = app.show_shortcuts || app.show_about || app.updates.open() || app.settings_form.open || app.library.open || app.export_form.is_some() || egui::Popup::is_any_open(&ctx);
+    let covered = app.show_shortcuts || app.show_about || app.updates.open() || app.licence.open || app.settings_form.open || app.library.open || app.export_form.is_some() || egui::Popup::is_any_open(&ctx);
     // Before the commands: Ctrl+Z would take Ctrl+Shift+Z as its own, the
     // Shift being one key more than it asks for.
     if !edits_text && hit(CMD_SHIFT, Key::Z) {
@@ -184,6 +184,8 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             app.flyout = None;
         } else if app.export_form.is_some() {
             app.export_form = None;
+        } else if app.licence.open {
+            app.licence.open = false;
         } else if app.show_about || app.show_shortcuts {
             (app.show_about, app.show_shortcuts) = (false, false);
         } else if app.settings_form.open {
@@ -1231,6 +1233,8 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
         }
     }
     crate::update::show(app, &ctx, frame);
+    crate::licence::show(app, &ctx, frame);
+    let mut more = false;
     if app.show_about {
         egui::Window::new(tr("help-about")).frame(frame).collapsible(false).resizable(false).open(&mut app.show_about).show(&ctx, |ui| {
             crate::access::kept(ui, "about", |ui| {
@@ -1239,8 +1243,15 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                 ui.add_space(6.0);
                 ui.label(tr("about-body"));
                 ui.label(RichText::new(COPYRIGHT).weak());
+                ui.add_space(6.0);
+                ui.label(crate::licence::short(&app.licence));
+                more = ui.link(tr("help-licence")).clicked();
             });
         });
+    }
+    if more {
+        app.show_about = false;
+        crate::licence::open(app);
     }
     if app.show_shortcuts {
         let mut change = false;

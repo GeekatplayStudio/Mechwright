@@ -63,9 +63,9 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
 en.WelcomeLabel1=Mechwright Studio
-en.WelcomeLabel2=Engineering design for 3D printing.%n%nThere is nothing to choose: one click, and it is installed.
+en.WelcomeLabel2=Engineering design for 3D printing.%n%nThere is nothing to choose: one click, and it is installed.%n%nFree for personal, noncommercial use. Commercial use needs a licence: see Help, Licence.
 ru.WelcomeLabel1=Mechwright Studio
-ru.WelcomeLabel2=Инженерное проектирование для 3D-печати.%n%nВыбирать ничего не нужно: одно нажатие, и программа установлена.
+ru.WelcomeLabel2=Инженерное проектирование для 3D-печати.%n%nВыбирать ничего не нужно: одно нажатие, и программа установлена.%n%nБесплатно для личного, некоммерческого использования. Для коммерческого нужна лицензия: меню Справка, Лицензия.
 
 [CustomMessages]
 en.ProjectFile=Mechwright project
@@ -75,6 +75,8 @@ ru.ProjectFile=Проект Mechwright
 Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\crates\app\assets\icon\mechwright.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\COMMERCIAL-LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\samples\*"; DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 #ifndef Trial

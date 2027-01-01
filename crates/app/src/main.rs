@@ -34,6 +34,7 @@ mod print;
 mod proven;
 mod library;
 mod library_pictures;
+mod licence;
 mod link;
 mod manual;
 mod mcp;
@@ -234,6 +235,8 @@ Usage:
                                 filament of its material and colour
   mechwright --tools               Print every tool with its JSON schema
   mechwright --api-docs            Print the API reference as Markdown
+  mechwright --licence [KEY]       Show the licence, or add a commercial one
+  mechwright --licence remove      Take the licence off this computer
   mechwright --version             Print the version
 ";
 
@@ -241,6 +244,7 @@ fn session(project: Option<&str>) -> Result<gp_kernel::api::Session, String> {
     let fonts = fonts::SystemFonts::scan();
     let names = fonts.names().map(str::to_owned).collect();
     let mut session = gp_kernel::api::Session::new(Box::new(fonts), names);
+    licence::load();
     // Kinds of fit mean the gaps of the printer set in the window.
     let printer = app::load_settings().print;
     session.printer = printer.conditions();
@@ -265,6 +269,7 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             print!("{HELP}");
             Ok(())
         }
+        "--licence" | "--license" => licence::command(args.get(1).map(String::as_str)),
         "--api-docs" => {
             print!("{}", mcp::api_markdown());
             Ok(())

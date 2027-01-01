@@ -4,7 +4,7 @@
 # and tick "Mechwright Bridge". The buttons are in the 3D view's side bar
 # (press N), on the Mechwright tab, and in File > Import / Export.
 #
-# Copyright (c) Geekatplay Studio. MIT licence.
+# Copyright (c) Geekatplay Studio. MIT licence, for this add-on only.
 
 bl_info = {
     "name": "Mechwright Bridge",

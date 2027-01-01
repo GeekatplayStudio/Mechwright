@@ -12,7 +12,7 @@ use crate::clash::in_parallel;
 use crate::mesh::{BoolOp, Solid};
 use crate::scene::{Id, JointKind, Link};
 use crate::shape::{Fill, Shape, Transform};
-use crate::{Result, export, extras, linkage};
+use crate::{Result, extras, linkage};
 
 const OPENING: [Field; 3] = [
     ("body", "integer", "Part to cut the opening into.", true),
@@ -399,7 +399,7 @@ impl Session {
             None => ids.first().and_then(|id| self.doc.part(*id)).map_or_else(|| "Drawing".to_string(), |p| p.name.clone()),
         };
         let (svg, scale) = extras::drawing(&solids, &title, &arg::<String>(args, "note")?.unwrap_or_default())?;
-        export::write_atomic(&path, svg.as_bytes())?;
+        crate::licence::write(&path, svg.as_bytes())?;
         Ok(json!({"path": path, "scale": scale, "parts": ids.len(), "bytes": svg.len()}))
     }
 }

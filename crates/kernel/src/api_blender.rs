@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Session, ToolSpec, arg, bad, need, schema};
 use crate::scene::Id;
-use crate::{Result, blender, export};
+use crate::{Result, blender};
 
 pub(super) fn tools() -> Vec<ToolSpec> {
     vec![ToolSpec {
@@ -35,7 +35,7 @@ impl Session {
         }
         let title = arg::<String>(args, "title")?.or_else(|| self.path.as_ref()?.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
         let made = blender::script(&self.doc, &title, ids.as_deref(), self.fonts.as_ref())?;
-        export::write_atomic(&path, made.text.as_bytes())?;
+        crate::licence::write(&path, made.text.as_bytes())?;
         let mut out = json!({"path": path, "parts": made.parts, "from_steps": made.from_steps, "as_surface": made.as_surface, "joints": made.joints});
         if !made.left_out.is_empty() {
             out["left_out"] = json!(made.left_out);

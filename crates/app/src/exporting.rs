@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use eframe::egui::{self, RichText, Ui};
 use egui_phosphor::regular as icon;
-use gp_kernel::TriMesh;
+use gp_kernel::{TriMesh, licence};
 use gp_kernel::blender::Written;
 use gp_kernel::export::{self, FORMATS, Format};
 use gp_kernel::scene::Plates;
@@ -165,7 +165,7 @@ fn script(app: &mut App, choice: &Choice, only: Option<Vec<gp_kernel::scene::Id>
     let (doc, stem, file) = (app.doc.clone(), app.stem(), target.to_owned());
     std::thread::spawn(move || {
         let made = gp_kernel::blender::script(&doc, &stem, only.as_deref(), &crate::forms::Fonts);
-        let _ = done.send(made.and_then(|made| export::write_atomic(&file, made.text.as_bytes()).map(|()| made)));
+        let _ = done.send(made.and_then(|made| licence::write(&file, made.text.as_bytes()).map(|()| made)));
     });
     // Now, not when it is done: another project may be in front by then.
     keep(app, choice, target);
@@ -213,7 +213,7 @@ fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finis
     let format = choice.format();
     let files = match choice.files() {
         Files::One => {
-            export::write_atomic(target, &export::bytes_exact(format, parts, finishes, exacts)?)?;
+            licence::write(target, &export::bytes_exact(format, parts, finishes, exacts)?)?;
             return Ok(1);
         }
         Files::PerPlate => export::plate_files(format, parts, finishes, exacts, &plates.unwrap_or(Plates { count: 1, step: 1.0 }))?,
@@ -221,11 +221,11 @@ fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finis
         Files::PerColour => export::colour_files(format, parts, finishes, &export::colour_groups(parts, finishes), exacts)?,
     };
     if choice.zip {
-        export::write_atomic(target, &export::pack_bytes(&files)?)?;
+        licence::write(target, &export::pack_bytes(&files)?)?;
     } else {
         for (name, bytes) in &files {
             let file: PathBuf = target.join(format!("{}_{name}", export::safe_name(stem)));
-            export::write_atomic(&file, bytes)?;
+            licence::write(&file, bytes)?;
         }
     }
     Ok(files.len())
@@ -246,7 +246,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let printed = app.doc.parts.iter().filter(|p| crate::print::is_printed(p)).count();
     let picked = app.selection.len();
     choice.selected &= picked > 0;
-    let (mut open, mut go, mut cancel) = (true, false, false);
+    let (mut open, mut go, mut cancel, mut terms) = (true, false, false, false);
     egui::Window::new(format!("{}  {}", icon::EXPORT, tr("export-title"))).id(egui::Id::unique("export-window")).default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "export", |ui| crate::access::tall(ui, |ui| {
         ui.set_width(360.0f32.min(ui.ctx().content_rect().width() - 60.0));
         let head = |ui: &mut Ui, key: &str| ui.label(RichText::new(tr(key)).color(skin.muted));
@@ -314,7 +314,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             cancel = ui.button(tr("action-cancel")).clicked();
         });
         ui.add(egui::Label::new(RichText::new(tr("export-again-note")).color(skin.muted).small()).wrap());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(crate::licence::short(&app.licence)).color(skin.muted).small());
+            terms = ui.link(RichText::new(tr("help-licence")).small()).clicked();
+        });
     })));
+    if terms {
+        app.export_form = None;
+        crate::licence::open(app);
+        return;
+    }
     if escaped(ui) || cancel || !open {
         app.export_form = None;
         return;

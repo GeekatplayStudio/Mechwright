@@ -928,7 +928,7 @@ pub mod tests {
         app.settings_form.open = false;
         app.library.open = false;
         app.export_form = None;
-        (app.show_about, app.show_shortcuts) = (false, false);
+        (app.show_about, app.show_shortcuts, app.licence.open) = (false, false, false);
         (app.command.open, app.command.form) = (false, None);
         (app.pie, app.flyout, app.confirm_discard) = (None, None, None);
         if crate::print::is_open(app) {
@@ -981,6 +981,8 @@ pub mod tests {
         ("search", |b| crate::command::toggle(&mut b.app)),
         ("command form", |b| crate::command::open_form(&mut b.app, "add_box", &json!({}))),
         ("about", |b| b.app.show_about = true),
+        ("licence", |b| crate::licence::pretend(&mut b.app, "")),
+        ("licence, held", |b| crate::licence::pretend(&mut b.app, "held")),
         ("key list", |b| b.app.show_shortcuts = true),
         ("ring", |b| {
             let ctx = b.ctx.clone();

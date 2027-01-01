@@ -74,6 +74,7 @@ pictures![
     "keys.png",
     "layout.png",
     "library.png",
+    "licence.png",
     "lock.png",
     "measure.png",
     "mechanisms.png",

@@ -423,7 +423,12 @@ fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
 
 /// Now, as the header wants it, in universal time.
 fn time() -> String {
-    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    moment(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()))
+}
+
+/// A moment, in seconds since 1970, as 2026-12-31T10:20:30.
+pub fn moment(seconds: u64) -> String {
+    let s = seconds as i64;
     let (days, rest) = (s / 86400, s % 86400);
     // Days to a date, with years that begin in March.
     let z = days + 719_468;
@@ -503,7 +508,7 @@ pub fn bytes(parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option
         }
     }
     let title = quoted(if made.len() == 1 { made[0].0 } else { "Assembly" });
-    let mut out = format!("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Solids with flat faces; plain cylinders, cones and balls are round'),'2;1');\nFILE_NAME({title},'{}',(''),(''),'Mechwright Studio','Mechwright Studio','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n", time());
+    let mut out = format!("ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Solids with flat faces; plain cylinders, cones and balls are round','{}'),'2;1');\nFILE_NAME({title},'{}',(''),(''),'Mechwright Studio','Mechwright Studio','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n", crate::licence::line(), time());
     out.push_str(&l.text);
     out.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
     Ok(out.into_bytes())

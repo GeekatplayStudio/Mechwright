@@ -143,7 +143,7 @@ try {
 }
 $icon = Join-Path $target 'mechwright.ico'
 Copy-Item (Join-Path $source 'crates\app\assets\icon\mechwright.ico') $icon -Force
-Copy-Item (Join-Path $source 'LICENSE') $target -Force
+foreach ($name in 'LICENSE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY.txt') { Copy-Item (Join-Path $source $name) $target -Force }
 New-Item -ItemType Directory -Force (Join-Path $target 'samples') | Out-Null
 Copy-Item (Join-Path $source 'samples\*') (Join-Path $target 'samples') -Recurse -Force
 

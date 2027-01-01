@@ -94,6 +94,8 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             }
         }
         // Show the question about a new version without asking the net:
+        // licence, licence held, licence ended
+        "licence" => crate::licence::pretend(app, words.get(1).copied().unwrap_or("")),
         // update 1.4.0, or update 1.4.0 page for a release without a program
         "update" => crate::update::pretend(app, words.get(1).copied().unwrap_or("9.9.9"), words.get(2).is_none()),
         // Turn the wheel by so many notches: wheel 2

@@ -267,7 +267,7 @@ pub fn write_project(exe: &Path, plain: &Path, filaments: &[Finish], plates: Opt
             Some(plates) => on_plates(&bytes, plates, bed.ok_or_else(|| format!("the size of the plate of \"{printer}\" is not known"))?)?,
             None => bytes,
         };
-        gp_kernel::export::write_atomic(out, &bytes).map_err(|e| e.to_string())?;
+        gp_kernel::licence::write(out, &bytes).map_err(|e| e.to_string())?;
         Ok(Written { printer: printer.clone(), process: process.clone(), filaments: names })
     })();
     let _ = std::fs::remove_dir_all(&work);

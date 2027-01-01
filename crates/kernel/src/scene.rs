@@ -349,12 +349,15 @@ pub struct Document {
     /// Set when the parts are laid out on more than one plate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plates: Option<Plates>,
+    /// The numbers of the commercial licences it was worked on under.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_under: Vec<String>,
     pub next_id: Id,
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), next_id: 1 }
     }
 }
 

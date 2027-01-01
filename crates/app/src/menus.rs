@@ -180,7 +180,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("file-record-video"),
     ]),
     ("menu-plugins", &[Row::List(List::Plugins), Line, Do("plugins-install"), Do("plugins-open-folder"), Do("plugins-reload")]),
-    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-start"), Do("help-shortcuts"), Do("help-manual"), Line, Do("help-check-updates"), Do("help-about")]),
+    ("menu-help", &[Do("help-commands"), Do("help-tour"), Do("help-start"), Do("help-shortcuts"), Do("help-manual"), Line, Do("help-check-updates"), Do("help-licence"), Do("help-about")]),
 ];
 
 /// Commands that change how the app behaves: they are in Settings.

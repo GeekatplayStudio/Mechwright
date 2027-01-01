@@ -683,7 +683,7 @@ impl Session {
         let written = export::colour_files(export::Format::Stl, &refs, &finishes, &groups, &[])?;
         std::fs::create_dir_all(&folder).map_err(|e| KernelError::Io(format!("{}: {e}", folder.display())))?;
         for (name, bytes) in &written {
-            export::write_atomic(&folder.join(name), bytes)?;
+            crate::licence::write(&folder.join(name), bytes)?;
         }
         let files: Vec<Value> = groups
             .iter()

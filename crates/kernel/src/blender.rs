@@ -604,10 +604,12 @@ pub fn script(doc: &Document, title: &str, only: Option<&[Id]>, fonts: &(dyn Fon
     let clean = comment(title).replace(['"', '\\'], "'");
     let how_many = format!("{} parts, {} joints. Rebuilt from their measurements: {}. Kept as a surface: {}.", written.parts, written.joints, written.from_steps, written.as_surface);
     let missing: String = written.left_out.iter().map(|n| format!("\n# Not in this script, because Mechwright Studio could not build it: {}", comment(n))).collect();
+    let made = crate::licence::line();
     let mut t = String::with_capacity(s.design.len() + s.table.len() + s.surfaces.len() + TOOLS.len() + 4096);
     let _ = write!(
         t,
         r#"# {clean}: a design from Mechwright Studio, rebuilt in Blender.
+# {made}
 #
 # To run it: open the Scripting tab in Blender, press Open, choose this file
 # and press Run Script (the triangle). Or, from a command line:

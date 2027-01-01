@@ -679,6 +679,7 @@ enum Act {
     Open,
     Recent(PathBuf),
     Guide,
+    Licence,
 }
 
 /// A picture on a sheet 100 wide and 60 high, whatever its size on screen.
@@ -878,7 +879,7 @@ fn recent(app: &mut App) -> Vec<PathBuf> {
     app.start.recent.1.clone()
 }
 
-fn content(ui: &mut Ui, skin: &Skin, area: Rect, recent: &[PathBuf], act: &mut Option<Act>) {
+fn content(ui: &mut Ui, skin: &Skin, area: Rect, recent: &[PathBuf], licence: &str, act: &mut Option<Act>) {
     let narrow = area.width() < 460.0;
     let edge = if narrow { 12.0 } else { 24.0 };
     let room = area.width() - edge * 2.0;
@@ -951,6 +952,10 @@ fn content(ui: &mut Ui, skin: &Skin, area: Rect, recent: &[PathBuf], act: &mut O
             if guide.clicked() {
                 *act = Some(Act::Guide);
             }
+            let licence = link(ui, format!("{}  {licence}", icon::CERTIFICATE));
+            if licence.on_hover_text(tr("help-licence-about")).clicked() {
+                *act = Some(Act::Licence);
+            }
         });
     });
     ui.add_space(12.0);
@@ -970,10 +975,11 @@ fn screen(app: &mut App, ui: &mut Ui) {
     ui.interact(area, ui.scope_id().with("start-back"), Sense::CLICK | Sense::DRAG);
     ui.painter().rect_filled(area, 0.0, skin.background);
     let recent = recent(app);
+    let licence = crate::licence::short(&app.licence);
     let mut act = None;
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Center)));
     egui::ScrollArea::vertical().id_salt("start-screen").auto_shrink([false, false]).show(&mut inner, |ui| {
-        content(ui, &skin, area, &recent, &mut act);
+        content(ui, &skin, area, &recent, &licence, &mut act);
         // Tab brings the card it stops on into sight.
         crate::access::follow(ui);
     });
@@ -993,6 +999,7 @@ fn screen(app: &mut App, ui: &mut Ui) {
         Act::Open => crate::command::run(app, ui.ctx(), "file-open"),
         Act::Recent(path) => app.guarded(Pending::OpenFile(path), ui.ctx()),
         Act::Guide => begin_guide(app),
+        Act::Licence => crate::licence::open(app),
     }
 }
 

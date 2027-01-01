@@ -5,7 +5,7 @@ members = ["crates/kernel", "crates/theme", "crates/app"]
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 authors = ["Geekatplay Studio"]
 repository = "https://github.com/GeekatplayStudio/Mechwright"
 

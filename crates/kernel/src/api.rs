@@ -19,7 +19,7 @@ use crate::clash::{Body, Finder, Skin, in_parallel};
 use crate::scene::{Document, Id, JointKind, Part};
 use crate::shape::{Fill, Shape, Transform, build};
 use crate::text::FontProvider;
-use crate::{KernelError, Result, export};
+use crate::{KernelError, Result, export, licence};
 
 #[path = "api_more.rs"]
 mod more;
@@ -1201,7 +1201,7 @@ impl Session {
                 let path = arg::<String>(args, "path")?.map(PathBuf::from).or_else(|| self.path.clone());
                 let path = path.ok_or_else(|| bad("give a `path`: this project has not been saved before"))?;
                 ends_in(&path, "gpb", "a project")?;
-                export::write_atomic(&path, self.doc.to_json()?.as_bytes())?;
+                licence::write(&path, licence::project_text(&self.doc)?.as_bytes())?;
                 self.path = Some(path.clone());
                 Ok(json!({"path": path}))
             }
@@ -2133,7 +2133,7 @@ impl Session {
                     }
                     let name = arg::<String>(args, "format")?.unwrap_or_else(|| "3mf".to_string());
                     let format = export::Format::from_extension(&name).ok_or_else(|| bad(format!("`{name}` is not a format; use 3mf, stl, obj, glb, ply or step")))?;
-                    export::write_atomic(&path, &export::pack_bytes(&export::part_files(format, &refs, &colors, &exacts)?)?)?;
+                    licence::write(&path, &export::pack_bytes(&export::part_files(format, &refs, &colors, &exacts)?)?)?;
                     return Ok(json!({"path": path, "pack_of": format.extension(), "parts": meshes.len(), "triangles": triangles, "units": "mm"}));
                 }
                 if arg::<String>(args, "format")?.is_some() {
@@ -2145,7 +2145,7 @@ impl Session {
                     let mut files = Vec::new();
                     for (i, part) in refs.iter().enumerate() {
                         let file = path.with_file_name(format!("{stem}_{:02}_{}.{ext}", i + 1, export::safe_name(&part.0)));
-                        export::write_atomic(&file, &export::bytes_exact(export::Format::from_path(&file), std::slice::from_ref(part), &colors[i..=i], &exacts[i..=i])?)?;
+                        licence::write(&file, &export::bytes_exact(export::Format::from_path(&file), std::slice::from_ref(part), &colors[i..=i], &exacts[i..=i])?)?;
                         files.push(file);
                     }
                     return Ok(json!({"files": files, "parts": meshes.len(), "units": "mm"}));
@@ -2155,10 +2155,10 @@ impl Session {
                         return Err(bad("`quads` is only for .obj files"));
                     }
                     let (bytes, quads) = export::obj_quads_bytes(&refs)?;
-                    export::write_atomic(&path, &bytes)?;
+                    licence::write(&path, &bytes)?;
                     return Ok(json!({"path": path, "parts": meshes.len(), "quads": quads, "triangles_left": triangles - 2 * quads, "units": "mm"}));
                 }
-                export::write_atomic(&path, &export::bytes_exact(export::Format::from_path(&path), &refs, &colors, &exacts)?)?;
+                licence::write(&path, &export::bytes_exact(export::Format::from_path(&path), &refs, &colors, &exacts)?)?;
                 Ok(json!({"path": path, "parts": meshes.len(), "triangles": triangles, "units": "mm"}))
             }
             "check_mesh" => {

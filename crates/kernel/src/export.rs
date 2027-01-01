@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::mesh::{Solid, TriMesh};
 use crate::step::Exact;
-use crate::{KernelError, Result};
+use crate::{KernelError, Result, licence};
 
 fn io(e: impl std::fmt::Display) -> KernelError {
     KernelError::Io(e.to_string())
@@ -55,6 +55,10 @@ pub fn stl_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
     }
     let mut out = Vec::new();
     stl_io::write_stl(&mut out, tris.iter()).map_err(io)?;
+    // The first 80 bytes are free for a note.
+    let note = licence::line();
+    let n = note.len().min(80);
+    out[..n].copy_from_slice(&note.as_bytes()[..n]);
     Ok(out)
 }
 
@@ -153,8 +157,9 @@ pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates:
     let materials = assembly(groups.len());
 
     let mut model = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n<resources>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n",
     );
+    let _ = writeln!(model, "<metadata name=\"Description\">{}</metadata>\n<resources>", xml(&licence::line()));
     let _ = writeln!(model, "<basematerials id=\"{materials}\">");
     for f in filaments.iter() {
         let hex = format!("#{:02X}{:02X}{:02X}", f.color[0], f.color[1], f.color[2]);
@@ -217,7 +222,7 @@ pub fn obj_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
     if parts.is_empty() {
         return Err(KernelError::Empty);
     }
-    let mut out = String::from("# Mechwright Studio. Units: millimetres. Z is up.\n");
+    let mut out = format!("# Mechwright Studio. Units: millimetres. Z is up.\n# {}\n", licence::line());
     // OBJ counts points from 1, across the whole file.
     let mut base = 1usize;
     for (name, m) in parts {
@@ -240,7 +245,7 @@ pub fn obj_quads_bytes(parts: &[(String, &TriMesh)]) -> Result<(Vec<u8>, usize)>
     if parts.is_empty() {
         return Err(KernelError::Empty);
     }
-    let mut out = String::from("# Mechwright Studio. Units: millimetres. Z is up.\n");
+    let mut out = format!("# Mechwright Studio. Units: millimetres. Z is up.\n# {}\n", licence::line());
     let (mut base, mut count) = (1usize, 0usize);
     for (name, m) in parts {
         let clean: String = name.chars().map(|c| if c.is_whitespace() { '_' } else { c }).collect();
@@ -269,7 +274,8 @@ pub fn ply_bytes(meshes: &[&TriMesh]) -> Result<Vec<u8>> {
         return Err(KernelError::Empty);
     }
     let mut out = format!(
-        "ply\nformat ascii 1.0\ncomment Mechwright Studio, millimetres, Z up\nelement vertex {points}\nproperty double x\nproperty double y\nproperty double z\nelement face {faces}\nproperty list uchar int vertex_indices\nend_header\n"
+        "ply\nformat ascii 1.0\ncomment Mechwright Studio, millimetres, Z up\ncomment {}\nelement vertex {points}\nproperty double x\nproperty double y\nproperty double z\nelement face {faces}\nproperty list uchar int vertex_indices\nend_header\n",
+        licence::line()
     );
     for m in meshes {
         for p in &m.positions {
@@ -336,7 +342,7 @@ pub fn glb_bytes(parts: &[(String, &TriMesh)], colors: &[[u8; 3]]) -> Result<Vec
     }
     let scene: Vec<usize> = (0..nodes.len()).collect();
     let doc = json!({
-        "asset": {"version": "2.0", "generator": "Mechwright Studio"},
+        "asset": {"version": "2.0", "generator": "Mechwright Studio", "extras": {"made": licence::line()}},
         "scene": 0,
         "scenes": [{"nodes": scene}],
         "nodes": nodes,
@@ -658,5 +664,5 @@ pub fn export(path: &Path, parts: &[(String, &TriMesh)]) -> Result<()> {
 
 /// Write the parts to `path` in the format its extension names.
 pub fn export_colored(path: &Path, parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<()> {
-    write_atomic(path, &bytes(Format::from_path(path), parts, finishes)?)
+    licence::write(path, &bytes(Format::from_path(path), parts, finishes)?)
 }

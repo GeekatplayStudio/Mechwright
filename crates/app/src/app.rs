@@ -10,7 +10,7 @@ use gp_kernel::mesh::BoolOp;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Document, Id, JointKind};
 use gp_kernel::shape::{Fill, Shape, Transform};
-use gp_kernel::{TriMesh, export};
+use gp_kernel::{TriMesh, export, licence};
 use serde::{Deserialize, Serialize};
 
 use crate::camera::{Camera, ViewKind};
@@ -567,6 +567,7 @@ pub struct App {
     pub show_about: bool,
     /// The question about a newer version.
     pub updates: crate::update::Updates,
+    pub licence: crate::licence::State,
     pub show_shortcuts: bool,
     pub settings_form: crate::settings::State,
     /// Parts copied with Ctrl+C, kept across project tabs.
@@ -863,6 +864,7 @@ impl App {
             panels: Default::default(),
             show_about: false,
             updates: Default::default(),
+            licence: Default::default(),
             show_shortcuts: false,
             settings_form: Default::default(),
             clipboard: Vec::new(),
@@ -1062,7 +1064,7 @@ impl App {
         // A project that has a file is saved to it once the work has rested.
         if self.settings.autosave && self.dirty && !busy && now - self.last_change > 5.0 {
             if let Some(path) = self.path.clone() {
-                match self.doc.to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
+                match licence::project_text(&self.doc).and_then(|j| licence::write(&path, j.as_bytes())) {
                     Ok(()) => {
                         self.dirty = false;
                         self.write_session();
@@ -1323,7 +1325,7 @@ impl App {
 
     /// Write one project, in front or not, to `path`.
     fn save_tab(&mut self, index: usize, path: PathBuf) -> bool {
-        match self.tab_doc(index).to_json().and_then(|j| export::write_atomic(&path, j.as_bytes())) {
+        match licence::project_text(self.tab_doc(index)).and_then(|j| licence::write(&path, j.as_bytes())) {
             Ok(()) => {
                 self.note_recent(&path);
                 let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
@@ -1588,7 +1590,7 @@ impl App {
                 let stem = format!("{} - {}", self.stem(), slicer.name);
                 for (i, (name, bytes)) in files.iter().enumerate().rev() {
                     let file = dir.join(format!("{stem} - {name}"));
-                    export::write_atomic(&file, bytes)?;
+                    licence::write(&file, bytes)?;
                     if i == 0 {
                         path = file;
                     }
@@ -2221,7 +2223,7 @@ impl App {
         }
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
         let exacts = crate::exporting::exacts(self, !self.selection.is_empty());
-        export::bytes_exact(export::Format::from_path(path), &refs, &finishes, &exacts).and_then(|b| export::write_atomic(path, &b)).map_err(|e| e.to_string())?;
+        export::bytes_exact(export::Format::from_path(path), &refs, &finishes, &exacts).and_then(|b| licence::write(path, &b)).map_err(|e| e.to_string())?;
         Ok(meshes.into_iter().map(|m| m.0).collect())
     }
 

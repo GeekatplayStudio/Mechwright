@@ -20,6 +20,7 @@ pub mod edit;
 pub mod examples;
 pub mod export;
 pub mod extras;
+pub mod licence;
 pub mod linkage;
 pub mod fasteners;
 pub mod fea;

@@ -112,6 +112,14 @@ pub fn read(json: &str) -> Option<Release> {
 }
 
 fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
+    curl_with(args, "")
+}
+
+/// The same with something to send. It goes in by the back door: what is on
+/// a command line can be read by every other program.
+pub fn curl_with(args: &[&str], body: &str) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    use std::process::Stdio;
     let mut c = Command::new("curl");
     c.args(["--silent", "--show-error", "--location", "--proto", "=https", "--user-agent", "Mechwright"]).args(args);
     #[cfg(windows)]
@@ -120,7 +128,13 @@ fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000);
     }
-    let out = c.output().map_err(|e| e.to_string())?;
+    c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().map_err(|e| e.to_string())?;
+    if let Some(mut way) = child.stdin.take() {
+        // One that does not want it has closed the door.
+        let _ = way.write_all(body.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if out.status.success() { Ok(out.stdout) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()) }
 }
 

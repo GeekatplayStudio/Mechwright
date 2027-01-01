@@ -2,6 +2,8 @@
 
 Engineering design for 3D printing: containers, brackets, gears, hinged assemblies. Every part is a closed solid measured in millimetres, so what you design is what prints.
 
+**Free for personal, noncommercial use.** If you sell what you design with it, or use it in a business, you need a [commercial licence](COMMERCIAL-LICENSE.md).
+
 Written in Rust. For Windows, Mac and Linux; Windows is where it is used and tested most.
 
 ![Mechwright Studio with the four engineering views](docs/images/manual/views.png)
@@ -136,7 +138,12 @@ A test fails if `docs/API.md` no longer matches the program, or if a translation
 
 ## Licence
 
-Copyright © 2026 Geekatplay Studio. Released under the [MIT License](LICENSE).
+Copyright © 2026 Geekatplay Studio.
+
+- **Personal and other noncommercial use is free**, under the [PolyForm Noncommercial License 1.0.0](LICENSE). Schools, charities, public research and government are included.
+- **Commercial use needs a [commercial licence](COMMERCIAL-LICENSE.md)**: selling what you designed with Mechwright Studio, working for customers or a company, or using the program or a part of it in a business. Help → **Licence** in the program takes the key, writes the number of the licence into what you make and keeps a list of it.
+
+The add-on for Blender and the nodes for ComfyUI are under the [MIT License](integrations/LICENSE). The libraries in the program, and their licences, are in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 The bundled Inter typeface is © The Inter Project Authors, under the SIL Open Font License 1.1 ([crates/app/assets/fonts/OFL.txt](crates/app/assets/fonts/OFL.txt)).
 

@@ -7,7 +7,7 @@
 # computer. Start Mechwright Studio once so it can be found, or set the
 # MECHWRIGHT_EXE environment variable to the path of the program.
 #
-# Copyright (c) Geekatplay Studio. MIT licence.
+# Copyright (c) Geekatplay Studio. MIT licence, for these nodes only.
 
 import http.client
 import json

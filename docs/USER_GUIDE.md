@@ -409,7 +409,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 
 ### Plugins and Help
 
-Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), and the version.
+Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), your [licence](#licence), and the version.
 
 ### New versions
 
@@ -422,6 +422,32 @@ Once a day, when it starts, the program asks GitHub whether a newer version has 
 - **Skip this version** stays quiet until the version after it.
 
 Nothing is taken or changed without your click, and nothing about you or your projects is sent. When a release has no ready program for your system, the button opens its page instead. To turn the daily question off, untick **Look for a new version when the program starts** in Settings → General. Without a connection the program simply starts as usual.
+
+### Licence
+
+![The licence window with a commercial licence and the files made under it](images/manual/licence.png)
+
+Mechwright Studio is free for personal, noncommercial use, and for schools, charities, public research and government. You need a **commercial licence** if you sell what you designed with it, if you design for customers or for the company you work for, or if you use the program or a part of it in a business. Nothing in the program is locked without one. The full terms are in COMMERCIAL-LICENSE.md and LICENSE, which lie beside the program.
+
+To add a licence:
+
+1. Choose Help → **Licence**, and press **Buy a licence**. The shop on Gumroad opens in your browser. Take as many seats as people will work with the program.
+2. The receipt that comes by e-mail holds the key: four groups of eight letters and digits.
+3. Paste it at **Licence key** and press **Add licence**. This needs the internet once.
+
+You can add the key on every computer those people work on. After five times for each person it is refused, and the seller can set the count back.
+
+With a licence in place:
+
+- Its number, which is the number of your order, is written into every project you save and every model you export. The key itself never is.
+- The window lists these files under **Made under this licence**, with the day each was written last. **Save the list** makes a table of it for your records. The list stays on your computer.
+- About every two weeks the program asks Gumroad whether the licence still holds. Without the internet it stays as it is. It ends when the payment was returned or a membership has run out.
+
+A design that you made for yourself and now want to sell: add the licence, open the design, then save and export it again. The new files carry the number.
+
+Without a licence, exported models say "for personal, noncommercial use" in a note that slicers ignore. It changes nothing in the shape.
+
+Without the window: `mechwright --licence KEY` adds a key, `mechwright --licence` shows the licence, and `mechwright --licence remove` takes it off the computer.
 
 ### Finding any command
 

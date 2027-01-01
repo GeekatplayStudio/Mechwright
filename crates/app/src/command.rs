@@ -219,6 +219,7 @@ const ACTIONS: &[Action] = &[
     act(icon::KEYBOARD, "help-shortcuts", Some((NONE, Key::F1)), |a, _| a.show_shortcuts = true),
     act(icon::ARROW_CIRCLE_DOWN, "help-check-updates", None, |a, _| crate::update::check(a, true)),
     toggle_of("settings-updates", |a| a.settings.check_updates, |a, _| a.settings.check_updates ^= true),
+    act(icon::CERTIFICATE, "help-licence", None, |a, _| crate::licence::open(a)),
     act(icon::INFO, "help-about", None, |a, _| a.show_about = true),
 ];
 
