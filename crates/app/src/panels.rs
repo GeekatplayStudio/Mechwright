@@ -29,7 +29,7 @@ const LIST_HEAD: f32 = 96.0;
 /// The least Properties is left with in a strip it shares with the list.
 const PROPERTIES_ROOM: f32 = 200.0;
 /// What is shown for a number that is not the same in every selected part.
-const DASH: &str = "—";
+pub(crate) const DASH: &str = "—";
 
 /// What the panels remember from one start to the next.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -108,6 +108,12 @@ pub fn asked_for(app: &mut App, module: Module) {
     if module == Module::Motion {
         app.settings.panels.motion_always = true;
     }
+    // A panel that belongs to a step is seen there.
+    match module {
+        Module::Print => crate::flow::go(app, crate::flow::Step::Print),
+        Module::Materials => crate::flow::go(app, crate::flow::Step::Materials),
+        _ => {}
+    }
 }
 
 /// What the Window menu offers for one panel besides its place: Motion
@@ -122,12 +128,6 @@ pub fn window_choice(app: &mut App, ui: &mut Ui, module: Module) {
 /// Whether a part of this shape has a width, a depth and a height to type.
 pub fn has_box_sizes(shape: &Shape) -> bool {
     [Num::Width, Num::Depth, Num::Height].iter().all(|n| n.of(shape).is_some())
-}
-
-/// Whether the Motion panel has anything to show, or was asked for.
-pub fn motion_wanted(app: &App) -> bool {
-    let out = matches!(app.settings.dock.slot(Module::Motion).place, Place::Float | Place::Window);
-    !app.doc.joints.is_empty() || !app.doc.links.is_empty() || app.settings.panels.motion_always || out || app.moving_parts_layout()
 }
 
 // ---- groups ----------------------------------------------------------------
@@ -641,10 +641,6 @@ mod closed {
             if j.limited { crate::measure!("{} {}…{}{unit}", tr(name), short(j.min), short(j.max)) } else { tr(name) }
         }).collect();
         if own.is_empty() { tr("what-none") } else { own.join(" · ") }
-    }
-
-    pub fn material(app: &App, ids: &[Id]) -> String {
-        same(app, ids, |p| p.material.as_deref().and_then(materials::find).map_or_else(|| tr("material-none"), |m| m.name.to_owned()))
     }
 
     pub fn measured(app: &App, ids: &[Id]) -> String {
@@ -1383,35 +1379,6 @@ fn copies(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     });
 }
 
-/// The material of several parts at once. One part has more to show: see
-/// `library::part_section`.
-fn material_of_many(app: &mut App, ui: &mut Ui, ids: &[Id]) {
-    let chosen: Vec<Option<String>> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.material.clone()).collect();
-    let Some(first) = chosen.first().cloned() else { return };
-    let same = chosen.iter().all(|m| *m == first);
-    let name = match (&first, same) {
-        (_, false) => DASH.to_owned(),
-        (Some(id), _) => materials::find(id).map_or_else(|| id.clone(), |m| m.name.clone()),
-        (None, _) => tr("material-none"),
-    };
-    let mut pick: Option<Option<String>> = None;
-    egui::ComboBox::from_id_salt("material-many").width(190.0).selected_text(name).show_ui(ui, |ui| {
-        if ui.selectable_label(same && first.is_none(), tr("material-none")).clicked() {
-            pick = Some(None);
-        }
-        for m in materials::library() {
-            if ui.selectable_label(same && first.as_deref() == Some(m.id.as_str()), &m.name).clicked() {
-                pick = Some(Some(m.id.clone()));
-            }
-        }
-    });
-    if let Some(choice) = pick {
-        for p in app.doc.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
-            p.material = choice.clone();
-        }
-    }
-}
-
 /// Facts measured on the built parts: size, volume, weight, triangles.
 fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
     let skin = &app.skin;
@@ -1490,6 +1457,7 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
     // Always in this order, so that the hand learns where things are.
     ui.spacing_mut().item_spacing.y = 4.0;
     name_and_colour(app, ui, &ids);
+    crate::filaments::line(app, ui, &ids);
     if section(app, ui, "size", &tr("props-size"), true, |a| closed::size(a, &ids)) {
         size(app, ui, &ids);
     }
@@ -1512,12 +1480,6 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
         let jointed = app.doc.joints.iter().any(|j| j.part == id);
         if section(app, ui, if jointed { "joint-set" } else { "joint" }, &tr("props-joint"), jointed, |a| closed::joint(a, id)) {
             joint_editor(app, ui, id);
-        }
-    }
-    if section(app, ui, "material", &tr("props-material-strength"), false, |a| closed::material(a, &ids)) {
-        match ids[..] {
-            [id] => crate::library::part_section(app, ui, id),
-            _ => material_of_many(app, ui, &ids),
         }
     }
     if section(app, ui, "measured", &tr("props-info"), false, |a| closed::measured(a, &ids)) {
@@ -1670,11 +1632,10 @@ pub fn motion(app: &mut App, ui: &mut Ui) {
     if let Some((id, v)) = drive {
         app.doc.drive(id, v);
     }
-    links(app, ui);
 }
 
 /// The links between joints: which joint follows which, and how.
-fn links(app: &mut App, ui: &mut Ui) {
+pub fn links(app: &mut App, ui: &mut Ui) {
     if app.doc.joints.len() < 2 {
         return;
     }
@@ -1950,24 +1911,22 @@ mod tests {
     }
 
     #[test]
-    fn motion_comes_with_the_first_joint_or_when_asked_for() {
+    fn motion_is_there_in_its_step_or_when_it_was_asked_for() {
         let (mut app, _) = app("motion");
-        let ids = boxes(&mut app, 1);
-        assert!(!motion_wanted(&app), "nothing moves yet");
-        app.selection = ids.clone();
-        app.add_joint(JointKind::Hinge);
-        assert!(motion_wanted(&app));
-        app.doc.joints.clear();
-        assert!(!motion_wanted(&app));
+        let wanted = |app: &App| crate::flow::shows(app, Module::Motion);
+        assert!(!wanted(&app));
+        crate::flow::go(&mut app, crate::flow::Step::Test);
+        assert!(wanted(&app));
+        crate::flow::go(&mut app, crate::flow::Step::Build);
         // Shown by hand from the Window menu, it stays.
         asked_for(&mut app, Module::Parts);
-        assert!(!motion_wanted(&app));
+        assert!(!wanted(&app));
         asked_for(&mut app, Module::Motion);
-        assert!(motion_wanted(&app));
+        assert!(wanted(&app));
         app.settings.panels.motion_always = false;
         // A Motion window that floats was put there by the user.
         app.settings.dock.put(Module::Motion, Place::Float);
-        assert!(motion_wanted(&app));
+        assert!(wanted(&app));
     }
 
     #[test]
@@ -2040,7 +1999,7 @@ mod tests {
         app.load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/demo.gpb")));
         let all: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         app.doc.group_parts(&all[2..4], "Gears");
-        for key in ["size", "inside", "position", "copies", "joint", "joint-set", "material", "measured", "size-more", "inside-more"] {
+        for key in ["size", "inside", "position", "copies", "joint", "joint-set", "measured", "size-more", "inside-more"] {
             app.settings.panels.sections.insert(key.into(), true);
         }
         for language in ["en", "ru"] {

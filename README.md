@@ -44,6 +44,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 ## What it does
 
 - A start screen that asks what you want to make: a box with a lid, a case for a board, gears that turn, or an empty plate. "Show me how" leads through the first part in four short steps, done by hand.
+- Five steps at the top of the window: Build, Test, Materials, Strength and Print. Each puts what it needs in front; nothing is locked, and you can go back and forth.
 - A window you arrange yourself: toolbars and panels are dragged to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
 - Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size. A design can also be exported as a Python script that builds the same parts again in Blender, with their sizes, groups and working joints.
 - A terminal under the views with every message, warning and detail of what the program does, to search, filter, pause and copy. The panels stay still.

@@ -140,6 +140,7 @@ fn situation(app: &App) -> (Ring, Vec<Item>, String) {
     if n == 1 {
         rest.extend(list(&["modify-cut-plane", "joint-add-hinge", "joint-add-slider"]));
     }
+    rest.extend(list(&["step-materials", "print-strength"]));
     rest.extend(list(&["file-send-meshwright", "file-send-blender"]));
     let scope = if n == 1 { app.doc.part(app.selection[0]).map(|p| p.name.clone()).unwrap_or_default() } else { crate::i18n::trf("pie-parts-selected", &[&n]) };
     (ring, rest, scope)

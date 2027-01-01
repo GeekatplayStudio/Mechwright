@@ -29,13 +29,14 @@ pub enum List {
     Beside,
     Arrangements,
     Panels,
+    Steps,
     Plugins,
     Library,
 }
 
 use Row::{Do, Line, Sub};
 
-pub const MENUS: [(&str, &[Row]); 8] = [
+pub const MENUS: [(&str, &[Row]); 9] = [
     ("menu-file", &[
         Do("file-new"),
         Do("file-open"),
@@ -86,6 +87,9 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Sub(icon::STACK, "parts-all", &[Do("parts-all-hide"), Do("parts-all-lock"), Do("parts-all-see-through"), Do("parts-all-solid")]),
     ]),
     ("menu-view", &[
+        Sub(icon::STEPS, "flow", &[Row::List(List::Steps)]),
+        Do("step-build"),
+        Line,
         Do("view-fit"),
         Sub(icon::EYE, "view-look", &[Do("look-corner"), Do("look-front"), Do("look-back"), Do("look-right"), Do("look-left"), Do("look-top"), Do("look-bottom")]),
         Sub(icon::FRAME_CORNERS, "view-kind", &[Row::List(List::Views)]),
@@ -168,8 +172,24 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("modify-match-gears"),
         Do("modify-optimize-train"),
         Do("modify-mount-gears"),
-        Do("modify-gear-load"),
+        Line,
+        Do("step-materials"),
+        Do("print-material"),
+    ]),
+    ("menu-test", &[
+        Do("step-test"),
         Do("clash-check"),
+        Do("print-run"),
+        Line,
+        Do("print-fits"),
+        Do("print-gap-between"),
+        Do("print-stack"),
+        Do("print-heat"),
+        Line,
+        Do("print-strength"),
+        Do("modify-gear-load"),
+        Line,
+        Do("print-compare"),
     ]),
     ("menu-print", &[
         Do("file-print"),
@@ -177,16 +197,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Line,
         Do("print-arrange"),
         Do("tool-split"),
-        Line,
-        Do("print-strength"),
-        Do("print-run"),
-        Do("print-compare"),
         Do("print-parts"),
-        Do("print-material"),
-        Do("print-fits"),
-        Do("print-stack"),
-        Do("print-gap-between"),
-        Do("print-heat"),
         Line,
         Sub(icon::PRINTER, "file-open-in-slicer", &[Row::List(List::Slicers)]),
         Do("file-drawing"),
@@ -431,6 +442,7 @@ fn listed(app: &mut App, ui: &mut Ui, list: List) {
             }
         }
         List::Panels => crate::dock::window_menu(app, ui),
+        List::Steps => crate::flow::listed(app, ui),
         List::Plugins => {
             let mut run = None;
             for (p, plugin) in app.plugins.iter().enumerate() {
@@ -484,7 +496,7 @@ pub fn bar(app: &mut App, ui: &mut Ui) {
                 });
             });
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::print::button(app, ui));
+        crate::flow::bar(app, ui);
     });
 }
 

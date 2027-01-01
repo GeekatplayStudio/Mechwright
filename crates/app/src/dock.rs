@@ -71,10 +71,17 @@ pub enum Module {
     Form,
     /// Everything the program has to say.
     Terminal,
+    /// What the design is made of. It came last: the settings know the
+    /// pieces by their place here.
+    Materials,
 }
 
-/// In the order they stand in a side panel: what was asked for comes first.
-pub const MODULES: [Module; 8] = [Module::Tools, Module::Options, Module::Form, Module::Print, Module::Parts, Module::Properties, Module::Motion, Module::Terminal];
+/// In the order they stand in a side panel: what was asked for comes first,
+/// then the panel of the step at the top.
+pub const MODULES: [Module; COUNT] = [Module::Tools, Module::Options, Module::Form, Module::Print, Module::Materials, Module::Motion, Module::Parts, Module::Properties, Module::Terminal];
+const COUNT: usize = 9;
+/// The turns as they usually were before there were steps.
+const BEFORE_STEPS: [u8; 8] = [0, 1, 4, 5, 6, 3, 2, 7];
 
 impl Module {
     pub fn title(self) -> String {
@@ -91,6 +98,7 @@ impl Module {
             Module::Print => "panel-print",
             Module::Form => "panel-form",
             Module::Terminal => "panel-terminal",
+            Module::Materials => "panel-materials",
         }
     }
 
@@ -118,15 +126,15 @@ impl Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     #[serde(deserialize_with = "read_slots")]
-    pub slots: [Slot; 8],
+    pub slots: [Slot; COUNT],
     /// The turn of each piece among those on the same side, lowest first.
     /// Settings from before pieces could be put in order have none.
     #[serde(default = "usual_order", deserialize_with = "read_order")]
-    pub order: [u8; 8],
+    pub order: [u8; COUNT],
 }
 
-fn usual_order() -> [u8; 8] {
-    let mut order = [0; 8];
+fn usual_order() -> [u8; COUNT] {
+    let mut order = [0; COUNT];
     for (turn, module) in MODULES.iter().enumerate() {
         order[*module as usize] = turn as u8;
     }
@@ -134,9 +142,13 @@ fn usual_order() -> [u8; 8] {
 }
 
 /// A piece the settings do not know yet comes last.
-fn read_order<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[u8; 8], D::Error> {
+fn read_order<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[u8; COUNT], D::Error> {
     let mut order = usual_order();
-    for (turn, saved) in order.iter_mut().zip(Vec::<u8>::deserialize(from)?) {
+    let saved = Vec::<u8>::deserialize(from)?;
+    if saved == BEFORE_STEPS {
+        return Ok(order);
+    }
+    for (turn, saved) in order.iter_mut().zip(saved) {
         *turn = saved;
     }
     Ok(order)
@@ -144,17 +156,25 @@ fn read_order<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[u8; 8], D::E
 
 /// Settings from before a piece existed have fewer places: the new ones
 /// start where they usually are.
-fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; 8], D::Error> {
+fn read_slots<'de, D: serde::Deserializer<'de>>(from: D) -> Result<[Slot; COUNT], D::Error> {
     let mut slots = Layout::default().slots;
-    for (slot, saved) in slots.iter_mut().zip(Vec::<Slot>::deserialize(from)?) {
+    let saved = Vec::<Slot>::deserialize(from)?;
+    let before_steps = saved.len() < COUNT;
+    for (slot, saved) in slots.iter_mut().zip(saved) {
         *slot = saved;
+    }
+    // The Print panel was put away when it was not wanted. Now the step says
+    // when it is there.
+    let print = &mut slots[Module::Print as usize];
+    if before_steps && print.place == Place::Hidden {
+        print.place = print.home;
     }
     Ok(slots)
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot { place: Place::Hidden, home: Place::Right, collapsed: false }, Slot::at(Place::Right), Slot::at(Place::Bottom)], order: usual_order() }
+        Layout { slots: [Slot::at(Place::Left), Slot::at(Place::Top), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Right), Slot::at(Place::Bottom), Slot::at(Place::Right)], order: usual_order() }
     }
 }
 
@@ -199,7 +219,7 @@ impl Layout {
     }
 
     /// Every piece, in the order they stand in on a side.
-    pub fn ordered(&self) -> [Module; 8] {
+    pub fn ordered(&self) -> [Module; COUNT] {
         let mut list = MODULES;
         list.sort_by_key(|m| self.order[*m as usize]);
         list
@@ -283,14 +303,14 @@ struct Drag {
 #[derive(Clone, Copy, Default)]
 struct Seen {
     /// Where each panel was drawn, this frame and the one before.
-    now: [Option<Rect>; 8],
-    before: [Option<Rect>; 8],
+    now: [Option<Rect>; COUNT],
+    before: [Option<Rect>; COUNT],
     /// The middle of the window, where the views are.
     views: Option<Rect>,
     /// The last thing that pointed was a finger or a pen: nothing hovers.
     touch: bool,
     /// Where a piece that was dropped over the views goes.
-    float_at: [Option<Pos2>; 8],
+    float_at: [Option<Pos2>; COUNT],
 }
 
 fn seen(ctx: &egui::Context) -> Seen {
@@ -357,7 +377,8 @@ fn body(app: &mut App, ui: &mut Ui, module: Module, flow: Flow) {
         (Module::Properties, _) => {
             ui.push_id(app.tab_uid(), |ui| crate::panels::properties(app, ui));
         }
-        (Module::Motion, _) => crate::panels::motion(app, ui),
+        (Module::Motion, _) => crate::flow::test(app, ui),
+        (Module::Materials, _) => crate::filaments::panel(app, ui),
         (Module::Print, _) => crate::print::panel(app, ui),
         (Module::Form, _) => crate::forms::panel(app, ui),
         (Module::Terminal, _) => crate::terminal::panel(app, ui),
@@ -412,11 +433,7 @@ fn hide(app: &mut App, module: Module) {
 
 /// Whether a piece has anything to show now.
 fn there(app: &App, module: Module) -> bool {
-    // Motion comes with the first joint or link, or when it was asked for.
-    if module == Module::Motion {
-        return crate::panels::motion_wanted(app);
-    }
-    module != Module::Form || app.form.is_some()
+    if module == Module::Form { app.form.is_some() } else { crate::flow::shows(app, module) }
 }
 
 /// The handle of a piece. Dragging it moves the piece; a click, or Enter
@@ -874,7 +891,14 @@ mod tests {
         saved["slots"].as_array_mut().unwrap().truncate(5);
         let read: Layout = serde_json::from_value(saved).unwrap();
         assert_eq!(read, old);
-        assert_eq!(read.slot(Module::Print).place, Place::Hidden);
+        // Put away by hand before there were steps, it comes with its step.
+        let mut saved = serde_json::to_value(old).unwrap();
+        saved["slots"].as_array_mut().unwrap().truncate(8);
+        saved["slots"][Module::Print as usize]["place"] = "Hidden".into();
+        saved["order"] = BEFORE_STEPS.to_vec().into();
+        let read: Layout = serde_json::from_value(saved).unwrap();
+        assert_eq!(read.slot(Module::Print).place, Place::Right);
+        assert_eq!(read.order, usual_order());
     }
 
     #[test]
@@ -897,7 +921,7 @@ mod tests {
         saved.as_object_mut().unwrap().remove("order");
         let read: Layout = serde_json::from_value(saved).unwrap();
         assert_eq!(read, old);
-        assert_eq!(read.panels(Place::Right), [Module::Form, Module::Parts, Module::Properties]);
+        assert_eq!(read.panels(Place::Right), [Module::Form, Module::Print, Module::Materials, Module::Parts, Module::Properties]);
     }
 
     fn window() -> (Rect, Rect) {
@@ -956,7 +980,7 @@ mod tests {
         layout.land(Module::Parts, Aim::Side(Place::Left), None);
         assert_eq!(layout.slot(Module::Parts).place, Place::Left);
         assert_eq!(layout.slot(Module::Parts).home, Place::Left);
-        assert_eq!(layout.panels(Place::Right), [Module::Form, Module::Properties, Module::Motion]);
+        assert_eq!(layout.panels(Place::Right), [Module::Form, Module::Print, Module::Materials, Module::Motion, Module::Properties]);
         // Over the views; closing the window later takes it back to that side.
         layout.land(Module::Parts, Aim::Float, None);
         assert_eq!(layout.slot(Module::Parts).place, Place::Float);
@@ -981,10 +1005,13 @@ mod tests {
     fn panels_on_one_side_take_the_order_they_are_dropped_in() {
         let mut layout = Layout::default();
         let shown = |layout: &Layout| -> Vec<Module> { layout.panels(Place::Right).into_iter().filter(|m| *m != Module::Form).collect() };
-        assert_eq!(shown(&layout), [Module::Parts, Module::Properties, Module::Motion]);
+        layout.put(Module::Print, Place::Left);
+        layout.put(Module::Materials, Place::Left);
+        assert_eq!(shown(&layout), [Module::Motion, Module::Parts, Module::Properties]);
         // Parts under Properties.
-        layout.dock(Module::Parts, Place::Right, Some(Module::Motion));
-        assert_eq!(shown(&layout), [Module::Properties, Module::Parts, Module::Motion]);
+        layout.dock(Module::Parts, Place::Right, None);
+        assert_eq!(shown(&layout), [Module::Motion, Module::Properties, Module::Parts]);
+        layout.dock(Module::Motion, Place::Right, None);
         // Motion to the top.
         layout.dock(Module::Motion, Place::Right, Some(Module::Properties));
         assert_eq!(shown(&layout), [Module::Motion, Module::Properties, Module::Parts]);
@@ -992,7 +1019,6 @@ mod tests {
         layout.dock(Module::Motion, Place::Right, None);
         assert_eq!(shown(&layout), [Module::Properties, Module::Parts, Module::Motion]);
         // From another side, between two.
-        layout.put(Module::Print, Place::Left);
         layout.dock(Module::Print, Place::Right, Some(Module::Parts));
         assert_eq!(shown(&layout), [Module::Properties, Module::Print, Module::Parts, Module::Motion]);
         // The order is kept in the settings, and the bars keep theirs.
@@ -1067,7 +1093,7 @@ mod tests {
         app.settings.dock = Layout::default();
         frame(&mut app, &ctx, Vec::new());
         frame(&mut app, &ctx, Vec::new());
-        let below = ctx.read_response(grip_id(Module::Motion)).unwrap().rect.center() + Vec2::new(-100.0, 200.0);
+        let below = ctx.read_response(grip_id(Module::Properties)).unwrap().rect.center() + Vec2::new(-100.0, 200.0);
         carry_to(&mut app, &ctx, Module::Parts, below);
         frame(&mut app, &ctx, vec![press(below, false)]);
         assert_eq!(app.settings.dock.panels(Place::Right).last(), Some(&Module::Parts));

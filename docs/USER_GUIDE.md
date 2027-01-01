@@ -14,7 +14,7 @@ A new, empty project begins with a question: **What do you want to make?**
 |---|---|
 | Box with a lid | Opens the form of a [box and a lid that fits](#box-with-a-lid), already shown in the view. Type your sizes and press **Add box and lid**. |
 | Case for a board | Opens the form of a [case around a circuit board](#a-case-for-a-circuit-board), with a Raspberry Pi 4 chosen. Choose your own board in the list. |
-| Gears that turn | Opens the form of a [meshed pair](#gears). When you add the pair it turns at once; **Pause** in the Motion panel stops it. |
+| Gears that turn | Opens the form of a [meshed pair](#gears). When you add the pair it turns at once; **Pause** in the [Test step](#work-steps) stops it. |
 | Empty plate | Leaves you with the empty project. |
 
 Under the cards are the projects you worked on last, **Open…**, and **Show me how to draw my first part**. A file can be dropped on the window as always.
@@ -73,9 +73,9 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 | 5 | Toolbar | Seven tools, each with its name |
 | 6 | View | Where you work. The buttons at its top left choose the direction and the number of views. |
 | 7 | Parts | Every part in the project: select, rename, group, hide, lock or see through it |
-| 8 | Properties | The exact numbers of what is selected. Motion and fit comes below it once something can move. |
+| 8 | Properties | The exact numbers of what is selected |
 | 9 | Status bar | What to do now, the grid step, and whether the parts are watertight |
-| 10 | Print button | Whether the design will print. Click it for the [Print panel](#ready-to-print). |
+| 10 | Work steps | Build, Test, Materials, Strength and Print: from the idea to the printer. See [Work steps](#work-steps). The last one also says whether the design [will print](#ready-to-print). |
 | 11 | Terminal | Everything the program has to say. See [The terminal](#the-terminal). |
 
 ### The toolbar
@@ -207,6 +207,25 @@ A group only gathers parts in the list. Each part keeps its own shape, place and
 
 Groups are saved with the project, and Undo takes them back. A copy of one part of a group stays in the group. Copying, pasting or duplicating a whole group makes a new group.
 
+### Work steps
+
+![The five work steps at the top of the window, with Materials in use](images/manual/steps.png)
+
+The way from an idea to a finished print stands at the top right of the window. A click on a step puts what it needs in front, at the side:
+
+| Step | Key | What you do there |
+|---|---|---|
+| **Build** | Ctrl+1 | Draw, take things from [the Library](#the-library), change shapes and sizes. Every project starts here. |
+| **Test** | Ctrl+2 | Press Play and watch it run, see what collides and what would print joined together, and try fits, heat and gears. See [Motion and fit](#motion-and-fit). |
+| **Materials** | Ctrl+3 | Say what each part is made of, and in which colour. See [Materials](#materials). |
+| **Strength** | Ctrl+4 | Hold a part, push it, and see whether it breaks. See [Strength](#strength). |
+| **Print** | Ctrl+P | The checks for your printer, and the way to the slicer. Its words say how the design stands now. See [Ready to print](#ready-to-print). |
+
+- No step has to be finished before the next. Go back and forth as you like: the view and the selection stay as they are.
+- Nothing is locked. Every tool, key and menu works in every step, and the step goes along with what you do: take a drawing tool, and you are back at Build.
+- In a narrow window the steps show only their signs. Point at one to read its name.
+- The same list is in View → Work step.
+
 ### The Properties panel
 
 ![The Properties panel of a hollow tray](images/manual/properties.png)
@@ -216,16 +235,16 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Section | Holds |
 |---|---|
 | Name and colour | The first line, always there |
+| Material | What it will be printed in. A click leads to [Materials](#materials). |
 | Size | The part's own sizes in one row: W, D and H for width, depth and height, ⌀ for a diameter. Under them what only this kind of part has: a corner radius, the words of a text, the teeth of a gear. |
 | Inside | Solid or Hollow, the wall, an open top |
 | Position | Where it stands, and under it how it is turned |
 | Scale and bend | Stretching, leaning, twisting and bending the whole part. See [Scale and bend](#scale-and-bend). |
 | Copies | A row of copies: the step, the turn of each, how many, and whether they are [linked](#linked-copies) |
 | Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
-| Material and strength | What it will be printed in, and the way to the [strength check](#strength) |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
 
-Click a section's name to close or open it. Scale and bend, Copies, Material and strength, and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start. A closed section says beside its name what is inside: the size, "Hollow · Wall 2 mm", the kind of joint and its limits, the material. **More**, here and in every form, names what it holds in the same way; point at the line to read all of it.
+Click a section's name to close or open it. Scale and bend, Copies and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start. A closed section says beside its name what is inside: the size, "Hollow · Wall 2 mm", the kind of joint and its limits. **More**, here and in every form, names what it holds in the same way; point at the line to read all of it.
 
 **More** inside a section holds the numbers that are seldom needed: the segments of a round part, the taper and twist of a drawn shape, the bevel, roundness and bending of a text, the infill of a hollow part.
 
@@ -258,7 +277,7 @@ Locked parts are never selected, so nothing typed here changes them.
 
 ![The toolbar floating, the options bar at the left and the panels along the bottom](images/manual/layout.png)
 
-The toolbar, the tool options bar, the three panels (Parts, Properties, Motion and fit) and the terminal are separate pieces. Each has a small handle of six dots. It shows when the pointer is over the piece, so the window stays calm the rest of the time. Drag the handle to [move the piece](#moving-a-piece-by-dragging), or click it for where the piece goes:
+The toolbar, the tool options bar, the panels (Parts, Properties, and that of each [work step](#work-steps)) and the terminal are separate pieces. Each has a small handle of six dots. It shows when the pointer is over the piece, so the window stays calm the rest of the time. Drag the handle to [move the piece](#moving-a-piece-by-dragging), or click it for where the piece goes:
 
 | Choice | Result |
 |---|---|
@@ -293,9 +312,7 @@ A floating piece is docked again by dragging its title to the very edge of the w
 
 **Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. Shortcuts work there too, and in the windows of panels. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
 
-**Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, Moving parts, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
-
-Choosing **Moving parts** also brings back the Motion and fit panel if it was hidden or folded.
+**Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
 
 ### The view you work in
 
@@ -340,6 +357,7 @@ Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps
 
 | Item | What it does |
 |---|---|
+| Work step, Back to building | See [Work steps](#work-steps) |
 | Look from | Turns the view to the front, back, right, left, above, below, or the corner (keys 1 to 6, and 0) |
 | Kind of view | Perspective, or a flat view such as Top or Front |
 | Number of views | One, two, three or four |
@@ -387,10 +405,27 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
 | Lay out train again | Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again). |
 | Mount gears | Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
-| Load on gears | What a motor does to the teeth of a train. See [Will the teeth hold?](#will-the-teeth-hold) |
-| Check for collisions | Tints material that two parts share |
+| Materials (Ctrl+3) | What the parts are made of. See [Materials](#materials). |
+| Recommend a material | The best materials for heat, sun, bending and cost |
 
 Items ending in "…" open a [form](#forms) at the right. What is selected is filled in already.
+
+### Test menu
+
+![The Test menu](images/manual/menu-test.png)
+
+| Item | What it does |
+|---|---|
+| Fit and motion (Ctrl+2) | Opens the [Test step](#motion-and-fit) |
+| Check for collisions | Tints material that two parts share |
+| Does it run? | Whether a mechanism runs by its spring, its weight or a motor, how fast and for how long. See [Does it run?](#does-it-run) |
+| Space for a fit | How much room to leave for a tight, sliding or loose fit |
+| Gap between two parts | The smallest distance between the two selected parts |
+| Will it add up | Whether sizes in a row always leave a gap. See [Tolerance stack](#tolerance-stack). |
+| Near something hot | Which printed parts a motor, lamp or chip may soften. See [Near something hot](#near-something-hot). |
+| Check strength (Ctrl+4) | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
+| Load on gears | What a motor does to the teeth of a train. See [Will the teeth hold?](#will-the-teeth-hold) |
+| Compare with a test print | What a [test print](#test-prints) or a spring really did, beside what was calculated, and your own values for a material |
 
 ### Print menu
 
@@ -401,15 +436,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Check and print (Ctrl+P) | Opens the [Print panel](#ready-to-print) |
 | Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate, or on [several plates](#more-than-one-plate) when one is not enough. Locked parts stay where they are. |
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
-| Check strength | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
-| Does it run? | Whether a mechanism runs by its spring, its weight or a motor, how fast and for how long. See [Does it run?](#does-it-run) |
-| Compare with a test print | What a [test print](#test-prints) or a spring really did, beside what was calculated, and your own values for a material |
 | Weight, time and parts list | Plastic, hours and [cost](#what-it-costs) for each part and for all of them, and [what to buy](#what-to-buy) |
-| Recommend a material | The best materials for heat, sun, bending and cost |
-| Space for a fit | How much room to leave for a tight, sliding or loose fit |
-| Will it add up | Whether sizes in a row always leave a gap. See [Tolerance stack](#tolerance-stack). |
-| Gap between two parts | The smallest distance between the two selected parts |
-| Near something hot | Which printed parts a motor, lamp or chip may soften. See [Near something hot](#near-something-hot). |
 | Open in slicer | Every slicer found on this computer |
 | Assembly sheet | A page to print that shows [how the pieces go together](#the-assembly-sheet) |
 | Drawing sheet, Record turntable | See [Pictures and drawings](#pictures-and-drawings) |
@@ -1513,15 +1540,15 @@ Some forms change nothing. They answer, and the answer follows what you choose:
 
 | Form | Where | It tells you |
 |---|---|---|
-| Recommend a material | Print menu | The best materials for heat, sun, bending, food and cost, best first |
+| Recommend a material | Modify menu | The best materials for heat, sun, bending, food and cost, best first |
 | Weight, time and parts list | Print menu | Grams, hours and cost for each part and for all, and what to buy |
 | Belt length | Library → Components | Which belt to buy for two pulleys, and where the shafts then stand |
-| Space for a fit | Print menu | The space to leave for a press, snug, sliding or loose fit |
-| Will it add up | Print menu | The gap that is left when each size is a little off |
-| Gap between two parts | Print menu | The smallest distance between them |
-| Near something hot | Print menu | Which printed parts stand too close to something hot for their material |
-| Does it run? | Print menu | Whether a mechanism runs, how fast and [for how long](#does-it-run) |
-| Compare with a test print | Print menu | How stiff, strong or slippery [your prints](#test-prints) are, against the usual values |
+| Space for a fit | Test menu | The space to leave for a press, snug, sliding or loose fit |
+| Will it add up | Test menu | The gap that is left when each size is a little off |
+| Gap between two parts | Test menu | The smallest distance between them |
+| Near something hot | Test menu | Which printed parts stand too close to something hot for their material |
+| Does it run? | Test menu | Whether a mechanism runs, how fast and [for how long](#does-it-run) |
+| Compare with a test print | Test menu | How stiff, strong or slippery [your prints](#test-prints) are, against the usual values |
 
 **Copy the table** puts a table on the clipboard, for a spreadsheet or a message.
 
@@ -1605,7 +1632,7 @@ The form lists the gears in that order, and each shows its number in the view. T
 
 A gear that cannot be matched is left out, and the form says why. It also says when two gears that are not neighbours in the list touch and would stop each other.
 
-Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in "Motion and fit" to watch the train turn. A rack has no end stops of its own: set limits on its joint, or let [Mount gears](#gears-on-pins) build posts that stop it.
+Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in the [Test step](#work-steps) to watch the train turn. A rack has no end stops of its own: set limits on its joint, or let [Mount gears](#gears-on-pins) build posts that stop it.
 
 ### Gears at an angle
 
@@ -1697,7 +1724,7 @@ Select a gear and Properties says what it runs with and how fast. Another module
 
 ### Will the teeth hold?
 
-Modify → Load on gears works out what a motor does to a train. Choose the gear on the motor, its turns per minute and its torque.
+Test → Load on gears works out what a motor does to a train. Choose the gear on the motor, its turns per minute and its torque.
 
 ![Speed, torque, force on the teeth and safety of five gears](images/manual/gear-load.png)
 
@@ -1804,7 +1831,15 @@ Threads below M3 are very fine. They print on a well-tuned printer with a small 
 
 Select a part and choose Modify → Joint → Hinge or Slider. In Properties you can set the axis, the pivot point, limits and the current position.
 
-The **Motion and fit** panel comes below Properties with the first joint or link, and goes again when the last one is removed. To keep it in sight also when nothing moves yet, tick View → Panels → Motion and fit → Show even with no joints. A Motion and fit panel that floats or has a window of its own always stays.
+Then go to **Test** at the top of the window, or press Ctrl+2. Its panel has three things, one under the other:
+
+![The Test step: play, what the checks found, and what else to try](images/manual/test.png)
+
+- **What moves.** Play, a switch for collisions, and a slider for every joint.
+- **What the checks found.** Whether parts run into each other anywhere on their way, whether parts that move would print joined together, and whether the [fits](#fits) suit your printer. These are the same checks that the Print step counts; here each can be shown, mended or accepted as well.
+- **Try more.** Space for a fit, gaps, tolerances, heat, the load on gears, and [does it run?](#does-it-run)
+
+To keep the panel in sight also in the other steps, tick View → Panels → Motion and fit → Show in every step. One that floats or has a window of its own always stays.
 
 **A part that moves in two ways.** A key turns and is then pushed in; a drawer slides and its handle turns with it. Give the part its first joint, then press **Add hinge** or **Add slider** under it in Properties. The joints are numbered, each has its own axis, limits and position, and each can follow a link of its own. The later ones carry the earlier ones along.
 
@@ -1862,7 +1897,7 @@ Some parts have to wait, rise twice in a turn, or fall more slowly than they ris
 2. **This follows**: the joint that is moved.
 3. **Motion over one turn**: each line is an angle of the first joint and where the second one stands there. The same value twice makes it wait. The drawing shows the whole turn as you type, and the last point leads back to the first.
 4. **Between the points**: rest at each point, as at the top and the foot of a cam; pass smoothly; or move evenly.
-5. Press **Link**, then Play in the Motion and fit panel to watch it.
+5. Press **Link**, then Play in the Test step to watch it.
 
 This curve describes the movement only, for any two joints. To get the cam that makes such a movement, use the next form.
 
@@ -1876,7 +1911,7 @@ Library → Mechanisms → **Cam from a curve** works the other way round from t
 2. **Between the points**: resting at each point is the gentlest. Moving evenly starts and stops with a knock, and only a roller can follow it.
 3. **Rides on it**: a **roller** on a pin runs easily and also follows hollow outlines. A **flat face** is one part less, needs no pin, and is made as wide as the cam needs. It rubs, so grease it.
 4. Look at the answer. **Steepest push** is how far from straight ahead the cam pushes a roller. Above 30° the follower can jam in its guide, and the form names a base radius that keeps it below.
-5. Press **Add cam**, then Play in Motion and fit.
+5. Press **Add cam**, then Play in the Test step.
 
 The program rides round the finished outline and compares it with your curve. A cam that would be off by more than 0.05 mm is not made; the form says which base radius would do.
 
@@ -1898,7 +1933,7 @@ A mechanism can turn freely on the screen and still stand still on the table, be
 
 The spring is then listed under the joint with how far it is wound now and how hard it pushes. The pencil changes it, the bin takes it off.
 
-**Then ask.** Print → **Does it run?…**, or the button of that name in Properties and in Motion and fit. The answer comes by itself and follows what you change:
+**Then ask.** Test → **Does it run?…**, or the button of that name in Properties and in the Test step. The answer comes by itself and follows what you change:
 
 | Field | What it means |
 |---|---|
@@ -1913,7 +1948,7 @@ The spring is then listed under the joint with how far it is wound now and how h
 
 - **Whether it runs and for how long**, and the same with less and with more friction than you expect. When the two are far apart, print a test of the bearings first.
 - **The line of its speed**. Rest the pointer on it for the numbers. A line that falls slowly is a clockwork that holds its pace; waves are a wheel that swings to and fro on its spring.
-- **Show it running** moves the parts in the views as fast as they will really go, then puts them back. Very short runs are shown slower, and it says so. Pause in Motion and fit stops it too.
+- **Show it running** moves the parts in the views as fast as they will really go, then puts them back. Very short runs are shown slower, and it says so. Pause in the Test step stops it too.
 - **At its hardest point the push is … times what it needs.** Below 1.5 a little dirt or a tight hole stops it.
 - **The push goes into**: teeth, bearings, cams, the knocks of an anchor, rolling. The top line is where a change helps most.
 - **Part by part**: how fast each part gets, and what its bearing costs.
@@ -1960,11 +1995,11 @@ The quickest way: click the part to go round, Ctrl-click the part with the cross
 
 The bar does not follow the drawn parts when you change them later: make it again.
 
-For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Print → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
+For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Test → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
 
 ## Belts, chains and reducers
 
-Library → Belts and reducers has five drives. Each opens a [form](#forms), is put together with every wheel on its own joint, and turns when you press Play in Motion and fit.
+Library → Belts and reducers has five drives. Each opens a [form](#forms), is put together with every wheel on its own joint, and turns when you press Play in the Test step.
 
 ### Belt and chain drives
 
@@ -2020,7 +2055,7 @@ One turn of the output takes 2 × (sun + planet) ÷ sun turns of the motor: 12 a
 
 1. Set the teeth of the sun and the planets. The form says when they cannot be spaced evenly and names a number that works.
 2. Measure the shaft of your motor. Its shape is under More, as is the shape of the output shaft.
-3. Look at it put together, and press Play in Motion and fit: everything turns at its own rate.
+3. Look at it put together, and press Play in the Test step: everything turns at its own rate.
 4. Switch off **Put together** to get every part beside the other on the plate, the way up that prints without supports.
 
 To build it, grease the teeth and the pins. Put the sun in first, then the planets on the pins of the carrier, then the cover, and screw it down with M3 screws. They cut their own thread in the housing. **Pins** under More changes the printed pins of the planets to steel rods that you buy and cut to length; those last longer.
@@ -2186,15 +2221,30 @@ Choose Measure and click two points. The pointer picks up corners automatically.
 
 ## Materials and strength
 
-In Properties, open **Material and strength** and pick the material a part will be printed in. With several parts selected, the material is set for all of them. The list covers common filaments, resins and powder-bed nylons, with strength, stiffness and the temperature where each starts to soften.
+### Materials
 
-**Check strength…** below it opens the check described next.
+![The Materials step: filaments, and the selected gear](images/manual/materials.png)
+
+Choose **Materials** at the top, or press Ctrl+3. The list shows what the design is made of. Each row is a **filament**: a colour and a material, as on the spool, with the number of parts made of it.
+
+1. Select one part or several, in the view or in the Parts list.
+2. Click a row. The selected parts are made of it from now on.
+
+**New filament** adds a row in a colour that is not there yet. Selected parts get it at once; without a selection it waits in the list.
+
+Below the list stands the filament that is lit, with its colour and material. **A change there goes to everything made of it**: to print all black parts in white, click the black row and pick another colour. The line under it says how many parts that are, and Ctrl+Z takes it back.
+
+Under that is what the material can do: the pull at which it breaks, its stiffness, and the heat at which it softens. The list covers common filaments, resins and powder-bed nylons. A part without a choice says "(as set)": it is taken to be what the Print step says is in the printer.
+
+**Recommend a material…** asks what the part has to stand, sun, heat, bending or food, and names the best ones first.
+
+Colours and materials go into 3MF files and slicer projects, so each part comes out of its own spool. Bought parts are not printed and have no filament.
 
 ### Strength
 
 ![A bracket held at its back and pushed at its end, coloured by how much of its strength is used](images/manual/strength.png)
 
-Print → Check strength… answers one question: does this part hold? It calculates on the real shape, so it works for brackets, hooks and housings as well as for plain bars.
+Choose **Strength** at the top, press Ctrl+4, or use Test → Check strength. It answers one question: does this part hold? It calculates on the real shape, so it works for brackets, hooks and housings as well as for plain bars.
 
 1. Choose the part. The selected one is filled in.
 2. **Held**: press the crosshair and click the faces that cannot move, where the part is screwed, glued or clamped. Click a face again to let it go, and press Esc when done. The button beside it chooses the outermost face on one side without a click in the view.
@@ -2233,7 +2283,7 @@ Do not rely on it for anything where a failure could hurt someone.
 
 ![Sizes that follow each other, and the gap that is left at worst](images/manual/stack.png)
 
-A gear, a bearing and a washer sit between two walls. Each comes out a little too large or too small. Is there always a gap left? Print → Will it add up… tells you.
+A gear, a bearing and a washer sit between two walls. Each comes out a little too large or too small. Is there always a gap left? Test → Will it add up… tells you.
 
 Give each size a line. **Room** makes the space; everything that goes into it **Fills** it. The two smaller numbers say how much larger and how much smaller that size can come out. Until you type them, they are what your nozzle usually manages, half the width of a line and a little more for sizes over 100 mm. That is an estimate from common practice: measure a few of your own prints and type what you find. For bought parts, type what the maker says.
 
@@ -2248,7 +2298,7 @@ The answer also names the size that adds most to the uncertainty. That is the on
 
 ![A motor at 80 °C, and the two parts beside it that would get soft](images/manual/heat.png)
 
-PLA gets soft at about 55 °C, PETG at about 75 °C. A motor, a lamp, a heat sink or a power chip can be hotter than that. Print → Near something hot… finds the printed parts that stand too close.
+PLA gets soft at about 55 °C, PETG at about 75 °C. A motor, a lamp, a heat sink or a power chip can be hotter than that. Test → Near something hot… finds the printed parts that stand too close.
 
 1. **Gets hot**: choose the part, or click it with the crosshair.
 2. For a board from the library, **Which of it** takes one component instead of the whole board. For a chip that is not in the list, tick **Only this place** and click it on the board.
@@ -2267,20 +2317,20 @@ Print → Weight, time and parts list also adds up the price: the plastic, the e
 
 ## Ready to print
 
-The Print button at the right end of the menu bar always says how the design stands:
+The last of the steps at the top, **Print**, always says how the design stands:
 
 | It says | Colour | It means |
 |---|---|---|
 | Nothing to print | Grey | There are no parts, or all are hidden |
-| Checking… | Grey, turning | The checks are still running |
-| 2 to fix | Amber or red | That many problems were found. Red: the print would fail. |
+| Print · checking… | Grey, turning | The checks are still running |
+| Print · 2 to fix | Amber or red | That many problems were found. Red: the print would fail. |
 | Ready to print | Green | **All** checks passed on the design exactly as it is now |
 
 Any change takes the green away until the checks have run again. They start by themselves a few seconds after your last change, and at once when the Print panel is open. You can go on working meanwhile.
 
 ### The Print panel
 
-Click the button, or press Ctrl+P. Click it again to close the panel. Like every panel it can be [moved, floated or folded](#arranging-the-window).
+Click the step, or press Ctrl+P. Like every panel it can be [moved, floated or folded](#arranging-the-window).
 
 ![The Print panel with two things to fix](images/manual/print.png)
 
@@ -2389,7 +2439,7 @@ Springs, strength and [Does it run?](#does-it-run) are calculated with usual val
 
 **Print them** with 100 % infill, as they lie, without supports, in the material and with the settings you use. With less infill they come out softer and weaker than the material is. Wear glasses for the break test: pieces can fly.
 
-**Then compare.** Print → **Compare with a test print…**
+**Then compare.** Test → **Compare with a test print…**
 
 1. Choose the **test** and the **material**. The answer says which weight to take and what to expect.
 2. Tick the field of what you measured and type it. For the strip that is the *difference* with and without the weight. For the bars it is the most the scale showed.

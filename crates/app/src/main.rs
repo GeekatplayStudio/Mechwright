@@ -19,6 +19,8 @@ mod gear_form;
 mod gear_match;
 mod fonts;
 mod follows;
+mod filaments;
+mod flow;
 mod forms;
 mod forms_answers;
 mod forms_chain;
@@ -135,6 +137,7 @@ impl eframe::App for App {
 
         // Build what changed before anything draws it.
         let grid = mix_grid(&skin);
+        flow::tick(self);
         forms::tick(self);
         let piece = pieces::tick(self);
         let options = DrawOptions {

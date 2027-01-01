@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{self, Key, Modifiers, RichText, Ui, Vec2};
+use eframe::egui::{self, RichText, Ui, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::gear_train;
 use gp_kernel::fits::{Conditions, Fit, Kind, State as FitState};
@@ -912,19 +912,15 @@ fn shift(doc: &mut Document, which: impl Fn(Id) -> bool, by: DVec3) {
 // ---- the button ------------------------------------------------------------
 
 pub fn is_open(app: &App) -> bool {
+    if app.flow.step != crate::flow::Step::Print {
+        return false;
+    }
     let slot = app.settings.dock.slot(Module::Print);
     slot.place != Place::Hidden && !slot.collapsed && (app.settings.show_right_panel || !slot.place.docked())
 }
 
 pub fn open(app: &mut App) {
-    let slot = app.settings.dock.slot(Module::Print);
-    if slot.place == Place::Hidden {
-        app.settings.dock.send_home(Module::Print);
-    }
-    if slot.collapsed {
-        app.settings.dock.toggle_fold(Module::Print);
-    }
-    app.settings.show_right_panel = true;
+    crate::flow::go(app, crate::flow::Step::Print);
 }
 
 /// What is wrong with one part and not accepted, in words, and whether
@@ -947,8 +943,20 @@ fn problem_for(app: &App, id: Id) -> Option<&Problem> {
     app.print.problems().filter(open).find(|p| p.check.fatal()).or_else(|| app.print.problems().find(open))
 }
 
-pub fn toggle(app: &mut App) {
-    if is_open(app) { app.settings.dock.put(Module::Print, Place::Hidden) } else { open(app) }
+/// The button is a step, so it says print whatever the checks say.
+fn step_words(verdict: Verdict, words: String) -> String {
+    match verdict {
+        Verdict::Checking | Verdict::ToFix { .. } => format!("{} · {}", tr("flow-print"), words.to_lowercase()),
+        _ => words,
+    }
+}
+
+/// How wide the button is: as wide for one verdict as for another.
+pub fn button_width(app: &App, ui: &Ui) -> f32 {
+    let font = app.skin.font(app.skin.text_size);
+    let wide = |words: String| ui.painter().layout_no_wrap(format!("{}  {words}", icon::PRINTER), font.clone(), app.skin.text).size().x;
+    let most = [tr("print-empty"), step_words(Verdict::Checking, tr("print-checking")), step_words(Verdict::ToFix { count: 88, fatal: true }, trf("print-to-fix", &[&88])), tr("print-ready")].map(wide).into_iter().fold(0.0, f32::max);
+    most + 2.0 * crate::flow::PAD
 }
 
 /// The colour, sign and words of a state. No sign while it is checking.
@@ -963,7 +971,7 @@ fn looks(app: &App, verdict: Verdict) -> (egui::Color32, &'static str, String) {
     }
 }
 
-/// The Print button at the end of the menu bar.
+/// The Print button, which is the last of the steps at the top.
 pub fn button(app: &mut App, ui: &mut Ui) {
     let verdict = app.print.verdict();
     let (color, glyph, words) = looks(app, verdict);
@@ -976,15 +984,20 @@ pub fn button(app: &mut App, ui: &mut Ui) {
         }
         app.print.said = Some(verdict);
     }
+    let words = step_words(verdict, words);
     // Room is kept for the turning sign.
     let sign = if checking { "      " } else { glyph };
     let text = RichText::new(format!("{sign}  {words}")).color(color);
-    let mut look = egui::Button::new(text).min_size(Vec2::new(app.skin.sized(132.0), 0.0));
+    let mut look = egui::Button::new(text).min_size(Vec2::new(button_width(app, ui), ui.spacing().interact_size.y.max(app.skin.sized(24.0))));
     if shown {
         look = look.fill(app.skin.tint());
     }
-    let keys = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::P));
-    let response = ui.add(look).on_hover_text(format!("{}  ({keys})", tr("print-button-hint")));
+    let response = ui.add(look);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, shown, words.clone()));
+    let response = response.on_hover_text(crate::flow::hint(app, ui, crate::flow::Step::Print, &tr("flow-print")));
+    if shown {
+        crate::flow::underline(ui, response.rect, &app.skin);
+    }
     if checking {
         let size = app.skin.sized(12.0);
         // Before the words, wherever the button puts them.
@@ -993,7 +1006,18 @@ pub fn button(app: &mut App, ui: &mut Ui) {
         egui::Spinner::new().color(color).paint_at(ui, egui::Rect::from_center_size(at, Vec2::splat(size)));
     }
     if response.clicked() {
-        toggle(app);
+        open(app);
+    }
+}
+
+/// What was found about the parts as they move, for the second step.
+pub fn found(app: &mut App, ui: &mut Ui) {
+    let mut todo = Vec::new();
+    for check in [Check::Motion, Check::Room, Check::Suits] {
+        check_row(app, ui, check, &mut todo);
+    }
+    for what in todo {
+        act(app, what);
     }
 }
 
@@ -1276,13 +1300,14 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
         let marked = open.iter().map(|p| (*p, false)).chain(accepted.iter().map(|p| (*p, true)));
         for (p, done) in marked.take(if show_all { usize::MAX } else { LISTED }) {
             let ink = if done { skin.muted } else { skin.text };
-            ui.add(egui::Label::new(RichText::new(describe(app, p)).color(ink)).wrap());
+            let said = describe(app, p);
+            ui.add(egui::Label::new(RichText::new(&said).color(ink)).wrap());
             ui.horizontal_wrapped(|ui| {
                 if done {
-                    if ui.button(tr("print-show")).clicked() {
+                    if ui.button(tr("print-show")).accessible_name(crate::access::of(&said, &tr("print-show"))).clicked() {
                         todo.push(Do::Show(p.clone()));
                     }
-                    if ui.button(tr("print-count-again")).clicked() {
+                    if ui.button(tr("print-count-again")).accessible_name(crate::access::of(&said, &tr("print-count-again"))).clicked() {
                         todo.push(Do::CountAgain(p.clone()));
                     }
                     return;
@@ -1290,7 +1315,8 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
                 for (name, what, moves) in ways_out(app, p) {
                     let everything = matches!(what, Do::Centre | Do::LayOut);
                     let locked = moves && app.doc.parts.iter().any(|q| q.locked && (everything || p.parts.contains(&q.id)));
-                    if ui.add_enabled(!locked, egui::Button::new(name)).on_disabled_hover_text(tr("why-locked")).clicked() {
+                    let whose = crate::access::of(&said, &name);
+                    if ui.add_enabled(!locked, egui::Button::new(name)).accessible_name(whose).on_disabled_hover_text(tr("why-locked")).clicked() {
                         todo.push(what);
                     }
                 }

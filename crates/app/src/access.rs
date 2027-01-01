@@ -1035,9 +1035,7 @@ pub mod tests {
         app.coffee = Default::default();
         (app.command.open, app.command.form) = (false, None);
         (app.pie, app.flyout, app.confirm_discard) = (None, None, None);
-        if crate::print::is_open(app) {
-            crate::print::toggle(app);
-        }
+        crate::flow::go(app, crate::flow::Step::Build);
         // The start screen and the guided part came in a project of their own.
         while app.tabs.len() > 1 {
             let last = app.tabs.len() - 1;
@@ -1078,6 +1076,11 @@ pub mod tests {
     /// are drawn by files that this test answers for; nothing is excused.
     const OVER: &[(&str, fn(&mut Bench))] = &[
         ("print", |b| crate::print::open(&mut b.app)),
+        ("test", |b| crate::flow::go(&mut b.app, crate::flow::Step::Test)),
+        ("materials", |b| {
+            select(b, 1);
+            crate::flow::go(&mut b.app, crate::flow::Step::Materials);
+        }),
         ("settings", |b| crate::settings::open(&mut b.app)),
         ("settings, drawing", |b| crate::settings::open_at(&mut b.app, "drawing")),
         ("settings, printer", |b| crate::settings::open_at(&mut b.app, "printer")),

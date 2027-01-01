@@ -808,50 +808,6 @@ pub fn cut_fastener_holes(app: &mut App, thread: bool) {
     }
 }
 
-/// Properties of the selected part that come from the libraries: the
-/// material and the strength estimate. The hole buttons of a bolt are with
-/// its sizes, in `panels`.
-pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
-    let current = app.doc.part(id).and_then(|p| p.material.clone());
-    let name = current.as_deref().and_then(materials::find).map_or_else(|| tr("material-none"), |m| m.name.clone());
-    let mut pick: Option<Option<String>> = None;
-    egui::ComboBox::from_id_salt("material").width(190.0).selected_text(name).show_ui(ui, |ui| {
-        if ui.selectable_label(current.is_none(), tr("material-none")).clicked() {
-            pick = Some(None);
-        }
-        for m in materials::library() {
-            let hint = crate::measure!("{:.0} MPa · {:.2} g/cm³\n{}", m.tensile_strength_mpa, m.density_g_cm3, m.good_for.join(", "));
-            if ui.selectable_label(current.as_deref() == Some(m.id.as_str()), &m.name).on_hover_text(hint).clicked() {
-                pick = Some(Some(m.id.clone()));
-            }
-        }
-    });
-    if let Some(choice) = pick {
-        if let Some(p) = app.doc.part_mut(id) {
-            p.material = choice;
-        }
-    }
-    let Some(material) = app.doc.part(id).and_then(|p| p.material.as_deref()).and_then(materials::find) else {
-        ui.label(RichText::new(tr("material-hint")).weak().small());
-        return;
-    };
-    let mut facts = crate::measure!("{:.0} MPa · {:.0} MPa", material.tensile_strength_mpa, material.tensile_modulus_mpa);
-    if let Some(t) = material.heat_deflection_c {
-        facts += &format!(" · {t:.0} °C");
-    }
-    ui.label(RichText::new(facts).monospace().small()).on_hover_text(tr("material-facts-hint"));
-    if !material.notes.is_empty() {
-        ui.label(RichText::new(&material.notes).weak().small());
-    }
-
-    let printed = app.doc.part(id).is_some_and(|p| p.shape.is_printed());
-    let button = egui::Button::new(format!("{}  {}", icon::SCALES, tr("print-strength")));
-    if ui.add_enabled(printed, button).on_hover_text(tr("print-strength-about")).on_disabled_hover_text(tr("stress-not-printed")).clicked() {
-        app.selection = vec![id];
-        crate::forms::open(app, "print-strength");
-    }
-}
-
 /// The quick estimate by hand formulas, in the Strength card.
 pub fn quick(app: &mut App, ui: &mut Ui, id: Id, material: &'static Material) {
     let skin = app.skin.clone();

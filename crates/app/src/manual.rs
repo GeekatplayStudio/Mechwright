@@ -108,6 +108,10 @@ pictures![
     "parts.png",
     "path-bar.png",
     "path-close.png",
+    "materials.png",
+    "menu-test.png",
+    "steps.png",
+    "test.png",
     "path.png",
     "pieces.png",
     "publish.png",
@@ -293,6 +297,7 @@ pub fn for_panel(module: Module) -> &'static str {
         Module::Properties => "the-properties-panel",
         Module::Motion => "motion-and-fit",
         Module::Print => "ready-to-print",
+        Module::Materials => "materials",
         Module::Form => "forms",
         Module::Terminal => "the-terminal",
     }

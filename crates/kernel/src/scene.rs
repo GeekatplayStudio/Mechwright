@@ -389,7 +389,7 @@ impl Default for Document {
 }
 
 /// Colours handed to new parts in turn; muted so the accent stays readable.
-const PALETTE: [[u8; 3]; 8] = [
+pub const PALETTE: [[u8; 3]; 8] = [
     [185, 190, 198],
     [217, 164, 65],
     [110, 168, 254],

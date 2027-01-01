@@ -582,6 +582,9 @@ pub struct App {
     /// The form that is open in the side panel.
     pub form: Option<crate::forms::Form>,
     pub stress: crate::strength::State,
+    /// Which step of the work is at the top.
+    pub flow: crate::flow::State,
+    pub filaments: crate::filaments::State,
     pub plugs: crate::plugs::State,
     pub library: crate::library::State,
     pub edit: crate::edit::State,
@@ -716,26 +719,29 @@ pub fn data_dir() -> PathBuf {
 }
 
 fn default_workspaces() -> Vec<Workspace> {
-    let w = |key: &str, four_views, motion| Workspace {
+    let w = |key: &str, four_views| Workspace {
         name: tr(key),
         four_views,
         show_right_panel: true,
         float_parts: false,
         float_properties: false,
-        float_motion: motion,
+        float_motion: false,
         dock: None,
         view_layout: None,
     };
-    vec![w(WORKSPACES[0], false, false), w(WORKSPACES[1], true, false), w(WORKSPACES[2], false, false)]
+    vec![w(WORKSPACES[0], false), w(WORKSPACES[1], true)]
 }
 
 /// The layouts that come with the app. One the user has renamed is theirs.
-const WORKSPACES: [&str; 3] = ["workspace-design", "workspace-drafting", "workspace-assembly"];
+const WORKSPACES: [&str; 2] = ["workspace-design", "workspace-drafting"];
+/// A layout from before there were steps: testing is one now.
+const OLD_WORKSPACE: &str = "workspace-assembly";
 
 /// Name them in the language in use, whichever they were named in.
 fn name_workspaces(list: &mut [Workspace]) {
+    let is = |w: &Workspace, key: &str| i18n::LANGUAGES.iter().any(|l| i18n::tr_in(l.0, key) == w.name);
     for w in list {
-        if let Some(key) = WORKSPACES.iter().find(|k| i18n::LANGUAGES.iter().any(|l| i18n::tr_in(l.0, k) == w.name)) {
+        if let Some(key) = WORKSPACES.iter().find(|k| is(w, k)) {
             w.name = tr(key);
         }
     }
@@ -898,6 +904,8 @@ impl App {
             terminal: Default::default(),
             form: None,
             stress: Default::default(),
+            flow: Default::default(),
+            filaments: Default::default(),
             plugs: crate::plugs::State::default(),
             library: Default::default(),
             edit: Default::default(),
@@ -926,6 +934,14 @@ impl App {
         };
         if app.settings.workspaces.is_empty() {
             app.settings.workspaces = default_workspaces();
+        }
+        // Testing is a step at the top now, not a layout.
+        let old = app.settings.workspaces.iter().position(|w| i18n::LANGUAGES.iter().any(|l| i18n::tr_in(l.0, OLD_WORKSPACE) == w.name));
+        if let Some(old) = old.filter(|_| app.settings.workspaces.len() > 1) {
+            app.settings.workspaces.remove(old);
+            if app.settings.workspace >= old {
+                app.settings.workspace = app.settings.workspace.saturating_sub(1);
+            }
         }
         name_workspaces(&mut app.settings.workspaces);
         if (0.5..=3.0).contains(&app.settings.zoom) {
@@ -2312,23 +2328,6 @@ impl App {
         if let Some(layout) = w.view_layout {
             s.view_layout = layout;
         }
-        // "Moving parts" is for joints: their panel is there, and open.
-        if self.moving_parts_layout() {
-            use crate::dock::{Module, Place};
-            let s = &mut self.settings;
-            if s.dock.slot(Module::Motion).place == Place::Hidden {
-                s.dock.send_home(Module::Motion);
-            }
-            if s.dock.slot(Module::Motion).collapsed {
-                s.dock.toggle_fold(Module::Motion);
-            }
-            s.show_right_panel |= s.dock.slot(Module::Motion).place.docked();
-        }
-    }
-
-    /// Whether the layout in use is the one for joints.
-    pub fn moving_parts_layout(&self) -> bool {
-        self.settings.workspaces.get(self.settings.workspace).is_some_and(|w| w.name == tr(WORKSPACES[2]))
     }
 
     pub fn add_workspace(&mut self) {
@@ -3047,33 +3046,17 @@ mod tests {
     }
 
     #[test]
-    fn choosing_moving_parts_shows_the_motion_panel() {
-        use crate::dock::{Module, Place};
-        let (mut app, _, _) = app("moving-parts");
+    fn a_layout_for_moving_parts_gives_way_to_the_step() {
+        let (app, ctx, dir) = app("old-layout");
+        let mut settings = app.settings.clone();
+        assert_eq!(settings.workspaces.len(), 2);
+        let mut old = settings.workspaces[0].clone();
+        old.name = tr(OLD_WORKSPACE);
+        settings.workspaces.push(old);
+        settings.workspace = 2;
+        let app = App::build(&ctx, false, dir, settings);
         let names: Vec<&str> = app.settings.workspaces.iter().map(|w| w.name.as_str()).collect();
-        assert_eq!(names, ["Modelling", "Four views", "Moving parts"]);
-        assert!(!crate::panels::motion_wanted(&app), "nothing moves yet");
-        app.set_workspace(2);
-        assert!(crate::panels::motion_wanted(&app));
-        app.set_workspace(0);
-        // Hidden and folded away, with the side panel closed, while modelling.
-        app.settings.dock.put(Module::Motion, Place::Hidden);
-        app.settings.dock.toggle_fold(Module::Motion);
-        app.settings.show_right_panel = false;
-        app.set_workspace(2);
-        let slot = app.settings.dock.slot(Module::Motion);
-        assert!(slot.place == Place::Right && !slot.collapsed && app.settings.show_right_panel);
-        // Modelling is as it was left.
-        app.set_workspace(0);
-        assert_eq!(app.settings.dock.slot(Module::Motion).place, Place::Hidden);
-        assert!(!app.settings.show_right_panel);
-        // Four views is four views; a layout of one's own is left alone.
-        app.set_workspace(1);
-        assert!(app.settings.four_views);
-        app.add_workspace();
-        app.settings.dock.put(Module::Motion, Place::Hidden);
-        app.set_workspace(3);
-        assert_eq!(app.settings.dock.slot(Module::Motion).place, Place::Hidden);
+        assert_eq!((names, app.settings.workspace), (vec!["Modelling", "Four views"], 1));
     }
 
     #[test]

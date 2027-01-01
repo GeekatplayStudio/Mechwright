@@ -92,7 +92,8 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
         app.switch_tab((app.active_tab + 1) % count);
     }
     // These also work while something is being typed.
-    const ALWAYS: [&str; 13] = [
+    const ALWAYS: [&str; 17] = [
+        "step-build", "step-test", "step-materials", "print-strength",
         "file-save-as", "file-save", "file-new", "file-open", "file-quit", "file-close-tab", "file-send-meshwright", "file-export-again", "file-export", "file-print", "help-commands", "settings-title", "help-manual",
     ];
     // Copy, cut and paste come below, Delete has more than one meaning.
@@ -125,9 +126,12 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
         }
         match name {
             "edit-delete" => delete = true,
-            "file-print" => crate::print::toggle(app),
             _ => crate::command::run(app, &ctx, name),
         }
+    }
+    // The fifth step has the key that printing has everywhere; this one is for who counts.
+    if hit(CMD, crate::flow::FIFTH) {
+        crate::flow::go(app, crate::flow::Step::Print);
     }
     // The search and the command form have the keyboard to themselves.
     if edits_text {
