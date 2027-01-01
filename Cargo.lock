@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "gp_kernel"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "flate2",
  "glam",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "gp_theme"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "mechwright"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "eframe",

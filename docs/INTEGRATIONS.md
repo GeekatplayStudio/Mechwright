@@ -2,7 +2,7 @@
 
 Mechwright Studio exchanges models with Blender in both directions and can be used as nodes in ComfyUI. Both pieces are in the `integrations` folder.
 
-Both talk to the open Mechwright window on this computer only. For that, Window → Accept files from other apps must be on (it is by default), and Mechwright Studio must have been started at least once so it can be found.
+Both talk to the open Mechwright window on this computer only. For that, Settings → Other apps → **Accept files from other apps** must be on (it is by default), and Mechwright Studio must have been started at least once so it can be found.
 
 ## Blender
 
@@ -22,7 +22,7 @@ Select one or more objects and press **Send Selected to Mechwright**. Each objec
 
 | From | How |
 |---|---|
-| Mechwright | File → Send to Blender. An open Blender with the add-on brings the model in within a second. Without the add-on, or with Blender closed, Blender is started with the model. |
+| Mechwright | File → Send to → Send to Blender. An open Blender with the add-on brings the model in within a second. Without the add-on, or with Blender closed, Blender is started with the model. |
 | Blender | Press **Get Model from Mechwright**. |
 
 Either way you get what is selected in Mechwright, or the whole design if nothing is selected: one object per part, each with a material in the part's colour.
@@ -94,7 +94,7 @@ The open window listens on this computer only, on a port and with a key that cha
 
 | Request | Does |
 |---|---|
-| `POST /open` with `{"path": ...}` | Opens a `.gpb` project, or takes an `.stl`, `.obj`, `.3mf`, `.mws` or `.kicad_pcb` file into the open project |
+| `POST /open` with `{"path": ...}` | Opens a `.gpb` project, or takes an `.step`, `.stp`, `.stl`, `.obj`, `.3mf`, `.mws` or `.kicad_pcb` file into the open project |
 | `POST /export` with `{"path": ...}` | Writes the selection, or the whole design, to a `.3mf`, `.stl`, `.obj`, `.glb`, `.ply` or `.step` file |
 | `GET /ping` | Says whether a window is listening |
 

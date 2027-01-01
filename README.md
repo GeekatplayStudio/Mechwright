@@ -30,92 +30,98 @@ That is all: the program is then on your desktop or in your list of applications
 
 The model in the pictures is Klikko, a wind-up robot that prints in one piece with no supports: 27 parts, six colours, gears, cams, a spring and an escapement.
 
+## From an idea to a print
+
+Five steps stand at the top of the window. Each puts what it needs in front. Nothing is locked, and you can go back and forth.
+
+| Step | What you do there |
+|---|---|
+| **Build** | Draw parts, take them from the Library, join them with hinges and sliders |
+| **Test** | See it move, find collisions and tight fits, ask "Does it run?" |
+| **Materials** | Say what each part, or a single surface, is printed in |
+| **Strength** | Push on a part and see where it bends and breaks |
+| **Print** | Check it for your printer and open it in your slicer |
+
 | | |
 | --- | --- |
-| ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![The right-click ring with eight named commands round a part](docs/images/manual/ring.png) |
-| Draw a shape in any view: drag the base, move up for the height, hold Alt for a hollow wall. | Right-click for the ring: eight commands with their names, each always in the same direction. |
-| ![Text with bevel, rounding and bends](docs/images/text.png) | ![A four-bar linkage shown see-through while its bars are set in a form](docs/images/manual/mechanisms.png) |
-| Text with a bevel, rounded corners, and a bend about each axis. | Mechanisms are set up in a form and seen in the view before they are added: linkages, cams, gears, hinges and more. |
-
-![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/manual/layout.png)
-
-Every toolbar and panel can be docked to any side, floated, folded, hidden or moved to a window of its own.
+| ![Shapes drawn in the view, solid or hollow](docs/images/shapes.png) | ![A pipe along a curved path, with slices that change its size](docs/images/manual/path.png) |
+| **Build.** Drag the base, move up for the height, hold Alt for a hollow wall. | **Paths.** Draw a curve and give it a shape: a pipe, a star, a wall. |
+| ![The Library window with its groups](docs/images/manual/library.png) | ![A four-bar linkage shown see-through while its bars are set in a form](docs/images/manual/mechanisms.png) |
+| **The Library.** Gears, bearings, hinges, boards, boxes and holders, ready to size. | **Forms.** See a mechanism in the view before you add it. |
+| ![Surfaces of a box and a block painted in other filaments](docs/images/manual/surfaces.png) | ![A bracket coloured by how much of its strength is used](docs/images/manual/strength.png) |
+| **Materials.** One filament for a part, another for its lid or its label. | **Strength.** Click what holds and what pushes, and see the weakest place. |
+| ![The Print panel with its checks](docs/images/manual/print.png) | ![The right-click ring with eight named commands round a part](docs/images/manual/ring.png) |
+| **Print.** Seven checks, each with a button to show or mend what is wrong. | **The ring.** Right-click for eight commands, always in the same direction. |
 
 ## What it does
 
-- A start screen that asks what you want to make: a box with a lid, a case for a board, gears that turn, or an empty plate. "Show me how" leads through the first part in four short steps, done by hand.
-- Five steps at the top of the window: Build, Test, Materials, Strength and Print. Each puts what it needs in front; nothing is locked, and you can go back and forth.
-- A window you arrange yourself: toolbars and panels are dragged to any side, float, fold, hide or move to a window of their own; one to four views, each of which can have its own window on another screen.
-- Blender both ways: an add-on sends selected objects to Mechwright as solid parts and brings models back in their colours, at real size. A design can also be exported as a Python script that builds the same parts again in Blender, with their sizes, groups and working joints.
-- A terminal under the views with every message, warning and detail of what the program does, to search, filter, pause and copy. The panels stay still.
-- ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
-- Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
-- Drop a project, a model (STEP, STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
-- Hold Alt while dragging a part or a handle to pull a copy off it; in Edit shape, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
-- Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
-- A right-click ring of eight named commands that keep their directions, so they can be picked without looking.
-- A Library window with gears, fasteners, boards, openings, hinges, mechanisms and springs, searched by name, each with a picture of what you get. Trays, stackable bins, jars, hooks, tool and battery holders, housings for gauges and displays and channels for light strips are ready to size, and hang on screws, keyholes or openGrid. Nozzles, adapters and branches fit a hose you have measured. Barbed fittings join soft hoses to each other or to a pipe thread, and pipe clamps hold pipes on a wall or to each other. A drawer is filled with bins from edge to edge: drag the walls between them, join bins or halve them, or cover its floor with a Gridfinity base cut to your printer. A photo of your tools on a sheet of paper becomes a tray with a pocket in the shape of each. Cases close with a hinged lid, latches or magnets, and can have a handle, a seal and holes for a padlock. Bearings, motors, servos, shafts, magnets and aluminium profiles stand in the design at their true size, cut their own seats and are counted as things to buy.
-- Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved like in Blender, Fusion or Bambu Studio.
-- A scale bar in every view, so the real size of what is on screen can be read at a glance.
-- Mesh check: holes, edges shared by too many faces, faces without area and inside-out surfaces, reported in plain words for each part.
-- Publishing package: one command writes a coloured 3MF, an STL per part, pictures from five sides, moving pictures, a drawing with sizes and a listing text with weights and what has to be bought, ready for MakerWorld, Printables, Cults3D, Thingiverse or Gumroad.
-- Gears of nine kinds, among them crown gears and spiral bevels for turning a corner, double gears in one piece, ribbed shafts with holes that fit them, a hand crank, and a planetary gearbox in a closed housing.
-- Ready-made mechanisms: planetary gear sets, cams, ratchets, Geneva drives, print-in-place pin hinges, dovetail slides and screw bosses, each placed assembled with its joints.
-- A Print button that says whether the design will print: watertight, nothing starting in mid-air, walls thick enough, moving parts with room, nothing colliding on its way, and a fit on your printer's plate. Each problem can be shown, fixed or accepted, with an estimate of weight and time.
-- Open in slicer: Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer. One Export window for every format, with a file per part or per colour, and Ctrl+E to do it again.
-- Move and turn handles on the selection, and a command search (Ctrl+K) with a form for every command.
-- "Does it run?": attach the spring to its joint and the program works out whether the mechanism starts, how fast it goes and for how long, where the energy is lost, and shows the run in the views at its real speed.
-- Test prints: small pieces to bend, break and slide with a ruler and a kitchen scale. Type what you measured, and springs, strength and "Does it run?" are calculated with your own material values instead of the usual ones.
-- Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
-- Belt and chain drives with true tooth forms, the exact distance of the shafts and the belt to buy; cycloidal and strain-wave drives; gearboxes planned from speeds and torque.
-- Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
-- Enclosure helpers: caps for the buttons of a board and light pipes for its lamps, openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
-- Splitting a part that is too large for the printer into numbered pieces, with pins, pegs, snap clips, dovetails or magnets across the cuts, a small test piece of the joint, and an assembly sheet to print.
-- Drawing sheets as SVG with the size, depth and place of every hole, MP4 recordings.
-- Import STEP files from other CAD programs, with the names, colours and places of an assembly, and STL, OBJ and 3MF meshes, mended into closed solids where needed.
-- Numbers on the bins of a drawer and on the pieces of a split part, the same in the view and in the list.
-- A coin, a battery or a bank card beside the parts to show how large they are.
-- Looking inside: the parts pulled apart in the view with a slider, and lids and latches that open with one button.
-- Turntable and motion recordings as GIF, exploded views, pockets cut with a fit clearance.
-- Copy, cut and paste between projects; hide, show and isolate parts; view keys.
+### Build
+
+- **Draw** boxes, cylinders, cones, spheres, ovals, pyramids, prisms, outlines and walls straight in the view, and type exact sizes at the pointer while you draw. Sums and inches work in every number field: `40/2`, `1in`.
+- **Paths**: a line of corners and curves drawn with a pen, as in a drawing program, that becomes a pipe, a bar with 3 to 64 corners, a star or a wall. Solid or hollow, open or closed. Slices on the way make it wider, narrower, turned, shifted or another shape.
+- **Outlines with rules** that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. A lid, a rim or a gasket can follow the outline of its box.
+- **Text** from any installed font, with bevel, rounded corners, weight and bends about each axis.
+- **Edit shape**: move, turn and stretch points, edges and faces with handles or by number; chamfer, round, push and pull, bridge, smooth.
+- **Join, cut out, keep the overlap**, always reversible. Every hole and piece of a combined part can be changed, left out or taken out again later.
+- **Variables and variants**: give a wall thickness a name, let any number of parts follow it, and keep one design in several sizes.
+- **Copies**: rows and circles, linked copies that change together, mirrored parts, and Alt-drag to pull a copy off.
+- **Change your mind later**: reopen the form something was made with, go back to any step in the list, or take back a single one. It is still there when the project is opened again.
+- **Groups, locks and see-through parts** keep a large design in order.
+
+### The Library
+
+- **Gears** of nine kinds, among them helical, ring, rack, worm, bevel, spiral bevel and crown gears, with holes for round, D, hex, square, keyed and ribbed shafts. Match any number of loose gears with a click, lay a train out again, and mount it on pins in a frame that is built for it.
+- **Drives**: belts and chains with true tooth forms and the belt to buy; cycloidal and strain-wave drives; planetary gearboxes; gearboxes planned from speeds and torque.
+- **Mechanisms** assembled with their joints: linkages, crank and slider, cams from a curve you draw, ratchets, Geneva drives, escapements.
+- **Springs, snap fits and living hinges**, chosen by the force they must give, each with a plain answer how often it will hold.
+- **Hinges and slides** that print in place.
+- **Bolts, nuts and washers** with printable threads, and the matching holes cut where a bolt sits.
+- **Components** at their true size: bearings, motors, servos, shafts, magnets, aluminium profiles. They cut their own seats and are counted as things to buy.
+- **Boards, displays and sensors** (Raspberry Pi, Arduino, ESP32 and more): a case with posts and openings that the plugs fit through, caps for buttons, light pipes, cables and the room they need, and outlines from KiCad.
+- **Containers**: boxes with lids, hinges, latches, seals and handles; trays, jars and bins; a drawer filled from edge to edge; Gridfinity and openGrid; a tray with pockets in the shape of your tools, traced from a photo.
+- **Holders, hoses and pipes**: hooks, tool and battery holders, housings for gauges and displays, nozzles and adapters, barbed fittings, pipe clamps.
+- **Proven designs**: links to things other people have really printed.
+
+### Test
+
+- Hinges, sliders, ball joints and motion along a curve, played in the view, with collisions shown where parts overlap. A part can turn and slide at once.
+- **Fits by name**: press, snug, sliding or loose. The gap follows your printer, nozzle and material, and a small test plate measures your own printer.
+- **Does it run?** works out whether a mechanism starts by its spring, its weight or a motor, how fast and how long it goes, and where the energy is lost.
+- A tolerance stack for sizes in a row, heat from a motor or a lamp nearby, and the load on the teeth of a gear train.
+- **Test prints**: small pieces to bend, break and slide. Type what you measured, and everything is calculated with your own values.
+
+### Materials and strength
+
+- A list of the filaments in the design. Click one to give it to the selected parts, or paint single surfaces with it. A change goes to everything made of it.
+- A table of printing materials, and a form that recommends one for heat, sun, bending, food and cost.
+- A strength check on the real shape: stress, bending and idle material in colour, and what to do about the weakest place.
+- A parts list with weights, time, prices and what has to be bought, saved as CSV.
+
+### Print and export
+
+- **Checks** for watertight parts, a fit on the plate, collisions on the way, room between moving parts, places that start in mid-air, thin walls and unsuitable fits. Each can be shown, mended or accepted.
+- **Slicers**: opens Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, Cura and others found on the computer, and writes a whole project with your printer and a filament for each part.
+- **Large parts** are split into numbered pieces with pins, clips, dovetails or magnets, and come with an assembly sheet.
+- **Files**: 3MF, STL, OBJ, GLB, PLY and STEP, and a Python script for Blender. 3MF and GLB keep colours and painted surfaces. Everything in one file, or one for each part, colour or plate.
+- **Import** of STEP files with names, colours and places, and of STL, OBJ and 3MF meshes, mended into closed solids where needed.
+- **For publishing**: a folder with the files, pictures, moving pictures and a listing text; drawing sheets with sizes; turntables as GIF or MP4.
+
+### With other programs
+
+- **Blender** both ways, through an add-on that sends and fetches models at real size in their colours.
+- **ComfyUI** nodes that build designs, mend generated meshes into printable solids, and give pictures for image models.
+- **Assistants** over MCP, and scripts over the command line. An assistant can work in the window you have open, and each of its changes is one step of Undo.
+- **Build scripts**: a design as a text file with named dimensions. **Plugins** add commands written in any language.
+
+### The window
+
+![The toolbar floating, the options docked left and the panels along the bottom, with two stacked views](docs/images/manual/layout.png)
+
+- Every toolbar and panel can be dragged to any side, floated, folded, hidden or moved to a window of its own, on another screen too. One to four views.
+- Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved as in Blender, Fusion or Bambu Studio.
+- A start screen that asks what you want to make, a guided first part, and an illustrated manual with question marks that open it at the right section.
 - Everything works without a mouse, controls have names for screen readers, and the window can be enlarged to 200 %.
-- Groups of parts that fold, hide, lock and move as one; things added together, such as a gear set, are a group from the start.
-- Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
-- An illustrated manual built into the program, with question marks that open it at the right section.
-- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. Lines can be bent into arcs, and holes keep their distance to the edges. Sums and inches work in every number field: `40/2`, `1in`.
-- Paths: draw a line of corners and curves with a pen, as in a drawing program, and give it a shape: a pipe, a bar with 3 to 64 corners, a star, a wall. Solid or hollow, open or closed. Slices on the way make it wider, narrower, turned, shifted or another shape, and everything stays changeable.
-- Variables: give a wall thickness or a shaft diameter a name, let sizes in any number of parts follow it, also as sums such as `wall*2`, and change them all in one place.
-- Variants: one design in several sizes, such as small, medium and large. Switch between them, or export all of them at once.
-- Change what a form made, later and in the same form: a box gets another compartment, a hinge more room. The parts stay where they are and keep their names, colours and joints, and the numbers can follow variables.
-- Linked copies: parts that share one shape, so that a change of one is a change of all.
-- Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after. It is still there when the project is opened again.
-- Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
-- Join, cut out and keep-overlap between parts, always reversible.
-- Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
-- Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
-- A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and openings that the plugs fit through. Select a board to see what keeps a plug, a card or a lead out, and cut the openings with one click.
-- Cables between boards: see the way a cable takes round everything in the case, how long it has to be, and where it would bend too tightly.
-- A printing-materials table, and a strength check on the real shape: click the faces that are held and pushed, and see stress, bending and idle material in colour. Also a quick estimate by beam formulas.
-- A tolerance stack for sizes that must leave a gap, and a parts list with weights, time and prices that saves as CSV.
-- Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.
-- Spur, helical, herringbone, ring, rack, worm and bevel gears, with holes for round, D, hex, square and keyed shafts. Gear pairs are placed already meshed and linked.
-- Fits by name: choose press, snug, sliding or loose, and the gap follows your printer, nozzle and material. After a change of printer or material the Print panel lists what no longer fits and adjusts it, and a small test plate measures your own printer.
-- Anything new is dragged to its place and scaled at the pointer before it is added. Gears scale by their module, screws by the sizes that are sold, and shaft holes, walls and gaps stay.
-- Match gears: click any number of loose gears in order, and teeth, positions and joints are made to fit the first. Gears that stand at an angle can become bevel, crossed helical or worm gears for just that angle, so they keep the direction you gave them. The load on the teeth of a train is worked out from the motor.
-- Lay a train out again: the driving and the driven gear stay as they are, with their rate and direction, and the gears between get better teeth and places.
-- Mount gears: a train gets printed pins or steel rods to turn on, with holes to match, and a frame or a board that holds them. Rings turn between three posts, racks slide along two, and planets can have their pins on a carrier.
-- Parts that turn and slide at once, and motion along a curve you draw, with waits and several rises in a turn, as from a cam.
-- Bars of any cross-section along a path or round a drawn outline: handles, rails, pipes, seals and the grooves for them.
-- Hinges and sliders, motion playback, and live collision detection that shows where parts overlap.
-- One view or the four standard engineering views.
-- Export to 3MF, STL, OBJ, GLB, PLY and STEP: everything in one file, one file per part, or a ZIP pack. 3MF carries each part's colour, material and filament number, and single surfaces painted in another filament, for Bambu Studio and Orca Slicer, and a project for Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer comes with your printer and a PLA, PETG or other filament for each part. For Blender the design can be written as a Python script. A printability check runs on every part.
-- Split a model into its pieces and lay them out on the print plate in one step.
-- Control from AI assistants over MCP, and from scripts over the command line. An assistant can work in the window you have open, together with you: each of its changes is one step of Undo.
-- Build scripts: keep a design as a text file of steps with named dimensions, and rebuild it with one command.
-- For posable figures: ball joints made in one step, parts attached to parts, mirror and circular copies, rock and hull shapes.
-- For assistants: pictures of the model with cutaways, undo and checkpoints, many steps in one all-or-nothing call.
-- Several projects in tabs, saved window layouts, automatic saving, and the last session restored on start.
-- Themes, English and Russian, floating panels, automatic recovery after a crash.
+- Several projects in tabs, automatic saving, recovery after a crash, themes, English and Russian.
 
 ## Documentation
 

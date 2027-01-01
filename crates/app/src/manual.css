@@ -9,6 +9,7 @@ nav a { display: block; padding: .2rem .4rem; color: var(--text); text-decoratio
 nav a.h2 { font-weight: 600; margin-top: .5rem; }
 nav a.h3 { padding-left: 1.2rem; color: var(--muted); }
 nav a:hover, nav a:focus-visible { background: var(--line); }
+nav p { margin: 1.1rem 0 0; padding: .4rem .4rem .1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
 nav a[hidden] { display: none; }
 main { max-width: 60rem; padding: 2rem 2.5rem 4rem; }
 h1 { font-size: 2rem; line-height: 1.2; }

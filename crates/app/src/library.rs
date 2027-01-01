@@ -55,21 +55,25 @@ pub struct Thing {
 
 pub const GROUPS: [(&str, &str); 15] = [
     (icon::GEAR, "library-gears"),
-    (icon::NUT, "library-fasteners"),
-    (icon::CPU, "library-boards"),
-    (icon::USB, "library-openings"),
-    (icon::DOOR_OPEN, "library-slides"),
-    (icon::ENGINE, "library-mechanisms"),
     (icon::BICYCLE, "library-drives"),
+    (icon::ENGINE, "library-mechanisms"),
     (icon::WAVE_SINE, "library-springs"),
-    (icon::ARCHIVE, "library-containers"),
-    (icon::COAT_HANGER, "library-holders"),
-    (icon::WIND, "library-hoses"),
-    (icon::WALL, "library-grids"),
+    (icon::DOOR_OPEN, "library-slides"),
+    (icon::NUT, "library-fasteners"),
     (icon::TOOLBOX, "library-components"),
     (icon::BRIDGE, "library-structure"),
+    (icon::CPU, "library-boards"),
+    (icon::USB, "library-openings"),
+    (icon::ARCHIVE, "library-containers"),
+    (icon::COAT_HANGER, "library-holders"),
+    (icon::WALL, "library-grids"),
+    (icon::WIND, "library-hoses"),
     (icon::TEST_TUBE, "library-tests"),
 ];
+
+/// Where a line stands between the groups: what moves, what holds together,
+/// electronics, things for the house, test pieces.
+pub const BLOCKS: [&str; 4] = ["library-fasteners", "library-boards", "library-containers", "library-tests"];
 
 /// The part of the Library with real designs, and the command that opens it.
 pub const PROVEN: &str = "library-proven";
@@ -664,7 +668,7 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                     let seen = egui::Id::unique("library-group-seen");
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (glyph, group) in GROUPS.into_iter().chain([(icon::SEAL_CHECK, PROVEN)]) {
-                        if group == PROVEN {
+                        if group == PROVEN || BLOCKS.contains(&group) {
                             ui.separator();
                         }
                         let on = !searching && app.library.group == group;

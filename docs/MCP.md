@@ -126,6 +126,10 @@ mechwright --call export "{\"path\": \"D:/prints/demo.3mf\"}" --project samples/
 | `mechwright --run SCRIPT.mws [--project FILE.gpb] [--out FILE.gpb]` | Runs a [build script](SCRIPTING.md) and prints its result; saves to `--out`, or back to `--project` |
 | `mechwright --tools` | Every tool with its JSON Schema, as JSON |
 | `mechwright --api-docs` | The API reference as Markdown (this is how `docs/API.md` is produced) |
+| `mechwright --slicers` | The slicers found on this computer |
+| `mechwright --for SLICER OUT.3mf --project FILE.gpb [--program EXE]` | Writes a project for `bambu`, `creality`, `orca` or `prusa`, with your printer and filaments |
+| `mechwright --bambu OUT.3mf --project FILE.gpb` | The same for Bambu Studio |
+| `mechwright --licence [KEY]` | Shows the licence, or adds a commercial one; `--licence remove` takes it off |
 | `mechwright --version` | The version number |
 | `mechwright --help` | This list of options |
 

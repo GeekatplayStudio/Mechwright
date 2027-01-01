@@ -575,7 +575,7 @@ pub const FORMATS: [(Format, &str, &str); 6] = [
     (Format::Obj, "obj", "OBJ: for modelling programs; keeps part names"),
     (Format::Glb, "glb", "GLB (binary glTF): for viewers, the web and game engines; keeps colours"),
     (Format::Ply, "ply", "PLY: for scanning and mesh tools; one merged mesh"),
-    (Format::Step, "step", "STEP (AP214): for other CAD programs; solids with part names and colours. Flat faces are exact; curved surfaces are written as the narrow flat faces they are made of, except parts that are still a plain cylinder, cone or sphere"),
+    (Format::Step, "step", "STEP (AP214): for other CAD programs; solids with part names and colours. Flat faces are exact; holes, shafts, cones, balls and rounded edges are truly round; threads, tooth flanks and free shapes are written as narrow flat faces"),
 ];
 
 impl Format {

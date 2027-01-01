@@ -42,7 +42,7 @@ A plugin's program runs with your rights, like any program you start yourself. I
 | Field | Meaning |
 |---|---|
 | `name` | Shown in the Plugins menu. Without it the folder's name is used. |
-| `version`, `author`, `description` | Optional. Shown with the name. |
+| `version`, `author`, `description` | Optional. The version and the description are shown in the menu. |
 | `commands` | The menu entries. Each needs a `title` and either `script` or `run`. |
 
 A plugin whose `plugin.json` cannot be read still appears in the menu, with the reason.
@@ -62,7 +62,7 @@ The program is told where things are through environment variables:
 | Variable | What it holds |
 |---|---|
 | `MECHWRIGHT_PROJECT` | A copy of the open project as a `.gpb` file. Changing it does not change the open project. |
-| `MECHWRIGHT_MODEL` | The selection, or everything shown, as a mesh file. Only set when the command has `"send"`: `stl`, `3mf`, `obj`, `glb` or `ply`. |
+| `MECHWRIGHT_MODEL` | The selection, or everything shown, as a mesh file. Only set when the command has `"send"`: `stl`, `3mf`, `obj`, `glb`, `ply` or `step`. |
 | `MECHWRIGHT_SELECTION` | The ids of the selected parts, separated by commas |
 | `MECHWRIGHT_OUT` | An empty folder for results |
 | `MECHWRIGHT_EXE` | The Mechwright program, for `--call` and `--run` |
@@ -71,7 +71,7 @@ When the program ends, every file it left in `MECHWRIGHT_OUT` is taken into the 
 
 | File | What happens |
 |---|---|
-| `.stl`, `.obj`, `.3mf` | Brought in as solid parts, mended if not closed |
+| `.step`, `.stp`, `.stl`, `.obj`, `.3mf` | Brought in as solid parts, mended if not closed |
 | `.mws` | Run as a build script |
 | `.kicad_pcb` | Brought in as a board outline |
 | `.gpb` | Opened as a project (you are asked first if there are unsaved changes) |

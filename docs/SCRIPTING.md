@@ -77,5 +77,5 @@ Change `clearance` once and every joint follows on the next run.
 ## Things to know
 
 - Tools that change a part by combining or cutting it give it a new id. Keep the result (`cut = …`) and use the id from it, as the examples do.
-- `undo`, `redo`, checkpoints, `batch`, `new_project` and `open_project` cannot be used inside a script.
+- `undo`, `redo`, checkpoints, `batch`, `run_script`, `new_project` and `open_project` cannot be used inside a script.
 - Paths in a script (for `export` or `snapshot`) should be absolute.

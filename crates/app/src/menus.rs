@@ -137,7 +137,6 @@ pub const MENUS: [(&str, &[Row]); 9] = [
         Do("mode-edit"),
         Do("modify-made"),
         Do("modify-outline"),
-        Do("modify-follow"),
         Sub(icon::PATH, "modify-path", &[
             Do("path-round"), Do("path-square"), Do("path-polygon"), Do("path-star"), Do("path-wall"), Do("path-filled"), Do("path-outline-of"), Do("path-line"),
             Line,
@@ -145,33 +144,30 @@ pub const MENUS: [(&str, &[Row]); 9] = [
             Line,
             Do("path-along"), Do("path-free"),
         ]),
+        Do("modify-follow"),
         Line,
         Do("bool-union"),
         Do("bool-subtract"),
         Do("bool-intersect"),
         Do("bool-separate"),
+        Sub(icon::SQUARE_SPLIT_VERTICAL, "modify-pieces", &[
+            Do("modify-cut-clearance"), Do("modify-cut-seat"),
+            Line,
+            Do("modify-cut-plane"), Do("modify-split"), Do("modify-together"),
+        ]),
         Line,
         Do("modify-group"),
         Do("modify-ungroup"),
         Line,
+        Sub(icon::CARDS, "props-copies", &[Do("props-copies-make"), Do("modify-circle")]),
         Sub(icon::FLIP_HORIZONTAL, "modify-mirror", &[Do("mirror-x"), Do("mirror-y"), Do("mirror-z")]),
         Sub(icon::ARROW_ARC_RIGHT, "pie-turn", &[Do("turn-x"), Do("turn-y"), Do("turn-z")]),
-        Do("tool-drop"),
         Sub(icon::ARROWS_OUT_CARDINAL, "modify-nudge", &[Do("edit-nudge-left"), Do("edit-nudge-right"), Do("edit-nudge-up"), Do("edit-nudge-down")]),
-        Line,
-        Do("props-copies-make"),
-        Do("modify-circle"),
+        Do("tool-drop"),
         Do("modify-snap"),
-        Do("modify-cut-plane"),
-        Do("modify-split"),
-        Do("modify-together"),
-        Do("modify-cut-clearance"),
-        Do("modify-cut-seat"),
         Line,
         Sub(icon::LINK, "modify-joint", &[Do("joint-add-hinge"), Do("joint-add-slider"), Do("joint-ball"), Line, Do("joint-link"), Do("joint-curve"), Do("joint-unlink"), Do("joint-attach"), Line, Do("joint-spring")]),
-        Do("modify-match-gears"),
-        Do("modify-optimize-train"),
-        Do("modify-mount-gears"),
+        Sub(icon::GEAR, "library-gears", &[Do("modify-match-gears"), Do("modify-optimize-train"), Do("modify-mount-gears")]),
         Line,
         Do("step-materials"),
         Do("print-material"),
@@ -200,8 +196,9 @@ pub const MENUS: [(&str, &[Row]); 9] = [
         Do("print-parts"),
         Line,
         Sub(icon::PRINTER, "file-open-in-slicer", &[Row::List(List::Slicers)]),
-        Do("file-drawing"),
+        Line,
         Do("print-sheet"),
+        Do("file-drawing"),
         Do("file-record-turntable"),
         Do("file-record-video"),
     ]),
@@ -475,6 +472,9 @@ fn listed(app: &mut App, ui: &mut Ui, list: List) {
         }
         List::Library => {
             for (glyph, group) in crate::library::GROUPS {
+                if crate::library::BLOCKS.contains(&group) {
+                    ui.separator();
+                }
                 ui.menu_button(format!("{glyph}   {}", tr(group)), |ui| {
                     ui.set_min_width(200.0);
                     for thing in crate::library::THINGS.iter().filter(|t| t.group == group) {

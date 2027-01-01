@@ -188,6 +188,7 @@ fn page() -> (String, Vec<String>) {
     let events: Vec<Event> = Parser::new_ext(TEXT, Options::ENABLE_TABLES).collect();
     let mut sections = Vec::new();
     let mut contents = String::new();
+    const PART: &str = "<!-- part: ";
     let mut out = Vec::with_capacity(events.len());
     for (at, event) in events.iter().enumerate() {
         out.push(match event {
@@ -206,6 +207,11 @@ fn page() -> (String, Vec<String>) {
                 sections.push(id.clone());
                 Event::Start(Tag::Heading { level: *level, id: Some(id.into()), classes: classes.clone(), attrs: attrs.clone() })
             }
+            // The parts of the manual stand in the contents only.
+            Event::Html(text) if text.starts_with(PART) => {
+                let _ = writeln!(contents, "<p>{}</p>", text[PART.len()..].trim_end().trim_end_matches("-->").trim());
+                continue;
+            }
             // Other documents are not in the program: they open online.
             Event::Start(Tag::Link { link_type, dest_url, title, id }) if dest_url.contains(".md") && !dest_url.contains("://") => {
                 Event::Start(Tag::Link { link_type: *link_type, dest_url: CowStr::from(format!("{ONLINE}{dest_url}")), title: title.clone(), id: id.clone() })
@@ -216,7 +222,7 @@ fn page() -> (String, Vec<String>) {
     let mut body = String::new();
     pulldown_cmark::html::push_html(&mut body, out.into_iter());
     let page = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Mechwright Studio {version}: user manual</title><style>{STYLE}</style></head>\n<body><nav><input id=\"find\" type=\"search\" placeholder=\"Find a section\" aria-label=\"Find a section\">\n{contents}</nav><main>\n{body}<footer>Mechwright Studio {version} · © 2026 Geekatplay Studio · MIT License</footer></main>{FILTER}</body></html>\n",
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Mechwright Studio {version}: user manual</title><style>{STYLE}</style></head>\n<body><nav><input id=\"find\" type=\"search\" placeholder=\"Find a section\" aria-label=\"Find a section\">\n{contents}</nav><main>\n{body}<footer>Mechwright Studio {version} · © 2026 Geekatplay Studio · Free for personal, noncommercial use</footer></main>{FILTER}</body></html>\n",
         version = env!("CARGO_PKG_VERSION"),
     );
     (page, sections)
@@ -307,6 +313,81 @@ pub fn for_panel(module: Module) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "Print → Assembly sheet…" in any document is really there.
+    #[test]
+    fn every_way_through_the_menus_is_right() {
+        use crate::i18n::tr_in;
+        use crate::menus::{List, MENUS, Row};
+        const DOCS: [(&str, &str); 7] = [
+            ("USER_GUIDE", TEXT),
+            ("README", include_str!("../../../README.md")),
+            ("INSTALL", include_str!("../../../docs/INSTALL.md")),
+            ("MCP", include_str!("../../../docs/MCP.md")),
+            ("PLUGINS", include_str!("../../../docs/PLUGINS.md")),
+            ("SCRIPTING", include_str!("../../../docs/SCRIPTING.md")),
+            ("INTEGRATIONS", include_str!("../../../docs/INTEGRATIONS.md")),
+        ];
+        let bare = |s: &str| s.trim_start_matches(['*', '[', '“', ' ']).trim_end_matches('…').to_owned();
+        // The rows a name leads to; None when nothing can be said about it.
+        fn step(rows: &'static [Row], said: &str, bare: &dyn Fn(&str) -> String) -> Result<Option<&'static [Row]>, ()> {
+            // Of two names that fit, such as "Open" and "Open in slicer",
+            // the longer one is meant.
+            let long = |key: &str| Some(bare(&tr_in("en", key)).len()).filter(|n| *n > 0 && said.starts_with(&bare(&tr_in("en", key)))).unwrap_or(0);
+            fn longest(rows: &[Row], long: &dyn Fn(&str) -> usize) -> usize {
+                rows.iter().map(|r| match r { Row::Do(key) => long(key), Row::Sub(_, key, inner) => long(key).max(longest(inner, long)), _ => 0 }).max().unwrap_or(0)
+            }
+            let most = MENUS.iter().map(|m| longest(m.1, &long)).max().unwrap_or(0);
+            let fits = |key: &str| long(key) > 0 && long(key) >= most;
+            let mut listed = false;
+            for row in rows {
+                match row {
+                    Row::Do(key) if fits(key) => return Ok(None),
+                    Row::Sub(_, key, inner) if fits(key) => return Ok(Some(inner)),
+                    Row::List(List::Library) if crate::library::GROUPS.iter().any(|g| fits(g.1)) => return Ok(None),
+                    Row::List(List::Library) => {}
+                    Row::List(_) => listed = true,
+                    _ => {}
+                }
+            }
+            if listed { Ok(None) } else { Err(()) }
+        }
+        let mut wrong = Vec::new();
+        for (doc, text) in DOCS {
+            for (n, line) in text.lines().enumerate() {
+                for (name, rows) in &MENUS {
+                    let from = format!("{} → ", tr_in("en", name));
+                    for (at, _) in line.match_indices(&from) {
+                        // Menus of Blender are none of ours.
+                        let before = line[..at].chars().next_back();
+                        if before.is_some_and(char::is_alphanumeric) || doc == "INTEGRATIONS" && (line.contains("In Blender:") || line.contains("It works in Blender")) {
+                            continue;
+                        }
+                        let mut here: &'static [Row] = rows;
+                        // A way in brackets ends with them; another may follow in the line.
+                        let rest = &line[at + from.len()..];
+                        let mut open = 0;
+                        let end = rest.find(|c| {
+                            open += i32::from(c == '(') - i32::from(c == ')');
+                            open < 0
+                        });
+                        let way = &rest[..end.unwrap_or(rest.len())];
+                        for said in way.split(" → ") {
+                            match step(here, &bare(said), &bare) {
+                                Ok(Some(inner)) => here = inner,
+                                Ok(None) => break,
+                                Err(()) => {
+                                    wrong.push(format!("{doc}:{}: {}", n + 1, line[at..].chars().take(70).collect::<String>()));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 
     #[test]
     fn every_picture_is_there_and_used() {

@@ -4,6 +4,21 @@ Mechwright Studio is for designing mechanical parts and containers for 3D printi
 
 This manual is built into the program. **Help → User manual** opens it in your browser, also without internet. The small question marks in the program open it at the right section: beside the tool's name, on every panel, and in the Library, Settings and Export windows.
 
+The sections follow the way from an idea to a print, like the [steps at the top of the window](#work-steps):
+
+| You want to | Read |
+|---|---|
+| **Start** | [Where to begin](#where-to-begin), [Your first part](#quick-start-your-first-part), [The window](#the-window), [The menus](#the-menus), [Looking around](#looking-around) |
+| **Build** | [Making parts](#making-parts), [Working with parts](#working-with-parts), [Edit mode](#edit-mode-points-edges-and-faces), [Workflows](#workflows) |
+| **Use something ready-made** | [The Library](#the-library), [Forms](#forms), [Gears](#gears), [Belts, chains and reducers](#belts-chains-and-reducers), [Mechanisms](#ready-made-mechanisms), [Springs](#springs), [Snap fits](#snap-fits-and-living-hinges), [Bolts](#bolts-nuts-and-threads), [Components](#components), [Structure](#structure), [Boards](#boards-displays-and-sensors), [Boxes, bins and holders](#boxes-bins-and-holders), [Hoses and pipes](#hoses-and-pipes) |
+| **Test** | [Motion and fit](#motion-and-fit) |
+| **Choose materials, check the strength** | [Materials and strength](#materials-and-strength) |
+| **Print and export** | [Ready to print](#ready-to-print), [Saving and exporting](#saving-and-exporting) |
+| **Work with other programs** | [Build scripts](#build-scripts), [Other Geekatplay apps and assistants](#working-with-other-geekatplay-apps), [Blender and ComfyUI](#blender-and-comfyui), [Plugins](#plugins) |
+| **Set up the program** | [Settings](#settings), [Without a mouse](#without-a-mouse), [Updates, licence and support](#updates-licence-and-support) |
+
+<!-- part: Start here -->
+
 ## Where to begin
 
 ![The start screen with its four cards](images/manual/start.png)
@@ -53,7 +68,7 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 1. Click **Shapes** on the left. The Box tool is ready.
 2. In the view, press the left button and drag out the base. Let go.
 3. Move the pointer up for the height. Hold Alt and move sideways for the wall. Click to finish.
-4. In **Properties** on the right, type the exact Width, Depth and Height. (Next time, type them [while you draw](#exact-sizes-while-drawing).) Under Inside, choose Hollow and tick "Open top".
+4. In **Properties** on the right, type the exact Width, Depth and Height. (Next time, type them [while you draw](#exact-sizes-while-drawing).) Under Inside, check that **Hollow** is chosen and **Open top** is ticked.
 5. Look at the bottom right: "All parts watertight" means the slicer can read it.
 6. Look at the **Print** button at the top right. When it says "Ready to print", every check has passed.
 7. Press Ctrl+S to save the project, then click the Print button and **Open in** your slicer.
@@ -78,6 +93,25 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 | 10 | Work steps | Build, Test, Materials, Strength and Print: from the idea to the printer. See [Work steps](#work-steps). The last one also says whether the design [will print](#ready-to-print). |
 | 11 | Terminal | Everything the program has to say. See [The terminal](#the-terminal). |
 
+### Work steps
+
+![The five work steps at the top of the window, with Materials in use](images/manual/steps.png)
+
+The way from an idea to a finished print stands at the top right of the window. A click on a step puts what it needs in front, at the side:
+
+| Step | Key | What you do there |
+|---|---|---|
+| **Build** | Ctrl+1 | Draw, take things from [the Library](#the-library), change shapes and sizes. Every project starts here. |
+| **Test** | Ctrl+2 | Press Play and watch it run, see what collides and what would print joined together, and try fits, heat and gears. See [Motion and fit](#motion-and-fit). |
+| **Materials** | Ctrl+3 | Say what each part is made of, and in which colour. See [Materials](#materials). |
+| **Strength** | Ctrl+4 | Hold a part, push it, and see whether it breaks. See [Strength](#strength). |
+| **Print** | Ctrl+P | The checks for your printer, and the way to the slicer. Its words say how the design stands now. See [Ready to print](#ready-to-print). |
+
+- No step has to be finished before the next. Go back and forth as you like: the view and the selection stay as they are.
+- Nothing is locked. Every tool, key and menu works in every step, and the step goes along with what you do: take a drawing tool, and you are back at Build.
+- In a narrow window the steps show only their signs. Point at one to read its name.
+- The same list is in View → Work step.
+
 ### The toolbar
 
 ![The toolbar with the list of shapes open](images/manual/toolbar.png)
@@ -92,7 +126,7 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 | Combine | Join, Cut out, Keep overlap, Separate |
 | Measure | Distance between two points (M) |
 
-A small triangle beside an icon means there are more tools behind it: click the button again, or right-click it. The button remembers the tool you used last. The names can be switched off in Settings → General.
+A small triangle beside an icon means there are more tools behind it: click the button again, or right-click it. **Combine** shows them at the first click. The button remembers the tool you used last. The names can be switched off in Settings → General.
 
 ### The options bar
 
@@ -109,49 +143,6 @@ A grey button cannot be used right now. Hold the pointer over it to read why, fo
 In a narrow window, with large text or in a language with long words, the options that do not fit go behind the **…** button at the end of the bar. Click it for the rest; they work there as they do in the bar. Esc, or a click anywhere else, closes the list.
 
 The same goes for a bar docked at the left or right: it runs down the side, and what is too much for its height is behind **…** at the bottom.
-
-### The status bar
-
-The left end says what to do next in one short sentence. Hold the pointer over it for more, such as which keys help.
-
-![The grid menu open above the status bar](images/manual/grid.png)
-
-**Grid** is what drawing and moving snap to. Click it to choose 0.1, 0.5, 1, 5 or 10 mm, type another step, or switch snapping off. Hold Ctrl to ignore the grid for a moment.
-
-When the window is too narrow for everything, the place of the pointer is left out first, then the words beside the marks at the right. Hold the pointer over a mark to read what it says.
-
-"All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
-
-**Assistant** is there only while [an assistant works in your project](#working-together-with-an-assistant).
-
-The last mark at the right shows or hides [the terminal](#the-terminal). It turns red when problems have come while the terminal was hidden.
-
-### The terminal
-
-![The terminal under the views, with what was done and which parts run into each other](images/manual/terminal.png)
-
-Every message is written here, one line each with its time, so the panels and bars stay still while you work: what you changed, which files were read and written, which parts overlap, what the checks before printing found, what failed and why.
-
-| Button | What it does |
-|---|---|
-| Everything | All lines, also how things were done: commands with their values, how long parts took to build, what a plugin's program writes |
-| Messages | What changed and what came of it, without those details |
-| Problems | Only warnings and errors |
-| Find in the text | Leaves only the lines with these words, for example the name of a part |
-| Copy all | Puts every line that is shown on the clipboard, for a message or a note |
-| Save as text… | Writes every line into a text file, also those that are not shown now. Good to send along when something went wrong. |
-| Clear | Empties it |
-| Pause scrolling | Holds the text still. New lines are still added below, and the button says how many. |
-
-In a small window Copy all, Save as text, Clear and Pause scrolling are pictures beside the name of the panel, and the pointer over one says which it is.
-
-**To read while more comes in,** scroll up a little: it stops following at once. Scroll back down to the last line, or press **Follow again**, and it follows again.
-
-**To copy a part of it,** select the text with the mouse and press Ctrl+C, or right-click it.
-
-**While something moves,** each pair of parts that run into each other is named once, with where the motion stood. When you press Pause, one line for each pair says how often they met, where first and where worst.
-
-Ctrl+` shows and hides the terminal; so do View → Terminal and the mark at the right end of the status bar. It can be docked, floated, folded or given a window of its own [like any other panel](#arranging-the-window). While it is hidden or folded, short messages appear over the views for a few seconds instead. It keeps the last 3,000 lines and forgets them when the program closes.
 
 ### The Parts panel
 
@@ -182,55 +173,11 @@ With more than ten parts a **Find a part** box appears above the list. Type a fe
 
 The list scrolls inside its own space, so Properties stays in sight below it, also in a small window.
 
-### Numbers on bins and pieces
-
-![Twelve bins of a drawer, each with its number, and the same names in the Parts panel](images/manual/numbers.png)
-
-[Bins for a drawer](#drawers) and the pieces of a [split part](#splitting-a-big-part) carry a number in the view: "Bin 7" in the list is the one with a 7 on it. The number of what is selected is lit. View → **Show numbers of bins and pieces** turns them off.
-
-### Groups
-
-![A set of gears as one group in the Parts panel, with what its parts share in Properties](images/manual/groups.png)
-
-Things that are added together arrive as one group: a pair of gears, a planetary set, a board with its case, a ready-made mechanism. The group has one row with the number of its parts, and its parts stand under it.
-
-| Action | Result |
-|---|---|
-| Click the group's name | Selects all its parts |
-| The arrow before it | Folds the group to one row, or opens it again |
-| Its eye, padlock and cube | Hide, lock or see through all its parts at once |
-| Double-click its name, or F2 with all of it selected | Renames the group |
-
-To make a group of your own, select two or more parts and choose Modify → Group (Ctrl+G). Modify → Ungroup (Ctrl+Shift+G) takes the selected parts out of their group. A group whose last part is deleted goes with it.
-
-A group only gathers parts in the list. Each part keeps its own shape, place and joints, and is still one part in exports. To make one solid of several parts, use [Join](#combining-parts).
-
-Groups are saved with the project, and Undo takes them back. A copy of one part of a group stays in the group. Copying, pasting or duplicating a whole group makes a new group.
-
-### Work steps
-
-![The five work steps at the top of the window, with Materials in use](images/manual/steps.png)
-
-The way from an idea to a finished print stands at the top right of the window. A click on a step puts what it needs in front, at the side:
-
-| Step | Key | What you do there |
-|---|---|---|
-| **Build** | Ctrl+1 | Draw, take things from [the Library](#the-library), change shapes and sizes. Every project starts here. |
-| **Test** | Ctrl+2 | Press Play and watch it run, see what collides and what would print joined together, and try fits, heat and gears. See [Motion and fit](#motion-and-fit). |
-| **Materials** | Ctrl+3 | Say what each part is made of, and in which colour. See [Materials](#materials). |
-| **Strength** | Ctrl+4 | Hold a part, push it, and see whether it breaks. See [Strength](#strength). |
-| **Print** | Ctrl+P | The checks for your printer, and the way to the slicer. Its words say how the design stands now. See [Ready to print](#ready-to-print). |
-
-- No step has to be finished before the next. Go back and forth as you like: the view and the selection stay as they are.
-- Nothing is locked. Every tool, key and menu works in every step, and the step goes along with what you do: take a drawing tool, and you are back at Build.
-- In a narrow window the steps show only their signs. Point at one to read its name.
-- The same list is in View → Work step.
-
 ### The Properties panel
 
 ![The Properties panel of a hollow tray](images/manual/properties.png)
 
-Shows the measurements of what is selected. Every number can be dragged sideways or clicked and typed; a typed number counts when you press Enter or leave the field. The sections always come in the same order:
+Shows the measurements of what is selected. It is there in the Build and Test steps. In Materials, Strength and Print the panel of that step takes its place, unless Properties floats or has a window of its own. Every number can be dragged sideways or clicked and typed; a typed number counts when you press Enter or leave the field. The sections always come in the same order:
 
 | Section | Holds |
 |---|---|
@@ -244,34 +191,62 @@ Shows the measurements of what is selected. Every number can be dragged sideways
 | Joint | A hinge or slider of this part. See [Motion and fit](#motion-and-fit). |
 | Measured | The real size, volume, estimated weight and triangle count, and whether it is watertight |
 
-Click a section's name to close or open it. Scale and bend, Copies and Measured start closed; Joint opens by itself when the part has one. What you open or close stays that way the next time you start. A closed section says beside its name what is inside: the size, "Hollow · Wall 2 mm", the kind of joint and its limits. **More**, here and in every form, names what it holds in the same way; point at the line to read all of it.
+Click a section's name to close or open it. Scale and bend, Copies and Measured start closed; Scale and bend and Joint open by themselves when there is something in them. A [path](#paths) also has a section **Slices**. What you open or close stays that way the next time you start. A closed section says beside its name what is inside: the size, "Hollow · Wall 2 mm", the kind of joint and its limits. **More**, here and in every form, names what it holds in the same way; point at the line to read all of it.
 
 **More** inside a section holds the numbers that are seldom needed: the segments of a round part, the taper and twist of a drawn shape, the bevel, roundness and bending of a text, the infill of a hollow part.
 
 A part without sizes of its own, such as a combined or a free-form part, shows its measured size instead.
 
-### Scale and bend
-
-![A box twisted and made narrower at its top, and a box bent in an arc](images/manual/scale-bend.png)
-
-The section **Scale and bend** in Properties changes a finished shape as a whole, by numbers:
-
-| Row | What it does |
-|---|---|
-| Scale | The size along X, Y and Z in percent, or all three together |
-| Tilt | Leans the part over: its top slides sideways, its layers stay level |
-| Twist | Turns one end against the other, about any axis |
-| Bend | Curves the part upwards in an arc to one side or to the front |
-| Taper | The size of the top against the bottom. 100 % is straight, 50 % half as wide. |
-| Squeeze or bulge | Below 0 the middle gets a waist, above 0 it bulges |
-
-The part keeps its own sizes, and every row can be changed again later. The button at the end of the section takes everything away. A bend so tight that the part would fold into itself is refused. Holes in a bent part bend with it, so cut a hole for a screw after bending.
-
 ### Several parts at once
 
-With several parts selected, Properties shows what they share: the sizes every one of them has, Inside when all of them can be hollow, Position, Material. A field shows the number when it is the same in all of them, and a dash when it differs. Type into it and all of them get that number, as one step for Undo. A dash can only be typed into; dragging it does nothing, so the parts are not thrown together by accident. The same goes for the name and the colour.
+With several parts selected, Properties shows what they share: the sizes every one of them has, Inside when all of them can be hollow, Position, Material, Scale and bend, Copies, and what they measure together. A field shows the number when it is the same in all of them, and a dash when it differs. Type into it and all of them get that number, as one step for Undo. A dash can only be typed into; dragging it does nothing, so the parts are not thrown together by accident. The same goes for the name and the colour.
 
 Locked parts are never selected, so nothing typed here changes them.
+
+### The status bar
+
+The left end says what to do next in one short sentence. Hold the pointer over it for more, such as which keys help.
+
+![The grid menu open above the status bar](images/manual/grid.png)
+
+**Grid** is what drawing and moving snap to. Click it to choose 0.1, 0.5, 1, 5 or 10 mm, type another step, or switch snapping off. Hold Ctrl to ignore the grid for a moment.
+
+When the window is too narrow for everything, the place of the pointer is left out first, then the words beside the marks at the right. Hold the pointer over a mark to read what it says.
+
+"All parts watertight" means every part is a closed solid that a slicer can read. It does not look at overhangs, thin walls or gaps; those are looked at by the [Print button](#ready-to-print).
+
+**Assistant** is there only while [an assistant works in your project](#working-together-with-an-assistant).
+
+At the right are the place of the pointer, whether the parts are watertight, and the number of parts; point at the number to see of how many triangles they are made.
+
+The last mark shows or hides [the terminal](#the-terminal). It turns red when problems have come while the terminal was hidden.
+
+### The terminal
+
+![The terminal under the views, with what was done and which parts run into each other](images/manual/terminal.png)
+
+Every message is written here, one line each with its time, so the panels and bars stay still while you work: what you changed, which files were read and written, which parts overlap, what the checks before printing found, what failed and why.
+
+| Button | What it does |
+|---|---|
+| Everything | All lines, also how things were done: commands with their values, how long parts took to build, what a plugin's program writes |
+| Messages | What changed and what came of it, without those details |
+| Problems | Only warnings and errors |
+| Find in the text | Leaves only the lines with these words, for example the name of a part |
+| Copy all | Puts every line that is shown on the clipboard, for a message or a note |
+| Save as text… | Writes every line into a text file, also those that are not shown now. Good to send along when something went wrong. |
+| Clear | Empties it |
+| Pause scrolling | Holds the text still. New lines are still added below, and the button says how many. |
+
+In a small window Copy all, Save as text, Clear and Pause scrolling are pictures beside the name of the panel, and the pointer over one says which it is.
+
+**To read while more comes in,** scroll up a little: it stops following at once. Scroll back down to the last line, or press **Follow again**, and it follows again.
+
+**To copy a part of it,** select the text with the mouse and press Ctrl+C, or right-click it.
+
+**While something moves,** each pair of parts that run into each other is named once, with where the motion stood. When you press Pause, one line for each pair says how often they met, where first and where worst.
+
+Ctrl+` shows and hides the terminal; so do View → Terminal and the mark at the right end of the status bar. It can be docked, floated, folded or given a window of its own [like any other panel](#arranging-the-window). While it is hidden or folded, short messages appear over the views for a few seconds instead. It keeps the last 3,000 lines and forgets them when the program closes.
 
 ### Arranging the window
 
@@ -287,7 +262,7 @@ The toolbar, the tool options bar, the panels (Parts, Properties, and that of ea
 | Fold / Unfold | A docked piece shrinks to its handle or its heading. The arrow in a panel's heading does the same. |
 | Hide | The piece disappears. View → Panels → its name → Show brings it back. |
 
-View → Panels lists every piece with the same choices. View → Layout → Usual arrangement puts everything back.
+View → Panels lists every piece with the same choices. **Side panel** there puts all panels at the side away at once. View → Layout → Usual arrangement puts everything back, and **Remove this layout** takes the one in use off the list.
 
 With the keyboard a handle is reached like any other button; Enter or the space bar opens its list.
 
@@ -310,7 +285,7 @@ A floating piece is docked again by dragging its title to the very edge of the w
 
 ![Four views of one project](images/manual/views.png)
 
-**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The last button gives that view a window of its own, for a second screen; closing that window puts the view back. Shortcuts work there too, and in the windows of panels. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
+**Views.** The buttons beside a view's name set how many views there are and where they go: one, two side by side, two stacked, three, or four. The button with the arrow gives that view a window of its own, for a second screen; closing that window puts the view back. Shortcuts work there too, and in the windows of panels. The space bar still switches between one view and several. Click the name itself to change what the view looks from.
 
 **Layouts.** View → Layout switches between saved arrangements of the window: Modelling, Four views, and your own. Each remembers its panels and views. "Save this layout as a new one" keeps the present arrangement; type its name in the same menu.
 
@@ -326,6 +301,12 @@ The first click in another view only selects or starts to draw there. It never g
 
 With one view on screen nothing is left out.
 
+### Several projects
+
+Several projects can be open at once, each in its own tab. When there are many, the tabs get narrower, and then the arrow after the last one lists every open project. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; a STEP, STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
+
+With "Save automatically" on (Settings → Files), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
+
 ## The menus
 
 Each command has one place. Everything can also be found by name with [Ctrl+K](#finding-any-command), which says where the command is, so you can find it there next time.
@@ -336,8 +317,10 @@ Each command has one place. Everything can also be found by name with [Ctrl+K](#
 | Undo, copy, select, hide, lock | Edit |
 | How things are shown, panels | View |
 | Something new | Add |
-| Changing or combining parts | Modify |
-| Checks, the plate, weight, the slicer | Print |
+| Changing, combining or cutting parts, joints, materials | Modify |
+| Whether it fits, moves, runs and holds | Test |
+| The plate, weight and cost, the slicer, drawings | Print |
+| This manual, updates, the licence | Help |
 
 ### File menu
 
@@ -349,7 +332,7 @@ New, Open, Save and [Import model](#bringing-in-a-model-from-another-program); E
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); **Variables…**, [numbers with a name](#variables); copy and paste, duplicate and delete; Duplicate linked and Make independent for [linked copies](#linked-copies); Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); **Variables…**, [numbers with a name](#variables); cut, copy and paste, duplicate and delete; Duplicate linked and Make independent for [linked copies](#linked-copies); Select all (Ctrl+A), Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, **Show only the selection** (Alt+H), lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
@@ -358,6 +341,7 @@ Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps
 | Item | What it does |
 |---|---|
 | Work step, Back to building | See [Work steps](#work-steps) |
+| Zoom to fit | Brings what is selected, or everything, into the view (F) |
 | Look from | Turns the view to the front, back, right, left, above, below, or the corner (keys 1 to 6, and 0) |
 | Kind of view | Perspective, or a flat view such as Top or Front |
 | Number of views | One, two, three or four |
@@ -374,7 +358,7 @@ Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps
 
 ![The Add menu](images/manual/menu-add.png)
 
-Every drawing tool and shape, then everything in [the Library](#the-library), group by group. Shapes also has two that are typed rather than drawn: a shape around a list of points, and a rock.
+Every drawing tool, shape and text; then the Library and the [proven designs](#proven-designs), and everything in [the Library](#the-library), group by group. Shapes also has two that are typed rather than drawn: a shape around a list of points, and a rock.
 
 ### Modify menu
 
@@ -386,25 +370,20 @@ Everything that changes or combines the parts you have selected. A grey line say
 |---|---|
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
 | Change how it was made | Opens the form the part was made with, with its numbers. See [Changing what a form made](#changing-what-a-form-made). |
-| Path | The shape of a path, its slices, closed or open, a path from an outline. See [Paths](#paths). |
 | Edit outline | Corners, lines, sizes and rules of a part you have drawn. See [Outlines with rules](#outlines-with-rules). |
+| Path | The shape of a path, its slices, closed or open, a path from an outline. See [Paths](#paths). |
 | Lid that follows | A lid, bottom, gasket or rim with the outline of another part. See [A lid that follows its box](#a-lid-that-follows-its-box). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
+| Cut and split ▸ | **Cut with clearance**: Cuts room for the other selected parts out of the first, with space all round<br>**Cut a seat for a component**: Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components).<br>**Cut by a plane**: Cuts one part in two, to print it in pieces<br>**Split for the printer**: Splits a part that is too large into pieces that fit, with joints between them. See [Splitting a big part](#splitting-a-big-part).<br>**Put together, or lay out**: Moves the pieces of a split part, a lid, a clamp or a case for a board between where they belong and where they print |
 | Group, Ungroup | Lists the selected parts under one name in the Parts panel, or takes them out again. See [Groups](#groups). |
+| Copies ▸ | **Copy in a row**: As many copies as Properties → Copies says<br>**Copy in a circle**: Copies around an axis: legs, spokes, bolt circles |
 | Mirror | Turns the selection into its mirror image, where it stands. It becomes a plain shape without sizes to type. For a mirrored pair, duplicate the part first. |
-| Turn 90°, Drop to plate | A quarter turn about an axis; down until it rests on the plate |
-| Copy in a row | As many copies as Properties → Copies says |
-| Copy in a circle | Copies around an axis: legs, spokes, bolt circles |
+| Turn 90° | A quarter turn about an axis |
+| Move one step | Left, right, up or down by one step of the grid |
+| Drop to plate | Down until it rests on the plate |
 | Snap together | Puts the first selected part on top of, under or beside the second |
-| Cut by a plane | Cuts one part in two, to print it in pieces |
-| Split for the printer | Splits a part that is too large into pieces that fit, with joints between them. See [Splitting a big part](#splitting-a-big-part). |
-| Put together, or lay out | Moves the pieces of a split part, a lid, a clamp or a case for a board between where they belong and where they print |
-| Cut with clearance | Cuts room for the other selected parts out of the first, with space all round |
-| Cut a seat for a component | Cuts the pocket, opening and screw holes a bought part needs. See [Seats for components](#seats-for-components). |
-| Joint | Hinge, slider or ball joint; linking two joints; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
-| Match gears | Makes the selected gears fit the first one. See [Matching gears](#matching-gears). |
-| Lay out train again | Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again). |
-| Mount gears | Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
+| Joint | Hinge, slider or ball joint; linking two joints, or [moving one along a curve](#move-along-a-curve); removing a link; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
+| Gears ▸ | **Match gears**: Makes the selected gears fit the first one. See [Matching gears](#matching-gears).<br>**Lay out train again**: Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again).<br>**Mount gears**: Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
 | Materials (Ctrl+3) | What the parts are made of. See [Materials](#materials). |
 | Recommend a material | The best materials for heat, sun, bending and cost |
 
@@ -434,6 +413,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Item | What it does |
 |---|---|
 | Check and print (Ctrl+P) | Opens the [Print panel](#ready-to-print) |
+| Clear the marks in the views | Takes away the marks that **Show** has put on the parts |
 | Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate, or on [several plates](#more-than-one-plate) when one is not enough. Locked parts stay where they are. |
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
 | Weight, time and parts list | Plastic, hours and [cost](#what-it-costs) for each part and for all of them, and [what to buy](#what-to-buy) |
@@ -444,56 +424,6 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 ### Plugins and Help
 
 Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), your [licence](#licence), and the version.
-
-### New versions
-
-![The question about a new version](images/manual/update.png)
-
-Once a day, when it starts, the program asks GitHub whether a newer version has been released. Help → **Check for updates** asks at once. When there is one, a window says so and asks what to do:
-
-- **Update** takes the new program from the project's releases and puts it in place of this one. It starts the next time you open the program; until then the old one is kept beside it. Projects and settings are not touched.
-- **Later** asks again another day.
-- **Skip this version** stays quiet until the version after it.
-
-Nothing is taken or changed without your click, and nothing about you or your projects is sent. When a release has no ready program for your system, the button opens its page instead. To turn the daily question off, untick **Look for a new version when the program starts** in Settings → General. Without a connection the program simply starts as usual.
-
-### Licence
-
-![The licence window with a commercial licence and the files made under it](images/manual/licence.png)
-
-Mechwright Studio is free for personal, noncommercial use, and for schools, charities, public research and government. You need a **commercial licence** if you sell what you designed with it, if you design for customers or for the company you work for, or if you use the program or a part of it in a business. Nothing in the program is locked without one. The full terms are in COMMERCIAL-LICENSE.md and LICENSE, which lie beside the program.
-
-To add a licence:
-
-1. Choose Help → **Licence**, and press **Buy a licence**. The shop on Gumroad opens in your browser. Take as many seats as people will work with the program.
-2. The receipt that comes by e-mail holds the key: four groups of eight letters and digits.
-3. Paste it at **Licence key** and press **Add licence**. This needs the internet once.
-
-You can add the key on every computer those people work on. After five times for each person it is refused, and the seller can set the count back.
-
-With a licence in place:
-
-- Its number, which is the number of your order, is written into every project you save and every model you export. The key itself never is.
-- The window lists these files under **Made under this licence**, with the day each was written last. **Save the list** makes a table of it for your records. The list stays on your computer.
-- About every two weeks the program asks Gumroad whether the licence still holds. Without the internet it stays as it is. It ends when the payment was returned or a membership has run out.
-
-A design that you made for yourself and now want to sell: add the licence, open the design, then save and export it again. The new files carry the number.
-
-Without a licence, exported models say "for personal, noncommercial use" in a note that slicers ignore. It changes nothing in the shape.
-
-Without the window: `mechwright --licence KEY` adds a key, `mechwright --licence` shows the licence, and `mechwright --licence remove` takes it off the computer.
-
-### Buy me a coffee
-
-![The cup at the bottom of the window asks whether you would like to buy Vlad a coffee](images/manual/coffee.png)
-
-Mechwright Studio is made by Vladimir Chopine of Geekatplay Studio, and you can support it with a coffee. It is a gift, not a commercial licence. The program offers it in three places:
-
-- On the **card at the start**. Click anywhere or press Enter to go on; **Buy me a coffee** opens the page in your browser.
-- By the **cup** that walks along the bottom of the window when a file is opened, imported, exported or sent to a slicer. Click it and it stops and asks; click the balloon to open the page, or anywhere else to send it on its way. By itself it goes on after seven seconds. When your computer is set to show less movement, it stands in the corner for a moment instead.
-- In Help → **About**.
-
-With a commercial licence in place none of this appears. It comes back when the licence is removed or has ended.
 
 ### Finding any command
 
@@ -508,46 +438,6 @@ Click **Find a command** at the top right, or press Ctrl+K. It finds every tool,
 
 In Russian the commands have Russian names, and are found by their English names as well.
 
-## Settings
-
-![The Settings window](images/manual/settings.png)
-
-File → Settings, or Ctrl+comma. Each change works at once.
-
-| Page | What is on it |
-|---|---|
-| General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again, looking for [new versions](#new-versions) |
-| Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
-| Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, [your own correction of the fits](#the-fit-test-piece), and [what you measured on test prints](#test-prints) |
-| Mouse and keys | How the mouse moves the view, and the key of every command |
-| Files | Saving automatically, whether [the steps of a project](#the-list-of-steps) are kept, and where settings and plugins are kept |
-| Other apps | Whether other programs may send files here, whether [assistants may work in the open project](#working-together-with-an-assistant), and where Blender and Meshwright are |
-
-The language goes for everything in the window: menus, forms, units, reasons why something cannot be done, and the names new parts get. Parts that are there already keep their names. Scripts, the API and assistants always speak English, so that a script works in every language.
-
-### Changing a key
-
-![The list of keys](images/manual/keys.png)
-
-1. Open Settings → Mouse and keys and find the command by its name, or by the key it has.
-2. Click its key. It says "Press a key…".
-3. Press the new key, with Ctrl, Alt or Shift if you like. Esc leaves it as it was.
-
-A key given to two commands turns red and names the other one. The button at the end of the line takes the key away or puts the usual one back. Enter, Tab and Esc always mean the same and cannot be given to anything else.
-
-### Moving the view like another program
-
-"Moves the view like" sets the mouse to what your hand is used to:
-
-| | Turn the view | Move the view |
-|---|---|---|
-| Mechwright | Right-drag | Middle-drag, or Shift + right-drag |
-| Blender | Middle-drag, or right-drag | Shift + middle-drag |
-| Fusion | Shift + middle-drag, or right-drag | Middle-drag |
-| Bambu Studio | Left-drag on empty space | Right-drag or middle-drag |
-
-In the Bambu Studio style, Shift + left-drag selects with a rectangle. A right-click opens [the ring](#the-ring) in all four.
-
 ## Looking around
 
 These are the usual mouse buttons; they can be changed to those of [another program](#moving-the-view-like-another-program).
@@ -558,8 +448,8 @@ These are the usual mouse buttons; they can be changed to those of [another prog
 | Middle-drag, or Shift + right-drag | Move the view |
 | Wheel | Zoom toward the pointer |
 | F | Zoom to fit the selection, or everything |
-| Space | Switch between one view and four |
-| 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom (with Whole parts on) |
+| Space | Switch between one view and several |
+| 1, 2, 3, 4, 5, 6 | Look from the front, back, right, left, top, bottom. In Edit shape 1, 2 and 3 choose points, edges and faces instead |
 | 0 | Look from the corner again |
 | Alt + left-drag on empty space | Turn the view, for a mouse or pad without a right button. With Shift it moves the view. |
 
@@ -583,6 +473,14 @@ To make a door or a lid of your own open with this button, give it a hinge or a 
 
 On the screen everything looks the same size. View → **Compare the size with** puts something you know beside the parts, in its real size: a 1 euro coin, a US quarter, an AA battery or a bank card. It moves aside when the parts grow. It is only drawn: it cannot be selected, is not in the project, and is never printed or exported. **Nothing** takes it away.
 
+### Measuring
+
+![A measured distance with its X, Y and Z parts](images/manual/measure.png)
+
+Choose Measure and click two points. The pointer picks up corners automatically. The label shows the distance and its X, Y and Z parts.
+
+<!-- part: Build -->
+
 ## Making parts
 
 ### Ready-made shapes
@@ -592,12 +490,12 @@ On the screen everything looks the same size. View → **Compare the size with**
 Pick Box, Cylinder, Sphere, Oval, Cone, Pyramid or Prism, and draw in any view:
 
 1. **Base.** Press the left button, drag, let go. The size is shown as you drag.
-2. **Height.** Move the pointer up. Click to finish a solid part.
+2. **Height.** Move the pointer up. Click to finish a solid part. A sphere has no height of its own: for it, this step is left out.
 3. **Wall, if you want one.** Before that click, hold Alt and move sideways. The part becomes hollow with a wall of that thickness.
 
 A plain click instead of a drag places the shape in the sizes shown in the options bar. A box and an oval are drawn from corner to corner, the others from the centre out.
 
-In the top view and the free view you draw on the plate. In the front, back, left and right views you draw standing up, and the shape is pulled towards you: a cylinder drawn from the front lies along Y.
+In the Perspective, Top and Bottom views you draw on the plate. In the front, back, left and right views you draw standing up, and the shape is pulled towards you: a cylinder drawn from the front lies along Y.
 
 ### Drawn shapes
 
@@ -614,11 +512,11 @@ The corners and lines can be changed later: [Outlines with rules](#outlines-with
 
 | Key | Effect |
 |---|---|
-| Shift | A square instead of a rectangle; 45° steps for outlines and walls |
+| Shift | Equal sides for a rectangle, a box or an oval; 45° steps for outlines, walls and paths |
 | Alt (while pulling up) | Move sideways to set the wall thickness |
 | Ctrl | Ignore the grid for a moment |
 | Digits, Tab | [Type exact sizes](#exact-sizes-while-drawing) |
-| Backspace | Remove the last corner |
+| Backspace | Remove what was typed, or else the last corner |
 | Drag a corner that is there | It moves |
 | Enter | Go on, or finish. With a drawing tool and nothing begun: a shape of the usual size in the middle of the view, with its sizes ready to type |
 | Esc | Cancel |
@@ -668,150 +566,24 @@ Every number field in the program can be given a sum or another unit:
 
 mm, cm, m, in, ft and mil are understood. Without a unit a length is in millimetres. A field for something else, such as an angle or a count, takes sums but no lengths.
 
-### Variables
+### Hollow parts
 
-![The window Variables with four named numbers and three variants; in Properties the sizes of the front wall follow them](images/manual/variables.png)
+A wall thickness above 0 makes a part hollow. "Open top" turns it into a container. "Infill" adds ribs inside. Slicers normally add infill themselves, so leave it at 0 unless you want the ribs to be part of the model.
 
-A wall thickness, the diameter of a shaft or the width of a box is often needed in several parts. Give it a name once, and change it in one place later.
+### Text
 
-1. Choose Edit → **Variables…**, type a name and a value in the last row, such as `wall` and `2.4`, and press Enter.
-2. Select a part, or several. Click a size in Properties, type the name instead of a number, and press Enter. Sums work too: `wall*2`, `width - 2*wall`.
-3. Change the value in the window. Every size that follows it changes at once, in all parts, as one step of Undo.
+![A text part and its settings](images/manual/text.png)
 
-A field that follows something shows `=` before its number, in the accent colour. Point at it to read what it follows, or click it to change that.
+Choose Text, type the words and pick a font in the options bar, then click where it goes. Text is a part like any other: move it, turn it, colour it, join it to a part or cut it out of one.
 
-| What can follow | Where |
+| Setting | What it does |
 |---|---|
-| Width, depth, height, diameter, length, corner radius, number of sides, and the numbers under More | Size |
-| The module, the number of teeth, the shaft hole and the thickness of a gear | Size |
-| The length of a screw, the height of a nut, the size and the thickness of a text | Size |
-| The wall of a hollow part | Inside |
-| X, Y and Z, and the rotation | Position |
-| Every number of Scale and bend | Scale and bend |
-| The length, angle or distance that is set for lines and corners, holes, rounded corners | [Edit outline…](#outlines-with-rules) |
-| The numbers of a form, for all parts it made | [Change how it was made…](#changing-what-a-form-made) |
-| The same for one piece of a [combined part](#changing-a-piece-of-a-combined-part) | Made of … pieces |
-
-In the window:
-
-- **Value** takes a number, a unit (`1in`) or a sum with other variables. What a sum comes to stands beside it.
-- **Used by** says how many sizes follow. Point at it for the list, click it to select those parts.
-- Type over a **name** to rename the variable. Everything that uses it is renamed with it.
-- The bin deletes a variable. What followed it keeps the size it has.
-- **Variants** keep all values under a name: [one design in several sizes](#one-design-in-several-sizes).
-
-A name starts with a letter and has letters, digits and `_`; letters of any language will do. Units such as `mm` or `in` cannot be names. Small and capital letters are the same.
-
-**What ends it.** Type a plain number into the field, and the size follows nothing any more. The same happens when you change it in another way: pull a handle, move the part by hand, lay the parts out on the plate. A message says so, and Undo brings it back. A copy of a part follows with its sizes too, and stands where you put it.
-
-**What cannot be.** When a new value would make a size zero or less, or a part could not be built with it, nothing changes, and the line at the foot of the window says which part and which size it was.
-
-**Good to know.**
-
-- **Gears that run together** are fitted again when a name changes their teeth or their size: the second gear moves to the new distance, and the speed ratio is worked out anew. Both need the same module, so let both follow the same name.
-- **Numbers of teeth and sides** are whole. What a sum comes to is rounded.
-- **Scale and bend** counts as its fields show it: in percent and in degrees. A name worth 120 makes a part 120 % as wide.
-- **In an outline** the rule list shows what a number follows, such as `= wide*2`. When several numbers of one outline change, they change together.
-
-In the fields of a form a name works too, and what the form makes [follows it](#changing-what-a-form-made). Forms that change or copy parts you already have take the value the name has now, and do not change later.
-
-### One design in several sizes
-
-A box in small, medium and large, a bracket for three widths of shelf: that is one design with other values for its [variables](#variables). Each set of values is kept as a **variant**, in the lower part of the window Variables.
-
-1. Let the sizes that differ follow variables.
-2. Give the variables the values of the first size, type a name such as `small` below the list of variants, and press **Keep these values**.
-3. Do the same for the other sizes.
-
-| Do this | What happens |
-|---|---|
-| Choose a variant in the list | Its variables get their values back, and everything that follows them changes, as one step of Undo. Point at a name in the open list to read its values. |
-| Change a variable afterwards | The list shows **Other values**: no variant fits them. Press **Replace its values** to keep them under the name that stands in the field. |
-| The bin | Forgets the variant that is chosen. The parts stay as they are. |
-| **Export all…** | Writes the design once for each variant into a folder, such as `shelf-small.3mf` and `shelf-large.3mf`, in the format you exported last. The project itself stays as it is. |
-
-A variant holds what was typed, so a sum such as `width/2` stays a sum. It does not hold places, colours or which parts are hidden: those are the same in all variants. A variable you make later is left alone by variants from before; keep their values again to add it. When a variant cannot be built any more, because the design has changed since, nothing changes and the foot of the window says which part is the reason.
-
-### Paths
-
-A path is a line with corners and curves that you draw with the pen and then give a shape: a pipe, a bar with any number of corners, a star, a wall. It stays a path. Its points, curves and shape can be changed at any time.
-
-![A curved pipe with three slices, its points and handles, and its shape in Properties](images/manual/path.png)
-
-**Draw it**
-
-1. Press **P**, or choose **Pen** under Draw.
-2. Click for a corner. Press and drag for a curve: two handles come out of the point, and the line bends along them.
-3. To correct something, take hold of it again. Drag a point to move it, drag the end of a handle to bend the line another way.
-4. Press Enter, or double-click, to finish. The path stays open.
-
-To close it, point at the first point. A small card asks **Close the loop?** Choose **Yes, close it** or **No, leave it open**. Move away and the card goes, and you go on drawing. A click on the first point itself also closes it.
-
-![The card at the first point of a path](images/manual/path-close.png)
-
-| While drawing | Effect |
-|---|---|
-| Shift | The line, or the handle, in steps of 45° |
-| Alt while dragging a handle | Only this side bends; the other keeps its direction |
-| Alt-click on a point | A corner becomes a curve, a curve a corner |
-| Backspace | The last point goes |
-| Digits, Tab | [Length and angle](#exact-sizes-while-drawing) of the line to the next point |
-| Ctrl | Ignore the grid for a moment |
-| Esc | Cancel |
-
-Walls and outlines can be curved in the same way: press and drag where the line should bend. What has a curve becomes a path with a wall on it or filled inside. What has only corners stays what it was, with its [rules](#outlines-with-rules).
-
-**Give it a shape**
-
-A new path is only a line. It is not printed and not exported until it has a shape. Choose one in Properties, or right-click the path and choose **Apply shape**:
-
-| Shape | What it makes |
-|---|---|
-| Round | A bar, or a pipe when it is hollow |
-| Square | A bar with a width and a height |
-| Polygon | A bar with 3 to 64 corners |
-| Star | A bar with 3 to 32 points; **Inner corners** sets how deep they are cut |
-| Wall on the path | A wall standing on the line |
-| Filled loop | What a closed path runs around, pulled up |
-| Outline of the other part | The outline of a part you have drawn: select it together with the path |
-
-- **Hollow** makes a pipe of any of them. Set the wall, and tick **Open ends** to leave them open.
-- **Corner** rounds the corners of the shape.
-- **Turned by** turns it around the path.
-- In a bend tighter than the shape is wide, the inside is filled. It prints without a gap.
-
-**Change the shape on the way**
-
-A slice is a place on the path where the shape has its own size, turn, position or form.
-
-1. Right-click and choose **Add slice**, or press the button under **Slices** in Properties.
-2. Click on the path. A ring stands there, selected.
-3. Drag the squares beside the ring: one for the width, one for the height, one for both.
-4. Drag the ring to push it along the path. Drag the dot in its middle to put the shape beside the path.
-
-Between slices the shape goes over from one to the next, also from a circle to a star. **Soft between slices** decides whether it swells softly or goes in straight lines. The ends keep the size of the whole path unless you put a slice there: type 0 or 100 for **Where**.
-
-Every slice can also be typed: where it is, width, height, turn, position and shape.
-
-**Change the path later**
-
-Select it and press **E**. Its points open, not its faces.
-
-| In Edit mode | Effect |
-|---|---|
-| Drag a point or the end of a handle | It moves; in the free view along the plane of the path |
-| Shift and drag | Straight up or down in the free view, for a path that leaves the plate |
-| Click on the line | A new point there. Press and drag moves it at once |
-| Ctrl-click beside an open path | Goes on with the path from its end |
-| Alt-click on a point | Corner or curve |
-| Drag over empty space | Selects several points |
-| Arrow keys | Move the selected points by a grid step, or the slice along |
-| Delete | Removes the selected points or the slice |
-| Esc | Lets go of what is selected, then leaves Edit mode |
-
-The position of a selected point can be typed in Properties. **Closed loop** closes the path or opens it again.
-
-Under **Modify › Path** there are two more commands. **Path from outline** makes a path along the edge of a part you have drawn, for a rim or a seal. **Make free-form** turns the path into points, edges and faces; the path itself is gone then, and Undo brings it back.
+| Size | Height of the letters |
+| Thickness | How far they stand up |
+| Bevel | A slope along the front edges |
+| Roundness | Rounds the corners |
+| Weight | Thicker strokes; below 0, thinner |
+| Bend X, Y, Z | X curls the line from bottom to top, Y wraps it as round a column, Z arches it like a rainbow |
 
 ### Outlines with rules
 
@@ -880,7 +652,7 @@ Change the box now: pull a corner, type another length, bend a side, add a corne
 For a lid with a rim that goes into the box, add two: a plate on top, and then a second one **Inside** with **Only a rim** ticked. With walls of 2 mm, -2.2 leaves 0.2 mm of room. Join the plate and the rim; both still follow.
 
 - **Only a rim** makes a wall along the outline instead of a full plate: the lip of a lid, or a gasket. **Outside it by** is then its outer edge.
-- **Its holes too**, under More, makes the same screw holes in the lid, in the same places.
+- **Its holes too**, under More, makes the same screw holes in the lid, in the same places. **Its cutouts too** does this for openings, and **Gap** leaves room between the two outlines.
 - The lid can be moved and turned, to print it beside the box, say. It goes on following. Only its outline does; its thickness and height are its own.
 - A copy of both follows the copy of the box. A copy of the lid alone follows nothing.
 - When the box gets too small for the rim, the rim stays as it was and a message says so. It follows again once there is room.
@@ -895,30 +667,112 @@ For a lid with a rim that goes into the box, add two: a plate on top, and then a
 - What follows cannot be dragged here. Change the other part, or let go.
 - Both parts must lie flat in the same direction. Which one is moved to where afterwards does not matter: what counts is how they stood when they were tied.
 
-### Hollow parts
+### Paths
 
-A wall thickness above 0 makes a part hollow. "Open top" turns it into a container. "Infill" adds ribs inside. Slicers normally add infill themselves, so leave it at 0 unless you want the ribs to be part of the model.
+A path is a line with corners and curves that you draw with the pen and then give a shape: a pipe, a bar with any number of corners, a star, a wall. It stays a path. Its points, curves and shape can be changed at any time.
 
-### Text
+![A curved pipe with three slices, its points and handles, and its shape in Properties](images/manual/path.png)
 
-![A text part and its settings](images/manual/text.png)
+**Draw it**
 
-Choose Text, type the words and pick a font in the options bar, then click where it goes. Text is a part like any other: move it, turn it, colour it, join it to a part or cut it out of one.
+1. Press **P**, or choose **Pen** under Draw.
+2. Click for a corner. Press and drag for a curve: two handles come out of the point, and the line bends along them.
+3. To correct something, take hold of it again. Drag a point to move it, drag the end of a handle to bend the line another way.
+4. Press Enter, or double-click, to finish. The path stays open.
 
-| Setting | What it does |
+To close it, point at the first point. A small card asks **Close the loop?** Choose **Yes, close it** or **No, leave it open**. Move away and the card goes, and you go on drawing. A click on the first point itself also closes it.
+
+![The card at the first point of a path](images/manual/path-close.png)
+
+| While drawing | Effect |
 |---|---|
-| Size | Height of the letters |
-| Thickness | How far they stand up |
-| Bevel | A slope along the front edges |
-| Roundness | Rounds the corners |
-| Weight | Thicker strokes; below 0, thinner |
-| Bend X, Y, Z | X curls the line from bottom to top, Y wraps it as round a column, Z arches it like a rainbow |
+| Shift | The line, or the handle, in steps of 45° |
+| Alt while dragging a handle | Only this side bends; the other keeps its direction |
+| Alt-click on a point | A corner becomes a curve, a curve a corner |
+| Backspace | The last point goes |
+| Digits, Tab | [Length and angle](#exact-sizes-while-drawing) of the line to the next point |
+| Ctrl | Ignore the grid for a moment |
+| Esc | Cancel |
+
+Walls and outlines can be curved in the same way: press and drag where the line should bend. What has a curve becomes a path with a wall on it or filled inside. What has only corners stays what it was, with its [rules](#outlines-with-rules).
+
+**Give it a shape**
+
+A new path is only a line. It is not printed and not exported until it has a shape. Choose one in Properties, or right-click the path and choose **Apply shape**:
+
+| Shape | What it makes |
+|---|---|
+| Round | A bar, or a pipe when it is hollow |
+| Square | A bar with a width and a height |
+| Polygon | A bar with 3 to 64 corners |
+| Star | A bar with 3 to 32 points; **Inner corners** sets how deep they are cut |
+| Wall on the path | A wall standing on the line |
+| Filled loop | What a closed path runs around, pulled up |
+| Only a line | The path alone, which is not printed |
+| Outline of the other part | The outline of a part you have drawn: select it together with the path |
+
+- **Hollow** makes a pipe of any of them. Set the wall, and tick **Open ends** to leave them open.
+- **Corner** rounds the corners of the shape.
+- **Turned by** turns it around the path.
+- In a bend tighter than the shape is wide, the inside is filled. It prints without a gap.
+
+**Change the shape on the way**
+
+A slice is a place on the path where the shape has its own size, turn, position or form.
+
+1. Right-click and choose **Add slice**, or press the button under **Slices** in Properties.
+2. Click on the path. A ring stands there, selected.
+3. Drag the squares beside the ring: one for the width, one for the height, one for both.
+4. Drag the ring to push it along the path. Drag the dot in its middle to put the shape beside the path.
+
+Between slices the shape goes over from one to the next, also from a circle to a star. **Soft between slices** decides whether it swells softly or goes in straight lines. The ends keep the size of the whole path unless you put a slice there: type 0 or 100 for **Where**.
+
+Every slice can also be typed: where it is, width, height, turn, position and shape.
+
+**Change the path later**
+
+Select it and press **E**. Its points open, not its faces.
+
+| In Edit mode | Effect |
+|---|---|
+| Drag a point or the end of a handle | It moves; in the Perspective view along the plane of the path |
+| Ctrl-click or Shift-click, Ctrl+A | More points at once, or all of them |
+| Shift and drag | Straight up or down in the Perspective view, for a path that leaves the plate |
+| Click on the line | A new point there. Press and drag moves it at once |
+| Ctrl-click beside an open path | Goes on with the path from its end |
+| Alt-click on a point | Corner or curve |
+| Drag over empty space | Selects several points |
+| Arrow keys | Move the selected points by a grid step, or the slice along |
+| Delete | Removes the selected points or the slice |
+| Esc | Lets go of what is selected, then leaves Edit mode |
+
+The position of a selected point can be typed in Properties. **Closed loop** closes the path or opens it again.
+
+**Modify → Path** holds all the shapes, **Add slice**, **Corner or curve** and **Closed path**, and two more commands. **Path from outline** makes a path along the edge of a part you have drawn, for a rim or a seal. **Make free-form** turns the path into points, edges and faces; the path itself is gone then, and Undo brings it back.
+
+### Bars along a path
+
+![The form of a bar along a path: a drawn L goes round the outline of a drawn lid](images/manual/path-bar.png)
+
+Library → Springs and bars → **Bar along a path…** carries a cross-section along a path: handles, pipes, rails, frames, an edge round a lid, a seal and the groove it lies in.
+
+**The path** goes through the points in the list, or follows something you drew. Draw an outline and pull it up, or draw a wall, then choose it under **Along the outline of**. The bar goes round the outline, or along the line of the wall. It lies at the underside of that part. Another height is set under More, in **Above its underside**.
+
+**The cross-section** is round, rectangular, oval, or an outline of your own. For that, draw the outline lying flat and choose it under **Outline**. Looking along the path, the bar looks like your drawing seen from above. Round an outline the path runs counter-clockwise, so the right side of the drawing comes to lie outside. **Turned about the path**, under More, turns it.
+
+The quickest way: click the part to go round, Ctrl-click the part with the cross-section, and open the form. Both are filled in.
+
+**Bends** rounds the corners of the path. With 0 they are mitred like a picture frame, and a round bar through points has balls at its corners. A bend must be wider than half the bar. The form says so when it is not, and how wide the bends can be at most.
+
+**Cut a channel in**, under More, cuts the bar out of a part instead of adding it. For a seal in a groove, make the groove first, a little wider than the seal, and then the seal with the same path.
+
+The bar does not follow the drawn parts when you change them later: make it again.
 
 ## Working with parts
 
 ### Selecting and moving
 
-After you make a part, the Select tool takes over, so you can move it straight away.
+After you make a part, the Select tool takes over, so you can move it straight away. A path drawn with the pen shows its points instead; press Esc to move it as a whole.
 
 | Action | Result |
 |---|---|
@@ -948,17 +802,17 @@ A selected part shows three arrows, up to three rings and small cubes around its
 | Cube on a side | Pulls that side out or in. The opposite side stays where it is. |
 | White cube in the middle | Scales everything alike. The selection keeps standing where it stands. |
 
-The amount is shown while you drag. Moves and pulled sides snap to the grid step and turns to 5°; hold Ctrl for free movement. Where a part has sizes of its own, a cube changes those: a box stays a box, and its walls keep their thickness. Other parts are stretched, and [Scale and bend](#scale-and-bend) shows by how much. 
+The amount is shown while you drag. Moves and pulled sides snap to the grid step and turns to 5°; hold Ctrl for free movement. Where a part has sizes of its own, a cube changes those: a box stays a box, and its walls keep their thickness. Other parts are stretched, and [Scale and bend](#scale-and-bend) shows by how much. Parts attached to the selection, and their joints, go with it.
 
 Some parts are never stretched, because they would no longer fit:
 
 | Part | What its cubes do |
 |---|---|
-| Gear | The middle cube makes its teeth larger or smaller: the module changes, the number of teeth and the shaft hole stay. It stops where the hole would leave too little around it. The cube on its shaft makes it wider. Gears that run together are selected together, so that they still fit. |
+| Gear | The middle cube makes its teeth larger or smaller: the module changes, the number of teeth and the shaft hole stay. It stops where the hole would leave too little around it. The cube on its shaft makes it wider. Select gears that run together all at once, so that they still fit. |
 | Screw, nut, washer, spacer | The middle cube goes to the next size that is sold, as M4 × 16 to M5 × 20. |
-| Spring, board, hole | The middle cube is grey. Set the size in Properties. |
+| Spring, hole, board and other bought parts | The middle cube is grey. Set the size in Properties. |
 
- Parts attached to the selection, and their joints, go with it. In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
+In a flat view only the two arrows and the ring that face you are shown. View → Move and turn handles switches them off.
 
 ### The ring
 
@@ -977,7 +831,26 @@ Right-click opens a ring of at most eight commands, each with its name. A comman
 | Left | Library | Hide | Keep overlap |
 | Up left | Zoom to fit | Zoom to fit | Zoom to fit |
 
-**More…** lists everything else that fits, with names and keys. In Edit shape the right side chooses points, edges or faces, and the left side holds what can be done to them. While you draw, the ring finishes, takes back a point or cancels. Click the centre, press Esc or click far away to close it.
+**More…** lists everything else that fits, with names and keys. In Edit shape the right side chooses points, edges or faces, and the left side holds what can be done to them. For a [path](#paths) the ring has its own commands: Apply shape, and while its points are shown also Add slice, Corner or curve, and Closed path. While you draw, the ring finishes, takes back a point or cancels. Click the centre, press Esc or click far away to close it.
+
+### Groups
+
+![A set of gears as one group in the Parts panel, with what its parts share in Properties](images/manual/groups.png)
+
+Things that are added together arrive as one group: a pair of gears, a planetary set, a board with its case, a ready-made mechanism. The group has one row with the number of its parts, and its parts stand under it.
+
+| Action | Result |
+|---|---|
+| Click the group's name | Selects all its parts |
+| The arrow before it | Folds the group to one row, or opens it again |
+| Its eye, padlock and cube | Hide, lock or see through all its parts at once |
+| Double-click its name, or F2 with all of it selected | Renames the group |
+
+To make a group of your own, select two or more parts and choose Modify → Group (Ctrl+G). Modify → Ungroup (Ctrl+Shift+G) takes the selected parts out of their group. A group whose last part is deleted goes with it.
+
+A group only gathers parts in the list. Each part keeps its own shape, place and joints, and is still one part in exports. To make one solid of several parts, use [Join](#combining-parts).
+
+Groups are saved with the project, and Undo takes them back. A copy of one part of a group stays in the group. Copying, pasting or duplicating a whole group makes a new group.
 
 ### Locking, hiding and seeing through
 
@@ -1012,7 +885,7 @@ All three are saved with the project, and Undo takes them back.
 
 Four legs, eight clips, a row of brackets: make one, and the rest as linked copies. They share one shape. A size you change, a hole you cut, a bend or an edit of the points in one of them happens to all of them at once, and one Undo takes it back.
 
-Edit → **Duplicate linked** (Ctrl+Shift+D) makes one. For a row, tick **Linked** in Properties → Copies before you press Copy in a row; Modify → Copy in a circle has the same box. A copy of a linked part is linked too, also one pulled off with Alt.
+Edit → **Duplicate linked** (Ctrl+Shift+D) makes one. For a row, tick **Linked** in Properties → Copies before you press Copy in a row; Modify → Copies → Copy in a circle has the same box. A copy of a linked part is linked too, also one pulled off with Alt.
 
 Each copy keeps its own place, turn, name, colour and material. When a side of one is pulled, the others grow at the same side of their own, however they are turned.
 
@@ -1035,6 +908,8 @@ The first part you select is the main one, shown in a stronger tint. Ctrl-click 
 
 Combined parts keep their ingredients, so Separate always works, even after saving.
 
+For pockets that another part must fit into, Modify → Cut and split → Cut with clearance cuts the body with space left all round, and Test → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
+
 ### Changing a piece of a combined part
 
 ![A plate with three holes: the front one, a copy of the right one, is chosen in Properties; its cylinder shows in the view with arrows, rings and cubes on it, and its size and place can be typed](images/manual/pieces.png)
@@ -1052,7 +927,7 @@ Click a piece. It appears in the view, also where it only takes something away, 
 | Leave out | Builds the part without this piece, but keeps it, so you can bring it back or compare |
 | Take out | Makes the piece a part of its own again, where it is. The others stay combined. |
 
-The piece can also be moved by hand. While it is chosen, the arrows, rings and cubes in the view sit on it and not on the whole part:
+The piece can also be moved by hand. While it is chosen, the arrows, rings and cubes in the view sit on it and not on the whole part. Only when the whole part was scaled or bent they stay on that; type the numbers of the piece then.
 
 - **Drag an arrow or a ring** to move or turn the piece. It goes in steps of the grid, or of 5 degrees; hold Ctrl to go freely.
 - **Drag a cube** to change its size. A cube on a side pulls that side and the opposite one stays; a round piece stays round and gets a larger diameter. The cube in the middle makes the piece larger or smaller around its middle, so a hole stays where it is. Where a cube is missing or grey, type the size in Properties: text, walls and outlines with rules have no cubes for their width.
@@ -1064,6 +939,23 @@ Dragging the part itself still moves the whole part. When a size or a place foll
 The part is built anew at once, with the other pieces as they were. Each change is one step of Undo. Click the piece again to put it away: the arrows and rings go back to the whole part.
 
 The piece the others were cut out of cannot be left out, copied or taken out: without it nothing would be left to cut. A part whose edges you have rounded or whose faces you have moved in [Edit shape](#edit-mode-points-edges-and-faces) is one free-form piece from then on. To change a piece of it, go back to the step before in [the list of steps](#the-list-of-steps).
+
+### Scale and bend
+
+![A box twisted and made narrower at its top, and a box bent in an arc](images/manual/scale-bend.png)
+
+The section **Scale and bend** in Properties changes a finished shape as a whole, by numbers. Gears, screws, springs, holes and bought parts cannot be scaled or bent this way.
+
+| Row | What it does |
+|---|---|
+| Scale | The size along X, Y and Z in percent, or all three together |
+| Tilt | Leans the part over: its top slides sideways, its layers stay level |
+| Twist | Turns one end against the other, about any axis |
+| Bend | Curves the part upwards in an arc to one side or to the front |
+| Taper | The size of the top against the bottom. 100 % is straight, 50 % half as wide. |
+| Squeeze or bulge | Below 0 the middle gets a waist, above 0 it bulges |
+
+The part keeps its own sizes, and every row can be changed again later. The button at the end of the section takes everything away. A bend so tight that the part would fold into itself is refused. Holes in a bent part bend with it, so cut a hole for a screw after bending.
 
 ### The list of steps
 
@@ -1079,9 +971,73 @@ The last 200 steps are kept, and they are still there when you save a project, c
 
 If the program was ended without saving, the steps up to the last time it was saved come back, and everything after that is one step.
 
+### Variables
+
+![The window Variables with four named numbers and three variants; in Properties the sizes of the front wall follow them](images/manual/variables.png)
+
+A wall thickness, the diameter of a shaft or the width of a box is often needed in several parts. Give it a name once, and change it in one place later.
+
+1. Choose Edit → **Variables…**, type a name and a value in the last row, such as `wall` and `2.4`, and press Enter.
+2. Select a part, or several. Click a size in Properties, type the name instead of a number, and press Enter. Sums work too: `wall*2`, `width - 2*wall`.
+3. Change the value in the window. Every size that follows it changes at once, in all parts, as one step of Undo.
+
+A field that follows something shows `=` before its number, in the accent colour. Point at it to read what it follows, or click it to change that.
+
+| What can follow | Where |
+|---|---|
+| Width, depth, height, diameter, length, corner radius, number of sides, and the numbers under More | Size |
+| The module, the number of teeth, the shaft hole and the thickness of a gear | Size |
+| The length of a screw, the height of a nut, the size and the thickness of a text | Size |
+| The wall of a hollow part | Inside |
+| X, Y and Z, and the rotation | Position |
+| Every number of Scale and bend | Scale and bend |
+| The length, angle or distance that is set for lines and corners, holes, rounded corners | [Edit outline…](#outlines-with-rules) |
+| The numbers of a form, for all parts it made | [Change how it was made…](#changing-what-a-form-made) |
+| The same for one piece of a [combined part](#changing-a-piece-of-a-combined-part) | Made of … pieces |
+
+In the window:
+
+- **Value** takes a number, a unit (`1in`) or a sum with other variables. What a sum comes to stands beside it.
+- **Used by** says how many sizes follow. Point at it for the list, click it to select those parts.
+- Type over a **name** to rename the variable. Everything that uses it is renamed with it.
+- The bin deletes a variable. What followed it keeps the size it has.
+- **Variants** keep all values under a name: [one design in several sizes](#one-design-in-several-sizes).
+
+A name starts with a letter and has letters, digits and `_`; letters of any language will do. Units such as `mm` or `in` cannot be names. Small and capital letters are the same.
+
+**What ends it.** Type a plain number into the field, and the size follows nothing any more. The same happens when you change it in another way: pull a handle, move the part by hand, lay the parts out on the plate. A message says so, and Undo brings it back. A copy of a part follows with its sizes too, and stands where you put it.
+
+**What cannot be.** When a new value would make a size zero or less, or a part could not be built with it, nothing changes, and a message says which part and which size it was.
+
+**Good to know.**
+
+- **Gears that run together** are fitted again when a name changes their teeth or their size: the second gear moves to the new distance, and the speed ratio is worked out anew. Both need the same module, so let both follow the same name.
+- **Numbers of teeth and sides** are whole. What a sum comes to is rounded.
+- **Scale and bend** counts as its fields show it: in percent and in degrees. A name worth 120 makes a part 120 % as wide.
+- **In an outline** the rule list shows what a number follows, such as `= wide*2`. When several numbers of one outline change, they change together.
+
+In the fields of a form a name works too, and what the form makes [follows it](#changing-what-a-form-made). Forms that change or copy parts you already have take the value the name has now, and do not change later.
+
+### One design in several sizes
+
+A box in small, medium and large, a bracket for three widths of shelf: that is one design with other values for its [variables](#variables). Each set of values is kept as a **variant**, in the lower part of the window Variables.
+
+1. Let the sizes that differ follow variables.
+2. Give the variables the values of the first size, type a name such as `small` below the list of variants, and press **Keep these values**.
+3. Do the same for the other sizes.
+
+| Do this | What happens |
+|---|---|
+| Choose a variant in the list | Its variables get their values back, and everything that follows them changes, as one step of Undo. Point at a name in the open list to read its values. |
+| Change a variable afterwards | The list shows **Other values**: no variant fits them. Press **Replace its values** to keep them under the name that stands in the field. |
+| The bin | Forgets the variant that is chosen. The parts stay as they are. |
+| **Export all…** | Writes the design once for each variant into a folder, such as `shelf-small.3mf` and `shelf-large.3mf`, in the format you exported last. The project itself stays as it is. |
+
+A variant holds what was typed, so a sum such as `width/2` stays a sum. It does not hold places, colours or which parts are hidden: those are the same in all variants. A variable you make later is left alone by variants from before; keep their values again to add it. When a variant cannot be built any more, because the design has changed since, nothing changes and a message says which part is the reason.
+
 ### Whole parts and Edit shape
 
-E, the Tab key, or Modify → Edit shape changes between working with whole parts and reshaping one part. The options bar says which it is: in Edit mode it reads "Edit shape". In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc goes back to whole parts.
+E, the Tab key, or Modify → Edit shape changes between working with whole parts and reshaping one part. The options bar says which it is: in Edit mode it reads "Edit shape". In Edit mode the other parts fade so the one you are working on stands out. Hold Alt and click another part to carry on with that one. Esc lets go of what is selected; pressed again, it goes back to whole parts.
 
 ## Edit mode: points, edges and faces
 
@@ -1096,7 +1052,7 @@ Select a part and choose Modify → **Edit shape** (E or Tab). The options bar n
 | Drag on empty space | Select with a rectangle; with the Lasso tool, with a loop |
 | Drag a selected element | Move it. A single face moves straight in or out. Otherwise the move follows the plate; press Shift while dragging for up and down. |
 | Alt + drag one face, or one of its arrows | Grow a new section out of the face, a copy of the face moved out with straight walls. The new end stays selected, so the next Alt-drag adds another section. |
-| Drag an arrow, a ring or a square at the selection | Move the selected points, edges or faces along an axis, turn them about it, or stretch them along it. The square in the middle makes them bigger or smaller every way. Moves snap to the grid, turns to 5° and stretches to 0.05; hold Ctrl for free movement. |
+| Drag an arrow, a ring or a cube at the selection | Move the selected points, edges or faces along an axis, turn them about it, or stretch them along it. The cube in the middle makes them bigger or smaller every way. Moves snap to the grid, turns to 5° and stretches to 0.05; hold Ctrl for free movement. |
 | Right-click | The ring of edit commands, with the element kind and the tool in use lit |
 
 | Command | Works on | Result |
@@ -1115,7 +1071,7 @@ Select a part and choose Modify → **Edit shape** (E or Tab). The options bar n
 
 ### Edit mode in Properties
 
-In Edit mode the Properties panel is about the shape instead of the whole part. **Back to the whole part** at its top leaves Edit mode. Under it stand the part's name and what is picked, such as the length of an edge or the area of a face. Then come the commands of the table above with their numbers: Size and Segments for edges, Distance and Margin for a face. The options bar holds only Points, Edges and Faces.
+In Edit mode the Properties panel is about the shape instead of the whole part. **Back to the whole part** at its top leaves Edit mode. Under it stand the part's name and what is picked, such as the length of an edge or the area of a face. Then come **Mirror** and the commands of the table above with their numbers: Size, Segments and Lines for edges, Distance and Margin for a face. Points, Edges and Faces are chosen in the options bar. Ctrl+A picks all of them.
 
 **Typing an edit.** Below the commands are three rows of numbers: Move by, Turn by and Stretch by, each along X, Y and Z. Type the amounts and press Apply typed change; the selection moves, turns and stretches about its own middle. Pressing it again repeats the same step.
 
@@ -1132,7 +1088,7 @@ A flat wall has nothing in its middle to take hold of. Draw **lines** on it firs
 To make a vase from a box:
 
 1. Select the box, press E and choose Edges. Click one upright edge, set **Lines** to 3 and press **Cut around**. The new lines are selected.
-2. Pull the square in the middle of the handles outwards, or type 1.25 under Stretch by, X and Y. The middle gets wider.
+2. Pull the cube in the middle of the handles outwards, or type 1.25 under Stretch by, X and Y. The middle gets wider.
 3. Click the four edges it stands on, holding Ctrl. Set **Steps** to 3 and press **Smooth**. The part gets round, and the selected edges keep its foot flat.
 
 **Where a line runs.** Between faces with four sides it goes from side to side, so it follows a taper. On other parts it is where a level cut, square to the edge, would come out, through holes as well.
@@ -1199,6 +1155,8 @@ To move the hole later: Separate, move the cylinder, Cut out again.
 
 The whole story is in [Ready to print](#ready-to-print).
 
+<!-- part: The Library -->
+
 ## The Library
 
 ![The Library window](images/manual/library.png)
@@ -1213,252 +1171,25 @@ Each thing has a picture of what its form makes before you change anything.
 
 | Group | What is in it |
 |---|---|
-| Gears | [Gear or meshed pair](#gears), ring gear, rack, worm, worm wheel, bevel gears with straight or [leaning teeth](#gears-around-a-corner), crown gear, [double gear](#two-or-three-wheels-in-one-piece), planetary gears |
-| Fasteners | [Bolt, nut, washer, standoff](#bolts-nuts-and-threads), screw post, heat-set insert post |
-| Boards and displays | [The boards](#boards-displays-and-sensors), and board outlines from KiCad |
-| Openings | [Connector openings and fan mounts](#electronics-and-enclosures) |
-| Hinges and slides | Pin hinge, dovetail slide, [snap hook, snap clip and living hinge](#snap-fits-and-living-hinges) |
-| Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
+| Gears | [Gear or pair](#gears), ring gear, rack, worm, worm wheel, bevel gears with straight or [leaning teeth](#gears-around-a-corner), crown gear, [double gear](#two-or-three-wheels-in-one-piece), planetary gears |
 | Belts and reducers | [Belt and chain drives, cycloidal and strain-wave reducers, gearbox](#belts-chains-and-reducers), [closed planetary gearbox](#planetary-gearbox) |
+| Mechanisms | [Cam, ratchet, Geneva drive and more](#ready-made-mechanisms) |
 | Springs and bars | [Eight springs by their sizes, and a spring for a job](#springs), bar along a path |
-| Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
-| Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
-| Hoses and nozzles | [Nozzles, adapters, a branch, a quick coupling, and rings to find the fit](#nozzles-and-adapters); [barbed fittings](#barbed-fittings) for soft hoses |
-| Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
+| Hinges and slides | Pin hinge, dovetail slide, [snap hook, snap clip and living hinge](#snap-fits-and-living-hinges) |
+| Fasteners | [Bolt, nut, washer, standoff](#bolts-nuts-and-threads), screw post, heat-set insert post |
 | Components | [Bought parts](#components): bearings, motors, servos, shafts, magnets, profiles. [Printed parts for them](#printed-parts-for-shafts-and-belts): pulleys, knobs, couplers, shafts, a hand crank and more |
 | Structure | [Beam, profile bracket, gusset, truss plate, and hollowing out a plate](#structure) |
-| Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece), and [three pieces](#test-prints) that show how stiff, strong and slippery your prints are |
+| Boards and displays | [The boards](#boards-displays-and-sensors), board outlines from KiCad, and [cables between boards](#cables-between-boards) |
+| Openings | [Connector openings and fan mounts](#electronics-and-enclosures) |
+| Containers | [Box with a lid](#box-with-a-lid), and [trays, bins, jars, boxes and cups](#containers) |
+| Hooks and holders | [For tools, cables, lamps, batteries, gauges, displays and devices](#hooks-and-holders) |
+| Storage grids | [Boards, snaps and bins for openGrid and Gridfinity](#storage-grids) |
+| Hoses and nozzles | [Nozzles, adapters, a branch, a quick coupling, and rings to find the fit](#nozzles-and-adapters); [barbed fittings](#barbed-fittings) for soft hoses |
+| Test pieces | [A plate that measures how your printer fits parts](#the-fit-test-piece), [two small blocks](#splitting-a-big-part) that try a joint, and [three pieces](#test-prints) that show how stiff, strong and slippery your prints are |
 
 Openings are cut into a part you already have: select it before you open them. Hollowing out a plate works the same way.
 
 Under the groups stands **Proven designs**: things other people have really printed. See [Proven designs](#proven-designs).
-
-### Box with a lid
-
-Library → Containers → **Box with a lid**, or the first card of the [start screen](#where-to-begin). It adds two parts: an open box, and a lid with a rim that drops inside the walls. The lid lies beside the box with its rim up, so both print without supports.
-
-| Field | What it is |
-|---|---|
-| Width, Depth, Height | The outside of the box, without the lid |
-| Wall | The thickness of the walls, the floor and the lid |
-| Gap around the rim | Between the rim and the walls. Choose a [kind of fit](#fits), or type the number; give more for a lid that comes off easily |
-| Rim of the lid (under More) | How far the rim reaches into the box |
-| Lid on the box (under More) | Shows the lid in its place on the box. Leave it off for printing |
-
-A wall too thick for the box, or a rim deeper than the box, is refused at its field with the largest number that works.
-
-### Containers
-
-![Six containers: a tray, two bins, a jar with its lid, a round sorter and a cup](images/manual/containers.png)
-
-| Thing | What it is for |
-|---|---|
-| Tray with compartments | An open tray, divided into columns and rows |
-| [Tray from a photo](#pockets-from-a-photo) | A pocket for each of your tools, in the shape of the tool |
-| Stackable bin | Its foot stands in the top of the same bin below |
-| Wall bin | A low front to reach in, and a back that hangs |
-| Box with a sliding lid | The lid runs in two grooves |
-| Jar with a screw lid | Round, with a coarse thread that prints without supports |
-| Round sorter | Slices around the middle |
-| Cup or pen holder | Round or with six sides |
-
-**Held by** decides how a container hangs: not at all, by screws through its back, on screw heads (keyholes), or on an [openGrid](#storage-grids) board. A tab for a label and a slope to sweep small things out are under More. The gap around a lid or foot follows the [fits](#fits) of your printer.
-
-### Drawers
-
-![Seven bins in a drawer, and the form with the drawer seen from above](images/manual/drawer.png)
-
-Library → Containers → **Bins for a drawer** fills a drawer with loose bins that stand side by side, from edge to edge.
-
-1. Measure the drawer **inside**, at its narrowest place, and type width, depth and the height of the bins.
-2. Say how many bins stand side by side and front to back. All are equal at first.
-3. Change them in the picture of the drawer, which shows it from above with its front at the bottom:
-   - **Drag a wall** to make the bins on one side larger and on the other smaller. It moves in whole millimetres and jumps into line with other walls. Hold Ctrl for the places between.
-   - **Click a bin** to choose it. Its width and depth can be typed below the picture.
-   - The two buttons beside **Join** halve the chosen bin: two side by side, or one behind the other.
-   - Click a bin and then others with Ctrl, and press **Join**. Bins that make a rectangle together become one.
-   - **All equal** begins again.
-4. Press **Add bins**.
-
-The drawer stays full whatever you change. If you type another size of the drawer later, your bins grow or shrink with it. A new number of bins side by side or front to back makes all of them equal again. The form names bins that are too large for your printer: halve them.
-
-Under **More** are a tab for a label, a slope to sweep small things out, the gap around each bin, and the wall. The bins appear as they stand in the drawer. To print them, choose Modify → [Put together, or lay out](#put-together-or-lay-out): they lie apart then, and the same command brings them back. Drawers are deep: print them in several goes if they do not all fit on the plate.
-
-**A Gridfinity base for a drawer.** Library → Storage grids → **Base for a drawer** covers the floor with cells of 42 mm for [Gridfinity bins](#storage-grids). It fills what is left over at the edges with plain strips, so that nothing slides, and makes plates that your printer has room for. The strips are equal on both sides, or all at the right and the back.
-
-![A base of four plates for a drawer of 400 by 300 mm](images/manual/drawer-base.png)
-
-For assistants and build scripts the commands are `add_drawer_bins` and `add_drawer_base`.
-
-### Pockets from a photo
-
-![A photo of four tools on a sheet of paper, and the tray with their pockets](images/manual/traced-tray.png)
-
-Library → Containers → **Tray from a photo** makes a tray in which each tool has a pocket of its own shape. The outlines come from a photo, and a sheet of paper in it gives the scale.
-
-**Take the photo**
-
-1. Lay a sheet of white paper, A4 or Letter, on a table that is darker than the paper. For large tools take A3 or Tabloid.
-2. Lay the tools on it the way they should lie in the tray, with about a centimetre between them. Keep them off the edges of the paper.
-3. Stand where your light comes from several sides, a window on a cloudy day for example, without flash. Hard shadows are taken for a part of the tool.
-4. Hold the camera high and level above the middle of the sheet, and zoom in. All four corners must be in the picture.
-
-**Make the tray**
-
-1. Choose the photo, or drop it on the window. JPEG, PNG and WebP can be read. Photos in the HEIC format of an iPhone have to be saved as JPEG first.
-2. Choose the **Sheet of paper**. The photo shows its four corners and an outline around each tool, and the view shows the tray.
-3. Put right what was found wrongly:
-   - **A corner beside the paper**: drag it. A small window shows the place enlarged. With the keyboard, choose the corner with Tab and move it with the arrow keys. **Find the sheet** looks for it again.
-   - **Something that should have no pocket**: click it. Click again to take it back.
-   - **A part of a tool is missing**, as happens with bright metal: raise the **Sensitivity**.
-   - **A shadow has become a part of the tool**: lower it, or take the photo again in softer light.
-4. Compare the sizes in the form with one tool that you measure. Then set the **Room round each tool** and the **Depth of the pockets**. Half the thickness of a tool is a good depth.
-5. Press **Add tray**.
-
-Under **More** are the places for fingers, the floor, what stays around the pockets, and the width and depth of the whole tray, to fill a drawer for example. **What is made** can also be loose shapes instead of a tray. Place them in any part, and [cut them out](#combining-parts) of it.
-
-Thick tools come out larger than they are, because their upper edge is nearer to the camera than the paper. A tool 20 mm thick looks about 2 % larger from one metre away, and 7 % larger from 30 cm. If a pocket is too roomy, take the photo from farther away.
-
-This has been tried with painted test photos and with photos of single tools, and no tray has been printed yet. Before you print a large one, print the outlines of it: set the depth of the pockets and the floor to 1 mm, and lay the tools in.
-
-For assistants and build scripts the command is `add_traced_tray`.
-
-### Cases that close
-
-![An open case with three compartments, a handle and two lever latches](images/manual/case.png)
-
-Library → Containers → **Case that closes** makes a box and a lid that stay together. A rim on the lid fits into the box, so the walls cannot slide apart.
-
-| Choice | What you get |
-|---|---|
-| Lever latch | A lever and a hook. The lever goes past its dead point and pulls the lid down, so it stays shut by itself. |
-| Snap latch | One bowed piece that clicks over a pin. The form tells how far it stretches. |
-| Magnets | Disc magnets in the box and in the lid: in the two front corners with a hinge, in all four without one. Glue them in, and check which side attracts before you do. |
-| Nothing | The rim alone holds the lid in place. |
-
-![The form of a case, and its pieces laid out the way they print](images/manual/case-form.png)
-
-1. Set the size. **Height, closed** is the whole case, and **Height of the lid** is the part of it that opens.
-2. Choose what holds it shut, and a **Carrying handle** if you want one.
-3. Under **More** are compartments with walls that lift out, a seal, holes for a padlock, steel rods in place of printed pins, and the number of latches.
-4. The form shows the room inside and what you have to buy.
-5. Press **Add case**. The pieces lie apart, each the way it prints best, without supports.
-
-To see it move first, turn on **Put together, with joints** under More. Then the lid, latches and handle turn in the view, the button [Open lids and latches](#looking-inside) opens the case, and [Ready to print](#ready-to-print) finds nothing in the way but the latch as it springs over. Add it again with this off to print it.
-
-Print the pieces, push the pins through the hinge, the latches and the handle, and lay the seal in the groove. Print latches and pins in PETG or another tough material: PLA gets loose under a steady pull. The seal is made for dust and splashes, not for water under pressure. Print a small case first to try the [fit](#fits) of pins and rim on your printer.
-
-### Hooks and holders
-
-![A hook, pegs, a tool rack, a bit holder, a ring, a cradle, a housing and a light channel](images/manual/holders.png)
-
-| Thing | What it holds |
-|---|---|
-| Hook | Bags, cables, headphones. It prints on its side, so that the load does not pull its layers apart. |
-| Pegs or fork | Tools with a head, rolls, headphones |
-| Tool rack | Screwdrivers and pliers in a row of holes, open at the front if you like |
-| Bit holder | Hexagon bits in rows of pockets |
-| Battery holder | AA, AAA, C, D or 18650 cells |
-| Ring for a bottle or lamp | A bottle, can, torch or lamp |
-| [Pipe clamp](#pipe-clamps) | Pipes on a wall, or two pipes to each other |
-| Clip for a tube or handle | Springs open and holds a round thing |
-| Cradle for electronics | A phone, a remote control or a power supply, with an opening for its cable |
-| Cable comb | Cables side by side |
-| Housing for a round gauge | A thermometer or hygrometer that is pushed in from the front |
-| Housing for a display | A small panel display. Boards with known sizes are better served by [a case](#boards-displays-and-sensors). |
-| Holder for a roll | Wire, tape or ribbon |
-| LED strip channel | A stick-on light strip, flat or in a corner, with a cover that slides in and spreads the light. Print the cover white or clear. |
-
-Measure what goes in and type that size: the space around it is added by the form. They hang the same way as containers, on screws, on keyholes or on openGrid. Printed holders creep under a steady load, and more so when they are warm. Try a heavy load on a test print first.
-
-### Pipe clamps
-
-![A clamp for three pipes laid out to print, and a closed one that joins two pipes crosswise](images/manual/clamps.png)
-
-Library → Hooks and holders → **Pipe clamp** makes halves that screws close around a pipe, a tube or a bar.
-
-1. Measure the outside of the pipe and type it at **Outside of the pipe**.
-2. Choose what the clamp does:
-   - **Holds pipes on a wall**: a base and a cap, for up to eight pipes side by side. The screws go through both, into the wall.
-   - **Joins two pipes**: four halves on four bolts. The second pipe can have another size, and runs beside the first or across it.
-3. Choose the screw. The form shows how much a screw has to go through, and for two pipes it lists the bolts, nuts and washers to buy.
-4. Press **Add clamp**. The halves lie flat, as they print. Modify → [Put together, or lay out](#put-together-or-lay-out) closes the clamp, and lays it out again.
-
-The halves do not meet: **Gap to close** under More is what the screws have to squeeze the pipe with. Tighten all of them in turn, a little each time, until the pipe no longer slips. For a smooth pipe, or one that hums, put a strip of rubber around it and type its thickness at **Rubber around the pipe**.
-
-The clamps are worked out from their sizes and have not been load-tested. Do not hang anything from them that could hurt someone if it fell, and use PETG or ASA near warm pipes: PLA goes soft at about 55 °C.
-
-### Nozzles and adapters
-
-![A flat nozzle, a branch and the two halves of a coupling](images/manual/hoses.png)
-
-Library → **Hoses and nozzles** makes parts for round hoses: of a vacuum cleaner, a dust collector, a pump or a fan.
-
-| Thing | What it is |
-|---|---|
-| Nozzle or adapter | One end fits the hose. The other is round, oval, a flat slot, or fits a second hose. |
-| Hose branch | Joins one hose to two. |
-| Quick coupling with magnets | Two halves, one for each hose. Magnets pull them together, and a ring keeps them in line. |
-| [Barbed fitting](#barbed-fittings) | For soft hoses: ridges that the hose is pushed over. |
-| Test rings for a hose | Six short rings with more and more room, to find the one that fits. |
-
-Hoses of the same name differ by a millimetre, so begin with the hose you have:
-
-1. Choose whether the part goes over the hose or into it. Measure the outside of the hose for the first, the inside for the second.
-2. Add the **test rings** and print them. Each has 0.1 mm more room per side than the one before, and one notch more.
-3. Take the ring that goes on firmly by hand. The form tells the number that belongs to its notches.
-4. Open the nozzle, the branch or the coupling, and type that number at **Room around the hose** under More.
-5. Choose the mouth and its size. The sizes are those of the opening inside.
-
-![The form of a nozzle, with the size of its openings](images/manual/nozzle-form.png)
-
-The wall has the same thickness all the way, and the inside has no steps for dust to catch on, apart from the one that stops the hose. The form shows how large the openings are. If the mouth is narrower than the hose, the air gets faster there, but less of it comes through: good for a crevice, not for moving a lot of dust.
-
-**Bent by** leans the mouth to one side. Up to about 30° the nozzle still prints without supports, but a wide mouth makes it long. If it needs supports, the form says so. Everything else here prints standing, as it is added, without supports.
-
-Under More, **Stays on by** offers a slight taper, which jams the hose as you push it on, and for a nozzle over the hose a hole for an M3 screw. **Length from hose to mouth** is as short as prints well until you type a longer one.
-
-For the coupling the form lists the magnets to buy. Before you glue them in, check that those of the two halves attract each other. The magnets hold the coupling against its own weight and a light pull; for a heavy hose take more or larger ones.
-
-### Barbed fittings
-
-![Four barbed fittings: a joiner, a branch, one with a pipe thread and a plug](images/manual/barbs.png)
-
-Library → Hoses and nozzles → **Barbed fitting** is for soft hoses: silicone, PVC, garden hose, drip lines. You push the hose over the ridges, and they keep it from slipping off.
-
-1. Measure the **inside** of the hose and type it at **Inside of the hose**. The smallest hose is about 6 mm inside with the usual wall.
-2. Choose the **Other end**: a second hose of any size, two more hoses, a pipe thread, or closed.
-3. Print one and try it. If it is too hard to push on, lower **Ridges stand out by** under More; if the hose slips, raise it, or take more ridges.
-
-| Other end | What you get |
-|---|---|
-| A second hose | A joiner. It can lead to another size, and **Bent by** makes a corner of it; beyond about 30° that needs supports. |
-| Two more hoses | A branch. The three hoses may all be different. |
-| A pipe thread | A straight thread, G 1/8 to G 1, or the American garden hose thread, with a hexagon for a spanner. It seals with a flat washer on the face of the hexagon, not in the thread. |
-| Closed | A plug. |
-
-The form shows how wide the narrowest place is. It is always narrower than the hose, because the wall goes inside.
-
-The fitting stands on its tip, which is small: turn on a brim in the slicer. Print it with thick walls and slowly, so that it is tight and does not break between the layers. Warm water makes the hose soft enough to push on. Put a hose clamp behind the ridges. On an end that leans, the undersides of the ridges can come out a little rough.
-
-These fittings are worked out from their sizes and have not been tried under pressure. Use them for drains, drip lines, pumps of an aquarium and air, not on the mains, and not for drinking water.
-
-### Storage grids
-
-![An openGrid board with four snaps, and a Gridfinity base plate with two bins](images/manual/storage-grids.png)
-
-Two open systems are built in, by the sizes their makers have published. Parts from here fit parts of the same system made by others.
-
-| System | Pieces here |
-|---|---|
-| openGrid, for walls and the undersides of tables, 28 mm tiles | Board, full or lite. Snap with a head, which clicks into a tile. Anything held by **openGrid** slides onto such a head. |
-| Gridfinity, for drawers and tables, 42 mm cells | Base plate, with or without magnets. Bin in steps of 7 mm height, with compartments, a tab for a label and a slope inside. |
-
-To hang a holder on openGrid: print a board, press a snap with a head into the tiles behind the holder, and slide the holder down onto the heads.
-
-openGrid is a design by David D, licensed CC BY 4.0. Gridfinity is a design by Zack Freedman, under the MIT licence. Name them when you share what you make with it.
-
-The containers, holders and grid pieces are worked out from their sizes and checked as closed solids. They have not been test-printed for this version: print one bin, one snap or one clip first, before you print twenty.
 
 ### Proven designs
 
@@ -1477,7 +1208,7 @@ The list holds facts and links, no files. The designs belong to their makers: lo
 
 ![The form of Copy in a circle, with the copies shown see-through in the views](images/manual/form.png)
 
-Everything from the Library, and every menu item ending in "…", is set up in a form in the right panel. All forms work the same way:
+Everything from the Library, and most menu items ending in "…", is set up in a form in the right panel. All forms work the same way:
 
 - **It opens ready to use.** The sizes already work and the selected parts are filled in. Often you only press the button.
 - **You see it first.** The result stands see-through in the views and follows every number you change. Nothing in the project has changed yet.
@@ -1608,7 +1339,7 @@ For wheels that already stand on one shaft, see what [Match gears](#matching-gea
 
 ### Matching gears
 
-Gears you made one by one, with different teeth, can be made to fit each other. Put them roughly where they belong, almost touching. Click the one that must not change, hold Ctrl and click the others in the order the motion goes through them. Then choose Modify → Match gears, or **Match gears** in Properties.
+Gears you made one by one, with different teeth, can be made to fit each other. Put them roughly where they belong, almost touching. Click the one that must not change, hold Ctrl and click the others in the order the motion goes through them. Then choose Modify → Gears → Match gears, or **Match gears** in Properties.
 
 ![Five gears in the form Match gears, each with its number](images/manual/gear-match.png)
 
@@ -1653,12 +1384,12 @@ Click a choice and the views show it. **Change and match** does it, for the main
 
 ### Gears on pins
 
-Matched gears turn on the screen, but in your hand they would fall apart. Modify → Mount gears gives every gear a pin to turn on, and joins the pins.
+Matched gears turn on the screen, but in your hand they would fall apart. Modify → Gears → Mount gears gives every gear a pin to turn on, and joins the pins.
 
 ![The form Mount gears, with the frame shown see-through under four gears](images/manual/gear-mount.png)
 
 1. Match the gears first, so that they stand at the right distance.
-2. Select one of them and choose **Mount gears**, in the Modify menu or in Properties. One gear stands for its whole train.
+2. Select one of them and choose **Mount gears**, in Modify → Gears or in Properties. One gear stands for its whole train.
 3. Choose the **Pins**, look at the result in the views, and press **Mount gears**. One undo takes it all back.
 
 | What the gears look like | What is built |
@@ -1697,7 +1428,7 @@ Matching fits each gear to the one before it, where it stands. **Lay out train a
 ![The form Lay out train again, with the new places of the gears between shown see-through](images/manual/gear-train-again.png)
 
 1. Click the driving gear, then the gears between with Ctrl, and the driven gear last.
-2. Press **Lay out train again** in Properties, or choose it in the Modify menu.
+2. Press **Lay out train again** in Properties, or choose it in Modify → Gears.
 3. Look at the see-through gears in the view and at the table: teeth before and after, and how far each gear moves.
 4. Press **Lay out again**.
 
@@ -1737,269 +1468,9 @@ It is an estimate, made on the safe side where it could be:
 - The strength is that of the fresh plastic at room temperature. PLA softens near 55 °C, and plastic under a steady load gives way slowly.
 - Wear, knocks and the bearings are not counted. Where the motion splits, each branch is reckoned as if it carried everything.
 
-## Boards, displays and sensors
-
-![The form of a board, with its case shown see-through](images/manual/boards.png)
-
-Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or look through the list, and click the board. **Another board** in its form changes the choice.
-
-Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
-
-At the top of the form, choose what to do with it:
-
-| Choice | Result |
-|---|---|
-| Fit into selected | Select a hollow box you made. It gets mounting posts under the board's holes and openings in its walls for everything you ticked (connectors, buttons, lights, screens, card slots, sensor windows). With "Resize a plain box to fit" on, a plain box is first set to exactly the size the board needs. |
-| Make a case | A new base and lid made for the device, laid out for printing, or assembled if you tick "Show assembled" |
-| Board only | Just the board, to design around |
-
-The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed under the button.
-
-The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
-
-### Caps for buttons and light pipes
-
-![A case for an ESP32 board laid out to print: the base, the lid with three round holes, two button caps and a light pipe](images/manual/caps.png)
-
-Without them a case has a plain opening over every button and lamp that points up: a button is then pressed with something thin, and a lamp is seen only from straight above. Tick **Caps for buttons, light pipes for lamps** in **Make a case** and the lid gets round holes, with a loose part for each:
-
-- A **button cap** stands on the button and comes 1 mm out of the lid. It has 0.25 mm of room all round and moves with the button.
-- A **light pipe** starts just above the lamp and ends level with the lid. Print it in a clear material, with every layer solid. It fits closely; a drop of glue holds it if it is loose.
-
-Both have a collar that keeps them under the lid. To put the case together, turn the lid over, drop them into their holes, and lower the base with the board onto it. They print standing, as they are laid out, without supports; give small ones a brim.
-
-Where neighbours are too close, as with two lamps 2 mm apart, the opening stays plain, and a line under the button says which and why. Buttons that are pressed from the side keep their opening in the wall. Nothing of this has been test-printed yet: print the lid and one cap first.
-
-### Room for plugs
-
-![A board in a case whose openings are as small as the connectors: what keeps each plug out is listed in Properties, and the see-through room for the plugs turns red where the wall is in the way](images/manual/plugs.png)
-
-The metal end of a plug goes through a small opening, but the plastic body behind it does not. Then the wall holds the plug out by its own thickness, and the contacts may not meet. So **Make a case** and **Fit into selected** cut openings as large as the plug wherever the wall would do that, and make a low case as high as the plug needs. To have openings as small as the connectors, open **More** in the form and clear **Openings as large as the plugs**.
-
-For a case you draw yourself, select the board. Its Properties say under **Room for plugs** what is in the way:
-
-| It says | What to do |
-|---|---|
-| No opening, or one that is too small | **Cut openings for plugs** |
-| Keeps the plug some millimetres out | The same, or make the wall thinner. Up to 1 mm is not reported: a plug still makes contact |
-| Keeps fingers from the card | The same: the opening gets wide enough for two fingertips |
-| Stands in front of it, where the cable goes | Move the part. Cutting makes a way through it |
-| Leaves little above the pins | Only matters if you plug jumper leads onto the pins. Raise the lid or cut a window yourself |
-| Is metal and that near it weakens the radio | Keep bearings, shafts, magnets and motors 10 mm away from the antenna. Plastic does not matter |
-
-**Right-angled plugs** need less room in front of the case and more beside the connector. Choose under **Plugs** where the cable leaves them: up, down, left or right, as you look at the connector from outside with the top of the board up. The check, the openings and the room that is shown then follow that plug. The cases from the library are made for straight plugs: make the case assembled, select the board and cut the openings again. A wall close to the connector then gets a wide opening, because the plug and its cable lie inside the wall.
-
-**Cut openings for plugs** cuts all of them at once, with 0.5 mm of room around each plug. Parts that are locked or not printed stay as they are. The openings are [pieces of the part](#changing-a-piece-of-a-combined-part): you can make one larger, move it or take it out.
-
-**Show the room for plugs** adds a see-through part that goes with the board and is never printed or put on the shopping list. Build around it. With **Check for collisions** on, whatever reaches into it turns red.
-
-The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one.
-
-### Cables between boards
-
-![The form of a cable, and the cable it will lay: from a board in a case round a wall to a second board](images/manual/cables.png)
-
-To see where a cable will run and how long it has to be, click one board, Ctrl-click the other, and open Library → Boards and displays → **Cable…**. The cable is shown before you add it. It goes round everything that is visible and leaves each plug straight before it bends.
-
-- **Begins at** and **Ends at** list the connectors of all boards. With the target button beside the list you can also click a connector in the view, or any other spot where the cable is fixed.
-- **Plugs** says whether the plug is straight or right-angled, as in [Room for plugs](#room-for-plugs).
-- **May go through**: if the only way is through a wall, the form names the part in the way. Select that part in the view, click **Take the selected**, and it gets a hole where the cable passes. Only printed parts that are not locked can be cut.
-- Under **More**: the **Tightest bend** (4 times the thickness unless you enter your own; the maker of the cable may ask for more), the **Room around it**, and the colour.
-
-The form shows the length from connector to connector, and the shortest cable to buy. Take a longer one if you want to open the case without unplugging it. Where there is too little room for the bend, the form and Properties say so: make room there, or use a thinner cable.
-
-A cable is never printed. It is on the list of what to buy, and the collision check sees it. It does not follow when you move a board: select the cable and click **Lay again** in Properties. **Change…** opens the form with its ends and sizes. The plugs themselves are not drawn.
-
-## Bolts, nuts and threads
-
-![The form of a bolt](images/manual/bolts.png)
-
-Library → Fasteners adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
-
-Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties, under Size:
-
-| Button | Result |
-|---|---|
-| Cut thread | Cuts a matching thread into every part the bolt passes through, so the printed bolt screws in |
-| Cut clearance hole | Cuts a plain hole the bolt slides through, with a countersink for a countersunk head |
-
-With other parts selected together with the bolt, only those are cut. Locked parts are not cut. The cut parts keep their ingredients, so Separate brings the uncut part back. Turn "Printable thread" off for a light stand-in while laying things out; turn it on before you export.
-
-Threads below M3 are very fine. They print on a well-tuned printer with a small nozzle, but M3 and up are the safe choice.
-
-## Motion and fit
-
-Select a part and choose Modify → Joint → Hinge or Slider. In Properties you can set the axis, the pivot point, limits and the current position.
-
-Then go to **Test** at the top of the window, or press Ctrl+2. Its panel has three things, one under the other:
-
-![The Test step: play, what the checks found, and what else to try](images/manual/test.png)
-
-- **What moves.** Play, a switch for collisions, and a slider for every joint.
-- **What the checks found.** Whether parts run into each other anywhere on their way, whether parts that move would print joined together, and whether the [fits](#fits) suit your printer. These are the same checks that the Print step counts; here each can be shown, mended or accepted as well.
-- **Try more.** Space for a fit, gaps, tolerances, heat, the load on gears, and [does it run?](#does-it-run)
-
-To keep the panel in sight also in the other steps, tick View → Panels → Motion and fit → Show in every step. One that floats or has a window of its own always stays.
-
-**A part that moves in two ways.** A key turns and is then pushed in; a drawer slides and its handle turns with it. Give the part its first joint, then press **Add hinge** or **Add slider** under it in Properties. The joints are numbered, each has its own axis, limits and position, and each can follow a link of its own. The later ones carry the earlier ones along.
-
-**Play** at the top moves the chosen joint; limited joints swing back and forth. It stays in its place while things move, so it is easy to stop at the right moment. Below it, every joint has a slider.
-
-With **Check for collisions** on, any material two parts share is tinted red in the views, and the mark beside the switch turns from a green tick to a red sign. Which parts they are, where they meet and by how much is written in [the terminal](#the-terminal).
-
-### Ready-made mechanisms
-
-![The form of a four-bar linkage, with the drawing that names its bars](images/manual/mechanisms.png)
-
-Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slides, place a mechanism with usual sizes, already assembled, each moving piece on its own joint:
-
-| Mechanism | What you get |
-|---|---|
-| Planetary gears | Sun, planets and ring, meshed. Turning the sun turns everything else at the right rate. |
-| Cam | A plate cam on a hinge: round and off-centre, smooth rise and fall, or slow rise with a sudden drop. |
-| Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. Turn the wheel's joint anticlockwise and the pawl climbs each tooth and drops in behind it. Turning it clockwise shows the same motion backwards; the printed wheel stops at the pawl. |
-| Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. Turn the driver's joint and the wheel goes on and stops as the real one does. |
-| Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
-| Dovetail slide | A rail and the block that slides along it. |
-| Screw post, heat-set insert post | A round post with a hole for a screw that cuts its own thread, or for a brass insert that is melted in. |
-| Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
-| Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. With a hole for a pen it also draws curves. See [Four-bar linkages](#four-bar-linkages). |
-| Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
-| Cam from a curve | A cam shaped by the motion you want, with its follower. See [Cam from a curve](#cam-from-a-curve). |
-| Cam follower | A bar on a slider that rides on a cam, with a flat face or with a roller on a pin. A roller rubs less and also goes into hollows; the form warns when the cam pushes it so far sideways that it can jam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
-
-Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_curve_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
-
-#### Four-bar linkages
-
-The form draws the bars to scale while you change them. The crank has to be able to go all the way round, and the form says which lengths allow it:
-
-- **One crank.** The crank is the shortest bar, and the rocker swings back and forth.
-- **Two cranks.** The base is the shortest bar. Then both go all the way round, the second one faster and slower in turn.
-
-In both cases the shortest bar and the longest together have to be shorter than the other two.
-
-**Hole for a pen** gives the coupler a third hole. Say how far it lies along the coupler, from the crank's pin, and how far beside it; it may lie beyond the ends. Whatever is put there, a pen, a foot, a gripper, is led along the curve that the drawing shows, and the form tells how wide and how high that curve is. With crank 20, coupler 50, rocker 50, base 40 and the hole at 100 along and 0 beside, a good part of the curve is a straight line.
-
-**The frame.** Often the bars would run into the pivots, and with two cranks they always would. Then a frame holds the crank from below and the other bar from above, joined by a column that stands outside the reach of the bars. The upper arm is a part of its own: put it on last, with two pins or bolts through the column.
-
-In a script, `add_four_bar` takes `pen`, `point_along` and `point_out`, and returns the curve as `path`.
-
-**Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
-
-### Move along a curve
-
-![The form Move along a curve: up, wait, down, wait](images/manual/curve.png)
-
-Some parts have to wait, rise twice in a turn, or fall more slowly than they rise. Modify → Joint → Move along a curve… makes one joint follow another in any such way, as a cam would:
-
-1. **When this turns**: the joint that leads. It has to be a hinge.
-2. **This follows**: the joint that is moved.
-3. **Motion over one turn**: each line is an angle of the first joint and where the second one stands there. The same value twice makes it wait. The drawing shows the whole turn as you type, and the last point leads back to the first.
-4. **Between the points**: rest at each point, as at the top and the foot of a cam; pass smoothly; or move evenly.
-5. Press **Link**, then Play in the Test step to watch it.
-
-This curve describes the movement only, for any two joints. To get the cam that makes such a movement, use the next form.
-
-### Cam from a curve
-
-![The form Cam from a curve, and the cam it makes: up, wait, down, wait](images/manual/curve-cam.png)
-
-Library → Mechanisms → **Cam from a curve** works the other way round from the plain Cam: you say how the follower should move, and the outline is worked out from that.
-
-1. **Height over one turn**: each line is an angle of the cam and how high the follower stands there, in millimetres. The same height twice makes it wait. The lowest height is at the **Base radius**.
-2. **Between the points**: resting at each point is the gentlest. Moving evenly starts and stops with a knock, and only a roller can follow it.
-3. **Rides on it**: a **roller** on a pin runs easily and also follows hollow outlines. A **flat face** is one part less, needs no pin, and is made as wide as the cam needs. It rubs, so grease it.
-4. Look at the answer. **Steepest push** is how far from straight ahead the cam pushes a roller. Above 30° the follower can jam in its guide, and the form names a base radius that keeps it below.
-5. Press **Add cam**, then Play in the Test step.
-
-The program rides round the finished outline and compares it with your curve. A cam that would be off by more than 0.05 mm is not made; the form says which base radius would do.
-
-Switch off **Put together** to get the parts beside each other as they print, the bar with its pin up. The follower needs a guide and something that presses it against the cam, such as a [spring](#springs). Both are yours to add, and so is a plate or washer under the roller if it could drop off its pin. How fast the cam may turn before the follower lifts off is not worked out.
-
-### Does it run?
-
-![A gear with a wound clock spring while the run is shown, and the line of its speed](images/manual/run.png)
-
-A mechanism can turn freely on the screen and still stand still on the table, because friction eats what the spring gives. This check lets it go and tells you before you print.
-
-**First let a spring push it.** Select the part that turns or slides, and in Properties → Joint press **Let a spring push it…** (also under Modify → Joint).
-
-![The form that lets a spring push a joint](images/manual/run-spring.png)
-
-- **Spring**: a spring from the [Library](#springs), standing where it belongs. A clock or torsion spring has to lie on the axis of the hinge; a coil has to point along the slider. From then on the spring is drawn wound or pushed together as the joint moves. The end it is made from stays with the part it is attached to: the bottom of a coil, the hub of a clock spring, the block of a leaf.
-- **None**, for a spring you drew yourself or buy: type its **stiffness** instead. Tick **Unwinds forwards** when the spring is let go as the joint counts up. **Its room**, under More, says where the drawn spring is around the axis, so that [Print](#ready-to-print) does not call its turns a collision.
-- **Wound already**: how far the spring is wound while the joint stands at 0.
-
-The spring is then listed under the joint with how far it is wound now and how hard it pushes. The pencil changes it, the bin takes it off.
-
-**Then ask.** Test → **Does it run?…**, or the button of that name in Properties and in the Test step. The answer comes by itself and follows what you change:
-
-| Field | What it means |
-|---|---|
-| What moves first | The joint that all others follow. The one with the spring is chosen already. |
-| Wound at the start | Automatic is as far as the spring was made for |
-| Steady push | A motor or a hand, as well as the spring or instead of it: N·mm on a hinge, N on a slider |
-| Friction | Automatic is what you [measured](#test-prints) for the material, or 0.3 for dry plastic. About 0.15 with grease |
-| Wheels | Wheels that roll on the table and carry everything. Select them and press the button. Their diameter is measured. |
-| Under More | Which way is down when it is used, where the joint is stopped, how long to look, and [what a real one did](#compare-with-a-real-one) |
-
-**What the answer says**
-
-- **Whether it runs and for how long**, and the same with less and with more friction than you expect. When the two are far apart, print a test of the bearings first.
-- **The line of its speed**. Rest the pointer on it for the numbers. A line that falls slowly is a clockwork that holds its pace; waves are a wheel that swings to and fro on its spring.
-- **Show it running** moves the parts in the views as fast as they will really go, then puts them back. Very short runs are shown slower, and it says so. Pause in the Test step stops it too.
-- **At its hardest point the push is … times what it needs.** Below 1.5 a little dirt or a tight hole stops it.
-- **The push goes into**: teeth, bearings, cams, the knocks of an anchor, rolling. The top line is where a change helps most.
-- **Part by part**: how fast each part gets, and what its bearing costs.
-
-**What it counts and what it does not.** All visible parts are weighed, with walls and infill as they are usually printed. The friction in the teeth, bearings, cams and wheels is added up, and the size of each bearing is measured on the parts. A bearing that is not found is said, and a pin of 6 mm is taken for it. An anchor gives nothing back when it knocks. Crooked shafts, air, stiff plastic and springs that got weak are not counted. The formulas are checked against motions with known answers, but not yet against printed mechanisms: take the times as about right, and the comparison of two designs as the better part of the answer.
-
-#### Compare with a real one
-
-Printed it? Wind it as far as the form says, let it go, and measure how far it goes and for how long. Type both under **More**: **A real one went** (mm on the table when it has wheels, else turns, or mm of a slider) and **A real one ran for**.
-
-The app looks for the friction that explains the distance. Then it uses the time as a check: when the time fits as well, the calculation describes your mechanism. When it does not, something else is at work, and it says so. The distance matters more than the time. A clockwork with an anchor keeps nearly the same pace whatever its friction is, but goes less far.
-
-**Use this for … from now on** keeps the friction for that material.
-
-For assistants and build scripts the commands are `attach_spring`, `detach_spring` and `run_mechanism`.
-
-### Electronics and enclosures
-
-![A USB-C opening shown see-through in the wall of a box](images/manual/opening.png)
-
-The first two are in Library → Openings, the bar in Springs and bars, the outline in Boards and displays, and the plane in the Modify menu:
-
-- **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Press the crosshair beside Middle and click the wall: the part and the way through are set too.
-- **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
-- **Bar along a path** makes a pipe, a handle, a rail or a seal, or cuts a channel: see [Bars along a path](#bars-along-a-path).
-- **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too, and so are curves and polygons with rounded corners. Round edges stay within 0.02 mm.
-- **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
-
-#### Bars along a path
-
-![The form of a bar along a path: a drawn L goes round the outline of a drawn lid](images/manual/path-bar.png)
-
-Library → Springs and bars → **Bar along a path…** carries a cross-section along a path: handles, pipes, rails, frames, an edge round a lid, a seal and the groove it lies in.
-
-**The path** goes through the points in the list, or follows something you drew. Draw an outline and pull it up, or draw a wall, then choose it under **Along the outline of**. The bar goes round the outline, or along the line of the wall. It lies at the underside of that part. Another height is set under More, in **Above its underside**.
-
-**The cross-section** is round, rectangular, oval, or an outline of your own. For that, draw the outline lying flat and choose it under **Outline**. Looking along the path, the bar looks like your drawing seen from above. Round an outline the path runs counter-clockwise, so the right side of the drawing comes to lie outside. **Turned about the path**, under More, turns it.
-
-The quickest way: click the part to go round, Ctrl-click the part with the cross-section, and open the form. Both are filled in.
-
-**Bends** rounds the corners of the path. With 0 they are mitred like a picture frame, and a round bar through points has balls at its corners. A bend must be wider than half the bar. The form says so when it is not, and how wide the bends can be at most.
-
-**Cut a channel in**, under More, cuts the bar out of a part instead of adding it. For a seal in a groove, make the groove first, a little wider than the seal, and then the seal with the same path.
-
-The bar does not follow the drawn parts when you change them later: make it again.
-
-For pockets that another part must fit into, Modify → Cut with clearance cuts the body with space left all round, and Test → Space for a fit lists how much space each kind of fit needs (press, snug, sliding, loose, printed together) with your nozzle, layer height and material. Give it the diameter of a bought shaft or bolt and it answers with the hole to draw. [Fits](#fits) tells how the app keeps these gaps right for you.
-
 ## Belts, chains and reducers
 
-Library → Belts and reducers has five drives. Each opens a [form](#forms), is put together with every wheel on its own joint, and turns when you press Play in the Test step.
+Library → Belts and reducers has six drives. Each opens a [form](#forms), is put together with every wheel on its own joint, and turns when you press Play in the Test step.
 
 ### Belt and chain drives
 
@@ -2064,9 +1535,65 @@ The housing has no holes for mounting yet, since every motor has others. Add a p
 
 The same drives work from a build script: `add_belt_drive`, `add_chain_drive`, `add_cycloidal_drive`, `add_strain_wave_drive`, `add_gearbox` and `add_planetary_gearbox`. `change_belt` gives a wheel another size or moves it until the belt fits, and `set_following` switches off what goes along.
 
+## Ready-made mechanisms
+
+![The form of a four-bar linkage, with the drawing that names its bars](images/manual/mechanisms.png)
+
+Library → Mechanisms, and the groups Gears, Fasteners and Hinges and slides, place a mechanism with usual sizes, already assembled, each moving piece on its own joint:
+
+| Mechanism | What you get |
+|---|---|
+| Planetary gears | Sun, planets and ring, meshed. Turning the sun turns everything else at the right rate. |
+| Cam | A plate cam on a hinge: round and off-centre, smooth rise and fall, or slow rise with a sudden drop. |
+| Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. Turn the wheel's joint anticlockwise and the pawl climbs each tooth and drops in behind it. Turning it clockwise shows the same motion backwards; the printed wheel stops at the pawl. |
+| Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. Turn the driver's joint and the wheel goes on and stops as the real one does. |
+| Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
+| Dovetail slide | A rail and the block that slides along it. |
+| Screw post, heat-set insert post | A round post with a hole for a screw that cuts its own thread, or for a brass insert that is melted in. |
+| Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
+| Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. With a hole for a pen it also draws curves. See [Four-bar linkages](#four-bar-linkages). |
+| Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
+| Cam from a curve | A cam shaped by the motion you want, with its follower. See [Cam from a curve](#cam-from-a-curve). |
+| Cam follower | A bar on a slider that rides on a cam, with a flat face or with a roller on a pin. A roller rubs less and also goes into hollows; the form warns when the cam pushes it so far sideways that it can jam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
+
+Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_curve_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
+
+### Four-bar linkages
+
+The form draws the bars to scale while you change them. The crank has to be able to go all the way round, and the form says which lengths allow it:
+
+- **One crank.** The crank is the shortest bar, and the rocker swings back and forth.
+- **Two cranks.** The base is the shortest bar. Then both go all the way round, the second one faster and slower in turn.
+
+In both cases the shortest bar and the longest together have to be shorter than the other two.
+
+**Hole for a pen** gives the coupler a third hole. Say how far it lies along the coupler, from the crank's pin, and how far beside it; it may lie beyond the ends. Whatever is put there, a pen, a foot, a gripper, is led along the curve that the drawing shows, and the form tells how wide and how high that curve is. With crank 20, coupler 50, rocker 50, base 40 and the hole at 100 along and 0 beside, a good part of the curve is a straight line.
+
+**The frame.** Often the bars would run into the pivots, and with two cranks they always would. Then a frame holds the crank from below and the other bar from above, joined by a column that stands outside the reach of the bars. The upper arm is a part of its own: put it on last, with two pins or bolts through the column.
+
+In a script, `add_four_bar` takes `pen`, `point_along` and `point_out`, and returns the curve as `path`.
+
+**Links.** In the [Test step](#motion-and-fit), "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
+
+### Cam from a curve
+
+![The form Cam from a curve, and the cam it makes: up, wait, down, wait](images/manual/curve-cam.png)
+
+Library → Mechanisms → **Cam from a curve** works the other way round from the plain Cam: you say how the follower should move, and the outline is worked out from that.
+
+1. **Height over one turn**: each line is an angle of the cam and how high the follower stands there, in millimetres. The same height twice makes it wait. The lowest height is at the **Base radius**.
+2. **Between the points**: resting at each point is the gentlest. Moving evenly starts and stops with a knock, and only a roller can follow it.
+3. **Rides on it**: a **roller** on a pin runs easily and also follows hollow outlines. A **flat face** is one part less, needs no pin, and is made as wide as the cam needs. It rubs, so grease it.
+4. Look at the answer. **Steepest push** is how far from straight ahead the cam pushes a roller. Above 30° the follower can jam in its guide, and the form names a base radius that keeps it below.
+5. Press **Add cam**, then Play in the Test step.
+
+The program rides round the finished outline and compares it with your curve. A cam that would be off by more than 0.05 mm is not made; the form says which base radius would do.
+
+Switch off **Put together** to get the parts beside each other as they print, the bar with its pin up. The follower needs a guide and something that presses it against the cam, such as a [spring](#springs). Both are yours to add, and so is a plate or washer under the roller if it could drop off its pin. How fast the cam may turn before the follower lifts off is not worked out.
+
 ## Springs
 
-![Nine kinds of spring on one plate](images/manual/springs.png)
+![Nine springs on one plate](images/manual/springs.png)
 
 Library → Springs and bars. There are two ways in.
 
@@ -2122,6 +1649,23 @@ Print hooks and clips lying on their side, as they are added. Standing up, the l
 
 The forces to push in and to pull off are rough: they depend on how the plastics slide on each other. The commands are `add_snap_hook`, `add_snap_clip` and `add_living_hinge`.
 
+## Bolts, nuts and threads
+
+![The form of a bolt](images/manual/bolts.png)
+
+Library → Fasteners adds metric bolts, nuts, washers and standoffs from M1.6 to M12, with real threads that print and screw together. Choose the size, kind, head and length. If a part is selected, the bolt lands in the middle of its top face.
+
+Move the bolt to where it belongs so that its shank passes through the parts it should hold. Then, in the bolt's Properties, under Size:
+
+| Button | Result |
+|---|---|
+| Cut thread | Cuts a matching thread into every part the bolt passes through, so the printed bolt screws in |
+| Cut clearance hole | Cuts a plain hole the bolt slides through, with a countersink for a countersunk head |
+
+With other parts selected together with the bolt, only those are cut. Locked parts are not cut. The cut parts keep their ingredients, so Separate brings the uncut part back. Turn "Printable thread" off for a light stand-in while laying things out; turn it on before you export.
+
+Threads below M3 are very fine. They print on a well-tuned printer with a small nozzle, but M3 and up are the safe choice.
+
 ## Components
 
 ![A 608 bearing going into the front of a housing, with its seat](images/manual/components.png)
@@ -2130,7 +1674,7 @@ Library → Components holds parts you buy: they stand in the design at their tr
 
 | Component | Sizes |
 |---|---|
-| Ball bearing | 623 to 626, 608, 688, MR105, MR115, 6000 to 6002, 6200 to 6202, and seven with a flange |
+| Ball bearing | 623 to 626, 608, 688, MR105, MR115, 6000 to 6002, 6200 to 6202, and six with a flange |
 | Linear bearing | LM3UU to LM12UU |
 | Stepper motor | NEMA 14, 17 and 23, in the usual lengths |
 | Gear motor | N20, and the yellow TT motor of toy cars |
@@ -2155,7 +1699,7 @@ A seat is everything a component needs in the part that holds it:
 | Component | What is cut |
 |---|---|
 | Ball bearing | A pocket for the outer ring, and a smaller opening behind it, so that the bearing rests on a shoulder and the inner ring turns freely |
-| Linear bearing | A bore as long as the bearing, and a smaller opening behind it. **Slit to clamp it**, in Modify → Cut a seat for a component, opens the housing on one side |
+| Linear bearing | A bore as long as the bearing, and a smaller opening behind it. **Slit to clamp it**, in Modify → Cut and split → Cut a seat for a component, opens the housing on one side |
 | Stepper motor | An opening for the round boss, and the four screw holes |
 | Gear motor, servo | The opening for the body or its shaft, and the screw holes |
 | Shaft, lead screw, magnet, profile | A hole or a pocket of its outline |
@@ -2164,7 +1708,7 @@ A seat is everything a component needs in the part that holds it:
 
 The space all round follows the [fit](#fits) in the form (under More), your printer and the material of the part. A ball bearing starts with a press fit; a linear bearing, a magnet and a nut with a snug one; motors, shafts and the rest with a sliding one. A press fit still shows a small gap, because printed holes come out smaller than drawn.
 
-For a component that is already in place, move it where it belongs, select it and the part, and choose Modify → **Cut a seat for a component**, or press the same button in Properties. Only the walls that meet the component are cut. If a seat breaks out at the side of the part, [Print](#the-print-panel) marks the thin wall that is left.
+For a component that is already in place, move it where it belongs, select it and the part, and choose Modify → Cut and split → **Cut a seat for a component**, or press the same button in Properties. Only the walls that meet the component are cut. If a seat breaks out at the side of the part, [Print](#the-print-panel) marks the thin wall that is left.
 
 **The seat goes along with its component.** Move the bearing or the motor inside the part, by hand or by number, and its seat is cut again where it stands now, in the same step for Undo. Move the part alone, or both together, and the seat stays as it is in the part. It also stays when you take the component out to look at it, and when the part was cut or reshaped after the seat was made; a message says so. To leave a seat where it is, select the component and switch off **Its seat goes along with it** in Properties. This works for seats cut with this version; older ones have to be cut once more.
 
@@ -2213,11 +1757,541 @@ The answer is a rule-of-thumb check, not a proof. It counts a beam printed solid
 | Truss plate | A flat frame filled with triangles |
 | Hollow out a plate | Cuts triangles (isogrid) or hexagons into a flat plate. The edges, the holes and everything that stands on the plate keep their material. The answer says how much lighter it is |
 
-## Measuring
+## Boards, displays and sensors
 
-![A measured distance with its X, Y and Z parts](images/manual/measure.png)
+![The form of a board, with its case shown see-through](images/manual/boards.png)
 
-Choose Measure and click two points. The pointer picks up corners automatically. The label shows the distance and its X, Y and Z parts.
+Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or look through the list, and click the board. **Another board** in its form changes the choice.
+
+Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
+
+At the top of the form, choose what to do with it:
+
+| Choice | Result |
+|---|---|
+| Fit into selected | Select a hollow box you made. It gets mounting posts under the board's holes and openings in its walls for everything you ticked (connectors, buttons, lights, screens, card slots, sensor windows). With "Resize a plain box to fit" on, a plain box is first set to exactly the size the board needs. |
+| Make a case | A new base and lid made for the device, laid out for printing, or assembled if you tick "Show assembled" |
+| Board only | Just the board, to design around |
+
+The board sits centred, with its long side along the box's X. Any warnings (a plug that will be hard to reach, a board that has to go in tilted) are listed under the button.
+
+The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
+
+### Electronics and enclosures
+
+![A USB-C opening shown see-through in the wall of a box](images/manual/opening.png)
+
+The first two are in Library → Openings, the bar in Springs and bars, the outline in Boards and displays, and the plane in Modify → Cut and split:
+
+- **Connector opening** cuts an opening for a USB-C, micro-USB, mini-USB, USB-A, HDMI, mini- or micro-HDMI, RJ45, SD, micro-SD, 3.5 mm audio or 5.5 mm barrel connector through a wall, with clearance round the plug. Press the crosshair beside Middle and click the wall: the part and the way through are set too.
+- **Fan mount** cuts the air opening and four screw holes for a 25 to 140 mm fan, with a finger guard if you want one.
+- **Bar along a path** makes a pipe, a handle, a rail or a seal, or cuts a channel: see [Bars along a path](#bars-along-a-path).
+- **Board outline from KiCad** reads the outline of a circuit board from a KiCad `.kicad_pcb` file (its Edge.Cuts layer) as a plate, holes included, to build a case around. Outlines drawn inside a footprint and files from KiCad 5 are read too, and so are curves and polygons with rounded corners. Round edges stay within 0.02 mm.
+- **Cut by a plane** cuts a part in two along a flat plane, to print a tall part as pieces.
+
+### Caps for buttons and light pipes
+
+![A case for an ESP32 board laid out to print: the base, the lid with three round holes, two button caps and a light pipe](images/manual/caps.png)
+
+Without them a case has a plain opening over every button and lamp that points up: a button is then pressed with something thin, and a lamp is seen only from straight above. Tick **Caps for buttons, light pipes for lamps** in **Make a case** and the lid gets round holes, with a loose part for each:
+
+- A **button cap** stands on the button and comes 1 mm out of the lid. It has 0.25 mm of room all round and moves with the button.
+- A **light pipe** starts just above the lamp and ends level with the lid. Print it in a clear material, with every layer solid. It fits closely; a drop of glue holds it if it is loose.
+
+Both have a collar that keeps them under the lid. To put the case together, turn the lid over, drop them into their holes, and lower the base with the board onto it. They print standing, as they are laid out, without supports; give small ones a brim.
+
+Where neighbours are too close, as with two lamps 2 mm apart, the opening stays plain, and a line under the button says which and why. Buttons that are pressed from the side keep their opening in the wall. Nothing of this has been test-printed yet: print the lid and one cap first.
+
+### Room for plugs
+
+![A board in a case whose openings are as small as the connectors: what keeps each plug out is listed in Properties, and the see-through room for the plugs turns red where the wall is in the way](images/manual/plugs.png)
+
+The metal end of a plug goes through a small opening, but the plastic body behind it does not. Then the wall holds the plug out by its own thickness, and the contacts may not meet. So **Make a case** and **Fit into selected** cut openings as large as the plug wherever the wall would do that, and make a low case as high as the plug needs. To have openings as small as the connectors, open **More** in the form and clear **Openings as large as the plugs**.
+
+For a case you draw yourself, select the board. Its Properties say under **Room for plugs** what is in the way:
+
+| It says | What to do |
+|---|---|
+| No opening, or one that is too small | **Cut openings for plugs** |
+| Keeps the plug some millimetres out | The same, or make the wall thinner. Up to 1 mm is not reported: a plug still makes contact |
+| Keeps fingers from the card | The same: the opening gets wide enough for two fingertips |
+| Stands in front of it, where the cable goes | Move the part. Cutting makes a way through it |
+| Leaves little above the pins | Only matters if you plug jumper leads onto the pins. Raise the lid or cut a window yourself |
+| Is metal and that near it weakens the radio | Keep bearings, shafts, magnets and motors 10 mm away from the antenna. Plastic does not matter |
+
+**Right-angled plugs** need less room in front of the case and more beside the connector. Choose under **Plugs** where the cable leaves them: up, down, left or right, as you look at the connector from outside with the top of the board up. The check, the openings and the room that is shown then follow that plug. The cases from the library are made for straight plugs: make the case assembled, select the board and cut the openings again. A wall close to the connector then gets a wide opening, because the plug and its cable lie inside the wall.
+
+**Cut openings for plugs** cuts all of them at once, with 0.5 mm of room around each plug. Parts that are locked or not printed stay as they are. The openings are [pieces of the part](#changing-a-piece-of-a-combined-part): you can make one larger, move it or take it out.
+
+**Show the room for plugs** adds a see-through part that goes with the board and is never printed or put on the shopping list. Build around it. With **Check for collisions** on, whatever reaches into it turns red.
+
+The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one.
+
+### Cables between boards
+
+![The form of a cable, and the cable it will lay: from a board in a case round a wall to a second board](images/manual/cables.png)
+
+To see where a cable will run and how long it has to be, click one board, Ctrl-click the other, and open Library → Boards and displays → **Cable…**. The cable is shown before you add it. It goes round everything that is visible and leaves each plug straight before it bends.
+
+- **Begins at** and **Ends at** list the connectors of all boards. With the target button beside the list you can also click a connector in the view, or any other spot where the cable is fixed.
+- **Plugs** says whether the plug is straight or right-angled, as in [Room for plugs](#room-for-plugs).
+- **May go through**: if the only way is through a wall, the form names the part in the way. Select that part in the view, click **Take the selected**, and it gets a hole where the cable passes. Only printed parts that are not locked can be cut.
+- Under **More**: the **Tightest bend** (4 times the thickness unless you enter your own; the maker of the cable may ask for more), the **Room around it**, and the colour.
+
+The form shows the length from connector to connector, and the shortest cable to buy. Take a longer one if you want to open the case without unplugging it. Where there is too little room for the bend, the form and Properties say so: make room there, or use a thinner cable.
+
+A cable is never printed. It is on the list of what to buy, and the collision check sees it. It does not follow when you move a board: select the cable and click **Lay again** in Properties. **Change…** opens the form with its ends and sizes. The plugs themselves are not drawn.
+
+<!-- part: Containers and the house -->
+
+## Boxes, bins and holders
+
+Things for the house and the workshop, ready to size: boxes that close, bins that fill a drawer, and holders for what hangs on the wall. All of them are in [the Library](#the-library).
+
+### Box with a lid
+
+Library → Containers → **Box with a lid**, or the first card of the [start screen](#where-to-begin). It adds two parts: an open box, and a lid with a rim that drops inside the walls. The lid lies beside the box with its rim up, so both print without supports.
+
+| Field | What it is |
+|---|---|
+| Width, Depth, Height | The outside of the box, without the lid |
+| Wall | The thickness of the walls, the floor and the lid |
+| Gap around the rim | Between the rim and the walls. Choose a [kind of fit](#fits), or type the number; give more for a lid that comes off easily |
+| Rim of the lid (under More) | How far the rim reaches into the box |
+| Lid on the box (under More) | Shows the lid in its place on the box. Leave it off for printing |
+
+A wall too thick for the box, or a rim deeper than the box, is refused at its field with the largest number that works.
+
+### Containers
+
+![Six containers: a tray, two bins, a jar with its lid, a round sorter and a cup](images/manual/containers.png)
+
+| Thing | What it is for |
+|---|---|
+| Tray with compartments | An open tray, divided into columns and rows |
+| [Tray from a photo](#pockets-from-a-photo) | A pocket for each of your tools, in the shape of the tool |
+| Stackable bin | Its foot stands in the top of the same bin below |
+| Wall bin | A low front to reach in, and a back that hangs |
+| Box with a sliding lid | The lid runs in two grooves |
+| Jar with a screw lid | Round, with a coarse thread that prints without supports |
+| Round sorter | Slices around the middle |
+| Round or hexagonal cup | Round or with six sides |
+
+For the wall bin, **Held by** decides how it hangs: not at all, by screws through its back, on screw heads (keyholes), or on an [openGrid](#storage-grids) board. The tray and the stackable bin can have a tab for a label, and they and the wall bin a slope at the front to sweep small things out. The gap around a lid or foot follows the [fits](#fits) of your printer.
+
+### Cases that close
+
+![An open case with three compartments, a handle and two lever latches](images/manual/case.png)
+
+Library → Containers → **Case that closes** makes a box and a lid that stay together. A rim on the lid fits into the box, so the walls cannot slide apart.
+
+| Choice | What you get |
+|---|---|
+| Lever latch | A lever and a hook. The lever goes past its dead point and pulls the lid down, so it stays shut by itself. |
+| Snap latch | One bowed piece that clicks over a pin. The form tells how far it stretches. |
+| Magnets | Disc magnets in the box and in the lid: in the two front corners with a hinge, in all four without one. Glue them in, and check which side attracts before you do. |
+| Nothing | The rim alone holds the lid in place. |
+
+![The form of a case, and its pieces laid out the way they print](images/manual/case-form.png)
+
+1. Set the size. **Height, closed** is the whole case, and **Height of the lid** is the part of it that opens.
+2. Choose what holds it shut, and a **Carrying handle** if you want one.
+3. Under **More** are compartments with walls that lift out, a seal, holes for a padlock, steel rods in place of printed pins, and the number of latches.
+4. The form shows the room inside and what you have to buy.
+5. Press **Add case**. The pieces lie apart, each the way it prints best, without supports.
+
+To see it move first, turn on **Put together, with joints** under More. Then the lid, latches and handle turn in the view, the button [Open lids and latches](#looking-inside) opens the case, and [Ready to print](#ready-to-print) finds nothing in the way but the latch as it springs over. Add it again with this off to print it.
+
+Print the pieces, push the pins through the hinge, the latches and the handle, and lay the seal in the groove. Print latches and pins in PETG or another tough material: PLA gets loose under a steady pull. The seal is made for dust and splashes, not for water under pressure. Print a small case first to try the [fit](#fits) of pins and rim on your printer.
+
+### Drawers
+
+![Seven bins in a drawer, and the form with the drawer seen from above](images/manual/drawer.png)
+
+Library → Containers → **Bins for a drawer** fills a drawer with loose bins that stand side by side, from edge to edge.
+
+1. Measure the drawer **inside**, at its narrowest place, and type width, depth and the height of the bins.
+2. Say how many bins stand side by side and front to back. All are equal at first.
+3. Change them in the picture of the drawer, which shows it from above with its front at the bottom:
+   - **Drag a wall** to make the bins on one side larger and on the other smaller. It moves in whole millimetres and jumps into line with other walls. Hold Ctrl for the places between.
+   - **Click a bin** to choose it. Its width and depth can be typed below the picture.
+   - The two buttons beside **Join** halve the chosen bin: two side by side, or one behind the other.
+   - Click a bin and then others with Ctrl, and press **Join**. Bins that make a rectangle together become one.
+   - **All equal** begins again.
+4. Press **Add bins**.
+
+The drawer stays full whatever you change. If you type another size of the drawer later, your bins grow or shrink with it. A new number of bins side by side or front to back makes all of them equal again. The form names bins that are too large for your printer: halve them.
+
+Under **More** are a tab for a label, a slope to sweep small things out, the gap around each bin, and the wall. The bins appear as they stand in the drawer. To print them, choose Modify → Cut and split → [Put together, or lay out](#put-together-or-lay-out): they lie apart then, and the same command brings them back. Drawers are deep: print them in several goes if they do not all fit on the plate.
+
+**A Gridfinity base for a drawer.** Library → Storage grids → **Base for a drawer** covers the floor with cells of 42 mm for [Gridfinity bins](#storage-grids). It fills what is left over at the edges with plain strips, so that nothing slides, and makes plates that your printer has room for. The strips are equal on both sides, or all at the right and the back.
+
+![A base of four plates for a drawer of 400 by 300 mm](images/manual/drawer-base.png)
+
+For assistants and build scripts the commands are `add_drawer_bins` and `add_drawer_base`.
+
+### Numbers on bins and pieces
+
+![Twelve bins of a drawer, each with its number, and the same names in the Parts panel](images/manual/numbers.png)
+
+[Bins for a drawer](#drawers) and the pieces of a [split part](#splitting-a-big-part) carry a number in the view: "Bin 7" in the list is the one with a 7 on it. The number of what is selected is lit. View → **Show numbers of bins and pieces** turns them off.
+
+### Pockets from a photo
+
+![A photo of four tools on a sheet of paper, and the tray with their pockets](images/manual/traced-tray.png)
+
+Library → Containers → **Tray from a photo** makes a tray in which each tool has a pocket of its own shape. The outlines come from a photo, and a sheet of paper in it gives the scale.
+
+**Take the photo**
+
+1. Lay a sheet of white paper, A4 or Letter, on a table that is darker than the paper. For large tools take A3 or Tabloid.
+2. Lay the tools on it the way they should lie in the tray, with about a centimetre between them. Keep them off the edges of the paper.
+3. Stand where your light comes from several sides, a window on a cloudy day for example, without flash. Hard shadows are taken for a part of the tool.
+4. Hold the camera high and level above the middle of the sheet, and zoom in. All four corners must be in the picture.
+
+**Make the tray**
+
+1. Choose the photo, or drop it on the window. JPEG, PNG and WebP can be read. Photos in the HEIC format of an iPhone have to be saved as JPEG first.
+2. Choose the **Sheet of paper**. The photo shows its four corners and an outline around each tool, and the view shows the tray.
+3. Put right what was found wrongly:
+   - **A corner beside the paper**: drag it. A small window shows the place enlarged. With the keyboard, choose the corner with Tab and move it with the arrow keys. **Find the sheet** looks for it again.
+   - **Something that should have no pocket**: click it. Click again to take it back.
+   - **A part of a tool is missing**, as happens with bright metal: raise the **Sensitivity**.
+   - **A shadow has become a part of the tool**: lower it, or take the photo again in softer light.
+4. Compare the sizes in the form with one tool that you measure. Then set the **Room round each tool** and the **Depth of the pockets**. Half the thickness of a tool is a good depth.
+5. Press **Add tray**.
+
+Under **More** are the places for fingers, the floor, what stays around the pockets, and the width and depth of the whole tray, to fill a drawer for example. **What is made** can also be loose shapes instead of a tray. Place them in any part, and [cut them out](#combining-parts) of it.
+
+Thick tools come out larger than they are, because their upper edge is nearer to the camera than the paper. A tool 20 mm thick looks about 2 % larger from one metre away, and 7 % larger from 30 cm. If a pocket is too roomy, take the photo from farther away.
+
+This has been tried with painted test photos and with photos of single tools, and no tray has been printed yet. Before you print a large one, print the outlines of it: set the depth of the pockets and the floor to 1 mm, and lay the tools in.
+
+For assistants and build scripts the command is `add_traced_tray`.
+
+### Hooks and holders
+
+![A hook, pegs, a tool rack, a bit holder, a ring, a cradle, a housing and a light channel](images/manual/holders.png)
+
+| Thing | What it holds |
+|---|---|
+| Hook | Bags, cables, headphones. It prints on its side, so that the load does not pull its layers apart. |
+| Pegs or fork | Tools with a head, rolls, headphones |
+| Tool rack | Screwdrivers and pliers in a row of holes, open at the front if you like |
+| Bit holder | Hexagon bits in rows of pockets |
+| Battery holder | AA, AAA, C, D or 18650 cells |
+| Ring for a bottle or lamp | A bottle, can, torch or lamp |
+| [Pipe clamp](#pipe-clamps) | Pipes on a wall, or two pipes to each other |
+| Clip for a tube or handle | Springs open and holds a round thing |
+| Cradle for electronics | A phone, a remote control or a power supply, with an opening for its cable |
+| Cable comb | Cables side by side |
+| Housing for a round gauge | A thermometer or hygrometer that is pushed in from the front |
+| Housing for a display | A small panel display. Boards with known sizes are better served by [a case](#boards-displays-and-sensors). |
+| Holder for a roll | Wire, tape or ribbon |
+| LED strip channel | A stick-on light strip, flat or in a corner, with a cover that slides in and spreads the light. Print the cover white or clear. |
+
+Measure what goes in and type that size: the space around it is added by the form. Hooks, pegs, racks, rings, clips, cradles and holders for bits and batteries hang on screws, on keyholes or on [openGrid](#storage-grids). Printed holders creep under a steady load, and more so when they are warm. Try a heavy load on a test print first.
+
+### Storage grids
+
+![An openGrid board with four snaps, and a Gridfinity base plate with two bins](images/manual/storage-grids.png)
+
+Two open systems are built in, by the sizes their makers have published. Parts from here fit parts of the same system made by others.
+
+| System | Pieces here |
+|---|---|
+| openGrid, for walls and the undersides of tables, 28 mm tiles | Board, full or lite. Snap with a head, which clicks into a tile. Anything held by **openGrid** slides onto such a head. |
+| Gridfinity, for drawers and tables, 42 mm cells | Base plate, with or without magnets. Bin in steps of 7 mm height, with compartments, a tab for a label and a slope inside. |
+
+To hang a holder on openGrid: print a board, press a snap with a head into the tiles behind the holder, and slide the holder down onto the heads.
+
+openGrid is a design by David D, licensed CC BY 4.0. Gridfinity is a design by Zack Freedman, under the MIT licence. Name them when you share what you make with it.
+
+The containers, holders and grid pieces are worked out from their sizes and checked as closed solids. They have not been test-printed for this version: print one bin, one snap or one clip first, before you print twenty.
+
+## Hoses and pipes
+
+Connections for a hose you have measured, and clamps for pipes. They are in [the Library](#the-library) under Hoses and nozzles, and Hooks and holders.
+
+### Nozzles and adapters
+
+![A flat nozzle, a branch and the two halves of a coupling](images/manual/hoses.png)
+
+Library → **Hoses and nozzles** makes parts for round hoses: of a vacuum cleaner, a dust collector, a pump or a fan.
+
+| Thing | What it is |
+|---|---|
+| Nozzle or adapter | One end fits the hose. The other is round, oval, a flat slot, or fits a second hose. |
+| Hose branch | Joins one hose to two. |
+| Quick coupling with magnets | Two halves, one for each hose. Magnets pull them together, and a ring keeps them in line. |
+| [Barbed fitting](#barbed-fittings) | For soft hoses: ridges that the hose is pushed over. |
+| Test rings for a hose | Six short rings with more and more room, to find the one that fits. |
+
+Hoses of the same name differ by a millimetre, so begin with the hose you have:
+
+1. Choose whether the part goes over the hose or into it. Measure the outside of the hose for the first, the inside for the second.
+2. Add the **test rings** and print them. Each has 0.1 mm more room per side than the one before, and one notch more.
+3. Take the ring that goes on firmly by hand. The form tells the number that belongs to its notches.
+4. Open the nozzle, the branch or the coupling, and type that number at **Room around the hose** under More.
+5. Choose the mouth and its size. The sizes are those of the opening inside.
+
+![The form of a nozzle, with the size of its openings](images/manual/nozzle-form.png)
+
+The wall has the same thickness all the way, and the inside has no steps for dust to catch on, apart from the one that stops the hose. The form shows how large the openings are. If the mouth is narrower than the hose, the air gets faster there, but less of it comes through: good for a crevice, not for moving a lot of dust.
+
+**Bent by** leans the mouth to one side. Up to about 30° the nozzle still prints without supports, but a wide mouth makes it long. If it needs supports, the form says so. Everything else here prints standing, as it is added, without supports.
+
+Under More, **Stays on by** offers a slight taper, which jams the hose as you push it on, and for a nozzle over the hose a hole for an M3 screw. **Length from hose to mouth** is as short as prints well until you type a longer one.
+
+For the coupling the form lists the magnets to buy. Before you glue them in, check that those of the two halves attract each other. The magnets hold the coupling against its own weight and a light pull; for a heavy hose take more or larger ones.
+
+### Barbed fittings
+
+![Four barbed fittings: a joiner, a branch, one with a pipe thread and a plug](images/manual/barbs.png)
+
+Library → Hoses and nozzles → **Barbed fitting** is for soft hoses: silicone, PVC, garden hose, drip lines. You push the hose over the ridges, and they keep it from slipping off.
+
+1. Measure the **inside** of the hose and type it at **Inside of the hose**. The smallest hose is about 6 mm inside with the usual wall.
+2. Choose the **Other end**: a second hose of any size, two more hoses, a pipe thread, or closed.
+3. Print one and try it. If it is too hard to push on, lower **Ridges stand out by** under More; if the hose slips, raise it, or take more ridges.
+
+| Other end | What you get |
+|---|---|
+| A second hose | A joiner. It can lead to another size, and **Bent by** makes a corner of it; beyond about 30° that needs supports. |
+| Two more hoses | A branch. The three hoses may all be different. |
+| A pipe thread | A straight thread, G 1/8 to G 1, or the American garden hose thread, with a hexagon for a spanner. It seals with a flat washer on the face of the hexagon, not in the thread. |
+| Closed | A plug. |
+
+The form shows how wide the narrowest place is. It is always narrower than the hose, because the wall goes inside.
+
+The fitting stands on its tip, which is small: turn on a brim in the slicer. Print it with thick walls and slowly, so that it is tight and does not break between the layers. Warm water makes the hose soft enough to push on. Put a hose clamp behind the ridges. On an end that leans, the undersides of the ridges can come out a little rough.
+
+These fittings are worked out from their sizes and have not been tried under pressure. Use them for drains, drip lines, pumps of an aquarium and air, not on the mains, and not for drinking water.
+
+### Pipe clamps
+
+![A clamp for three pipes laid out to print, and a closed one that joins two pipes crosswise](images/manual/clamps.png)
+
+Library → Hooks and holders → **Pipe clamp** makes halves that screws close around a pipe, a tube or a bar.
+
+1. Measure the outside of the pipe and type it at **Outside of the pipe**.
+2. Choose what the clamp does:
+   - **Holds pipes on a wall**: a base and a cap, for up to eight pipes side by side. The screws go through both, into the wall.
+   - **Joins two pipes**: four halves on four bolts. The second pipe can have another size, and runs beside the first or across it.
+3. Choose the screw. The form shows how much a screw has to go through, and for two pipes it lists the bolts, nuts and washers to buy.
+4. Press **Add clamp**. The halves lie flat, as they print. Modify → Cut and split → [Put together, or lay out](#put-together-or-lay-out) closes the clamp, and lays it out again.
+
+The halves do not meet: **Gap to close** under More is what the screws have to squeeze the pipe with. Tighten all of them in turn, a little each time, until the pipe no longer slips. For a smooth pipe, or one that hums, put a strip of rubber around it and type its thickness at **Rubber around the pipe**.
+
+The clamps are worked out from their sizes and have not been load-tested. Do not hang anything from them that could hurt someone if it fell, and use PETG or ASA near warm pipes: PLA goes soft at about 55 °C.
+
+<!-- part: Test -->
+
+## Motion and fit
+
+Select a part and choose Modify → Joint → **Add hinge** or **Add slider**. In Properties you can set the axis, the pivot point, limits and the current position.
+
+Then go to **Test** at the top of the window, or press Ctrl+2. Its panel has, one under the other:
+
+![The Test step: play, what the checks found, and what else to try](images/manual/test.png)
+
+- **What moves.** Play, a switch for collisions, and a slider for every joint.
+- **What the checks found.** Whether parts run into each other anywhere on their way, whether parts that move would print joined together, and whether the [fits](#fits) suit your printer. These are the same checks that the Print step counts; here each can be shown, mended or accepted as well.
+- **Links.** With two joints or more: which joint follows which, and how fast.
+- **Try more.** Space for a fit, gaps, tolerances, heat, the load on gears, and [does it run?](#does-it-run)
+
+To keep the panel in sight also in the other steps, tick View → Panels → Motion and fit → Show in every step. One that floats or has a window of its own always stays.
+
+**A part that moves in two ways.** A key turns and is then pushed in; a drawer slides and its handle turns with it. Give the part its first joint, then press **Add hinge** or **Add slider** under it in Properties. The joints are numbered, each has its own axis, limits and position, and each can follow a link of its own. The later ones carry the earlier ones along.
+
+**Play** at the top moves the chosen joint; limited joints swing back and forth. It stays in its place while things move, so it is easy to stop at the right moment. Below it, every joint has a slider.
+
+With **Check for collisions** on, any material two parts share is tinted red in the views, and the mark beside the switch turns from a green tick to a red sign. Which parts they are, where they meet and by how much is written in [the terminal](#the-terminal).
+
+### Move along a curve
+
+![The form Move along a curve: up, wait, down, wait](images/manual/curve.png)
+
+Some parts have to wait, rise twice in a turn, or fall more slowly than they rise. Modify → Joint → Move along a curve… makes one joint follow another in any such way, as a cam would:
+
+1. **When this turns**: the joint that leads. It has to be a hinge.
+2. **This follows**: the joint that is moved.
+3. **Motion over one turn**: each line is an angle of the first joint and where the second one stands there. The same value twice makes it wait. The drawing shows the whole turn as you type, and the last point leads back to the first.
+4. **Between the points**: rest at each point, as at the top and the foot of a cam; pass smoothly; or move evenly.
+5. Press **Link**, then Play in the Test step to watch it.
+
+This curve describes the movement only, for any two joints. To get the cam that makes such a movement, use the next form.
+
+### Attached parts and ball joints
+
+A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. Modify → Joint → Attach to a part does this for the selected parts; with several parts selected, the first stays and the others follow it. Choose None under Follow to let them go.
+
+Modify → Joint → Ball joint adds a ball on a stem to the first selected part and cuts its socket into the second. The ball starts in the side of the socket's part that faces the other one, with a stem long enough to reach. The form says how far the joint will tilt and how firmly it snaps in.
+
+### Does it run?
+
+![A gear with a wound clock spring while the run is shown, and the line of its speed](images/manual/run.png)
+
+A mechanism can turn freely on the screen and still stand still on the table, because friction eats what the spring gives. This check lets it go and tells you before you print.
+
+**First let a spring push it.** Select the part that turns or slides, and in Properties → Joint press **Let a spring push it…** (also under Modify → Joint).
+
+![The form that lets a spring push a joint](images/manual/run-spring.png)
+
+- **Spring**: a spring from the [Library](#springs), standing where it belongs. A clock or torsion spring has to lie on the axis of the hinge; a coil has to point along the slider. From then on the spring is drawn wound or pushed together as the joint moves. The end it is made from stays with the part it is attached to: the bottom of a coil, the hub of a clock spring, the block of a leaf.
+- **None**, for a spring you drew yourself or buy: type its **stiffness** instead. Tick **Unwinds forwards** when the spring is let go as the joint counts up. **Its room**, under More, says where the drawn spring is around the axis, so that [Print](#ready-to-print) does not call its turns a collision.
+- **Wound already**: how far the spring is wound while the joint stands at 0.
+
+The spring is then listed under the joint with how far it is wound now and how hard it pushes. The pencil changes it, the bin takes it off.
+
+**Then ask.** Test → **Does it run?…**, or the button of that name in Properties and in the Test step. The answer comes by itself and follows what you change:
+
+| Field | What it means |
+|---|---|
+| What moves first | The joint that all others follow. The one with the spring is chosen already. |
+| Wound at the start | Automatic is as far as the spring was made for |
+| Steady push | A motor or a hand, as well as the spring or instead of it: N·mm on a hinge, N on a slider |
+| Friction | Automatic is what you [measured](#test-prints) for the material, or 0.3 for dry plastic. About 0.15 with grease |
+| Wheels | Wheels that roll on the table and carry everything. Select them and press the button. Their diameter is measured. |
+| Under More | Which way is down when it is used, where the joint is stopped, how long to look, and [what a real one did](#compare-with-a-real-one) |
+
+**What the answer says**
+
+- **Whether it runs and for how long**, and the same with less and with more friction than you expect. When the two are far apart, print a test of the bearings first.
+- **The line of its speed**. Rest the pointer on it for the numbers. A line that falls slowly is a clockwork that holds its pace; waves are a wheel that swings to and fro on its spring.
+- **Show it running** moves the parts in the views as fast as they will really go, then puts them back. Very short runs are shown slower, and it says so. Pause in the Test step stops it too.
+- **At its hardest point the push is … times what it needs.** Below 1.5 a little dirt or a tight hole stops it.
+- **The push goes into**: teeth, bearings, cams, the knocks of an anchor, rolling. The top line is where a change helps most.
+- **Part by part**: how fast each part gets, and what its bearing costs.
+
+**What it counts and what it does not.** All visible parts are weighed, with walls and infill as they are usually printed. The friction in the teeth, bearings, cams and wheels is added up, and the size of each bearing is measured on the parts. A bearing that is not found is said, and a pin of 6 mm is taken for it. An anchor gives nothing back when it knocks. Crooked shafts, air, stiff plastic and springs that got weak are not counted. The formulas are checked against motions with known answers, but not yet against printed mechanisms: take the times as about right, and the comparison of two designs as the better part of the answer.
+
+#### Compare with a real one
+
+Printed it? Wind it as far as the form says, let it go, and measure how far it goes and for how long. Type both under **More**: **A real one went** (mm on the table when it has wheels, else turns, or mm of a slider) and **A real one ran for**.
+
+The app looks for the friction that explains the distance. Then it uses the time as a check: when the time fits as well, the calculation describes your mechanism. When it does not, something else is at work, and it says so. The distance matters more than the time. A clockwork with an anchor keeps nearly the same pace whatever its friction is, but goes less far.
+
+**Use this for … from now on** keeps the friction for that material.
+
+For assistants and build scripts the commands are `attach_spring`, `detach_spring` and `run_mechanism`.
+
+### Fits
+
+A fit is how tightly one thing sits in another: a lid in its box, a pin in its hinge, a bolt in its hole, a tooth between two teeth. The gap it needs depends on the printer and on the material, so you choose the fit by name and the app works out the number.
+
+| Fit | What it is for | Gap on each side* |
+|---|---|---|
+| Press | Pushed in with force, stays | 0.05 mm |
+| Snug | Goes in by hand, does not rattle; gear teeth | 0.10 mm |
+| Sliding | Moves freely with little play | 0.20 mm |
+| Loose | Drops in, with visible play | 0.30 mm |
+| Printed together | Two parts printed one inside the other that must come free | 0.30 mm |
+
+\* With a 0.4 mm nozzle, 0.2 mm layers and PLA. A wider nozzle, a thicker layer, or PETG, ABS and nylon need more. These numbers are good starting points, not promises: printers differ. The [test piece](#the-fit-test-piece) tells you about yours.
+
+**While you design.** Every form that asks for a gap has a list of fits with the number beside it. Choose a fit and the number follows the printer set in the Print panel. Type a number and the list says **Own number**: the app keeps exactly that.
+
+![A form with a kind of fit and its number](images/manual/fit-form.png)
+
+**Afterwards.** The design remembers which fit each place has. Select a part and Properties lists its **Fits**, where you can choose another or type a number. For the hole of a gear, type the diameter of the shaft you have: the hole is then drawn that much larger, with a little extra for small holes, which always come out too small.
+
+**Another printer or material.** Changing the printer, nozzle, layer or material never changes your parts. It runs the checks again, and **Fits suit this printer and material** lists every gap that should be different. **Show** goes to the part. **Adjust** sets the gap, and one Ctrl+Z takes it back. A number you typed is marked as yours and is never changed by **Adjust** for all of them, only by its own button.
+
+![The Print panel after changing to a wider nozzle: gaps that are now too small, each with Adjust](images/manual/fits.png)
+
+What the app cannot adjust, and says so:
+
+- A part that you changed after it was made, for example in Edit mode. Making it anew would undo your changes.
+- Imported parts and other plain solids. Nobody wrote down what gaps they have, so the check counts them as not known instead of calling them good.
+- Cases, ratchets and cams made from the Library. Make them again with another number.
+
+**Shrinkage.** ABS, nylon and polypropylene get clearly smaller as they cool. The design keeps its true sizes. When such a material is used, the Print panel says by how much to scale up in the slicer. Do it in one place only: many slicers already correct it in the settings of the filament.
+
+### The fit test piece
+
+Half an hour of printing tells you more than any table. Library → Test pieces → Fit test piece adds a plate with pins standing in holes, slots along the edge, and a loose tongue. The gaps go from 0.10 to 0.50 mm. The number beside each is its gap in hundredths of a millimetre: 25 means 0.25 mm on each side.
+
+![The fit test piece](images/manual/fit-test.png)
+
+1. Set nozzle, layer height and material in the Print panel to what you will use.
+2. Print all three parts as they lie, without supports. The checks warn that the narrowest pins may fuse. That is what the piece is for: press **They may join**.
+3. Turn each pin by its flat head with your fingers. Those with the smallest gaps will be stuck; break none by force.
+4. Slide the tongue into the slots, from 50 downwards, until it no longer moves freely.
+5. Find the smallest number where both the pin turns and the tongue slides.
+6. In Settings → Printer, under **Your printer**, press that number at **Smallest that moves**.
+
+![Your own correction in Settings, Printer](images/manual/fit-settings.png)
+
+The app works out your **Own correction** from it and adds it to every fit from then on. It is minus for a printer that is more exact than most. You can also type it. Print the piece again when you change to a material that behaves differently: there is one correction, not one for each material.
+
+The holes are a little wider at the very bottom, so that a first layer pressed wide does not hold the pins. If your own parts stick only at the first layer, cure that in the slicer (elephant foot compensation) and not with a larger gap everywhere.
+
+### Tolerance stack
+
+![Sizes that follow each other, and the gap that is left at worst](images/manual/stack.png)
+
+A gear, a bearing and a washer sit between two walls. Each comes out a little too large or too small. Is there always a gap left? Test → Will it add up… tells you.
+
+Give each size a line. **Room** makes the space; everything that goes into it **Fills** it. The two smaller numbers say how much larger and how much smaller that size can come out. Until you type them, they are what your nozzle usually manages, half the width of a line and a little more for sizes over 100 mm. That is an estimate from common practice: measure a few of your own prints and type what you find. For bought parts, type what the maker says.
+
+The crosshair measures a size in the views: click one face, then the other. The two must be parallel.
+
+- **At worst** is the gap when every size is off the wrong way. If that is above 0, it always fits.
+- **As a rule** is the gap for about 997 of 1000 sets, if the sizes are off independently of each other. When more sets than that miss the gap you want, the answer says about how many in a thousand. A printer is often off the same way every time, so do not lean on it too much for parts from one machine.
+
+The answer also names the size that adds most to the uncertainty. That is the one worth printing more exactly, or measuring.
+
+### Near something hot
+
+![A motor at 80 °C, and the two parts beside it that would get soft](images/manual/heat.png)
+
+PLA gets soft at about 55 °C, PETG at about 75 °C. A motor, a lamp, a heat sink or a power chip can be hotter than that. Test → Near something hot… finds the printed parts that stand too close.
+
+1. **Gets hot**: choose the part, or click it with the crosshair.
+2. For a board from the library, **Which of it** takes one component instead of the whole board. For a chip that is not in the list, tick **Only this place** and click it on the board.
+3. **How hot**: the hottest its surface gets. Measure it, or look in its data sheet.
+4. **Keep away**: how far parts that do not stand this temperature have to stay. With 0, only what touches it is found.
+
+The table lists every printed part within that distance, with its material, the temperature at which this material starts to give way, and what that means here. "Close to its limit" is less than 15 °C of room: under steady load plastic gives way slowly before it gets soft. Below it are materials that would hold. Parts without a material of their own count as the one under More.
+
+This compares a distance and a material, nothing else. It does not work out how warm the air gets: in a closed case that can be more than you think, so leave openings above whatever is hot.
+
+### Test prints
+
+![The test strip, and what it measured beside what was calculated](images/manual/test-prints.png)
+
+Springs, strength and [Does it run?](#does-it-run) are calculated with usual values for each material. Yours can differ by a third, from the brand, the temperature and the dampness of the roll. Three small prints replace those guesses with your own numbers. They need a ruler and a kitchen or luggage scale. The pieces are in Library → Test pieces:
+
+| Piece | What you do | What it tells |
+|---|---|---|
+| **Bend test strip** | Hold the pad on a table so that the strip stands out over the edge. Hang a weight in the hole and measure how far the end goes down. | How stiff the material is, for springs and for what sags |
+| **Break test bars** | Hold the foot, hook a luggage scale in the hole, and pull slowly to the side the bar is thin, until it breaks. One bar is printed lying, one standing. | How strong it is along the layers and between them |
+| **Slide test** | Lay the rail on its wide side and the block on it with a coin on top. Raise one end slowly while you tap the table, until the block slides. | The friction |
+
+![The three test pieces](images/manual/test-pieces.png)
+
+**Print them** with 100 % infill, as they lie, without supports, in the material and with the settings you use. With less infill they come out softer and weaker than the material is. Wear glasses for the break test: pieces can fly.
+
+**Then compare.** Test → **Compare with a test print…**
+
+1. Choose the **test** and the **material**. The answer says which weight to take and what to expect.
+2. Tick the field of what you measured and type it. For the strip that is the *difference* with and without the weight. For the bars it is the most the scale showed.
+3. Under **More**, type the **real thickness** if you have calipers. A tenth of a millimetre on a 3 mm strip changes the stiffness by 10 %, so this helps most.
+4. The table shows calculated and measured side by side, and how far off the result can be. Within that it says **As calculated**, and there is nothing to change.
+5. Otherwise press **Use this for … from now on**.
+
+From then on every calculation on this computer uses your value: springs, stress and sag, teeth, and whether a mechanism runs. Assistants and build scripts use it too. Settings → Printer lists what you measured under **Measured by you**, with the usual value beside it and a bin to go back. Your projects are not changed.
+
+Something far from the calculation cannot be kept. The usual reasons are grams mixed up with ounces, a piece that was not printed solid, or a strip bent so far that it hangs. Soft materials such as TPU get a shorter strip, and no break test, because they bend round without breaking.
+
+**Any printed spring** can be compared as well. Select it, open the same form, and type the weight and how far it moved. For a clock or torsion spring, also type how far from its axis the weight pulls.
+
+What this does not cover: heat, years under load, and other settings of the slicer. Print the pieces again when you change the material's brand or its temperature.
+
+For assistants and build scripts the commands are `add_test_print` and `compare_test_print`. They calculate only. Keeping a value is left to you, in the window.
+
+<!-- part: Materials and strength -->
 
 ## Materials and strength
 
@@ -2298,41 +2372,13 @@ Do not rely on it for anything where a failure could hurt someone.
 
 **Quick estimate**, at the top of the card, uses beam formulas instead of faces. It is instant, and right for long, plain parts: choose how the part is loaded (pulled, pressed, or bent as a beam), the force and the direction. It also says when a pressed bar would buckle, and by how much more infill, thicker walls or another material would help. Directions are the part's own X, Y and Z, before any rotation.
 
-### Tolerance stack
-
-![Sizes that follow each other, and the gap that is left at worst](images/manual/stack.png)
-
-A gear, a bearing and a washer sit between two walls. Each comes out a little too large or too small. Is there always a gap left? Test → Will it add up… tells you.
-
-Give each size a line. **Room** makes the space; everything that goes into it **Fills** it. The two smaller numbers say how much larger and how much smaller that size can come out. Until you type them, they are what your nozzle usually manages, half the width of a line and a little more for sizes over 100 mm. That is an estimate from common practice: measure a few of your own prints and type what you find. For bought parts, type what the maker says.
-
-The crosshair measures a size in the views: click one face, then the other. The two must be parallel.
-
-- **At worst** is the gap when every size is off the wrong way. If that is above 0, it always fits.
-- **As a rule** is the gap for about 997 of 1000 sets, if the sizes are off independently of each other. When more sets than that miss the gap you want, the answer says about how many in a thousand. A printer is often off the same way every time, so do not lean on it too much for parts from one machine.
-
-The answer also names the size that adds most to the uncertainty. That is the one worth printing more exactly, or measuring.
-
-### Near something hot
-
-![A motor at 80 °C, and the two parts beside it that would get soft](images/manual/heat.png)
-
-PLA gets soft at about 55 °C, PETG at about 75 °C. A motor, a lamp, a heat sink or a power chip can be hotter than that. Test → Near something hot… finds the printed parts that stand too close.
-
-1. **Gets hot**: choose the part, or click it with the crosshair.
-2. For a board from the library, **Which of it** takes one component instead of the whole board. For a chip that is not in the list, tick **Only this place** and click it on the board.
-3. **How hot**: the hottest its surface gets. Measure it, or look in its data sheet.
-4. **Keep away**: how far parts that do not stand this temperature have to stay. With 0, only what touches it is found.
-
-The table lists every printed part within that distance, with its material, the temperature at which this material starts to give way, and what that means here. "Close to its limit" is less than 15 °C of room: under steady load plastic gives way slowly before it gets soft. Below it are materials that would hold. Parts without a material of their own count as the one under More.
-
-This compares a distance and a material, nothing else. It does not work out how warm the air gets: in a closed case that can be more than you think, so leave openings above whatever is hot.
-
 ### What it costs
 
 Print → Weight, time and parts list also adds up the price: the plastic, the electricity and what has to be bought. Materials start with typical prices in US dollars. Open **Prices** under More to type your own price for a kilogram, another currency, the price of a kilowatt hour, and what bought parts cost. What has no price is named and not counted. The app remembers your prices.
 
 **Save as table…** writes the whole list as a CSV file that spreadsheets open. What has no price stands in the last row. With the app in Russian, numbers are written with a comma and semicolons separate the columns, as spreadsheets set to Russian expect.
+
+<!-- part: Print and export -->
 
 ## Ready to print
 
@@ -2355,7 +2401,7 @@ Click the step, or press Ctrl+P. Like every panel it can be [moved, floated or f
 
 **Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. **Material** and **Layer** decide, with the nozzle, how much room the [fits](#fits) in the design need; a part that has a material of its own keeps it. **Purge tower** keeps a corner free when parts in several colours are [laid out](#more-than-one-plate). The app remembers all of them.
 
-The panel then shows the estimated weight and time, the button that opens your slicer, and the seven checks. What would spoil the print stands first, then what would keep the thing from working:
+The panel then shows the estimated weight and time, the button that opens your slicer, **Export…** for [every other file](#exporting), and the seven checks. What would spoil the print stands first, then what would keep the thing from working:
 
 | Check | What it looks for | What you can do |
 |---|---|---|
@@ -2391,94 +2437,75 @@ Things to know:
 - Two materials that need different temperatures, such as PLA and PETG, are mentioned when they stand on the same plate. Put them on [separate plates](#more-than-one-plate), unless they are meant to be printed together.
 - Weight and time come from the parts' volume, with 15 % infill. The slicer's own figures are better.
 
-### Fits
+### Laying parts out for printing
 
-A fit is how tightly one thing sits in another: a lid in its box, a pin in its hinge, a bolt in its hole, a tooth between two teeth. The gap it needs depends on the printer and on the material, so you choose the fit by name and the app works out the number.
+Print → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
 
-| Fit | What it is for | Gap on each side* |
+A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
+
+#### More than one plate
+
+![Gears on two plates side by side, each with its name](images/manual/plates.png)
+
+What finds no room on the plate goes onto the next one. The plates stand in a row, each with its number at the front left corner, and on each the parts lie in the middle. This happens with Print → **Arrange on the plate**, with **Split and lay out for printing**, and when the pieces of a [split part](#splitting-a-big-part) are laid out. The printer's size is the one in the [Print panel](#ready-to-print).
+
+- **Move a part to another plate** by dragging it there. It belongs to the plate its middle is over.
+- **Ready to print** looks at each plate for itself: a part that stands over the edge of any of them is named.
+- **Open in** Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer, and the [project](#a-project-for-your-slicer) for one of them in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
+- **Export** has **One file for each plate** for the other formats.
+
+Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate.
+
+**How they are laid out.** Parts stand in rows, and equal ones beside each other. Only when it saves a plate are they packed closer, and some of them are then given a quarter turn.
+
+**Room for the purge tower.** At each change of filament a slicer prints a bit of a small tower to clean the nozzle. When the parts have more than one colour or material, the back left corner of each plate is kept free for it: 53 mm wide for up to three filaments, and about 60 mm for four and 70 mm for six, because the tower grows with them. New parts are given different colours, so this is so for most designs: if you print them in one filament, or your slicer prints without a tower, clear **Leave room for it** in the Print panel, and the parts may use that corner too. If you have changed the size of the tower in your slicer, check there that it still fits.
+
+### Splitting a big part
+
+![A large arch split into four pieces with loose pins, laid out to print](images/manual/split.png)
+
+A part that is larger than your printer is printed in pieces and joined afterwards. Select it and choose Modify → Cut and split → **Split for the printer…**. The button **Split it** in [Ready to print](#the-print-panel) opens the same form.
+
+1. **Room of the printer** is filled in from your printer.
+2. Choose what goes **across the cut**.
+3. The view shows the pieces as they will be printed. Press **Split**. If they do not all fit on the plate at once, print them one after the other.
+
+![The form, and the pieces it will make](images/manual/split-form.png)
+
+| Across the cut | How it holds | Good for |
 |---|---|---|
-| Press | Pushed in with force, stays | 0.05 mm |
-| Snug | Goes in by hand, does not rattle; gear teeth | 0.10 mm |
-| Sliding | Moves freely with little play | 0.20 mm |
-| Loose | Drops in, with visible play | 0.30 mm |
-| Printed together | Two parts printed one inside the other that must come free | 0.30 mm |
+| Loose pins | Printed pins in holes on both sides. They line the pieces up; glue holds them. | Almost everything |
+| Fixed pegs | Pegs that are part of the lower piece. Level cuts only. | Tall things |
+| Snap clips | Loose clips that snap into both sides. They hold without glue, and do not come out again easily. | Thick parts |
+| Dovetail | A tongue that slides in from above. Upright cuts only. | Long, flat things |
+| Magnets | Disc magnets you buy. Glue them in, and check which side attracts first. | What comes apart often |
+| Nothing | Flat faces, for glue | Small faces |
 
-\* With a 0.4 mm nozzle, 0.2 mm layers and PLA. A wider nozzle, a thicker layer, or PETG, ABS and nylon need more. These numbers are good starting points, not promises: printers differ. The [test piece](#the-fit-test-piece) tells you about yours.
+Each cut is moved to where there is material for the joints. Where a wall is too thin for the joint you chose, that place gets small pins, and the form says so. It also names the pieces between which nothing fits, and what you have to buy.
 
-**While you design.** Every form that asks for a gap has a list of fits with the number beside it. Choose a fit and the number follows the printer set in the Print panel. Type a number and the list says **Own number**: the app keeps exactly that.
+Every piece has a **number** engraved on a face that is hidden later. If a face has no room for it, the piece stays without one; its name in the Parts panel has the number too.
 
-![A form with a kind of fit and its number](images/manual/fit-form.png)
+Under **More** you choose how many pieces and joints there are, and can leave the pieces in place in the design. A split part becomes plain pieces without sizes to type, and one Undo brings it back.
 
-**Afterwards.** The design remembers which fit each place has. Select a part and Properties lists its **Fits**, where you can choose another or type a number. For the hole of a gear, type the diameter of the shaft you have: the hole is then drawn that much larger, with a little extra for small holes, which always come out too small.
+**Try the joint first.** Library → Test pieces → **Joint test** makes two small blocks with the same joint. Print them, and change the **gap at the joint** if they go together too tightly or too loosely.
 
-**Another printer or material.** Changing the printer, nozzle, layer or material never changes your parts. It runs the checks again, and **Fits suit this printer and material** lists every gap that should be different. **Show** goes to the part. **Adjust** sets the gap, and one Ctrl+Z takes it back. A number you typed is marked as yours and is never changed by **Adjust** for all of them, only by its own button.
+#### Put together, or lay out
 
-![The Print panel after changing to a wider nozzle: gaps that are now too small, each with Adjust](images/manual/fits.png)
+The pieces know two places: where they lie to be printed, and where they belong. Modify → Cut and split → **Put together, or lay out** changes between the two. With one piece selected it moves all of its group, with nothing selected everything that has two places. Pieces of a part that is on a joint stay where they are, and move with it.
 
-What the app cannot adjust, and says so:
+The same command closes other things that print in parts: a [box with its lid](#box-with-a-lid), a jar or box with a lid from [Containers](#containers), a case for a board while no board is in it, a [pipe clamp](#pipe-clamps), the bins of a drawer. If you move or turn such a thing as a whole, its other place goes along. Move only the lid, and it still finds the way back to its box.
 
-- A part that you changed after it was made, for example in Edit mode. Making it anew would undo your changes.
-- Imported parts and other plain solids. Nobody wrote down what gaps they have, so the check counts them as not known instead of calling them good.
-- Cases, ratchets and cams made from the Library. Make them again with another number.
+#### The assembly sheet
 
-**Shrinkage.** ABS, nylon and polypropylene get clearly smaller as they cool. The design keeps its true sizes. When such a material is used, the Print panel says by how much to scale up in the slicer. Do it in one place only: many slicers already correct it in the settings of the filament.
+![A page with the arch pulled apart, its pieces numbered, and a list](images/manual/sheet.png)
 
-### The fit test piece
+Print → **Assembly sheet…** writes a page with a picture of the parts pulled apart, a number on each, and a list with how many there are and how large. Bought parts have a list of their own. It shows what is selected, or everything, in the language of the window, and opens in your browser, where you can print it. Pieces that are laid out are shown where they belong. It works for any design, not only for split parts.
 
-Half an hour of printing tells you more than any table. Library → Test pieces → Fit test piece adds a plate with pins standing in holes, slots along the edge, and a loose tongue. The gaps go from 0.10 to 0.50 mm. The number beside each is its gap in hundredths of a millimetre: 25 means 0.25 mm on each side.
-
-![The fit test piece](images/manual/fit-test.png)
-
-1. Set nozzle, layer height and material in the Print panel to what you will use.
-2. Print all three parts as they lie, without supports. The checks warn that the narrowest pins may fuse. That is what the piece is for: press **They may join**.
-3. Turn each pin by its flat head with your fingers. Those with the smallest gaps will be stuck; break none by force.
-4. Slide the tongue into the slots, from 50 downwards, until it no longer moves freely.
-5. Find the smallest number where both the pin turns and the tongue slides.
-6. In Settings → Printer, under **Your printer**, press that number at **Smallest that moves**.
-
-![Your own correction in Settings, Printer](images/manual/fit-settings.png)
-
-The app works out your **Own correction** from it and adds it to every fit from then on. It is minus for a printer that is more exact than most. You can also type it. Print the piece again when you change to a material that behaves differently: there is one correction, not one for each material.
-
-The holes are a little wider at the very bottom, so that a first layer pressed wide does not hold the pins. If your own parts stick only at the first layer, cure that in the slicer (elephant foot compensation) and not with a larger gap everywhere.
-
-### Test prints
-
-![The test strip, and what it measured beside what was calculated](images/manual/test-prints.png)
-
-Springs, strength and [Does it run?](#does-it-run) are calculated with usual values for each material. Yours can differ by a third, from the brand, the temperature and the dampness of the roll. Three small prints replace those guesses with your own numbers. They need a ruler and a kitchen or luggage scale. The pieces are in Library → Test pieces:
-
-| Piece | What you do | What it tells |
-|---|---|---|
-| **Bend test strip** | Hold the pad on a table so that the strip stands out over the edge. Hang a weight in the hole and measure how far the end goes down. | How stiff the material is, for springs and for what sags |
-| **Break test bars** | Hold the foot, hook a luggage scale in the hole, and pull slowly to the side the bar is thin, until it breaks. One bar is printed lying, one standing. | How strong it is along the layers and between them |
-| **Slide test** | Lay the rail on its wide side and the block on it with a coin on top. Raise one end slowly while you tap the table, until the block slides. | The friction |
-
-![The three test pieces](images/manual/test-pieces.png)
-
-**Print them** with 100 % infill, as they lie, without supports, in the material and with the settings you use. With less infill they come out softer and weaker than the material is. Wear glasses for the break test: pieces can fly.
-
-**Then compare.** Test → **Compare with a test print…**
-
-1. Choose the **test** and the **material**. The answer says which weight to take and what to expect.
-2. Tick the field of what you measured and type it. For the strip that is the *difference* with and without the weight. For the bars it is the most the scale showed.
-3. Under **More**, type the **real thickness** if you have calipers. A tenth of a millimetre on a 3 mm strip changes the stiffness by 10 %, so this helps most.
-4. The table shows calculated and measured side by side, and how far off the result can be. Within that it says **As calculated**, and there is nothing to change.
-5. Otherwise press **Use this for … from now on**.
-
-From then on every calculation on this computer uses your value: springs, stress and sag, teeth, and whether a mechanism runs. Assistants and build scripts use it too. Settings → Printer lists what you measured under **Measured by you**, with the usual value beside it and a bin to go back. Your projects are not changed.
-
-Something far from the calculation cannot be kept. The usual reasons are grams mixed up with ounces, a piece that was not printed solid, or a strip bent so far that it hangs. Soft materials such as TPU get a shorter strip, and no break test, because they bend round without breaking.
-
-**Any printed spring** can be compared as well. Select it, open the same form, and type the weight and how far it moved. For a clock or torsion spring, also type how far from its axis the weight pulls.
-
-What this does not cover: heat, years under load, and other settings of the slicer. Print the pieces again when you change the material's brand or its temperature.
-
-For assistants and build scripts the commands are `add_test_print` and `compare_test_print`. They calculate only. Keeping a value is left to you, in the window.
+For assistants and build scripts the commands are `split_model`, `put_together`, `assembly_sheet` and `add_join_test`.
 
 ### Opening the slicer
 
-**Open in …** writes everything that is shown to a file for the slicer and starts it. The arrow beside it lists the other slicers found on this computer; the one you use is offered first the next time. The same list is under File → Open in slicer.
+**Open in …** writes everything that is shown to a file for the slicer and starts it. The arrow beside it lists the other slicers found on this computer; the one you use is offered first the next time. The same list is under Print → Open in slicer.
 
 Bambu Studio, OrcaSlicer, PrusaSlicer, Creality Print, UltiMaker Cura, QIDI Studio, Elegoo Slicer, Anycubic Slicer Next, SuperSlicer and Snapmaker Orca are found. Bambu Studio, Creality Print, OrcaSlicer and PrusaSlicer get a [full project](#a-project-for-your-slicer) with your printer and filaments. If that is not possible, the design is opened with its colours only, and the message says why. The others get a 3MF with colours and filament numbers; they pick the filament type from what is loaded in them, so check it before printing. The file is a copy in the `handoff` folder next to the settings and is replaced the next time. To keep one, use Export. `mechwright --slicers` lists what was found.
 
@@ -2515,24 +2542,6 @@ One file for each colour is for printers with one nozzle. The files are all in t
 | STEP | Other CAD programs | Solids with names and colours, in millimetres, one assembly. Flat faces are exact and in one piece, with their holes. Holes, shafts, cones, balls and rounded edges are truly round, also in cut and joined parts. See [below](#round-surfaces-in-step-files). A gear or a thread makes a large file. |
 | Python script for Blender | Blender, to keep working on the design there | Builds the same parts again. See [below](#a-script-for-blender). |
 
-### Round surfaces in STEP files
-
-Another CAD program can only measure a hole, put a screw in it or round its edge when it knows that it is a hole. So a STEP file says what is round:
-
-- holes, shafts, pins and countersinks are cylinders and cones, also where they cross each other or are cut at an angle;
-- balls and hollows made with a sphere are spheres;
-- rounded edges are parts of cylinders and rings.
-
-A round surface that goes all the way round is written in two halves, as most CAD programs do it.
-
-These stay the narrow flat faces you see in the view:
-
-- threads, the sides of gear teeth, springs, and shapes that change from one outline into another;
-- cylinders with fewer than 16 sides, because a hexagon is meant to be a hexagon;
-- a round surface that only just touches another face, where it is not clear what was meant.
-
-A round hole is drawn here with its corners on the circle, so its flat sides stand a little inside of it. The STEP file has the full circle, in the diameter you gave.
-
 ### A project for your slicer
 
 The formats "Project for Bambu Studio", "Project for Creality Print", "Project for OrcaSlicer" and "Project for PrusaSlicer" write a whole project instead of a plain 3MF. Each is listed when that program is found on this computer. The project holds:
@@ -2566,6 +2575,24 @@ From the command line: `mechwright --for bambu OUT.3mf --project FILE.gpb`, with
 
 Every file for printing is tidied as it is written: what cutting and joining leaves behind (points a hair apart, triangles without area, films without thickness) is removed. Parts that touch are kept a hair apart in formats that would melt them together. 3MF, STL and OBJ files are then read back before they are saved. If a part would not come back closed, the app says so and writes nothing.
 
+### Round surfaces in STEP files
+
+Another CAD program can only measure a hole, put a screw in it or round its edge when it knows that it is a hole. So a STEP file says what is round:
+
+- holes, shafts, pins and countersinks are cylinders and cones, also where they cross each other or are cut at an angle;
+- balls and hollows made with a sphere are spheres;
+- rounded edges are parts of cylinders and rings.
+
+A round surface that goes all the way round is written in two halves, as most CAD programs do it.
+
+These stay the narrow flat faces you see in the view:
+
+- threads, the sides of gear teeth, springs, and shapes that change from one outline into another;
+- cylinders with fewer than 16 sides, because a hexagon is meant to be a hexagon;
+- a round surface that only just touches another face, where it is not clear what was meant.
+
+A round hole is drawn here with its corners on the circle, so its flat sides stand a little inside of it. The STEP file has the full circle, in the diameter you gave.
+
 ### A script for Blender
 
 The format "Python script for Blender" writes the design as a program that builds the same parts again in Blender. No add-on is needed. It was tested on Blender 5.0 to 5.3; it is made for 3.6 and later, but older ones than 5.0 were not tried.
@@ -2596,7 +2623,7 @@ To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) i
 
 ![A drawing sheet of a motor plate: three views, a pictorial view, positions in blue and a list of the holes](images/manual/drawing-sheet.png)
 
-Select what to draw, or nothing to draw everything, then File → **Drawing sheet (SVG)…**. The sheet is in the language of the program. It opens in a browser or Inkscape and prints to scale; in the print window choose 100 %, not "fit to page".
+Select what to draw, or nothing to draw everything, then Print → **Drawing sheet (SVG)…**. The sheet is in the language of the program. It opens in a browser or Inkscape and prints to scale; in the print window choose 100 %, not "fit to page".
 
 | On the sheet | What it says |
 |---|---|
@@ -2656,87 +2683,11 @@ Good to know:
 - **A face that cannot be read is closed flat.** The message says so when it happens. Look the part over before you print it.
 - **Parts that fit exactly seem to overlap a little.** In a CAD file a bolt often has just the size of its hole. Printed like that it will not go in: give the hole [the gap your printer needs](#fits).
 
-### Laying parts out for printing
-
-Print → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
-
-A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
-
-#### More than one plate
-
-![Gears on two plates side by side, each with its name](images/manual/plates.png)
-
-What finds no room on the plate goes onto the next one. The plates stand in a row, each with its number at the front left corner, and on each the parts lie in the middle. This happens with Print → **Arrange on the plate**, with **Split and lay out for printing**, and when the pieces of a [split part](#splitting-a-big-part) are laid out. The printer's size is the one in the [Print panel](#ready-to-print).
-
-- **Move a part to another plate** by dragging it there. It belongs to the plate its middle is over.
-- **Ready to print** looks at each plate for itself: a part that stands over the edge of any of them is named.
-- **Open in** Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer, and the [project](#a-project-for-your-slicer) for one of them in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
-- **Export** has **One file for each plate** for the other formats.
-
-Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate.
-
-**How they are laid out.** Parts stand in rows, and equal ones beside each other. Only when it saves a plate are they packed closer, and some of them are then given a quarter turn.
-
-**Room for the purge tower.** At each change of filament a slicer prints a bit of a small tower to clean the nozzle. When the parts have more than one colour or material, the back left corner of each plate is kept free for it: 53 mm wide for up to three filaments, and about 60 mm for four and 70 mm for six, because the tower grows with them. New parts are given different colours, so this is so for most designs: if you print them in one filament, or your slicer prints without a tower, clear **Leave room for it** in the Print panel, and the parts may use that corner too. If you have changed the size of the tower in your slicer, check there that it still fits.
-
-### Splitting a big part
-
-![A large arch split into four pieces with loose pins, laid out to print](images/manual/split.png)
-
-A part that is larger than your printer is printed in pieces and joined afterwards. Select it and choose Modify → **Split for the printer…**. The button **Split it** in [Ready to print](#the-print-panel) opens the same form.
-
-1. **Room of the printer** is filled in from your printer.
-2. Choose what goes **across the cut**.
-3. The view shows the pieces as they will be printed. Press **Split**. If they do not all fit on the plate at once, print them one after the other.
-
-![The form, and the pieces it will make](images/manual/split-form.png)
-
-| Across the cut | How it holds | Good for |
-|---|---|---|
-| Loose pins | Printed pins in holes on both sides. They line the pieces up; glue holds them. | Almost everything |
-| Fixed pegs | Pegs that are part of the lower piece. Level cuts only. | Tall things |
-| Snap clips | Loose clips that snap into both sides. They hold without glue, and do not come out again easily. | Thick parts |
-| Dovetail | A tongue that slides in from above. Upright cuts only. | Long, flat things |
-| Magnets | Disc magnets you buy. Glue them in, and check which side attracts first. | What comes apart often |
-| Nothing | Flat faces, for glue | Small faces |
-
-Each cut is moved to where there is material for the joints. Where a wall is too thin for the joint you chose, that place gets small pins, and the form says so. It also names the pieces between which nothing fits, and what you have to buy.
-
-Every piece has a **number** engraved on a face that is hidden later. If a face has no room for it, the piece stays without one; its name in the Parts panel has the number too.
-
-Under **More** you choose how many pieces and joints there are, and can leave the pieces in place in the design. A split part becomes plain pieces without sizes to type, and one Undo brings it back.
-
-**Try the joint first.** Library → Test pieces → **Joint test** makes two small blocks with the same joint. Print them, and change the **gap at the joint** if they go together too tightly or too loosely.
-
-#### Put together, or lay out
-
-The pieces know two places: where they lie to be printed, and where they belong. Modify → **Put together, or lay out** changes between the two. With one piece selected it moves all of its group, with nothing selected everything that has two places. Pieces of a part that is on a joint stay where they are, and move with it.
-
-The same command closes other things that print in parts: a [box with its lid](#box-with-a-lid), a jar or box with a lid from [Containers](#containers), a case for a board while no board is in it, a [pipe clamp](#pipe-clamps), the bins of a drawer. If you move or turn such a thing as a whole, its other place goes along. Move only the lid, and it still finds the way back to its box.
-
-#### The assembly sheet
-
-![A page with the arch pulled apart, its pieces numbered, and a list](images/manual/sheet.png)
-
-Print → **Assembly sheet…** writes a page with a picture of the parts pulled apart, a number on each, and a list with how many there are and how large. Bought parts have a list of their own. It shows what is selected, or everything, in the language of the window, and opens in your browser, where you can print it. Pieces that are laid out are shown where they belong. It works for any design, not only for split parts.
-
-For assistants and build scripts the commands are `split_model`, `put_together`, `assembly_sheet` and `add_join_test`.
-
-### Several projects
-
-Several projects can be open at once, each in its own tab. When there are many, the tabs get narrower, and then the arrow after the last one lists every open project. Ctrl+T opens a new one, Ctrl+W closes the current one, Ctrl+Tab moves to the next. File → Open recent lists the projects you worked on last. Files can also be dropped on the window: a project opens in its own tab; an STL, OBJ or 3MF model (Bambu Studio and Orca projects included) and a KiCad board are added to the open project; a build script is run.
-
-With "Save automatically" on (Settings → Files), a project that already has a file is saved a few seconds after each change. Either way, every open tab is copied to a session folder as you work, and the next start brings back the same tabs, saved or not, along with the window's size and position.
+<!-- part: Other programs -->
 
 ## Build scripts
 
 A design can be kept as a build script: a text file of the steps that make it, with named dimensions at the top. File → Run build script… runs one on top of the open project; Undo takes the whole script back in one step. See [SCRIPTING.md](SCRIPTING.md) for the language and for recording a script from an assistant's work.
-
-## Attached parts and ball joints
-
-A part can be attached to another, so that it follows that part's joint and those of the parts above it: a foot follows its shin, the shin its thigh. Dragging a part also moves what is attached to it. Attached parts are not reported as colliding with each other. Modify → Joint → Attach to a part does this for the selected parts; with several parts selected, the first stays and the others follow it. Choose None under Follow to let them go.
-
-Modify → Joint → Ball joint adds a ball on a stem to the first selected part and cuts its socket into the second. The ball starts in the side of the socket's part that faces the other one, with a stem long enough to reach. The form says how far the joint will tilt and how firmly it snaps in.
 
 ## Working with other Geekatplay apps
 
@@ -2765,6 +2716,52 @@ The assistant cannot open or close your projects. It can save the project when y
 ## Plugins
 
 The Plugins menu lists the commands of every plugin installed. A plugin is a folder with a `plugin.json` file; its commands are build scripts or programs in any language. "Install a plugin folder…" copies one in, "Open the plugins folder" shows where they are, and "Read the plugins again" picks up changes. A plugin's program runs with your rights, like any program you start, so install only plugins you trust. Writing one is described in [PLUGINS.md](PLUGINS.md); `samples/plugins/hole-plate` is a small example.
+
+<!-- part: The program -->
+
+## Settings
+
+![The Settings window](images/manual/settings.png)
+
+File → Settings, or Ctrl+comma. Each change works at once.
+
+| Page | What is on it |
+|---|---|
+| General | Language, theme, the size of the interface from 90 % to 200 %, names under the toolbar icons, the [start screen](#where-to-begin), the [first hints](#the-first-hint-of-a-tool) again, looking for [new versions](#new-versions) |
+| Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
+| Printer | The plate, the nozzle, the material, the layer height, and whether to leave room for a purge tower, the thinnest wall and smallest gap the Print checks accept, [your own correction of the fits](#the-fit-test-piece), and [what you measured on test prints](#test-prints) |
+| Mouse and keys | How the mouse moves the view, and the key of every command |
+| Files | Saving automatically, whether [the steps of a project](#the-list-of-steps) are kept, and where settings and plugins are kept |
+| Other apps | Whether other programs may send files here, whether [assistants may work in the open project](#working-together-with-an-assistant), and where Blender and Meshwright are |
+
+The language goes for everything in the window: menus, forms, units, reasons why something cannot be done, and the names new parts get. Parts that are there already keep their names. Scripts, the API and assistants always speak English, so that a script works in every language.
+
+### Changing a key
+
+![The list of keys](images/manual/keys.png)
+
+1. Open Settings → Mouse and keys and find the command by its name, or by the key it has.
+2. Click its key. It says "Press a key…".
+3. Press the new key, with Ctrl, Alt or Shift if you like. Esc leaves it as it was.
+
+A key given to two commands turns red and names the other one. The button at the end of the line takes the key away or puts the usual one back. Enter, Tab and Esc always mean the same and cannot be given to anything else.
+
+### Moving the view like another program
+
+"Moves the view like" sets the mouse to what your hand is used to:
+
+| | Turn the view | Move the view |
+|---|---|---|
+| Mechwright | Right-drag | Middle-drag, or Shift + right-drag |
+| Blender | Middle-drag, or right-drag | Shift + middle-drag |
+| Fusion | Shift + middle-drag, or right-drag | Middle-drag |
+| Bambu Studio | Left-drag on empty space | Right-drag or middle-drag |
+
+In the Bambu Studio style, Shift + left-drag selects with a rectangle. A right-click opens [the ring](#the-ring) in all four.
+
+### Themes and languages
+
+Settings → General switches between the Geekatplay themes, and between English and Russian. Both take effect at once, also in windows that are already open, and are remembered. The colours of the axes, marks and handles change with the theme so that they can be read on a light and on a dark background. Text that comes from scripts and other programs, and some error messages, are in English.
 
 ## Without a mouse
 
@@ -2806,6 +2803,58 @@ Settings → General → **Interface size** goes up to 200 %. Everything grows t
 
 If Windows is set to show no animations, the ring and the windows of the app appear at once, without moving.
 
-## Themes and languages
+## Updates, licence and support
 
-Settings → General switches between the Geekatplay themes, and between English and Russian. Both take effect at once, also in windows that are already open, and are remembered. The colours of the axes, marks and handles change with the theme so that they can be read on a light and on a dark background. Text that comes from scripts and other programs, and some error messages, are in English.
+How the program stays up to date, when you need a licence, and how to say thank you.
+
+### New versions
+
+![The question about a new version](images/manual/update.png)
+
+Once a day, when it starts, the program asks GitHub whether a newer version has been released. Help → **Check for updates** asks at once. When there is one, a window says so and asks what to do:
+
+- **Update** takes the new program from the project's releases and puts it in place of this one. It starts the next time you open the program; until then the old one is kept beside it. Projects and settings are not touched.
+- **Later** asks again another day.
+- **Skip this version** stays quiet until the version after it.
+
+Nothing is taken or changed without your click, and nothing about you or your projects is sent. When a release has no ready program for your system, the button opens its page instead. To turn the daily question off, untick **Look for a new version when the program starts** in Settings → General. Without a connection the program simply starts as usual.
+
+### Licence
+
+![The licence window with a commercial licence and the files made under it](images/manual/licence.png)
+
+Mechwright Studio is free for personal, noncommercial use, and for schools, charities, public research and government. You need a **commercial licence** if you sell what you designed with it, if you design for customers or for the company you work for, or if you use the program or a part of it in a business. Nothing in the program is locked without one. The full terms are in COMMERCIAL-LICENSE.md and LICENSE, which lie beside the program.
+
+To add a licence:
+
+1. Choose Help → **Licence**, and press **Buy a licence**. The shop on Gumroad opens in your browser. Take as many seats as people will work with the program.
+2. The receipt that comes by e-mail holds the key: four groups of eight letters and digits.
+3. Paste it at **Licence key** and press **Add licence**. This needs the internet once.
+
+**Check now** asks at once whether it holds, and **Remove from this computer** takes it off.
+
+You can add the key on every computer those people work on. After five times for each person it is refused, and the seller can set the count back.
+
+With a licence in place:
+
+- Its number, which is the number of your order, is written into every project you save and every model you export. The key itself never is.
+- The window lists these files under **Made under this licence**, with the day each was written last. **Save the list** makes a table of it for your records. The list stays on your computer.
+- About every two weeks the program asks Gumroad whether the licence still holds. Without the internet it stays as it is. It ends when the payment was returned or a membership has run out.
+
+A design that you made for yourself and now want to sell: add the licence, open the design, then save and export it again. The new files carry the number.
+
+Without a licence, exported models say "for personal, noncommercial use" in a note that slicers ignore. It changes nothing in the shape.
+
+Without the window: `mechwright --licence KEY` adds a key, `mechwright --licence` shows the licence, and `mechwright --licence remove` takes it off the computer.
+
+### Buy me a coffee
+
+![The cup at the bottom of the window asks whether you would like to buy Vlad a coffee](images/manual/coffee.png)
+
+Mechwright Studio is made by Vladimir Chopine of Geekatplay Studio, and you can support it with a coffee. It is a gift, not a commercial licence. The program offers it in three places:
+
+- On the **card at the start**. Click anywhere or press Enter to go on; **Buy me a coffee** opens the page in your browser.
+- By the **cup** that walks along the bottom of the window when a file is opened, imported, exported or sent to a slicer. Click it and it stops and asks; click the balloon to open the page, or anywhere else to send it on its way. By itself it goes on after seven seconds. When your computer is set to show less movement, it stands in the corner for a moment instead.
+- In Help → **About**.
+
+With a commercial licence in place none of this appears. It comes back when the licence is removed or has ended.
