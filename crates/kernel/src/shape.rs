@@ -276,8 +276,8 @@ impl Shape {
                 if let Some((component, length)) = crate::components::resolve(id) {
                     return Ok(component.solid(length)?.0);
                 }
-                if let Some(device) = crate::plugs::of_key(id) {
-                    return Ok(crate::plugs::solid(device)?.0);
+                if let Some((device, turn)) = crate::plugs::of_key(id) {
+                    return Ok(crate::plugs::solid(device, turn)?.0);
                 }
                 let device = crate::devices::find(id).ok_or_else(|| KernelError::InvalidDimension(format!("there is no device called `{id}` in the library")))?;
                 crate::devices::device_solid(device)?.0

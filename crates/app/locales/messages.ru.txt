@@ -2,6 +2,7 @@
 # {0}, {1}… stand for names and numbers, {0|деталь|детали|деталей} for the
 # word that goes with a count. A test names the sentences that are missing.
 
+`turned` is straight, up, down, left or right ⇒ `turned` — одно из: straight, up, down, left, right
 `{0}` is not an axis; use x, y or z ⇒ `{0}` — не ось; выберите x, y или z
 `{0}` is not a process; use fdm, resin or sls ⇒ `{0}` — не способ печати; выберите: филамент, смола или порошок
 `{0}` is not a group of openings; use {1} ⇒ `{0}` — не группа вырезов; выберите: {1}

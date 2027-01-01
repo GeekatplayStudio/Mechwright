@@ -1598,6 +1598,17 @@ pub mod tests {
         bench.settle();
         assert_eq!((bench.app.undo_steps(), bench.app.doc.parts.len(), bench.app.selection.clone()), (steps + 3, count, vec![board]));
         assert!(!find(&mut bench, "Cut openings for plugs").1, "nothing is left to cut");
+        // Another plug needs another opening: the list opens, is used and
+        // what is said follows it.
+        let list = bench.settle().iter().find(|(_, n)| n.value() == Some("Straight")).expect("no list of plugs").1.bounds().unwrap();
+        click(&mut bench, egui::pos2(((list.x0 + list.x1) / 2.0) as f32, ((list.y0 + list.y1) / 2.0) as f32));
+        let (at, _) = find(&mut bench, "Right-angled, cable left");
+        click(&mut bench, at);
+        assert!(find(&mut bench, "Cut openings for plugs").1, "the wall is in the way of a right-angled plug");
+        let (at, _) = find(&mut bench, "Show the room for plugs");
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!(bench.app.doc.plug_turn(board), Some(gp_kernel::plugs::Turn::Left));
     }
 
     #[test]

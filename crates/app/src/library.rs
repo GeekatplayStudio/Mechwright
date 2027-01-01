@@ -342,7 +342,7 @@ pub fn device_facts(ui: &mut Ui, id: &str) {
         ui.label(RichText::new(tr("belt-stand-in")).weak().small());
         return;
     }
-    if let Some(board) = gp_kernel::plugs::of_key(id) {
+    if let Some((board, _)) = gp_kernel::plugs::of_key(id) {
         ui.label(RichText::new(&board.name).strong());
         ui.label(RichText::new(tr("plug-show-hint")).weak().small());
         return;

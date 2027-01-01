@@ -64,6 +64,43 @@ pub fn plug(kind: ComponentKind) -> Option<Plug> {
     }
 }
 
+/// Where the cable of a plug leaves it: straight back, or to a side as on a
+/// right-angled plug. Left and right are as seen from outside, looking at
+/// the connector with the top of the board up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Turn {
+    #[default]
+    Straight,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Turn {
+    pub const ALL: [Turn; 5] = [Turn::Straight, Turn::Up, Turn::Down, Turn::Left, Turn::Right];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Turn::Straight => "straight",
+            Turn::Up => "up",
+            Turn::Down => "down",
+            Turn::Left => "left",
+            Turn::Right => "right",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Turn> {
+        Turn::ALL.into_iter().find(|t| t.id() == id)
+    }
+}
+
+/// How far a right-angled plug comes out of its connector: as thick as its
+/// body and a little for the bend.
+fn elbow(p: &Plug) -> f64 {
+    p.high + 8.0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Need {
@@ -135,7 +172,7 @@ pub(crate) fn face(dev: &Device, c: &Component) -> Option<[[f64; 2]; 2]> {
 }
 
 /// The space that the connectors of a board need.
-pub fn rooms(dev: &Device) -> Vec<Room> {
+pub fn rooms(dev: &Device, turn: Turn) -> Vec<Room> {
     let mut out = Vec::new();
     for c in &dev.components {
         let (z0, z1) = heights(dev, c);
@@ -152,13 +189,25 @@ pub fn rooms(dev: &Device) -> Vec<Room> {
             }
             continue;
         }
-        let (Some(p), Some([lo, hi])) = (plug(c.kind), face(dev, c)) else { continue };
+        let (Some(mut p), Some([mut lo, mut hi])) = (plug(c.kind), face(dev, c)) else { continue };
         let (axis, up) = match c.exits {
             Exit::PlusX => (0, true),
             Exit::MinusX => (0, false),
             Exit::PlusY => (1, true),
             _ => (1, false),
         };
+        if turn != Turn::Straight && c.kind != ComponentKind::SdCard {
+            let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+            // To the right is up the Y axis at +X, and down the X axis at +Y.
+            let (way, more) = match turn {
+                Turn::Up => (1, true),
+                Turn::Down => (1, false),
+                Turn::Right => (0, (axis == 0) == up),
+                _ => (0, (axis == 0) != up),
+            };
+            if more { hi[way] = hi[way].max(middle[way] + p.long) } else { lo[way] = lo[way].min(middle[way] - p.long) }
+            p.long = elbow(&p);
+        }
         let (near, size) = if axis == 0 { (c.x, c.w) } else { (c.y, c.d) };
         let along = if up { (near + size, near + size + p.long) } else { (near - p.long, near) };
         let solid = |lo: [f64; 2], hi: [f64; 2]| match axis {
@@ -187,25 +236,30 @@ fn block([lo, hi]: [[f64; 3]; 2]) -> Manifold {
 const MARK: &str = "plugs@";
 
 /// The name under which a part shows the room of this board.
-pub fn key(dev: &Device) -> String {
-    format!("{MARK}{}", dev.id)
+pub fn key(dev: &Device, turn: Turn) -> String {
+    match turn {
+        Turn::Straight => format!("{MARK}{}", dev.id),
+        _ => format!("{MARK}{}#{}", dev.id, turn.id()),
+    }
 }
 
-/// The board whose room a part shows.
-pub fn shown(shape: &Shape) -> Option<&'static Device> {
+/// The board whose room a part shows, and for which plugs.
+pub fn shown(shape: &Shape) -> Option<(&'static Device, Turn)> {
     let Shape::Device(key) = shape else { return None };
     of_key(key)
 }
 
-pub fn of_key(key: &str) -> Option<&'static Device> {
-    crate::devices::find(key.strip_prefix(MARK)?)
+pub fn of_key(key: &str) -> Option<(&'static Device, Turn)> {
+    let key = key.strip_prefix(MARK)?;
+    let (id, turn) = key.split_once('#').unwrap_or((key, Turn::Straight.id()));
+    Some((crate::devices::find(id)?, Turn::from_id(turn)?))
 }
 
 /// The room for plugs, cards and leads as one body in the axes of the board.
 /// It begins where a wall may still stand, so what touches it is in the way.
-pub fn solid(dev: &Device) -> Result<Solid> {
+pub fn solid(dev: &Device, turn: Turn) -> Result<Solid> {
     guarded(|| {
-        let all: Vec<Manifold> = rooms(dev).iter().filter(|r| r.need != Need::Antenna).map(|r| block(r.cut(SLACK, 0.0))).collect();
+        let all: Vec<Manifold> = rooms(dev, turn).iter().filter(|r| r.need != Need::Antenna).map(|r| block(r.cut(SLACK, 0.0))).collect();
         if all.is_empty() {
             return Err(KernelError::InvalidDimension(format!("{} has no connector that a plug goes into", dev.name)));
         }
@@ -249,11 +303,11 @@ pub struct Other<'a> {
 }
 
 /// What stands in the room of a board that lies at `pose`.
-pub fn look(dev: &Device, pose: &DMat4, others: &[Other]) -> Result<Vec<Found>> {
+pub fn look(dev: &Device, turn: Turn, pose: &DMat4, others: &[Other]) -> Result<Vec<Found>> {
     guarded(|| {
         let mut out = Vec::new();
         let back = pose.inverse();
-        for (i, room) in rooms(dev).iter().enumerate() {
+        for (i, room) in rooms(dev, turn).iter().enumerate() {
             let body = Solid::checked(block(room.body))?.transformed(pose);
             let (lo, hi) = body.bounds();
             let mut tongue = None;
@@ -293,12 +347,12 @@ pub fn look(dev: &Device, pose: &DMat4, others: &[Other]) -> Result<Vec<Found>> 
 
 /// What to take out of each part so that the plugs go in, in world axes.
 /// Leads and antennas cut nothing: there is no one right opening for them.
-pub fn cutters(dev: &Device, pose: &DMat4, found: &[Found], margin: f64) -> Result<Vec<(Id, Solid)>> {
+pub fn cutters(dev: &Device, turn: Turn, pose: &DMat4, found: &[Found], margin: f64) -> Result<Vec<(Id, Solid)>> {
     if !(margin.is_finite() && (0.0..=10.0).contains(&margin)) {
         return Err(KernelError::InvalidDimension("the room around a plug is 0 to 10 mm".into()));
     }
     guarded(|| {
-        let rooms = rooms(dev);
+        let rooms = rooms(dev, turn);
         let mut out: Vec<(Id, Vec<Manifold>)> = Vec::new();
         for f in found {
             let room = &rooms[f.room];
@@ -332,19 +386,29 @@ impl Document {
         self.parts.iter().find(|p| p.parent == Some(board) && shown(&p.shape).is_some()).map(|p| p.id)
     }
 
+    /// The plugs for which the room of a board is shown.
+    pub fn plug_turn(&self, board: Id) -> Option<Turn> {
+        Some(shown(&self.part(self.plug_room(board)?)?.shape)?.1)
+    }
+
     /// Show the room of a board as a see-through part that goes with it.
-    pub fn show_plug_room(&mut self, board: Id, name: &str) -> Result<Id> {
-        if let Some(id) = self.plug_room(board) {
-            return Ok(id);
-        }
+    pub fn show_plug_room(&mut self, board: Id, turn: Turn, name: &str) -> Result<Id> {
         let none = || KernelError::InvalidDimension("choose a board from the library: only those have plugs".into());
         let part = self.part(board).ok_or_else(none)?;
         let Shape::Device(key_of) = &part.shape else { return Err(none()) };
         let dev = crate::devices::find(key_of).ok_or_else(none)?;
         // Fail before anything changes.
-        solid(dev)?;
+        solid(dev, turn)?;
+        let shape = Shape::Device(key(dev, turn));
+        if let Some(id) = self.plug_room(board) {
+            let changed = self.part(id).is_some_and(|p| p.shape != shape);
+            if let Some(p) = self.part_mut(id).filter(|_| changed) {
+                p.shape = shape;
+            }
+            return Ok(id);
+        }
         let (at, visible) = (part.transform, part.visible);
-        let id = self.add(Shape::Device(key(dev)), Fill::Solid, at);
+        let id = self.add(shape, Fill::Solid, at);
         if let Some(p) = self.part_mut(id) {
             p.name = name.to_string();
             p.color = [240, 170, 60];

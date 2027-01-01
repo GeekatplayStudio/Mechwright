@@ -614,6 +614,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("add_fastener" | "fastener_info", "size") => list("M1.6 M2 M2.5 M3 M4 M5 M6 M8 M10 M12"),
         ("move_elements", "mirror") => list("x y z"),
         ("list_elements", "kind") => list("vertex edge face"),
+        ("check_plug_room" | "cut_plug_room" | "show_plug_room", "turned") => crate::plugs::Turn::ALL.map(|t| t.id().to_owned()).to_vec(),
         ("combine", "operation") => list("join cut intersect"),
         ("add_joint", "kind") => list("hinge slider"),
         ("set_cam_curve", "between") => list("stop through straight"),

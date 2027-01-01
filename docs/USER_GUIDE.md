@@ -1626,11 +1626,13 @@ For a case you draw yourself, select the board. Its Properties say under **Room 
 | Leaves little above the pins | Only matters if you plug jumper leads onto the pins. Raise the lid or cut a window yourself |
 | Is metal and that near it weakens the radio | Keep bearings, shafts, magnets and motors 10 mm away from the antenna. Plastic does not matter |
 
+**Right-angled plugs** need less room in front of the case and more beside the connector. Choose under **Plugs** where the cable leaves them: up, down, left or right, as you look at the connector from outside with the top of the board up. The check, the openings and the room that is shown then follow that plug. The cases from the library are made for straight plugs: make the case assembled, select the board and cut the openings again. A wall close to the connector then gets a wide opening, because the plug and its cable lie inside the wall.
+
 **Cut openings for plugs** cuts all of them at once, with 0.5 mm of room around each plug. Parts that are locked or not printed stay as they are. The openings are [pieces of the part](#changing-a-piece-of-a-combined-part): you can make one larger, move it or take it out.
 
 **Show the room for plugs** adds a see-through part that goes with the board and is never printed or put on the shopping list. Build around it. With **Check for collisions** on, whatever reaches into it turns red.
 
-The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one. Right-angled plugs are not covered.
+The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one.
 
 ## Bolts, nuts and threads
 

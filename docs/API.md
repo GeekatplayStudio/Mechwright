@@ -2343,6 +2343,7 @@ Find what keeps plugs, cards and jumper leads from going into a board: a wall wi
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `board` | integer |  | The board. Default: every visible board. |
+| `turned` | string |  | For right-angled plugs: where their cable goes, seen from outside with the top of the board up. straight, up, down, left or right. Default: as show_plug_room shows it, else straight. |
 
 ## `cut_plug_room`
 
@@ -2353,6 +2354,7 @@ Cut openings as large as the plugs into what keeps them out, as check_plug_room 
 | `board` | integer | yes | The board. |
 | `margin` | number |  | Room around each plug, mm. Default 0.5. |
 | `targets` | [integer, …] |  | Parts to cut. Default: every printed part that is in the way. |
+| `turned` | string |  | For right-angled plugs: where their cable goes, seen from outside with the top of the board up. straight, up, down, left or right. Default: as show_plug_room shows it, else straight. |
 
 ## `show_plug_room`
 
@@ -2362,6 +2364,7 @@ Show the room that the plugs, cards and leads of a board need as a see-through p
 |---|---|---|---|
 | `board` | integer | yes | The board. |
 | `show` | boolean |  | false: take it away again. Default true. |
+| `turned` | string |  | For right-angled plugs: where their cable goes, seen from outside with the top of the board up. straight, up, down, left or right. Default: as show_plug_room shows it, else straight. |
 
 ## `add_sketch`
 

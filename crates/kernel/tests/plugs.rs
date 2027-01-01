@@ -2,7 +2,7 @@
 
 use gp_kernel::api::Session;
 use gp_kernel::devices;
-use gp_kernel::plugs::{self, Need};
+use gp_kernel::plugs::{self, Need, Turn};
 use gp_kernel::text::NoFonts;
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ fn wrong(s: &mut Session) -> Vec<(String, String)> {
 #[test]
 fn plugs_go_into_every_case_that_is_made() {
     let mut problems = Vec::new();
-    for dev in devices::library().iter().filter(|d| plugs::rooms(d).iter().any(|r| matches!(r.need, Need::Plug | Need::Card))) {
+    for dev in devices::library().iter().filter(|d| plugs::rooms(d, Turn::Straight).iter().any(|r| matches!(r.need, Need::Plug | Need::Card))) {
         for args in [json!({"device": dev.id, "assembled": true}), json!({"device": dev.id, "assembled": true, "wall": 3.2, "clearance": 1.5})] {
             let mut s = session();
             call(&mut s, "add_enclosure", args.clone());
@@ -144,4 +144,41 @@ fn it_is_the_same_wherever_the_board_stands() {
     assert!(!plain.is_empty());
     assert_eq!(look([90.0, 0.0, 30.0], [50.0, -20.0, 5.0]), plain);
     assert_eq!(look([10.0, 200.0, 70.0], [0.0, 0.0, 90.0]), plain);
+}
+
+/// A right-angled plug needs less room outward and more to its side.
+#[test]
+fn a_right_angled_plug_goes_to_the_side_that_was_chosen() {
+    let dev = devices::find("raspberry-pi-4b").unwrap();
+    let straight = plugs::rooms(dev, Turn::Straight);
+    let size = |r: &plugs::Room, i: usize| r.body[1][i] - r.body[0][i];
+    let plug = straight.iter().position(|r| r.component.contains("USB-C")).unwrap();
+    // The USB-C of this board looks along -Y: to the right is +X.
+    for (turn, axis, more) in [(Turn::Up, 2, true), (Turn::Down, 2, false), (Turn::Right, 0, true), (Turn::Left, 0, false)] {
+        let rooms = plugs::rooms(dev, turn);
+        let (was, now) = (&straight[plug], &rooms[plug]);
+        assert!(size(now, 1) < size(was, 1) && size(now, axis) > 35.0, "{turn:?} {now:?}");
+        assert_eq!(now.body[usize::from(!more)][axis], was.body[usize::from(!more)][axis], "{turn:?}");
+        assert_eq!((now.body[1][1], now.tongue[1][0]), (was.body[1][1], was.tongue[1][0]), "it is in the same connector");
+        for (a, b) in straight.iter().zip(&rooms).filter(|(a, _)| a.need != Need::Plug) {
+            assert_eq!(a, b, "only plugs are turned");
+        }
+    }
+
+    let mut s = session();
+    call(&mut s, "add_enclosure", json!({"device": "raspberry-pi-4b", "assembled": true, "wall": 3}));
+    let board = s.doc.parts.iter().find(|p| p.shape.is_bought()).unwrap().id;
+    assert!(wrong(&mut s).is_empty());
+    let id = call(&mut s, "show_plug_room", json!({"board": board, "turned": "left"}))["id"].clone();
+    // What is shown is what is asked about, until something else is said.
+    assert!(!wrong(&mut s).is_empty());
+    assert_eq!(call(&mut s, "check_plug_room", json!({"turned": "straight"}))["free"], true);
+    call(&mut s, "cut_plug_room", json!({"board": board}));
+    assert!(wrong(&mut s).is_empty());
+    for p in s.doc.parts.iter().filter(|p| !p.shape.is_bought()) {
+        assert!(gp_kernel::shape::build(&p.shape, &p.fill, &NoFonts).unwrap().mesh().report().is_printable(), "{}", p.name);
+    }
+    assert_eq!(call(&mut s, "show_plug_room", json!({"board": board, "turned": "up"}))["id"], id);
+    assert_eq!(s.doc.plug_turn(board), Some(Turn::Up));
+    assert!(s.call("check_plug_room", &json!({"turned": "sideways"})).unwrap_err().to_string().contains("`turned`"));
 }
