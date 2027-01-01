@@ -51,6 +51,7 @@ pictures![
     "drawing-sheet.png",
     "drawing.png",
     "drives.png",
+    "edit-lines.png",
     "edit.png",
     "export.png",
     "fit-form.png",

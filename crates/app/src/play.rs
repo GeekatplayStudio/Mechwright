@@ -164,6 +164,44 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
             };
             crate::edit::apply(app, crate::edit::Op::Kind(kind));
         }
+        // Pick points, edges or faces by their numbers: elements 3 7
+        "elements" => {
+            use gp_kernel::edit::{Element, ElementKind};
+            let kind = app.edit.kind;
+            app.edit.selected = words[1..]
+                .iter()
+                .filter_map(|w| w.parse().ok())
+                .map(|i| match kind {
+                    ElementKind::Vertex => Element::Vertex(i),
+                    ElementKind::Edge => Element::Edge(i),
+                    ElementKind::Face => Element::Face(i),
+                })
+                .collect();
+        }
+        // Change a number of Edit shape: shape-set lines 3, shape-set mirror 0
+        "shape-set" => {
+            let n: f64 = words.get(2).and_then(|w| w.parse().ok()).unwrap_or(0.0);
+            match words.get(1).copied().unwrap_or("") {
+                "lines" => app.edit.lines = n as u32,
+                "steps" => app.edit.steps = n as u32,
+                "margin" => app.edit.inset = n,
+                "scale" => app.edit.typed_scale = [n, n, 1.0],
+                _ => app.edit.mirror = Some(n as usize),
+            }
+        }
+        // A step of Edit shape on what is picked: shape around
+        "shape" => {
+            use crate::edit::Op;
+            let op = match words.get(1).copied().unwrap_or("") {
+                "around" => Op::CutAround,
+                "inner" => Op::Inner,
+                "remove" => Op::Remove,
+                "merge" => Op::Merge,
+                "bridge" => Op::Bridge,
+                _ => Op::Smooth,
+            };
+            crate::edit::apply(app, op);
+        }
         // Put the pointer on a handle of the edit gizmo: gizmo move 0
         "gizmo" => {
             let axis = words.get(2).and_then(|w| w.parse().ok()).unwrap_or(0);

@@ -140,6 +140,12 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`set_variable`](#set_variable) | yes | Make a named number, or give one another value |
 | [`delete_variable`](#delete_variable) | yes | Delete a named number |
 | [`set_formula`](#set_formula) | yes | Let a size or the place of a part follow variables, such as `wall*2` |
+| [`cut_around`](#cut_around) | yes | Draw lines all around a part, so that its middle can be moved, turned or stretched |
+| [`draw_inner_outline`](#draw_inner_outline) | yes | Draw the outline of a face once more inside it, so that its middle is a face of its own: to be pulled, moved, stretched or bridged |
+| [`remove_elements`](#remove_elements) | yes | Take elements away and close the part again |
+| [`merge_points`](#merge_points) | yes | Bring points, the ends of edges or the corners of faces together in one point at their middle: a top face becomes a tip, an edge a corner |
+| [`bridge_faces`](#bridge_faces) | yes | Take two faces away and join their outlines by walls: a tunnel when they lie on two sides of a part, an arm when they face each other |
+| [`smooth_part`](#smooth_part) | yes | Make a part round and smooth from its rough shape by dividing its faces |
 | [`add_nozzle`](#add_nozzle) | yes | Add a nozzle or an adapter for a round hose: a cuff that fits a measured hose, and a smooth way with an even wall to another mouth or to a second hose |
 | [`add_hose_branch`](#add_hose_branch) | yes | Add a branch that joins one hose to two |
 | [`add_hose_coupling`](#add_hose_coupling) | yes | Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other |
@@ -621,6 +627,7 @@ Move points, edges or faces of a part, reshaping it. Refused if the result would
 | `edges` | [integer, …] |  | Edge ids. |
 | `faces` | [integer, …] |  | Face ids. |
 | `id` | integer | yes | Part id. |
+| `mirror` | string |  | x, y or z: the other half of the part, across its middle on that axis, does the same in the mirror. |
 | `vertices` | [integer, …] |  | Vertex ids. |
 
 ## `split_edge`
@@ -2048,6 +2055,68 @@ Let a size or the place of a part follow variables, such as `wall*2`. It changes
 | `formula` | string | yes | A sum with names of variables in it. Empty: the size keeps its value and follows nothing. |
 | `id` | integer | yes | Part id. |
 | `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
+
+## `cut_around`
+
+Draw lines all around a part, so that its middle can be moved, turned or stretched. The shape does not change yet. Between four-sided faces a line goes from side to side; elsewhere it is where a cut square to the edge would leave the part. Returns the new edges; `line` in list_elements marks them. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number |  | Where a single line crosses the edge, 0-1. Default 0.5. |
+| `count` | integer |  | How many, 1-50, evenly along the edge. Default 1. |
+| `edge` | integer | yes | The edge the lines cross. |
+| `id` | integer | yes | Part id. |
+
+## `draw_inner_outline`
+
+Draw the outline of a face once more inside it, so that its middle is a face of its own: to be pulled, moved, stretched or bridged. The shape does not change yet. Returns the faces in the middle. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `face` | integer | yes | Face id from list_elements. |
+| `id` | integer | yes | Part id. |
+| `margin` | number | yes | Distance between the two outlines, mm. |
+
+## `remove_elements`
+
+Take elements away and close the part again. Faces: all faces of a hole fill it, all faces of a boss take it off. Points: the corner is cut off. Edges: only lines that were drawn. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `edges` | [integer, …] |  | Edge ids. |
+| `faces` | [integer, …] |  | Face ids. |
+| `id` | integer | yes | Part id. |
+| `vertices` | [integer, …] |  | Vertex ids from list_elements. |
+
+## `merge_points`
+
+Bring points, the ends of edges or the corners of faces together in one point at their middle: a top face becomes a tip, an edge a corner. Returns the vertex id. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `edges` | [integer, …] |  | Edge ids. |
+| `faces` | [integer, …] |  | Face ids. |
+| `id` | integer | yes | Part id. |
+| `vertices` | [integer, …] |  | Vertex ids from list_elements. |
+
+## `bridge_faces`
+
+Take two faces away and join their outlines by walls: a tunnel when they lie on two sides of a part, an arm when they face each other. Use draw_inner_outline first for a part of a face. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `faces` | [integer, …] | yes | The two faces. |
+| `id` | integer | yes | Part id. |
+
+## `smooth_part`
+
+Make a part round and smooth from its rough shape by dividing its faces. Corners are drawn in, so it gets a little smaller; lines drawn close to an edge keep the surface near it. The part becomes an editable mesh and element ids change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Part id. |
+| `sharp` | [integer, …] |  | Edges that stay sharp, such as the rim it stands on: it stays flat and gets round. Where three meet, the corner stays. |
+| `steps` | integer |  | 1-5; each makes four faces of one. Default 2. |
 
 ## `add_nozzle`
 

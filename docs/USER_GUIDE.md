@@ -908,6 +908,12 @@ Select a part and choose Modify → **Edit shape** (E or Tab). The options bar n
 | Split | One edge | A new point in the middle, ready to drag |
 | Select the whole run | Edges | Extends the selection along a rim or a chain of edges |
 | Pull out / Push in | One face | Adds or removes material by the set distance. With a margin above 0, only the middle of the face moves: a boss or a pocket. |
+| Cut around | One edge | Lines all around the part, across the edge. **Lines** sets how many, evenly spaced. |
+| Inner outline | One face | Draws the outline once more, the margin inside it. The middle is a face of its own then. |
+| Bridge | Two faces | Joins them by walls: a tunnel through the part, or an arm between two sides that face each other |
+| Merge | Points, edges, a face | Brings the selection together in one point at its middle |
+| Remove (Delete) | Points, lines, faces | Takes the selection away and closes the part |
+| Smooth | The whole part | Makes it round. At the foot of the panel, with its steps. |
 
 ### Edit mode in Properties
 
@@ -918,6 +924,36 @@ In Edit mode the Properties panel is about the shape instead of the whole part. 
 On an inner corner, Chamfer and Round add material instead of removing it. Rounding inner corners is worth doing on any part that carries load: sharp inner corners are where printed parts crack.
 
 A move that would turn the part inside out or make it cut through itself is simply not carried out; the part stays at the last good position.
+
+### Lines, both halves and smoothing
+
+![A box with three lines around it, made wider in the middle with both halves alike, and the same part smoothed](images/manual/edit-lines.png)
+
+A flat wall has nothing in its middle to take hold of. Draw **lines** on it first. They change nothing by themselves, but each can then be moved, turned or stretched like an edge, and the strips between them are faces to pull or push.
+
+To make a vase from a box:
+
+1. Select the box, press E and choose Edges. Click one upright edge, set **Lines** to 3 and press **Cut around**. The new lines are selected.
+2. Pull the square in the middle of the handles outwards, or type 1.25 under Stretch by, X and Y. The middle gets wider.
+3. Click the four edges it stands on, holding Ctrl. Set **Steps** to 3 and press **Smooth**. The part gets round, and the selected edges keep its foot flat.
+
+**Where a line runs.** Between faces with four sides it goes from side to side, so it follows a taper. On other parts it is where a level cut, square to the edge, would come out, through holes as well.
+
+**Mirror.** Choose X, Y or Z, and the other half of the part does the same as the one you work on. The plane between the halves is drawn in the view. What lies across the middle moves only as both halves can. When the two halves differ where you work, nothing moves and a message says so.
+
+**What Remove does.**
+
+- All faces of a hole: the hole is filled. All faces of a boss: it comes off, and the face below is whole again.
+- A point: its corner is cut off.
+- A line: it goes. Edges at which the part bends cannot be removed, since the part needs them; merge their points or remove a face.
+
+Delete does the same in Edit mode. It never deletes the whole part there.
+
+**A tunnel.** Select a face, set the margin and press **Inner outline**. Do the same on the other side of the part. Select the two inner faces and press **Bridge**.
+
+**Smoothing** draws the corners in, so the part gets a little smaller. Lines close to an edge hold the surface near it. Do it last: afterwards there are many small faces, and the lines are gone.
+
+Lines stay in the project file, and through Chamfer, Round, Pull out and Push in. Combining the part with another one removes them.
 
 ### The first edit makes a part free-form
 

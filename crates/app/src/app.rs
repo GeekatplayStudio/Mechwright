@@ -2549,6 +2549,12 @@ impl App {
     }
 
     pub fn delete_selection(&mut self) {
+        // While the shape is edited, it is about the picked points, lines
+        // or faces, never about the whole part.
+        if self.mode == Mode::Edit {
+            crate::edit::apply(self, crate::edit::Op::Remove);
+            return;
+        }
         if !self.selection.is_empty() {
             self.doc.remove(&self.selection);
             self.selection.clear();

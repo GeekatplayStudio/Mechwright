@@ -51,6 +51,8 @@ pub use curved::curve_cam;
 mod drawn;
 #[path = "api_follow.rs"]
 mod following;
+#[path = "api_lines.rs"]
+mod shaped;
 #[path = "api_variables.rs"]
 mod named;
 #[path = "api_pieces.rs"]
@@ -352,6 +354,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("edges", "ids", "Edge ids.", false),
             ("faces", "ids", "Face ids.", false),
             ("delta", "vec3", "Shift in the part's own axes, mm.", true),
+            ("mirror", "string", "x, y or z: the other half of the part, across its middle on that axis, does the same in the mirror.", false),
         ]), false),
         t("split_edge", "Put a new point on an edge so that it can be moved. Returns the new vertex id.", schema(&[
             ("id", "integer", "Part id.", true),
@@ -559,6 +562,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(drawer::tools());
     all.extend(pieces::tools());
     all.extend(named::tools());
+    all.extend(shaped::tools());
     all.extend(hoses::tools());
     all.extend(clamped::tools());
     all.extend(following::tools());
@@ -600,6 +604,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("add_fastener", "head") => list("socket_cap hex countersunk pan none"),
         ("add_fastener", "kind") => list("bolt nut washer standoff"),
         ("add_fastener" | "fastener_info", "size") => list("M1.6 M2 M2.5 M3 M4 M5 M6 M8 M10 M12"),
+        ("move_elements", "mirror") => list("x y z"),
         ("list_elements", "kind") => list("vertex edge face"),
         ("combine", "operation") => list("join cut intersect"),
         ("add_joint", "kind") => list("hinge slider"),
@@ -1581,10 +1586,15 @@ impl Session {
                     "edge" => (0..mesh.edges().len() as u32)
                         .filter_map(|i| match mesh.element_info(Element::Edge(i))? {
                             ElementInfo::Edge { length, dihedral_deg, convex, start, end } => {
-                                if sharp_only && (dihedral_deg - 180.0).abs() < 20.0 {
+                                let line = mesh.is_line(i);
+                                if sharp_only && !line && (dihedral_deg - 180.0).abs() < 20.0 {
                                     return None;
                                 }
-                                Some(json!({"id": i, "length": length, "angle_deg": dihedral_deg, "convex": convex, "start": v3(start), "end": v3(end)}))
+                                let mut e = json!({"id": i, "length": length, "angle_deg": dihedral_deg, "convex": convex, "start": v3(start), "end": v3(end)});
+                                if line {
+                                    e["line"] = json!(true);
+                                }
+                                Some(e)
                             }
                             _ => None,
                         })
@@ -1602,29 +1612,26 @@ impl Session {
             "chamfer_edges" | "fillet_edges" | "push_pull_face" => {
                 let id: Id = need(args, "id")?;
                 let mesh = self.edit_mesh(id)?;
-                let solid = match tool {
-                    "chamfer_edges" => mesh.chamfer(&need::<Vec<u32>>(args, "edges")?, need(args, "distance")?)?,
-                    "fillet_edges" => mesh.fillet(&need::<Vec<u32>>(args, "edges")?, need(args, "radius")?, arg(args, "segments")?.unwrap_or(6))?,
-                    _ => match arg::<f64>(args, "inset")? {
-                        Some(inset) if inset > 0.0 => mesh.inset_push_pull(need(args, "face")?, inset, need(args, "distance")?)?,
-                        _ => mesh.push_pull(need(args, "face")?, need(args, "distance")?)?,
-                    },
+                let edited = match tool {
+                    "chamfer_edges" => mesh.beveled(&need::<Vec<u32>>(args, "edges")?, need(args, "distance")?, None)?,
+                    "fillet_edges" => mesh.beveled(&need::<Vec<u32>>(args, "edges")?, need(args, "radius")?, Some(arg(args, "segments")?.unwrap_or(6)))?,
+                    _ => mesh.pushed(need(args, "face")?, arg::<f64>(args, "inset")?.filter(|i| *i > 0.0).unwrap_or(0.0), need(args, "distance")?)?,
                 };
-                self.doc.set_mesh(id, crate::edit::EditMesh::from_solid(&solid)?)?;
+                self.doc.set_mesh(id, edited)?;
                 Ok(self.summary(self.part(id)?, true))
             }
             "move_elements" => {
-                use crate::edit::Element;
                 let id: Id = need(args, "id")?;
-                let mut elements: Vec<Element> = Vec::new();
-                elements.extend(arg::<Vec<u32>>(args, "vertices")?.unwrap_or_default().into_iter().map(Element::Vertex));
-                elements.extend(arg::<Vec<u32>>(args, "edges")?.unwrap_or_default().into_iter().map(Element::Edge));
-                elements.extend(arg::<Vec<u32>>(args, "faces")?.unwrap_or_default().into_iter().map(Element::Face));
-                if elements.is_empty() {
-                    return Err(bad("give at least one of `vertices`, `edges` or `faces`"));
-                }
-                let d: [f64; 3] = need(args, "delta")?;
-                let moved = self.edit_mesh(id)?.translate(&elements, glam::DVec3::from_array(d))?;
+                let elements = shaped::elements(args)?;
+                let d = glam::DVec3::from_array(need(args, "delta")?);
+                let mesh = self.edit_mesh(id)?;
+                let moved = match arg::<String>(args, "mirror")?.as_deref() {
+                    None => mesh.translate(&elements, d)?,
+                    Some(axis) => {
+                        let axis = ["x", "y", "z"].iter().position(|a| *a == axis).ok_or_else(|| bad("`mirror` is x, y or z"))?;
+                        mesh.reshape_both(&elements, axis, &|p| p + d)?
+                    }
+                };
                 let renumbered = moved.renumbered();
                 self.doc.set_mesh(id, moved)?;
                 let mut out = self.summary(self.part(id)?, true);
@@ -2360,6 +2367,7 @@ impl Session {
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))
+                    .or_else(|| self.dispatch_lines(other, args))
                     .or_else(|| self.dispatch_traced(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))

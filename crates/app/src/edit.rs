@@ -32,6 +32,18 @@ pub enum Op {
     /// Push or pull the selected face by the set distance; `true` pulls out.
     PushPull(bool),
     SplitEdge,
+    /// Lines all around the part, across the selected edge.
+    CutAround,
+    /// The outline of the selected face once more, inside it.
+    Inner,
+    /// Take the selection away and close the part.
+    Remove,
+    /// Bring the selection together in one point.
+    Merge,
+    /// Walls between the two selected faces.
+    Bridge,
+    /// Round the whole part off; selected edges stay sharp.
+    Smooth,
     SelectAll,
     SelectRun,
     /// Move, turn and stretch the selection by the typed values.
@@ -108,6 +120,12 @@ pub struct State {
     /// Push/pull distance and the margin kept around it.
     pub distance: f64,
     pub inset: f64,
+    /// How many lines are cut around at once.
+    pub lines: u32,
+    /// How often smoothing divides the faces.
+    pub steps: u32,
+    /// The axis across which the other half of the part does the same.
+    pub mirror: Option<usize>,
     /// Typed change for the selection: mm, degrees and factors along X, Y, Z.
     pub typed_move: [f64; 3],
     pub typed_turn: [f64; 3],
@@ -117,7 +135,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { kind: ElementKind::Edge, selected: Vec::new(), hover: None, mesh: None, drag: None, gizmo: None, gizmo_hover: None, area: None, size: 1.0, segments: 6, distance: 2.0, inset: 0.0, typed_move: [0.0; 3], typed_turn: [0.0; 3], typed_scale: [1.0; 3], note: None }
+        State { kind: ElementKind::Edge, selected: Vec::new(), hover: None, mesh: None, drag: None, gizmo: None, gizmo_hover: None, area: None, size: 1.0, segments: 6, distance: 2.0, inset: 0.0, lines: 1, steps: 2, mirror: None, typed_move: [0.0; 3], typed_turn: [0.0; 3], typed_scale: [1.0; 3], note: None }
     }
 }
 
@@ -137,7 +155,7 @@ fn faded(c: Color32, alpha: f32) -> Color32 {
 pub fn sync(app: &mut App) {
     let Some(id) = app.focus.filter(|_| app.mode == crate::app::Mode::Edit) else {
         if app.edit.mesh.is_some() {
-            app.edit = State { kind: app.edit.kind, size: app.edit.size, segments: app.edit.segments, distance: app.edit.distance, inset: app.edit.inset, typed_move: app.edit.typed_move, typed_turn: app.edit.typed_turn, typed_scale: app.edit.typed_scale, ..State::default() };
+            app.edit = State { kind: app.edit.kind, size: app.edit.size, segments: app.edit.segments, distance: app.edit.distance, inset: app.edit.inset, lines: app.edit.lines, steps: app.edit.steps, typed_move: app.edit.typed_move, typed_turn: app.edit.typed_turn, typed_scale: app.edit.typed_scale, ..State::default() };
         }
         return;
     };
@@ -200,7 +218,7 @@ fn lone_face(app: &App) -> Option<u32> {
 fn grow(app: &mut App, base: &EditMesh, face: u32, distance: f64) -> Option<u32> {
     let f = base.faces().get(face as usize)?;
     let (normal, target) = (f.normal, f.centroid + f.normal * distance);
-    let mesh = if distance.abs() < 1e-9 { base.clone() } else { base.push_pull(face, distance).and_then(|s| EditMesh::from_solid(&s)).ok()? };
+    let mesh = if distance.abs() < 1e-9 { base.clone() } else { on_both(base, app.edit.mirror, &[Element::Face(face)], &|m, e| pushed(m, e, 0.0, distance)).ok()? };
     let cap = mesh
         .faces()
         .iter()
@@ -210,6 +228,59 @@ fn grow(app: &mut App, base: &EditMesh, face: u32, distance: f64) -> Option<u32>
         .map(|(i, _)| i as u32);
     store(app, mesh);
     cap
+}
+
+/// Move the points of `elements`, and those of the other half with them
+/// when Mirror is on.
+fn reshaped(mesh: &EditMesh, elements: &[Element], mirror: Option<usize>, map: &dyn Fn(DVec3) -> DVec3) -> gp_kernel::Result<EditMesh> {
+    match mirror {
+        Some(axis) => mesh.reshape_both(elements, axis, map),
+        None => mesh.reshape(elements, map),
+    }
+}
+
+fn pushed(mesh: &EditMesh, face: &[Element], margin: f64, distance: f64) -> gp_kernel::Result<EditMesh> {
+    match face {
+        [Element::Face(f)] => mesh.pushed(*f, margin, distance),
+        _ => Ok(mesh.clone()),
+    }
+}
+
+/// Do a step, and with Mirror on do it again for the other half, unless
+/// that is the same place.
+fn on_both(mesh: &EditMesh, mirror: Option<usize>, elements: &[Element], step: &dyn Fn(&EditMesh, &[Element]) -> gp_kernel::Result<EditMesh>) -> gp_kernel::Result<EditMesh> {
+    let first = step(mesh, elements)?;
+    let Some(axis) = mirror else { return Ok(first) };
+    let twins: Option<Vec<Element>> = elements.iter().map(|e| mesh.twin(*e, axis)).collect();
+    let Some(twins) = twins else { return Err(gp_kernel::KernelError::InvalidDimension(tr("edit-halves-differ"))) };
+    if twins.iter().any(|t| elements.contains(t)) {
+        return Ok(first);
+    }
+    // A line that went around the part has been on the other side as well.
+    let there: Option<Vec<Element>> = twins.iter().map(|t| mesh.same_in(*t, &first)).collect();
+    there.map_or(Ok(first.clone()), |t| step(&first, &t))
+}
+
+/// The selection, and with Mirror on what is its like on the other half.
+fn with_twins(mesh: &EditMesh, mirror: Option<usize>, elements: &[Element]) -> Vec<Element> {
+    let mut all = elements.to_vec();
+    for e in elements.iter().filter_map(|e| mesh.twin(*e, mirror?)) {
+        if !all.contains(&e) {
+            all.push(e);
+        }
+    }
+    all
+}
+
+/// Whether the other half can follow the selection; says so when not.
+fn halves_match(app: &mut App) -> bool {
+    let (Some(axis), Some((_, _, mesh))) = (app.edit.mirror, app.edit.mesh.as_ref()) else { return true };
+    let points = mesh.element_vertices(&app.edit.selected).unwrap_or_default();
+    let same = points.iter().all(|v| mesh.twin(Element::Vertex(*v), axis).is_some());
+    if !same {
+        app.toast(tr("edit-halves-differ"), crate::app::ToastKind::Info);
+    }
+    same
 }
 
 /// Move, turn and stretch the selection by the typed values, about its
@@ -233,7 +304,7 @@ fn typed(app: &mut App) {
     let spin = DQuat::from_axis_angle(DVec3::Z, turn[2].to_radians()) * DQuat::from_axis_angle(DVec3::Y, turn[1].to_radians()) * DQuat::from_axis_angle(DVec3::X, turn[0].to_radians());
     let change = DMat4::from_translation(by + pivot) * DMat4::from_quat(spin) * DMat4::from_scale(scale) * DMat4::from_translation(-pivot);
     let local = world.inverse() * change * world;
-    match mesh.reshape(&app.edit.selected, &|p| local.transform_point3(p)) {
+    match reshaped(mesh, &app.edit.selected, app.edit.mirror, &|p| local.transform_point3(p)) {
         Ok(mesh) => {
             let renumbered = mesh.renumbered();
             store(app, mesh);
@@ -275,10 +346,95 @@ pub fn ring(app: &App) -> (crate::pie::Ring, Vec<Item>) {
     if s.kind == ElementKind::Edge {
         rest.push(item(icon::SPLIT_HORIZONTAL, "edit-split", Op::SplitEdge, need(edges == 1, "why-one-edge")));
         rest.push(item(icon::LINE_SEGMENTS, "edit-run", Op::SelectRun, need(edges > 0, "why-edges")));
+        rest.push(item(icon::SPLIT_VERTICAL, "edit-around", Op::CutAround, need(edges == 1, "why-one-edge")));
     }
+    if s.kind == ElementKind::Face {
+        rest.push(item(icon::FRAME_CORNERS, "edit-inner", Op::Inner, why_inner(app)));
+        rest.push(item(icon::BRIDGE, "edit-bridge", Op::Bridge, why_bridge(app)));
+    }
+    rest.push(item(icon::ARROWS_IN, "edit-merge", Op::Merge, why_merge(app)));
+    rest.push(item(icon::ERASER, "edit-remove", Op::Remove, why_remove(app)));
     rest.push(item(icon::ARROWS_OUT_CARDINAL, "edit-apply-typed", Op::Typed, need(!s.selected.is_empty(), "why-pick-element")));
     rest.push(item(icon::SELECTION_ALL, "edit-select-all", Op::SelectAll, None));
     (ring, rest)
+}
+
+/// Why a command cannot be used with what is selected, if it cannot.
+fn why_inner(app: &App) -> Option<String> {
+    if lone_face(app).is_none() { Some(tr("why-edit-one-face")) } else { (app.edit.inset <= 0.0).then(|| tr("why-margin")) }
+}
+
+fn why_bridge(app: &App) -> Option<String> {
+    let fits = match (&app.edit.selected[..], app.edit.mesh.as_ref()) {
+        ([Element::Face(a), Element::Face(b)], Some((_, _, m))) => m.apart(*a, *b),
+        _ => false,
+    };
+    (!fits).then(|| tr("why-two-faces"))
+}
+
+fn why_merge(app: &App) -> Option<String> {
+    let enough = match app.edit.kind {
+        ElementKind::Vertex => app.edit.selected.len() > 1,
+        _ => !app.edit.selected.is_empty(),
+    };
+    (!enough).then(|| tr("why-merge"))
+}
+
+pub fn why_remove(app: &App) -> Option<String> {
+    let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return Some(tr("why-edit-any")) };
+    if app.edit.selected.is_empty() {
+        return Some(tr("why-edit-any"));
+    }
+    let bends = app.edit.selected.iter().any(|e| matches!(e, Element::Edge(i) if !mesh.is_line(*i)));
+    bends.then(|| tr("why-only-lines"))
+}
+
+/// A step that gives a new mesh, with what is selected in it afterwards.
+fn drawn(app: &mut App, op: Op) -> gp_kernel::Result<(EditMesh, Vec<Element>)> {
+    let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return Err(gp_kernel::KernelError::Empty) };
+    let (s, mirror) = (&app.edit, app.edit.mirror);
+    let one = s.selected.first().copied();
+    Ok(match op {
+        Op::CutAround => {
+            let count = s.lines;
+            let cut = on_both(mesh, mirror, &s.selected, &|m, e| match e {
+                [Element::Edge(e)] => m.cut_around(*e, count, 0.5).map(|r| r.0),
+                _ => Ok(m.clone()),
+            })?;
+            // All the new lines: those that were not there before.
+            let new = (0..cut.edges().len() as u32).filter(|i| cut.is_line(*i)).map(Element::Edge).filter(|e| !cut.same_in(*e, mesh).is_some_and(|o| matches!(o, Element::Edge(o) if mesh.is_line(o)))).collect();
+            (cut, new)
+        }
+        Op::Inner => {
+            let margin = s.inset;
+            let inner = on_both(mesh, mirror, &s.selected, &|m, e| match e {
+                [Element::Face(f)] => m.inner_outline(*f, margin).map(|r| r.0),
+                _ => Ok(m.clone()),
+            })?;
+            let new = match one {
+                // The middle has the place of the face, and less area.
+                Some(Element::Face(f)) => {
+                    let (alone, middle) = mesh.inner_outline(f, margin)?;
+                    middle.into_iter().filter_map(|f| alone.same_in(Element::Face(f), &inner)).collect()
+                }
+                _ => Vec::new(),
+            };
+            (inner, new)
+        }
+        Op::Remove => (mesh.remove(&with_twins(mesh, mirror, &s.selected))?, Vec::new()),
+        Op::Merge => {
+            let merged = on_both(mesh, mirror, &s.selected, &|m, e| m.merge(e).map(|r| r.0))?;
+            (merged, Vec::new())
+        }
+        Op::Bridge => match s.selected[..] {
+            [Element::Face(a), Element::Face(b)] => (mesh.bridge(a, b)?, Vec::new()),
+            _ => return Err(gp_kernel::KernelError::InvalidDimension(tr("why-two-faces"))),
+        },
+        _ => {
+            let sharp: Vec<u32> = with_twins(mesh, mirror, &s.selected).iter().filter_map(|e| if let Element::Edge(i) = e { Some(*i) } else { None }).collect();
+            (mesh.smoothed(s.steps, &sharp)?, Vec::new())
+        }
+    })
 }
 
 pub fn apply(app: &mut App, op: Op) {
@@ -297,6 +453,29 @@ pub fn apply(app: &mut App, op: Op) {
         }
         Op::Typed => {
             typed(app);
+            return;
+        }
+        Op::CutAround | Op::Inner | Op::Remove | Op::Merge | Op::Bridge | Op::Smooth => {
+            let why = match op {
+                Op::CutAround => (edges.len() != 1).then(|| tr("why-edit-one-edge")),
+                Op::Inner => why_inner(app),
+                Op::Remove => why_remove(app),
+                Op::Merge => why_merge(app),
+                Op::Bridge => why_bridge(app),
+                _ => None,
+            };
+            if let Some(why) = why {
+                app.toast(why, crate::app::ToastKind::Info);
+                return;
+            }
+            match drawn(app, op) {
+                Ok((mesh, selected)) => {
+                    store(app, mesh);
+                    app.edit.selected = selected;
+                    app.edit.hover = None;
+                }
+                Err(e) => app.fail(e),
+            }
             return;
         }
         Op::SelectAll => {
@@ -340,18 +519,21 @@ pub fn apply(app: &mut App, op: Op) {
             app.toast(tr("edit-need-edges"), crate::app::ToastKind::Info);
             return;
         }
-        Op::Chamfer => mesh.chamfer(&edges, app.edit.size),
-        Op::Fillet => mesh.fillet(&edges, app.edit.size, app.edit.segments),
+        Op::Chamfer | Op::Fillet => {
+            let all: Vec<u32> = with_twins(mesh, app.edit.mirror, &app.edit.selected).iter().filter_map(|e| if let Element::Edge(i) = e { Some(*i) } else { None }).collect();
+            mesh.beveled(&all, app.edit.size, (op == Op::Fillet).then_some(app.edit.segments))
+        }
         Op::PushPull(out) => {
             let Some(face) = face else {
                 app.toast(tr("edit-need-face"), crate::app::ToastKind::Info);
                 return;
             };
             let d = if out { app.edit.distance.abs() } else { -app.edit.distance.abs() };
-            if app.edit.inset > 0.0 { mesh.inset_push_pull(face, app.edit.inset, d) } else { mesh.push_pull(face, d) }
+            let margin = app.edit.inset.max(0.0);
+            on_both(mesh, app.edit.mirror, &[Element::Face(face)], &|m, e| pushed(m, e, margin, d))
         }
     };
-    match rebuilt.and_then(|solid| EditMesh::from_solid(&solid)) {
+    match rebuilt {
         Ok(mesh) => {
             store(app, mesh);
             app.edit.selected.clear();
@@ -362,7 +544,7 @@ pub fn apply(app: &mut App, op: Op) {
 }
 
 fn sharp(mesh: &EditMesh, edge: u32) -> bool {
-    mesh.edges().get(edge as usize).is_some_and(|e| (e.dihedral_deg - 180.0).abs() >= SOFT_DEG)
+    mesh.is_line(edge) || mesh.edges().get(edge as usize).is_some_and(|e| (e.dihedral_deg - 180.0).abs() >= SOFT_DEG)
 }
 
 /// What edit mode shows in the options bar: the three kinds of thing to
@@ -422,6 +604,16 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     }
     ui.label(RichText::new(picked(app)).color(skin.muted));
     ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("edit-mirror")).weak()).on_hover_text(tr("edit-mirror-hint"));
+        for (to, name) in [(None, tr("edit-mirror-off")), (Some(0), "X".into()), (Some(1), "Y".into()), (Some(2), "Z".into())] {
+            let on = app.edit.mirror == to;
+            if ui.selectable_label(on, name).on_hover_text(tr("edit-mirror-hint")).clicked() {
+                app.edit.mirror = to;
+            }
+        }
+    });
+    ui.add_space(4.0);
     let count = app.edit.selected.len();
     match app.edit.kind {
         ElementKind::Edge => {
@@ -432,6 +624,9 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new(tr("label-segments")).weak());
                 ui.add(crate::number::plain(&mut app.edit.segments).range(1..=32)).on_hover_text(tr("edit-segments-hint"));
                 ui.end_row();
+                ui.label(RichText::new(tr("edit-lines")).weak());
+                ui.add(crate::number::plain(&mut app.edit.lines).range(1..=50)).on_hover_text(tr("edit-around-hint"));
+                ui.end_row();
             });
             ui.horizontal_wrapped(|ui| {
                 op_button(app, ui, count > 0, icon::POLYGON, "edit-chamfer", "edit-chamfer-hint", "why-edit-edges", Op::Chamfer);
@@ -440,6 +635,10 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             ui.horizontal_wrapped(|ui| {
                 op_button(app, ui, count == 1, icon::SPLIT_HORIZONTAL, "edit-split", "edit-split-hint", "why-edit-one-edge", Op::SplitEdge);
                 op_button(app, ui, count > 0, icon::LINE_SEGMENTS, "edit-run", "", "why-edit-edges", Op::SelectRun);
+            });
+            ui.horizontal_wrapped(|ui| {
+                op_button(app, ui, count == 1, icon::SPLIT_VERTICAL, "edit-around", "edit-around-hint", "why-edit-one-edge", Op::CutAround);
+                merge_and_remove(app, ui);
             });
         }
         ElementKind::Face => {
@@ -455,8 +654,14 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 op_button(app, ui, count == 1, icon::ARROW_FAT_LINES_UP, "edit-pull", "", "why-edit-one-face", Op::PushPull(true));
                 op_button(app, ui, count == 1, icon::ARROW_FAT_LINES_DOWN, "edit-push", "", "why-edit-one-face", Op::PushPull(false));
             });
+            ui.horizontal_wrapped(|ui| {
+                let (inner, bridge) = (why_inner(app), why_bridge(app));
+                step_button(app, ui, inner, icon::FRAME_CORNERS, "edit-inner", "edit-inner-hint", Op::Inner);
+                step_button(app, ui, bridge, icon::BRIDGE, "edit-bridge", "edit-bridge-hint", Op::Bridge);
+            });
+            ui.horizontal_wrapped(|ui| merge_and_remove(app, ui));
         }
-        ElementKind::Vertex => {}
+        ElementKind::Vertex => drop(ui.horizontal_wrapped(|ui| merge_and_remove(app, ui))),
     }
     ui.add_space(8.0);
     // The gizmo's moves as typed numbers: three in a row when they fit.
@@ -485,6 +690,26 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.label(RichText::new(tr("edit-copy-hint")).weak().small());
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("edit-smooth-steps")).weak()).on_hover_text(tr("edit-smooth-hint"));
+        ui.add(crate::number::plain(&mut app.edit.steps).range(1..=5)).on_hover_text(tr("edit-smooth-hint"));
+        step_button(app, ui, None, icon::DROP_HALF, "edit-smooth", "edit-smooth-hint", Op::Smooth);
+    });
+}
+
+/// A button of the panel that is grey while there is a reason.
+fn step_button(app: &mut App, ui: &mut Ui, why: Option<String>, glyph: &str, key: &str, hint: &str, op: Op) {
+    let button = ui.add_enabled(why.is_none(), egui::Button::new(format!("{glyph}  {}", tr(key)))).on_hover_text(tr(hint));
+    if button.on_disabled_hover_text(why.unwrap_or_default()).clicked() {
+        apply(app, op);
+    }
+}
+
+fn merge_and_remove(app: &mut App, ui: &mut Ui) {
+    let (merge, remove) = (why_merge(app), why_remove(app));
+    step_button(app, ui, merge, icon::ARROWS_IN, "edit-merge", "edit-merge-hint", Op::Merge);
+    step_button(app, ui, remove, icon::ERASER, "edit-remove", "edit-remove-hint", Op::Remove);
 }
 
 /// What the part loses when it becomes free-form, as the text to say it
@@ -688,7 +913,7 @@ fn gizmo(app: &mut App, ui: &Ui, rect: Rect, cam: &Camera, response: &egui::Resp
     let free = ui.input(|i| i.modifiers.command);
     if app.edit.gizmo.is_none() {
         app.edit.gizmo_hover = if response.dragged() { None } else { gizmo_at(app, cam, rect, at) };
-        if response.drag_started_by(primary) {
+        if response.drag_started_by(primary) && gizmo_at(app, cam, rect, ui.input(|i| i.pointer.press_origin()).unwrap_or(at)).is_some() && halves_match(app) {
             let from = ui.input(|i| i.pointer.press_origin()).unwrap_or(at);
             if let (Some((grip, axis)), Some((pivot, _, _)), Some((_, _, mesh))) = (gizmo_at(app, cam, rect, from), gizmo_frame(app, cam, rect), app.edit.mesh.as_ref()) {
                 let start = if axis < 3 { handle_value(cam, rect, from, pivot, axis, grip == Grip::Turn) } else { Some(0.0) };
@@ -717,6 +942,7 @@ fn gizmo(app: &mut App, ui: &Ui, rect: Rect, cam: &Camera, response: &egui::Resp
         let snapping = app.settings.snap && !free;
         let step = app.settings.grid_step;
         let selected = app.edit.selected.clone();
+        let mirror = app.edit.mirror;
         let mut result = None;
         let mut growing = None;
         if let Some(drag) = &mut app.edit.gizmo {
@@ -759,7 +985,7 @@ fn gizmo(app: &mut App, ui: &Ui, rect: Rect, cam: &Camera, response: &egui::Resp
                 };
                 let local = world.inverse() * change * world;
                 if growing.is_none() {
-                    result = Some(drag.base.reshape(&selected, &|p| local.transform_point3(p)));
+                    result = Some(reshaped(&drag.base, &selected, mirror, &|p| local.transform_point3(p)));
                 }
             }
         }
@@ -834,7 +1060,9 @@ pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui
                 if alt && copy.is_none() {
                     app.toast(tr("edit-copy-needs-face"), crate::app::ToastKind::Info);
                 }
-                app.edit.drag = Some(MoveDrag { start: world.transform_point3(centre), base, along, copy, grown: 0.0 });
+                if halves_match(app) {
+                    app.edit.drag = Some(MoveDrag { start: world.transform_point3(centre), base, along, copy, grown: 0.0 });
+                }
             }
             _ => app.edit.area = Some(AreaDrag { view: index, points: vec![start], lasso: app.tool == Tool::Lasso, add: ctrl }),
         }
@@ -883,7 +1111,7 @@ pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui
                         }
                     }
                 } else {
-                    let moved = if delta.length() < 1e-9 { Ok(drag.base.clone()) } else { drag.base.translate(&app.edit.selected, local.transform_vector3(delta)) };
+                    let moved = if delta.length() < 1e-9 { Ok(drag.base.clone()) } else { reshaped(&drag.base, &app.edit.selected, app.edit.mirror, &|p| p + local.transform_vector3(delta)) };
                     // A move that would break the solid is skipped: the part
                     // stays at the last position that worked.
                     if let Ok(moved) = moved {
@@ -968,6 +1196,23 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
         }
     };
 
+    // The plane between the halves that do the same.
+    if let Some(axis) = s.mirror {
+        let (lo, hi) = mesh.vertices().iter().fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let (out, middle) = ((hi - lo).length() * 0.06, mesh.middle(axis));
+        let ring: Vec<Pos2> = [(lo[u] - out, lo[v] - out), (hi[u] + out, lo[v] - out), (hi[u] + out, hi[v] + out), (lo[u] - out, hi[v] + out)]
+            .into_iter()
+            .filter_map(|(a, b)| {
+                let mut p = DVec3::ZERO;
+                (p[axis], p[u], p[v]) = (middle, a, b);
+                at(p)
+            })
+            .collect();
+        if ring.len() == 4 {
+            painter.add(egui::Shape::convex_polygon(ring, faded(skin.axes()[axis], 0.07), Stroke::new(1.0, faded(skin.axes()[axis], 0.6))));
+        }
+    }
     // The wireframe: real edges clearly, facets of round surfaces faintly.
     for i in 0..mesh.edges().len() as u32 {
         let stroke = if sharp(mesh, i) { Stroke::new(1.0, faded(skin.text, 0.55)) } else { Stroke::new(0.5, faded(skin.text, 0.14)) };
@@ -1137,6 +1382,96 @@ mod tests {
         app.toggle_mode();
         settle(&mut app, &ctx);
         assert!(app.edit.note.is_none());
+    }
+
+    fn volume(app: &App) -> f64 {
+        app.edit.mesh.as_ref().unwrap().2.to_solid().unwrap().volume()
+    }
+
+    fn facing(app: &App, n: DVec3) -> Element {
+        let mesh = &app.edit.mesh.as_ref().unwrap().2;
+        let best = (0..mesh.faces().len() as u32).filter(|f| mesh.faces()[*f as usize].normal.dot(n) > 0.99).max_by(|a, b| mesh.faces()[*a as usize].centroid.dot(n).total_cmp(&mesh.faces()[*b as usize].centroid.dot(n)));
+        Element::Face(best.unwrap())
+    }
+
+    /// Lines, outlines, bridges, points and smoothing by the buttons of the
+    /// panel, with the other half doing the same, and each one step of Undo.
+    #[test]
+    fn a_part_is_reshaped_with_lines_and_on_both_halves() {
+        let (mut app, ctx) = app("editlines");
+        app.run_command("add_box", json!({"width": 40, "depth": 20, "height": 20})).unwrap();
+        let id = app.doc.parts[0].id;
+        app.end_frame(&ctx);
+        app.enter_edit(id);
+        settle(&mut app, &ctx);
+        let steps = app.undo_steps();
+        // One line around, which is selected then, and made narrower.
+        let upright = {
+            let mesh = &app.edit.mesh.as_ref().unwrap().2;
+            (0..12).find(|e| mesh.edge_points(*e).is_some_and(|[a, b]| (a.z - b.z).abs() > 1.0)).unwrap()
+        };
+        app.edit.kind = ElementKind::Edge;
+        app.edit.selected = vec![Element::Edge(upright)];
+        assert!(why_remove(&app).is_some(), "the part needs this edge");
+        apply(&mut app, Op::CutAround);
+        assert_eq!(app.edit.selected.len(), 4);
+        settle(&mut app, &ctx);
+        assert_eq!((app.edit.selected.len(), app.undo_steps()), (4, steps + 1), "the lines stay selected");
+        app.edit.typed_scale = [0.5, 0.5, 1.0];
+        apply(&mut app, Op::Typed);
+        assert!((volume(&app) - 20.0 / 3.0 * (800.0 + 200.0 + 400.0)).abs() < 1e-6);
+        settle(&mut app, &ctx);
+        app.undo();
+        settle(&mut app, &ctx);
+        // Delete takes lines away in Edit mode, and never the part.
+        app.edit.selected.clear();
+        app.delete_selection();
+        assert_eq!(app.doc.parts.len(), 1);
+        apply(&mut app, Op::SelectAll);
+        app.edit.selected.retain(|e| matches!(e, Element::Edge(i) if app.edit.mesh.as_ref().unwrap().2.is_line(*i)));
+        assert!(app.edit.selected.len() == 4 && crate::command::why_not(&app, "edit-delete").is_none());
+        app.delete_selection();
+        assert!(!app.edit.mesh.as_ref().unwrap().2.has_lines());
+
+        // Both ends grow when one is pulled, and again by the handle's way.
+        app.edit.kind = ElementKind::Face;
+        app.edit.mirror = Some(0);
+        app.edit.selected = vec![facing(&app, DVec3::X)];
+        (app.edit.distance, app.edit.inset) = (5.0, 0.0);
+        apply(&mut app, Op::PushPull(true));
+        assert!((volume(&app) - 50.0 * 400.0).abs() < 1e-6);
+        app.edit.selected = vec![facing(&app, DVec3::X)];
+        (app.edit.typed_move, app.edit.typed_scale) = ([-5.0, 0.0, 0.0], [1.0; 3]);
+        apply(&mut app, Op::Typed);
+        assert!((volume(&app) - 40.0 * 400.0).abs() < 1e-6);
+        // An outline in both ends, bridged: a tunnel from end to end.
+        app.edit.selected = vec![facing(&app, DVec3::X)];
+        assert!(why_inner(&app).is_some() && why_bridge(&app).is_some());
+        app.edit.inset = 5.0;
+        apply(&mut app, Op::Inner);
+        assert_eq!(app.edit.selected.len(), 1);
+        let inner = app.edit.selected[0];
+        let other = app.edit.mesh.as_ref().unwrap().2.twin(inner, 0).expect("the other end has one too");
+        app.edit.selected = vec![inner, other];
+        assert!(why_bridge(&app).is_none());
+        apply(&mut app, Op::Bridge);
+        assert!((volume(&app) - 40.0 * 300.0).abs() < 1e-6);
+        // Halves that differ do not move, and it is said.
+        app.edit.mirror = None;
+        app.edit.kind = ElementKind::Vertex;
+        app.edit.selected = vec![Element::Vertex(0)];
+        app.edit.typed_move = [1.0, 0.5, 0.5];
+        apply(&mut app, Op::Typed);
+        let before = volume(&app);
+        app.edit.mirror = Some(0);
+        app.edit.selected = (0..app.edit.mesh.as_ref().unwrap().2.vertices().len() as u32).map(Element::Vertex).collect();
+        assert!(!halves_match(&mut app));
+        apply(&mut app, Op::Typed);
+        assert!((volume(&app) - before).abs() < 1e-9);
+        app.edit.mirror = None;
+        app.edit.selected.clear();
+        apply(&mut app, Op::Smooth);
+        assert!(volume(&app) < before && app.edit.mesh.as_ref().unwrap().2.triangles().len() > 200);
     }
 
     #[test]

@@ -5,6 +5,9 @@
 //! not twelve), and an *edge* is where two different faces meet; the hidden
 //! diagonals inside a flat face are never offered for selection.
 //!
+//! Lines can be drawn on flat faces ([`EditMesh::cut_around`],
+//! [`EditMesh::inner_outline`]); faces end at them although nothing bends.
+//!
 //! Two kinds of operation live here:
 //!
 //! * direct edits, which move or add vertices and give back a new
@@ -29,6 +32,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::mesh::{BoolOp, Solid, TriMesh};
 use crate::{KernelError, Result, guarded};
+
+mod join;
+mod lines;
+mod mirror;
+mod remove;
+mod smooth;
 
 /// Neighbouring triangles whose normals agree this well are one flat face.
 const COPLANAR_COS: f64 = 1.0 - 1e-10;
@@ -104,6 +113,10 @@ pub struct EditMesh {
     faces: Vec<Face>,
     edges: Vec<Edge>,
     renumbered: bool,
+    /// Pairs of neighbours, lower id first and sorted, whose edge stays when
+    /// both sides are flat: the lines drawn on the part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    seams: Vec<[u32; 2]>,
 }
 
 /// A mesh as a project file holds it, before it is checked.
@@ -115,6 +128,8 @@ struct StoredMesh {
     faces: Vec<Face>,
     edges: Vec<Edge>,
     renumbered: bool,
+    #[serde(default)]
+    seams: Vec<[u32; 2]>,
 }
 
 impl TryFrom<StoredMesh> for EditMesh {
@@ -154,7 +169,10 @@ impl TryFrom<StoredMesh> for EditMesh {
                 return damaged("an edge uses a point or a face that does not exist");
             }
         }
-        Ok(EditMesh { verts: m.verts, tris: m.tris, tri_face: m.tri_face, faces: m.faces, edges: m.edges, renumbered: m.renumbered })
+        if !m.seams.iter().flatten().all(|&v| (v as usize) < nv) {
+            return damaged("a line uses a point that does not exist");
+        }
+        Ok(EditMesh { verts: m.verts, tris: m.tris, tri_face: m.tri_face, faces: m.faces, edges: m.edges, renumbered: m.renumbered, seams: m.seams })
     }
 }
 
@@ -337,7 +355,12 @@ struct Keep {
 /// triangles meets them. With `keep`, old faces and edges hold on to their
 /// ids and new ones are added at the end; if that is impossible (two old
 /// faces became one) everything is numbered afresh and the mesh says so.
-fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Result<EditMesh> {
+///
+/// Faces end at the `seams`, flat or not.
+fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>, seams: Vec<[u32; 2]>) -> Result<EditMesh> {
+    let mut seams: Vec<[u32; 2]> = seams.into_iter().map(|[a, b]| [a.min(b), a.max(b)]).collect();
+    seams.sort_unstable();
+    seams.dedup();
     let open = || KernelError::InvalidDimension(
         "the mesh is not a closed surface; repair its holes and doubled faces first".into(),
     );
@@ -382,7 +405,7 @@ fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Resul
         i
     }
     for (&(a, b), &t) in &half {
-        if a < b {
+        if a < b && seams.binary_search(&[a, b]).is_err() {
             let t2 = half[&(b, a)];
             let (n1, n2) = (tri_cross[t as usize].normalize(), tri_cross[t2 as usize].normalize());
             if n1.dot(n2) > COPLANAR_COS {
@@ -403,8 +426,8 @@ fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Resul
     }
 
     // Face ids: the old ones where they can be kept.
-    let fresh = |verts: Vec<DVec3>, tris: Vec<[u32; 3]>| {
-        assemble(verts, tris, None).map(|mut m| {
+    let fresh = |verts: Vec<DVec3>, tris: Vec<[u32; 3]>, seams: Vec<[u32; 2]>| {
+        assemble(verts, tris, None, seams).map(|mut m| {
             m.renumbered = true;
             m
         })
@@ -428,7 +451,7 @@ fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Resul
             }
         }
         if !(ok && taken.iter().all(|t| *t)) {
-            return fresh(verts, tris);
+            return fresh(verts, tris, seams);
         }
         for (id, next) in ids.iter_mut().filter(|id| **id == u32::MAX).zip(k.faces as u32..) {
             *id = next;
@@ -517,7 +540,8 @@ fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Resul
             let (na, nb) = (faces[fa as usize].normal, faces[fb as usize].normal);
             let along = p(vb) - p(va);
             let bend = na.cross(nb).length().atan2(na.dot(nb)).to_degrees();
-            let convex = na.cross(nb).dot(along) > 0.0;
+            // A line on a flat face bends neither way.
+            let convex = bend > 1e-3 && na.cross(nb).dot(along) > 0.0;
             seen.insert(key, found.len());
             found.push((key, Edge {
                 verts: [va, vb],
@@ -542,12 +566,31 @@ fn assemble(verts: Vec<DVec3>, tris: Vec<[u32; 3]>, keep: Option<Keep>) -> Resul
                 }
             }
             if slots.iter().any(|s| s.is_none()) {
-                return fresh(verts, tris);
+                return fresh(verts, tris, seams);
             }
             slots.into_iter().flatten().chain(extra).collect()
         }
     };
-    Ok(EditMesh { verts, tris, tri_face, faces, edges, renumbered: false })
+    // A line that ends in the middle of a face parts nothing.
+    seams.retain(|&[a, b]| half.get(&(a, b)).zip(half.get(&(b, a))).is_some_and(|(&t, &u)| tri_face[t as usize] != tri_face[u as usize]));
+    Ok(EditMesh { verts, tris, tri_face, faces, edges, renumbered: false, seams })
+}
+
+/// Add the block of a push or pull to the part, or take it away.
+fn finish_push(body: &Solid, block: &Solid, distance: f64) -> Result<Solid> {
+    let op = if distance > 0.0 { BoolOp::Add } else { BoolOp::Subtract };
+    match body.boolean(block, op) {
+        Err(KernelError::Empty) => say(format!("pushing this face in by {} mm would remove the whole part; use a smaller distance", -distance)),
+        result => result,
+    }
+}
+
+fn tidy_push(result: Solid) -> Result<Solid> {
+    let result = simplify_coplanar(&result);
+    if !result.mesh().report().is_printable() || EditMesh::from_solid(&result).is_err() {
+        return say("this push does not leave a clean printable part; try a slightly different distance");
+    }
+    Ok(result)
 }
 
 /// Section and placement of the helper body for one chamfered or rounded
@@ -580,7 +623,7 @@ impl EditMesh {
     pub fn new(mesh: &TriMesh) -> Result<Self> {
         let welded = weld(mesh);
         let verts: Vec<DVec3> = welded.positions.iter().map(|p| DVec3::from_array(*p)).collect();
-        let me = assemble(verts, welded.tris, None)?;
+        let me = assemble(verts, welded.tris, None, Vec::new())?;
         if mesh_volume(&me.verts, &me.tris) <= 1e-12 * extent(&me.verts).powi(3) {
             return say("the mesh encloses no volume (it is flat or inside out)");
         }
@@ -903,9 +946,14 @@ impl EditMesh {
     /// it: a turn or a stretch as well as a plain move. The same rules as
     /// for [`Self::translate`] apply.
     pub fn reshape(&self, elements: &[Element], map: &dyn Fn(DVec3) -> DVec3) -> Result<EditMesh> {
+        let to: Vec<(u32, DVec3)> = self.element_vertices(elements)?.into_iter().map(|v| (v, map(self.p(v)))).collect();
+        self.relocate(&to)
+    }
+
+    /// Move each of these points to its new place.
+    fn relocate(&self, to: &[(u32, DVec3)]) -> Result<EditMesh> {
         guarded(|| {
-            let ids = self.element_vertices(elements)?;
-            if ids.is_empty() {
+            if to.is_empty() {
                 return say("select a point, an edge or a face to move");
             }
             let scale = self.extent();
@@ -914,8 +962,7 @@ impl EditMesh {
             let mut moved = vec![false; self.verts.len()];
             let mut verts = self.verts.clone();
             let mut furthest = 0.0f64;
-            for &v in &ids {
-                let to = map(verts[v as usize]);
+            for &(v, to) in to {
                 if !to.is_finite() {
                     return say("the move distance is not a number");
                 }
@@ -945,23 +992,30 @@ impl EditMesh {
             if flat {
                 return say("this move would squash part of the surface flat; move it less far");
             }
-            let volume = mesh_volume(&verts, &tris);
-            if volume <= 1e-9 * scale.powi(3) {
+            if mesh_volume(&verts, &tris) <= 1e-9 * scale.powi(3) {
                 return say("this move would turn the part inside out; move it less far");
             }
-            let out = assemble(verts, tris, Some(self.keep()))?;
-            let gl = MeshGL64 {
-                num_prop: 3,
-                vert_properties: out.verts.iter().flat_map(|p| p.to_array()).collect(),
-                tri_verts: out.tris.iter().flatten().map(|&i| i as u64).collect(),
-                ..Default::default()
-            };
-            let m = Manifold::from_mesh_gl64(&gl);
-            if m.status() != MError::NoError || m.is_empty() || m.has_self_intersections() {
-                return say("this move would make the part pass through itself; move it less far");
-            }
-            Ok(out)
+            assemble(verts, tris, Some(self.keep()), self.seams.clone())?.sound("this move would make the part pass through itself; move it less far")
         })
+    }
+
+    /// The mesh itself when it is a part that can be printed: closed, right
+    /// side out and not passing through itself. Otherwise `why`.
+    fn sound(self, why: &str) -> Result<EditMesh> {
+        if mesh_volume(&self.verts, &self.tris) <= 1e-9 * self.extent().powi(3) {
+            return say(why);
+        }
+        let gl = MeshGL64 {
+            num_prop: 3,
+            vert_properties: self.verts.iter().flat_map(|p| p.to_array()).collect(),
+            tri_verts: self.tris.iter().flatten().map(|&i| i as u64).collect(),
+            ..Default::default()
+        };
+        let m = Manifold::from_mesh_gl64(&gl);
+        if m.status() != MError::NoError || m.is_empty() || m.has_self_intersections() {
+            return say(why);
+        }
+        Ok(self)
     }
 
     /// New triangles for a face some of whose corners moved, or `None` when
@@ -1068,7 +1122,12 @@ impl EditMesh {
         }
         keep.edge_ids.remove(&(a.min(b), a.max(b)));
         keep.edge_ids.insert((a, m), edge);
-        assemble(verts, tris, Some(keep))
+        let mut seams = self.seams.clone();
+        if let Ok(i) = seams.binary_search(&[a.min(b), a.max(b)]) {
+            seams.swap_remove(i);
+            seams.extend([[a, m], [b, m]]);
+        }
+        assemble(verts, tris, Some(keep), seams)
     }
 
     // -- boolean edits ------------------------------------------------------
@@ -1082,50 +1141,59 @@ impl EditMesh {
     /// Pushing in further than the part is thick makes a hole; pushing in so
     /// far that nothing is left is refused. All ids are new afterwards.
     pub fn push_pull(&self, face: u32, distance: f64) -> Result<Solid> {
-        guarded(|| {
-            let Some(f) = self.faces.get(face as usize) else {
-                return say("that face no longer exists; select it again");
-            };
-            if !distance.is_finite() {
-                return say("the distance is not a number");
+        guarded(|| tidy_push(self.push_on(self.to_solid()?, face, 0.0, distance)?))
+    }
+
+    /// Add the block of a push or pull to `body`, which is this part, or
+    /// take it away.
+    fn push_on(&self, body: Solid, face: u32, inset: f64, distance: f64) -> Result<Solid> {
+        let Some(f) = self.faces.get(face as usize) else {
+            return say("that face no longer exists; select it again");
+        };
+        if !distance.is_finite() {
+            return say("the distance is not a number");
+        }
+        if !(inset.is_finite() && inset >= 0.0) {
+            return say("the inset cannot be negative");
+        }
+        if distance.abs() <= 1e-9 * self.extent() {
+            return Ok(body);
+        }
+        if inset > 1e-9 * self.extent() {
+            return self.push_middle(&body, f, inset, distance);
+        }
+        // The block reuses the face's own points and triangles, so its
+        // base lies exactly on the face.
+        let mut local: HashMap<u32, u32> = HashMap::new();
+        let mut ids: Vec<u32> = Vec::new();
+        for &t in &f.tris {
+            for v in self.tris[t as usize] {
+                local.entry(v).or_insert_with(|| {
+                    ids.push(v);
+                    ids.len() as u32 - 1
+                });
             }
-            let body = self.to_solid()?;
-            if distance.abs() <= 1e-9 * self.extent() {
-                return Ok(body);
+        }
+        let n = ids.len() as u32;
+        let (low, high) = if distance > 0.0 { (0.0, distance) } else { (distance, 0.0) };
+        let mut block = TriMesh::default();
+        for shift in [low, high] {
+            block.positions.extend(ids.iter().map(|&v| (self.p(v) + f.normal * shift).to_array()));
+        }
+        for &t in &f.tris {
+            let [a, b, c] = self.tris[t as usize].map(|v| local[&v]);
+            block.tris.push([a, c, b]);
+            block.tris.push([a + n, b + n, c + n]);
+        }
+        for lp in &f.loops {
+            for i in 0..lp.len() {
+                let (a, b) = (local[&lp[i]], local[&lp[(i + 1) % lp.len()]]);
+                block.tris.push([a, b, b + n]);
+                block.tris.push([a, b + n, a + n]);
             }
-            // The block reuses the face's own points and triangles, so its
-            // base lies exactly on the face.
-            let mut local: HashMap<u32, u32> = HashMap::new();
-            let mut ids: Vec<u32> = Vec::new();
-            for &t in &f.tris {
-                for v in self.tris[t as usize] {
-                    local.entry(v).or_insert_with(|| {
-                        ids.push(v);
-                        ids.len() as u32 - 1
-                    });
-                }
-            }
-            let n = ids.len() as u32;
-            let (low, high) = if distance > 0.0 { (0.0, distance) } else { (distance, 0.0) };
-            let mut block = TriMesh::default();
-            for shift in [low, high] {
-                block.positions.extend(ids.iter().map(|&v| (self.p(v) + f.normal * shift).to_array()));
-            }
-            for &t in &f.tris {
-                let [a, b, c] = self.tris[t as usize].map(|v| local[&v]);
-                block.tris.push([a, c, b]);
-                block.tris.push([a + n, b + n, c + n]);
-            }
-            for lp in &f.loops {
-                for i in 0..lp.len() {
-                    let (a, b) = (local[&lp[i]], local[&lp[(i + 1) % lp.len()]]);
-                    block.tris.push([a, b, b + n]);
-                    block.tris.push([a, b + n, a + n]);
-                }
-            }
-            let block = Solid::from_mesh(&block)?;
-            self.finish_push(&body, &block, distance)
-        })
+        }
+        let block = Solid::from_mesh(&block)?;
+        finish_push(&body, &block, distance)
     }
 
     /// The same as [`Self::push_pull`]: pull a face out into a boss.
@@ -1137,71 +1205,24 @@ impl EditMesh {
     /// face all round: a boss standing on the face (positive `distance`) or
     /// a pocket sunk into it (negative). An inset of 0 is a plain push/pull.
     pub fn inset_push_pull(&self, face: u32, inset: f64, distance: f64) -> Result<Solid> {
-        guarded(|| {
-            let Some(f) = self.faces.get(face as usize) else {
-                return say("that face no longer exists; select it again");
-            };
-            if !(inset.is_finite() && inset >= 0.0 && distance.is_finite()) {
-                return say("the inset cannot be negative");
-            }
-            let scale = self.extent();
-            if inset <= 1e-9 * scale {
-                return self.push_pull(face, distance);
-            }
-            let body = self.to_solid()?;
-            if distance.abs() <= 1e-9 * scale {
-                return Ok(body);
-            }
-            let (ex, ey) = plane_basis(f.normal);
-            let outline: Vec<Vec<Vec2>> = f
-                .loops
-                .iter()
-                .map(|l| {
-                    l.iter()
-                        .map(|&v| {
-                            let q = self.p(v) - f.centroid;
-                            Vec2::new(q.dot(ex), q.dot(ey))
-                        })
-                        .collect()
-                })
-                .collect();
-            let smaller = crate::profile::offset(&CrossSection::new(outline), -inset);
-            if smaller.is_empty() || smaller.area() <= 1e-9 * scale * scale {
-                return say(format!("an inset of {inset} mm leaves nothing of this face; use a smaller inset"));
-            }
-            // Start a hair inside the part (or end a hair above the face
-            // when cutting) so the two bodies overlap instead of touching.
-            let hair = 1e-6 * scale;
-            let start = if distance > 0.0 { -hair } else { distance };
-            let block = Manifold::extrude(&smaller.to_polygons(), distance.abs() + hair, 0, 0.0, Vec2::new(1.0, 1.0));
-            let place = DMat4::from_cols(
-                ex.extend(0.0),
-                ey.extend(0.0),
-                f.normal.extend(0.0),
-                (f.centroid + f.normal * start).extend(1.0),
-            );
-            let block = Solid::checked(block)?.transformed(&place);
-            self.finish_push(&body, &block, distance)
-        })
+        guarded(|| tidy_push(self.push_on(self.to_solid()?, face, inset, distance)?))
     }
 
-    fn finish_push(&self, body: &Solid, block: &Solid, distance: f64) -> Result<Solid> {
-        let op = if distance > 0.0 { BoolOp::Add } else { BoolOp::Subtract };
-        let result = match body.boolean(block, op) {
-            Ok(r) => r,
-            Err(KernelError::Empty) => {
-                return say(format!(
-                    "pushing this face in by {} mm would remove the whole part; use a smaller distance",
-                    -distance
-                ));
-            }
-            Err(e) => return Err(e),
-        };
-        let result = simplify_coplanar(&result);
-        if !result.mesh().report().is_printable() || EditMesh::from_solid(&result).is_err() {
-            return say("this push does not leave a clean printable part; try a slightly different distance");
-        }
-        Ok(result)
+    fn push_middle(&self, body: &Solid, f: &Face, inset: f64, distance: f64) -> Result<Solid> {
+        let scale = self.extent();
+        let (ex, ey) = plane_basis(f.normal);
+        let smaller: Vec<Vec<Vec2>> = self
+            .smaller(f, inset)?
+            .iter()
+            .map(|r| r.iter().map(|p| Vec2::new((*p - f.centroid).dot(ex), (*p - f.centroid).dot(ey))).collect())
+            .collect();
+        // Start a hair inside the part (or end a hair above the face
+        // when cutting) so the two bodies overlap instead of touching.
+        let hair = 1e-6 * scale;
+        let start = if distance > 0.0 { -hair } else { distance };
+        let block = Manifold::extrude(&smaller, distance.abs() + hair, 0, 0.0, Vec2::new(1.0, 1.0));
+        let place = DMat4::from_cols(ex.extend(0.0), ey.extend(0.0), f.normal.extend(0.0), (f.centroid + f.normal * start).extend(1.0));
+        finish_push(body, &Solid::checked(block)?.transformed(&place), distance)
     }
 
     /// Cut the selected edges off at an angle. `distance` is how far the cut
@@ -1254,105 +1275,110 @@ impl EditMesh {
 
     fn blend(&self, edges: &[u32], size: f64, arc: Option<u32>) -> Result<Solid> {
         guarded(|| {
-            let what = if arc.is_some() { "fillet radius" } else { "chamfer" };
-            if !(size.is_finite() && size > 0.0) {
-                return say(format!("the {what} must be greater than 0"));
-            }
-            let mut sel = edges.to_vec();
-            sel.sort_unstable();
-            sel.dedup();
-            if sel.is_empty() {
-                return say("select at least one edge");
-            }
-            if sel.iter().any(|&e| e as usize >= self.edges.len()) {
-                return say("one of the selected edges no longer exists; select it again");
-            }
-            let scale = self.extent();
-            let frames = sel.iter().map(|&e| self.frame(e, size, arc.is_some())).collect::<Result<Vec<_>>>()?;
-
-            // How big may it be? Each cut must fit on both faces beside its
-            // edge, and two cuts coming from opposite sides of one face
-            // have to share it.
-            let mut allowed = f64::INFINITY;
-            for (i, fr) in frames.iter().enumerate() {
-                let e = &self.edges[fr.id as usize];
-                for side in 0..2 {
-                    let face = &self.faces[e.faces[side] as usize];
-                    let reach = |v: u32| (self.p(v) - fr.a).dot(fr.d[side]);
-                    let mut room = face.loops.iter().flatten().map(|&v| reach(v)).fold(0.0, f64::max);
-                    for (j, other) in frames.iter().enumerate() {
-                        let oe = &self.edges[other.id as usize];
-                        let Some(oside) = oe.faces.iter().position(|&f| f == e.faces[side]) else {
-                            continue;
-                        };
-                        let apart = oe.verts.iter().all(|v| !e.verts.contains(v));
-                        // Only edges that really lie across from this one,
-                        // not ones further along that merely face this way.
-                        let along = [(other.a - fr.a).dot(fr.u), (other.b - fr.a).dot(fr.u)];
-                        let beside = along[0].max(along[1]) > -fr.setback
-                            && along[0].min(along[1]) < fr.len + fr.setback;
-                        if j != i && apart && beside && fr.d[side].dot(other.d[oside]) < -0.7 {
-                            let gap = reach(oe.verts[0]).min(reach(oe.verts[1]));
-                            if gap > 1e-9 * scale {
-                                room = room.min(gap / 2.0);
-                            }
-                        }
-                    }
-                    allowed = allowed.min(room * size / fr.setback);
-                }
-            }
-            let too_big = |allowed: f64| {
-                say(format!(
-                    "the {what} of {size} mm is too large for the faces beside the selected edges; \
-                     the largest that fits is {} mm",
-                    // Rounded down, but not when it is a round number to
-                    // begin with (9.9999999 is 10, not 9.999).
-                    (allowed * 1000.0 + 1e-4).floor() / 1000.0
-                ))
-            };
-            if size > allowed * (1.0 + 1e-7) {
-                return too_big(allowed);
-            }
-
-            let mut vert_faces: Vec<Vec<u32>> = vec![Vec::new(); self.verts.len()];
-            for (t, tri) in self.tris.iter().enumerate() {
-                for &v in tri {
-                    if !vert_faces[v as usize].contains(&self.tri_face[t]) {
-                        vert_faces[v as usize].push(self.tri_face[t]);
-                    }
-                }
-            }
-            // Selected edges that follow one another are swept as one body
-            // with shared, mitred joints; everything else gets its own.
-            let chains = self.chains(&frames);
-            let mut helpers: Vec<(bool, Solid)> = Vec::with_capacity(chains.len());
-            for (chain, closed) in &chains {
-                match self.helper(chain, *closed, &frames, &vert_faces, size, arc, scale) {
-                    Ok(s) => helpers.push((frames[chain[0].0].convex, s)),
-                    Err(HelperError::TooLong(largest)) => return too_big(largest.min(allowed)),
-                    Err(HelperError::Other(e)) => return Err(e),
-                }
-            }
-            // Cuts first, then fills, one at a time: the helpers never have
-            // to be combined with each other, only with the part.
-            let mut body = self.to_solid()?;
-            helpers.sort_by_key(|(convex, _)| !*convex);
-            for (convex, h) in &helpers {
-                let op = if *convex { BoolOp::Subtract } else { BoolOp::Add };
-                body = match body.boolean(h, op) {
-                    Ok(b) => b,
-                    Err(KernelError::Empty) => return too_big(allowed * 0.5),
-                    Err(e) => return Err(e),
-                };
-            }
-            let body = simplify_coplanar(&body);
+            let body = simplify_coplanar(&self.blend_on(self.to_solid()?, edges, size, arc)?);
             if !body.mesh().report().is_printable() || EditMesh::from_solid(&body).is_err() {
+                let what = if arc.is_some() { "fillet radius" } else { "chamfer" };
                 return say(format!(
                     "the {what} of {size} mm does not leave a clean printable part here; try a slightly different value"
                 ));
             }
             Ok(body)
         })
+    }
+
+    /// Cut and fill along the edges on `body`, which is this part.
+    fn blend_on(&self, mut body: Solid, edges: &[u32], size: f64, arc: Option<u32>) -> Result<Solid> {
+        let what = if arc.is_some() { "fillet radius" } else { "chamfer" };
+        if !(size.is_finite() && size > 0.0) {
+            return say(format!("the {what} must be greater than 0"));
+        }
+        let mut sel = edges.to_vec();
+        sel.sort_unstable();
+        sel.dedup();
+        if sel.is_empty() {
+            return say("select at least one edge");
+        }
+        if sel.iter().any(|&e| e as usize >= self.edges.len()) {
+            return say("one of the selected edges no longer exists; select it again");
+        }
+        let scale = self.extent();
+        let frames = sel.iter().map(|&e| self.frame(e, size, arc.is_some())).collect::<Result<Vec<_>>>()?;
+
+        // How big may it be? Each cut must fit on both faces beside its
+        // edge, and two cuts coming from opposite sides of one face
+        // have to share it.
+        let mut allowed = f64::INFINITY;
+        for (i, fr) in frames.iter().enumerate() {
+            let e = &self.edges[fr.id as usize];
+            for side in 0..2 {
+                let face = &self.faces[e.faces[side] as usize];
+                let reach = |v: u32| (self.p(v) - fr.a).dot(fr.d[side]);
+                let mut room = face.loops.iter().flatten().map(|&v| reach(v)).fold(0.0, f64::max);
+                for (j, other) in frames.iter().enumerate() {
+                    let oe = &self.edges[other.id as usize];
+                    let Some(oside) = oe.faces.iter().position(|&f| f == e.faces[side]) else {
+                        continue;
+                    };
+                    let apart = oe.verts.iter().all(|v| !e.verts.contains(v));
+                    // Only edges that really lie across from this one,
+                    // not ones further along that merely face this way.
+                    let along = [(other.a - fr.a).dot(fr.u), (other.b - fr.a).dot(fr.u)];
+                    let beside = along[0].max(along[1]) > -fr.setback
+                        && along[0].min(along[1]) < fr.len + fr.setback;
+                    if j != i && apart && beside && fr.d[side].dot(other.d[oside]) < -0.7 {
+                        let gap = reach(oe.verts[0]).min(reach(oe.verts[1]));
+                        if gap > 1e-9 * scale {
+                            room = room.min(gap / 2.0);
+                        }
+                    }
+                }
+                allowed = allowed.min(room * size / fr.setback);
+            }
+        }
+        let too_big = |allowed: f64| {
+            say(format!(
+                "the {what} of {size} mm is too large for the faces beside the selected edges; \
+                 the largest that fits is {} mm",
+                // Rounded down, but not when it is a round number to
+                // begin with (9.9999999 is 10, not 9.999).
+                (allowed * 1000.0 + 1e-4).floor() / 1000.0
+            ))
+        };
+        if size > allowed * (1.0 + 1e-7) {
+            return too_big(allowed);
+        }
+
+        let mut vert_faces: Vec<Vec<u32>> = vec![Vec::new(); self.verts.len()];
+        for (t, tri) in self.tris.iter().enumerate() {
+            for &v in tri {
+                if !vert_faces[v as usize].contains(&self.tri_face[t]) {
+                    vert_faces[v as usize].push(self.tri_face[t]);
+                }
+            }
+        }
+        // Selected edges that follow one another are swept as one body
+        // with shared, mitred joints; everything else gets its own.
+        let chains = self.chains(&frames);
+        let mut helpers: Vec<(bool, Solid)> = Vec::with_capacity(chains.len());
+        for (chain, closed) in &chains {
+            match self.helper(chain, *closed, &frames, &vert_faces, size, arc, scale) {
+                Ok(s) => helpers.push((frames[chain[0].0].convex, s)),
+                Err(HelperError::TooLong(largest)) => return too_big(largest.min(allowed)),
+                Err(HelperError::Other(e)) => return Err(e),
+            }
+        }
+        // Cuts first, then fills, one at a time: the helpers never have
+        // to be combined with each other, only with the part.
+        helpers.sort_by_key(|(convex, _)| !*convex);
+        for (convex, h) in &helpers {
+            let op = if *convex { BoolOp::Subtract } else { BoolOp::Add };
+            body = match body.boolean(h, op) {
+                Ok(b) => b,
+                Err(KernelError::Empty) => return too_big(allowed * 0.5),
+                Err(e) => return Err(e),
+            };
+        }
+        Ok(body)
     }
 
     /// Sort the selected edges into runs. Two edges join when, at a vertex
