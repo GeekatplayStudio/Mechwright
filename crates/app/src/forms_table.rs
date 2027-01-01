@@ -79,6 +79,10 @@ pub enum Ctl {
     Folder,
     /// A file with this ending.
     File(&'static str),
+    /// A photo.
+    Photo,
+    /// The sheet of paper in that photo, and what lies on it.
+    Sheet,
     /// What makes it this thing and not another. Sent, but not shown.
     Fixed,
 }
@@ -1013,6 +1017,23 @@ pub const SPECS: &[Spec] = &[
         f("assembled", "form-case-closed", Ctl::Flag).more(),
         COLOR,
     ], case),
+    spec("add-traced-tray", "add_traced_tray", Does::Adds, "do-add-traced-tray", &[
+        f("photo", "form-photo", Ctl::Photo),
+        f("sheet", "form-sheet", Ctl::Choice(&[("a4", "sheet-a4"), ("letter", "sheet-letter"), ("a3", "sheet-a3"), ("tabloid", "sheet-tabloid")])),
+        f("corners", "form-sheet-corners", Ctl::Sheet).auto(),
+        f("leave_out", "form-sheet-corners", Ctl::Fixed).more().auto(),
+        f("sensitivity", "form-sensitivity", Ctl::Num(0.0, 100.0, "")),
+        f("clearance", "form-tool-room", Ctl::Mm(0.0, 10.0)),
+        f("pocket_depth", "form-pocket-depth", Ctl::Mm(1.0, 100.0)),
+        f("make", "form-traced-make", Ctl::Choice(&[("tray", "traced-tray"), ("outlines", "traced-outlines")])).more(),
+        f("finger", "form-fingers", Ctl::Mm(0.0, 40.0)).when("make", &["tray"]).more(),
+        f("border", "form-tray-border", Ctl::Mm(1.6, 50.0)).when("make", &["tray"]).more(),
+        f("floor", "form-tray-floor", Ctl::Mm(0.6, 20.0)).when("make", &["tray"]).more(),
+        f("radius", "form-rounding", Ctl::Mm(0.0, 30.0)).when("make", &["tray"]).more(),
+        f("width", "form-tray-width", Ctl::Mm(10.0, 1000.0)).when("make", &["tray"]).more().auto(),
+        f("depth", "form-tray-depth", Ctl::Mm(10.0, 1000.0)).when("make", &["tray"]).more().auto(),
+        COLOR,
+    ], |_, _| None),
     spec("add-drawer-bins", "add_drawer_bins", Does::Adds, "do-add-drawer-bins", &[
         f("width", "form-drawer-width", Ctl::Mm(40.0, 2000.0)),
         f("depth", "form-drawer-depth", Ctl::Mm(40.0, 2000.0)),
@@ -1293,6 +1314,7 @@ pub fn usual(key: &str) -> Value {
         "add-box-lid" => json!({"width": 60, "depth": 40, "height": 25, "wall": 2, "rim": 4, "clearance": 0.2, "fit": "slide", "assembled": false}),
         "add-tray" => json!({"width": 120, "depth": 80, "height": 25, "columns": 3, "rows": 2, "lid": "none", "clearance": 0.2, "fit": "slide", "wall": 1.6, "radius": 3, "scoop": false, "label": false}),
         "add-case" => json!({"width": 110, "depth": 80, "height": 60, "lid_height": 20, "latch": "toggle", "latches": 0, "magnet": 6, "magnet_height": 3, "handle": false, "columns": 1, "rows": 1, "seal": 0, "padlock": false, "hinge": true, "clearance": 0.2, "fit": "slide", "pins": "printed", "pin": 3, "wall": 2.4, "radius": 8, "assembled": false}),
+        "add-traced-tray" => json!({"sheet": "a4", "sensitivity": 50, "clearance": 0.8, "pocket_depth": 12, "make": "tray", "finger": 18, "border": 6, "floor": 1.6, "radius": 4}),
         "add-drawer-bins" => json!({"width": 400, "depth": 300, "height": 50, "columns": 3, "rows": 2, "printer": [220, 220, 220], "label": false, "scoop": false, "gap": 0.4, "wall": 1.6, "radius": 4, "assembled": true}),
         "add-drawer-base" => json!({"width": 400, "depth": 300, "printer": [220, 220, 220], "strips": true, "middle": true, "magnets": false, "gap": 0.5, "assembled": true}),
         "add-nozzle" => json!({"hose": 32, "side": "over", "mouth": "slot", "width": 60, "height": 8, "bend": 0, "hold": "plain", "cuff": 30, "clearance": 0.2, "fit": "slide", "wall": 2}),
@@ -1553,6 +1575,8 @@ const LIMITS: &[(&str, &[&str], &str)] = &[
     ("too small for an", &["diameter"], "err-size-for-screw"),
     ("needs a foot at least", &["diameter"], "err-size-for-screw"),
     ("wide outside", &["outer"], "form-at-least"),
+    ("`width` must be at least", &["width"], "form-at-least"),
+    ("`depth` must be at least", &["depth"], "form-at-least"),
     ("needs a collar at least", &["width"], "form-at-least"),
     ("coupler has to be at least", &["length"], "form-at-least"),
     ("flange has to be at least", &["flange"], "form-at-least"),
@@ -1649,6 +1673,11 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("pieces, more than", &["printer"], "err-many-pieces"),
     ("more than 200 pieces", &["printer"], "err-many-pieces"),
     ("needs a hinge", &["cam"], "err-choose-part"),
+    ("no sheet of paper", &["corners"], "err-no-sheet"),
+    ("do not make a sheet", &["corners"], "err-sheet-corners"),
+    ("found on the sheet", &["sensitivity"], "err-nothing-traced"),
+    ("photo is too small", &["photo"], "err-photo-small"),
+    ("photo cannot be read", &["photo"], "err-read-photo"),
     ("cannot read", &["path"], "err-read-file"),
     ("Edge.Cuts", &["path"], "err-board-outline"),
     ("board file", &["path"], "err-read-file"),
@@ -1693,7 +1722,7 @@ pub fn wrong(spec: &Spec, doc: &Document, v: &Values) -> Wrong {
             Ctl::Part | Ctl::TurningPart | Ctl::Gear | Ctl::SpringPart if none => "err-choose-part",
             Ctl::Parts if empty => "err-choose-parts",
             Ctl::Joint | Ctl::LinkedJoint if none => "err-choose-joint",
-            Ctl::File(_) if blank => "err-choose-file",
+            Ctl::File(_) | Ctl::Photo if blank => "err-choose-file",
             Ctl::Folder if blank => "err-choose-folder",
             _ => continue,
         };

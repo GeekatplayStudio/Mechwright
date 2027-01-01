@@ -22,6 +22,7 @@ mod forms;
 mod forms_answers;
 mod forms_chain;
 mod forms_drawer;
+mod forms_photo;
 mod forms_pictures;
 mod forms_table;
 mod i18n;

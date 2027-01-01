@@ -93,8 +93,13 @@ mod tests {
         if key == "add-case" {
             forms::set(app, "assembled", "true");
         }
+        let photo = (key == crate::forms_photo::KEY).then(|| crate::forms_photo::tests::painted("library"));
+        if let Some(path) = &photo {
+            forms::set(app, "photo", path);
+        }
         forms::tests::settle(app);
         forms::apply(app);
+        photo.map(std::fs::remove_file);
         for j in 0..app.doc.joints.len() {
             let (id, open) = (app.doc.joints[j].id, app.doc.joints[j].open_at());
             if let Some(open) = open {

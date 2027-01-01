@@ -48,6 +48,7 @@ add-path-bar
 add-box-lid
 add-case
 add-tray
+add-traced-tray
 add-drawer-bins
 add-stack-bin
 add-wall-bin

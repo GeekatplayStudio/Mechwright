@@ -596,6 +596,11 @@ pub fn tick(app: &mut App) {
     if let Some(running) = &form.running {
         match running.try_recv() {
             Ok(done) => {
+                if let Body::Fields(s, v) = &mut form.body
+                    && s.key == crate::forms_photo::KEY
+                {
+                    crate::forms_photo::keep(v, &done.job, done.result.as_ref().ok().map(|r| &r.1));
+                }
                 form.done = Some(done);
                 form.running = None;
                 if form.found == Some(form.at) && form.hold.is_none() && form.current(app).is_some() && in_the_way(app, &form) {
@@ -919,6 +924,7 @@ fn help(key: &str) -> &'static str {
         Some("library-components") => "components",
         Some("library-structure") => "structure",
         _ if key == "add-case" => "cases-that-close",
+        _ if key == crate::forms_photo::KEY => "pockets-from-a-photo",
         _ if key == "add-drawer-bins" || key == "add-drawer-base" => "drawers",
         Some("library-containers") if key != "add-box-lid" => "containers",
         Some("library-containers") => "box-with-a-lid",
@@ -1476,6 +1482,18 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
             }
             // It changes more than this one value.
             Ctl::Drawer => return crate::forms_drawer::show(ui, skin, v),
+            Ctl::Sheet => return crate::forms_photo::show(ui, skin, v),
+            Ctl::Photo => {
+                let path = std::path::PathBuf::from(value.as_str().unwrap_or(""));
+                if ui.button(format!("{}  {}", icon::IMAGE, tr("cmd-browse"))).clicked()
+                    && let Some(path) = rfd::FileDialog::new().add_filter(tr("form-photo"), &crate::forms_photo::ENDINGS).pick_file()
+                {
+                    return crate::forms_photo::choose(v, &path);
+                }
+                if let Some(name) = path.file_name() {
+                    ui.add(egui::Label::new(name.to_string_lossy()).truncate()).on_hover_text(path.display().to_string());
+                }
+            }
             Ctl::Motion => crate::forms_chain::motion(ui, skin, &mut value, v.get("between").and_then(Value::as_str).unwrap_or("stop")),
             Ctl::Prices => crate::forms_chain::prices(app, ui, &mut value, v),
             Ctl::SpringMaterial => {
@@ -1523,7 +1541,7 @@ fn field(app: &App, ui: &mut Ui, f: &Field, key: &str, v: &mut Values, pick: &mu
     };
     let hint = (hint != hint_key).then_some(hint.as_str());
     let top = ui.cursor().min;
-    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Drawer | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
+    let over = if matches!(f.ctl, Ctl::Point | Ctl::Chain | Ctl::Motion | Ctl::Drawer | Ctl::Sheet | Ctl::Prices) { place_row(ui, &tr(f.label), hint, control) } else { row(ui, &tr(f.label), hint, control) };
     // A bar beside the field; the words are at the button.
     if wrong.is_some() {
         let bar = egui::Rect::from_min_max(top - egui::vec2(5.0, 0.0), egui::pos2(top.x - 2.0, ui.min_rect().bottom()));
@@ -1684,7 +1702,7 @@ pub(crate) mod tests {
 
     /// Those that need a file or a folder from the disk, or a bought part.
     fn needs_file(key: &str) -> bool {
-        ["add-board-outline", "file-publish", "modify-cut-seat"].contains(&key)
+        ["add-board-outline", "add-traced-tray", "file-publish", "modify-cut-seat"].contains(&key)
     }
 
     #[test]

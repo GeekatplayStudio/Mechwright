@@ -143,6 +143,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_hose_barb`](#add_hose_barb) | yes | Add a barbed fitting for a soft hose (silicone, PVC, garden hose): ridges that the hose is pushed over and that keep it from coming off |
 | [`add_hose_test`](#add_hose_test) | yes | Add six short rings to try on a hose before a nozzle is printed |
 | [`add_pipe_clamp`](#add_pipe_clamp) | yes | Add a clamp for pipes, tubes or round bars: equal halves with a gap between them, which screws close around the pipe |
+| [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
 | [`add_chain_drive`](#add_chain_drive) | yes | Add a chain drive: sprockets for a roller chain with the tooth form of ISO 606, on hinges that turn together, and the chain as a stand-in that is not printed |
@@ -2118,6 +2119,30 @@ Add a clamp for pipes, tubes or round bars: equal halves with a gap between them
 | `screw` | string |  | Size of the screws. Default M4; its hole also takes a wood screw of that size. |
 | `wall` | number |  | Least material around the pipe, mm. Default 4. |
 | `width` | number |  | Wall: length of the clamp along the pipe, mm. Default 16. |
+
+## `add_traced_tray`
+
+Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper. The sheet gives the scale, so all four of its corners must be in the photo, on a darker table, and the tools must lie inside it without touching its edges. Take the photo from straight above and from as far away as possible: a thick tool seen from near looks larger than it is. Gives the outlines found, with their sizes, and the corners of the sheet, to check them; `corners`, `sensitivity` and `leave_out` put right what was found wrongly.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `border` | number |  | From the pockets to the outside of the tray, at least, mm. Default 6. |
+| `clearance` | number |  | Room around each tool, mm. Default 0.8. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `corners` | [[x, y], …] |  | The four corners of the sheet in the photo, each [x, y] in parts of its width and height from the top left, 0 to 1. Default: they are found. |
+| `depth` | number |  | Outside depth of the tray, mm. Default: what the pockets need. |
+| `finger` | number |  | Width of the places for fingers on both sides of each pocket, mm; 0 for none. Default 18. |
+| `floor` | number |  | Thickness under the pockets, mm. Default 1.6. |
+| `leave_out` | [[x, y], …] |  | Places in the photo, as in `corners`: the thing that lies there gets no pocket. |
+| `make` | string |  | tray (default), or outlines: a loose piece in the shape of each pocket, to cut out of any other part. |
+| `name` | string |  | Name shown in the parts list. |
+| `photo` | string | yes | Path of the photo: JPEG, PNG or WebP. |
+| `pocket_depth` | number |  | Depth of the pockets, mm. Default 12. |
+| `position` | [number, …] |  | Where the middle of its underside goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `radius` | number |  | Rounding of the corners of the tray, mm. Default 4. |
+| `sensitivity` | number |  | 0 to 100: higher finds tools that differ less from the paper, and more shadow with them. Default 50. |
+| `sheet` | string |  | The sheet of paper the tools lie on: a4 (default), letter, a3 or tabloid. |
+| `width` | number |  | Outside width of the tray, mm. Default: what the pockets need. |
 
 ## `form_part`
 

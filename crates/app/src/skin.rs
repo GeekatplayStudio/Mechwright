@@ -123,6 +123,9 @@ impl Skin {
         }
     }
 
+    /// The tint of a photo, which keeps its own colours.
+    pub const AS_IT_IS: Color32 = Color32::WHITE;
+
     #[must_use]
     pub fn corner(&self) -> CornerRadius {
         CornerRadius::same(self.radius as u8)

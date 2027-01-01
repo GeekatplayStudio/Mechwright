@@ -123,8 +123,8 @@ pictures![
     "text.png",
     "to-buy.png",
     "toolbar.png",
-    "typing.png",
-    "update.png",
+    "traced-tray.png",
+    "typing.png",    "update.png",
     "views.png",
     "window.png",
 ];

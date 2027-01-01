@@ -58,6 +58,8 @@ pub mod drawers;
 pub mod splitting;
 pub mod springs;
 pub mod text;
+pub mod trace;
+pub mod traced_tray;
 pub mod trials;
 
 pub use glam;

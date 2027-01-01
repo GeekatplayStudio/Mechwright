@@ -62,6 +62,7 @@ fn stays(f: &Field) -> bool {
         "form-pipe", "form-pipe-second", "form-lining", "form-clamp-gap", "form-around-pipe",
         "form-hose", "form-hose-out", "form-hose-second", "form-hose-inside", "form-hose-second-inside", "form-hose-third-inside", "form-barb-grip", "form-cuff",
         "form-motor-shaft", "form-output-shaft", "form-shaft-room", "form-beside-wheel",
+        "form-tool-room", "form-pocket-depth", "form-fingers", "form-tray-border", "form-tray-floor",
     ];
     FITS.contains(&f.label)
 }

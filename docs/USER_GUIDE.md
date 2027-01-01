@@ -852,6 +852,7 @@ A wall too thick for the box, or a rim deeper than the box, is refused at its fi
 | Thing | What it is for |
 |---|---|
 | Tray with compartments | An open tray, divided into columns and rows |
+| [Tray from a photo](#pockets-from-a-photo) | A pocket for each of your tools, in the shape of the tool |
 | Stackable bin | Its foot stands in the top of the same bin below |
 | Wall bin | A low front to reach in, and a back that hangs |
 | Box with a sliding lid | The lid runs in two grooves |
@@ -886,6 +887,39 @@ Under **More** are a tab for a label, a slope to sweep small things out, the gap
 ![A base of four plates for a drawer of 400 by 300 mm](images/manual/drawer-base.png)
 
 For assistants and build scripts the commands are `add_drawer_bins` and `add_drawer_base`.
+
+### Pockets from a photo
+
+![A photo of four tools on a sheet of paper, and the tray with their pockets](images/manual/traced-tray.png)
+
+Library → Containers → **Tray from a photo** makes a tray in which each tool has a pocket of its own shape. The outlines come from a photo, and a sheet of paper in it gives the scale.
+
+**Take the photo**
+
+1. Lay a sheet of white paper, A4 or Letter, on a table that is darker than the paper. For large tools take A3 or Tabloid.
+2. Lay the tools on it the way they should lie in the tray, with about a centimetre between them. Keep them off the edges of the paper.
+3. Stand where your light comes from several sides, a window on a cloudy day for example, without flash. Hard shadows are taken for a part of the tool.
+4. Hold the camera high and level above the middle of the sheet, and zoom in. All four corners must be in the picture.
+
+**Make the tray**
+
+1. Choose the photo, or drop it on the window. JPEG, PNG and WebP can be read. Photos in the HEIC format of an iPhone have to be saved as JPEG first.
+2. Choose the **Sheet of paper**. The photo shows its four corners and an outline around each tool, and the view shows the tray.
+3. Put right what was found wrongly:
+   - **A corner beside the paper**: drag it. A small window shows the place enlarged. With the keyboard, choose the corner with Tab and move it with the arrow keys. **Find the sheet** looks for it again.
+   - **Something that should have no pocket**: click it. Click again to take it back.
+   - **A part of a tool is missing**, as happens with bright metal: raise the **Sensitivity**.
+   - **A shadow has become a part of the tool**: lower it, or take the photo again in softer light.
+4. Compare the sizes in the form with one tool that you measure. Then set the **Room round each tool** and the **Depth of the pockets**. Half the thickness of a tool is a good depth.
+5. Press **Add tray**.
+
+Under **More** are the places for fingers, the floor, what stays around the pockets, and the width and depth of the whole tray, to fill a drawer for example. **What is made** can also be loose shapes instead of a tray. Place them in any part, and [cut them out](#combining-parts) of it.
+
+Thick tools come out larger than they are, because their upper edge is nearer to the camera than the paper. A tool 20 mm thick looks about 2 % larger from one metre away, and 7 % larger from 30 cm. If a pocket is too roomy, take the photo from farther away.
+
+This has been tried with painted test photos and with photos of single tools, and no tray has been printed yet. Before you print a large one, print the outlines of it: set the depth of the pockets and the floor to 1 mm, and lay the tools in.
+
+For assistants and build scripts the command is `add_traced_tray`.
 
 ### Cases that close
 

@@ -170,6 +170,20 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             }
             a.note = tr("answer-barb");
         }
+        "add_traced_tray" => {
+            let all = v["outlines"].as_array().map_or(&[][..], Vec::as_slice);
+            let tray = |i: usize| short(v["size_mm"][i].as_f64().unwrap_or(0.0));
+            a.say(if v["size_mm"].is_array() { trf("answer-traced", &[&all.len(), &tray(0), &tray(1), &tray(2)]) } else { trf("answer-traced-loose", &[&all.len()]) });
+            for o in all.iter().filter(|o| o["cut_off"] == true) {
+                a.judge(Tone::Warn, trf("answer-traced-edge", &[&o["number"]]));
+            }
+            if n(v, "pixels_per_mm") < 3.0 {
+                a.judge(Tone::Warn, tr("answer-traced-coarse"));
+            }
+            a.head = vec![tr("answer-traced-tool"), tr("label-length"), tr("label-width")];
+            a.rows = all.iter().map(|o| vec![o["number"].to_string(), format!("{} mm", short(o["size_mm"][0].as_f64().unwrap_or(0.0))), format!("{} mm", short(o["size_mm"][1].as_f64().unwrap_or(0.0)))]).collect();
+            a.note = tr("answer-traced-check");
+        }
         "add_pipe_clamp" => {
             a.rows = vec![vec![tr("answer-clamp-through"), format!("{} mm", short(n(v, "through_mm")))], vec![tr("answer-clamp-screws"), n(v, "screws").to_string()]];
             if v["buy"].is_null() {

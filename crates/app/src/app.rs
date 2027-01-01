@@ -1441,6 +1441,7 @@ impl App {
                     self.zoom_fit();
                 }
             }
+            e if crate::forms_photo::ENDINGS.contains(&e) => crate::forms_photo::dropped(self, &path),
             e if gp_kernel::import::EXTENSIONS.contains(&e) => self.import_mesh_file(&path),
             _ => self.fail(trf("toast-drop-unknown", &[&path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())])),
         }
