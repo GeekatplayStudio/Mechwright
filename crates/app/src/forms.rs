@@ -2337,6 +2337,14 @@ pub(crate) mod tests {
         let before = app.doc.clone();
         apply(&mut app);
         assert!(app.form.is_some() && app.doc == before);
+        // A short base lets both cranks go round: two stretches are right.
+        for (name, value) in [("coupler", "45"), ("rocker", "55"), ("ground", "20")] {
+            set(&mut app, name, value);
+        }
+        for (crank, right) in [("9", true), ("20", false), ("31", true), ("50", true), ("79", true), ("81", false)] {
+            set(&mut app, "crank", crank);
+            assert_eq!(app.form.as_ref().unwrap().wrong(&app).is_none(), right, "crank {crank}");
+        }
         // Only the work itself finds that a cut misses.
         open(&mut app, "modify-cut-plane");
         set(&mut app, "offset", "500");

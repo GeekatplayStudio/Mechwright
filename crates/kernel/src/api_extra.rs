@@ -70,14 +70,17 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("position", "vec3", "Where the wheel's centre goes. Default [0, 0, 0].", false),
             ("color", "string", "Display colour as #rrggbb.", false),
         ]), false),
-        t("add_four_bar", "Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. Lengths are between pin centres.", schema(&[
-            ("crank", "number", "Length of the crank, the bar that is driven, mm. The shortest bar.", true),
+        t("add_four_bar", "Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. With the ground bar the shortest, the second bar goes all the way round too. Where bars would run through a pivot, a frame holds them from below and from above. A point on the coupler draws a curve: give `point_along` and `point_out` for a hole there, and its `path` comes back. Lengths are between pin centres.", schema(&[
+            ("crank", "number", "Length of the crank, the bar that is driven, mm. The shortest bar, unless the ground is.", true),
             ("coupler", "number", "Length of the bar joining crank and rocker, mm.", true),
             ("rocker", "number", "Length of the bar that swings, mm.", true),
             ("ground", "number", "Distance between the two fixed pivots, mm.", true),
             ("width", "number", "Width of the bars, mm. Default 8.", false),
             ("thickness", "number", "Thickness of the bars, mm. Default 4.", false),
             ("pin_diameter", "number", "Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3.", false),
+            ("pen", "boolean", "Make a hole in the coupler for a pen or for what is to be moved. Default: only when its place is given.", false),
+            ("point_along", "number", "That hole: how far along the coupler from the crank's pin, mm. May lie beyond its ends. Default: the middle.", false),
+            ("point_out", "number", "How far beside the line between the pins, to the left seen from the crank, mm. Default: half the coupler.", false),
             ("position", "vec3", "Where the crank's pivot goes. Default [0, 0, 0].", false),
             ("color", "string", "Display colour as #rrggbb.", false),
         ]), false),
@@ -170,9 +173,29 @@ impl Session {
             "add_box_with_lid" => self.add_box_with_lid(args),
             "add_escapement" => self.add_escapement(args),
             "add_four_bar" => (|| {
-                let made = linkage::four_bar(need(args, "crank")?, need(args, "coupler")?, need(args, "rocker")?, need(args, "ground")?, arg(args, "width")?.unwrap_or(8.0), arg(args, "thickness")?.unwrap_or(4.0), arg(args, "pin_diameter")?.unwrap_or(3.0))?;
+                let coupler: f64 = need(args, "coupler")?;
+                let (along, out) = (arg::<f64>(args, "point_along")?, arg::<f64>(args, "point_out")?);
+                let pen = arg::<bool>(args, "pen")?.unwrap_or(along.is_some() || out.is_some());
+                let made = linkage::four_bar(&linkage::Bars {
+                    crank: need(args, "crank")?,
+                    coupler,
+                    rocker: need(args, "rocker")?,
+                    ground: need(args, "ground")?,
+                    width: arg(args, "width")?.unwrap_or(8.0),
+                    thickness: arg(args, "thickness")?.unwrap_or(4.0),
+                    pin: arg(args, "pin_diameter")?.unwrap_or(3.0),
+                    pen: pen.then(|| [along.unwrap_or(coupler / 2.0), out.unwrap_or(coupler / 2.0)]),
+                })?;
+                let at: [f64; 3] = arg(args, "position")?.unwrap_or_default();
                 let mut out = self.add_pieces(made.pieces, args)?;
                 out["rocker_swing_deg"] = json!(round(made.rocker_swing));
+                out["framed"] = json!(made.framed);
+                if !made.path.is_empty() {
+                    let size = |k: usize| made.path.iter().map(|p| p[k]).fold(f64::MIN, f64::max) - made.path.iter().map(|p| p[k]).fold(f64::MAX, f64::min);
+                    out["path_size_mm"] = json!([round(size(0)), round(size(1))]);
+                    // Every five degrees says enough.
+                    out["path"] = json!(made.path.iter().step_by(5).map(|p| [round(at[0] + p[0]), round(at[1] + p[1])]).collect::<Vec<_>>());
+                }
                 Ok(out)
             })(),
             "add_crank_slider" => (|| {

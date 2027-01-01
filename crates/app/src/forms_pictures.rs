@@ -4,6 +4,8 @@
 use std::f32::consts::{PI, TAU};
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
+use gp_kernel::linkage;
+use gp_kernel::glam::DVec2;
 use serde_json::Value;
 
 use crate::forms_table::Values;
@@ -142,7 +144,9 @@ pub fn show(ui: &mut Ui, skin: &Skin, key: &str, v: &Values, hot: &str) {
     s.painter.rect(rect, skin.small_radius(), skin.background, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
     let said = |name: &str| v.get(name).and_then(Value::as_str).unwrap_or("");
     // What a cam moves is its kind, under another name.
-    draw(&s, key, said(if key == "add-curve-cam" { "follower" } else { "kind" }));
+    if key != "add-four-bar" || !four_bar(&s, v) {
+        draw(&s, key, said(if key == "add-curve-cam" { "follower" } else { "kind" }));
+    }
     components(&s, key, &said);
     ui.add_space(4.0);
 }
@@ -155,6 +159,48 @@ pub fn has(key: &str) -> bool {
 const WITH_COMPONENTS: [&str; 17] = [
     "add-bearing", "add-linear-bearing", "add-magnet", "add-pulley", "add-belt", "add-knob", "add-collar", "add-coupler", "add-hub", "add-foot", "add-handle", "add-cable-clip", "add-beam", "add-corner-bracket", "add-gusset", "add-truss", "add-pattern",
 ];
+
+/// The bars as long as they are to be, and the line the pen draws. False when
+/// they cannot go round: then there is nothing true to show.
+fn four_bar(s: &Sheet, v: &Values) -> bool {
+    let num = |name: &str| crate::forms_table::num(v, name);
+    let pen = v.get("pen") == Some(&Value::Bool(true));
+    let bars = linkage::Bars { crank: num("crank"), coupler: num("coupler"), rocker: num("rocker"), ground: num("ground"), width: 0.0, thickness: 0.0, pin: 0.0, pen: pen.then(|| [num("point_along"), num("point_out")]) };
+    let Some(turn) = (0..120).map(|i| linkage::four_bar_at(&bars, 3.0 * f64::from(i))).collect::<Option<Vec<_>>>() else { return false };
+    let [b, c, p] = turn[20];
+    let (a, d) = (DVec2::ZERO, DVec2::new(bars.ground, 0.0));
+    let mut all = vec![a, b, c, d];
+    if pen {
+        all.extend(turn.iter().map(|t| t[2]));
+    }
+    let (low, high) = all.iter().fold((a, a), |(low, high), p| (low.min(*p), high.max(*p)));
+    let k = (150.0 / (high.x - low.x).max(1e-6)).min(68.0 / (high.y - low.y).max(1e-6));
+    let middle = (low + high) / 2.0;
+    let on = |p: DVec2| ((100.0 + (p.x - middle.x) * k) as f32, (50.0 - (p.y - middle.y) * k) as f32);
+    s.bar(on(a), on(d));
+    s.bar(on(a), on(b));
+    s.bar(on(c), on(d));
+    if pen {
+        s.bar(on(b), on(p));
+        s.bar(on(c), on(p));
+    }
+    s.bar(on(b), on(c));
+    if pen {
+        let line = turn.iter().map(|t| on(t[2])).map(|p| s.at(p.0, p.1)).collect();
+        s.painter.add(Shape::closed_line(line, s.ink(if s.hot == "point_out" { "point_out" } else { "point_along" })));
+    }
+    // Each name on the side of its bar that looks away from the others.
+    let heart = (a + b + c + d) / 4.0;
+    for (field, label, from, to) in [("crank", "form-crank", a, b), ("coupler", "form-coupler", b, c), ("rocker", "form-rocker", c, d), ("ground", "form-ground", a, d)] {
+        let half = (from + to) / 2.0;
+        let side = (to - from).perp().normalize_or_zero();
+        let side = if side.dot(half - heart) < 0.0 { -side } else { side };
+        let (x, y) = on(half);
+        let (away, beside) = if side.x.abs() > 0.6 { (6.0, if side.x > 0.0 { RIGHT } else { LEFT }) } else { (11.0, Vec2::ZERO) };
+        s.name(s.at(x + side.x as f32 * away, y - side.y as f32 * away), field, label, beside);
+    }
+    true
+}
 
 fn draw(s: &Sheet, key: &str, kind: &str) {
     match key {

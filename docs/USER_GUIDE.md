@@ -1618,12 +1618,27 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Dovetail slide | A rail and the block that slides along it. |
 | Screw post, heat-set insert post | A round post with a hole for a screw that cuts its own thread, or for a brass insert that is melted in. |
 | Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
-| Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. The crank has to be able to go all the way round: the shortest bar and the longest together must be shorter than the other two. |
+| Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. With a hole for a pen it also draws curves. See [Four-bar linkages](#four-bar-linkages). |
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
 | Cam from a curve | A cam shaped by the motion you want, with its follower. See [Cam from a curve](#cam-from-a-curve). |
 | Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
 Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_curve_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
+
+#### Four-bar linkages
+
+The form draws the bars to scale while you change them. The crank has to be able to go all the way round, and the form says which lengths allow it:
+
+- **One crank.** The crank is the shortest bar, and the rocker swings back and forth.
+- **Two cranks.** The base is the shortest bar. Then both go all the way round, the second one faster and slower in turn.
+
+In both cases the shortest bar and the longest together have to be shorter than the other two.
+
+**Hole for a pen** gives the coupler a third hole. Say how far it lies along the coupler, from the crank's pin, and how far beside it; it may lie beyond the ends. Whatever is put there, a pen, a foot, a gripper, is led along the curve that the drawing shows, and the form tells how wide and how high that curve is. With crank 20, coupler 50, rocker 50, base 40 and the hole at 100 along and 0 beside, a good part of the curve is a straight line.
+
+**The frame.** Often the bars would run into the pivots, and with two cranks they always would. Then a frame holds the crank from below and the other bar from above, joined by a column that stands outside the reach of the bars. The upper arm is a part of its own: put it on last, with two pins or bolts through the column.
+
+In a script, `add_four_bar` takes `pen`, `point_along` and `point_out`, and returns the curve as `path`.
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 

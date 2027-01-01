@@ -1404,15 +1404,18 @@ Add an anchor escapement, as in a clock: an escape wheel and the anchor that let
 
 ## `add_four_bar`
 
-Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. Lengths are between pin centres.
+Add a four-bar linkage lying flat: a ground bar, a crank that turns all the way round, a coupler and a rocker, with pin holes at the pivots. Turning the crank's joint moves the other bars as the real linkage would. With the ground bar the shortest, the second bar goes all the way round too. Where bars would run through a pivot, a frame holds them from below and from above. A point on the coupler draws a curve: give `point_along` and `point_out` for a hole there, and its `path` comes back. Lengths are between pin centres.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `color` | string |  | Display colour as #rrggbb. |
 | `coupler` | number | yes | Length of the bar joining crank and rocker, mm. |
-| `crank` | number | yes | Length of the crank, the bar that is driven, mm. The shortest bar. |
+| `crank` | number | yes | Length of the crank, the bar that is driven, mm. The shortest bar, unless the ground is. |
 | `ground` | number | yes | Distance between the two fixed pivots, mm. |
+| `pen` | boolean |  | Make a hole in the coupler for a pen or for what is to be moved. Default: only when its place is given. |
 | `pin_diameter` | number |  | Diameter of the pins or bolts at the pivots, mm. Holes are 0.4 mm larger. Default 3. |
+| `point_along` | number |  | That hole: how far along the coupler from the crank's pin, mm. May lie beyond its ends. Default: the middle. |
+| `point_out` | number |  | How far beside the line between the pins, to the left seen from the crank, mm. Default: half the coupler. |
 | `position` | [number, …] |  | Where the crank's pivot goes. Default [0, 0, 0]. |
 | `rocker` | number | yes | Length of the bar that swings, mm. |
 | `thickness` | number |  | Thickness of the bars, mm. Default 4. |

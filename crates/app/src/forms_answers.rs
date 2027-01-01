@@ -68,7 +68,17 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             a.say(trf("answer-planetary", &[&n(v, "ring_teeth"), &short(if turns > 0.0 { 1.0 / turns } else { 0.0 })]));
         }
         "add_boss" => a.say(trf("answer-boss", &[&short(n(v, "outer_diameter")), &short(n(v, "hole_diameter")), &short(n(v, "hole_depth"))])),
-        "add_four_bar" => a.say(trf("answer-four-bar", &[&short(n(v, "rocker_swing_deg"))])),
+        "add_four_bar" => {
+            let swing = n(v, "rocker_swing_deg");
+            a.say(if swing > 359.9 { tr("answer-two-cranks") } else { trf("answer-four-bar", &[&short(swing)]) });
+            if let Some(size) = v["path_size_mm"].as_array() {
+                let side = |i: usize| short(size.get(i).and_then(Value::as_f64).unwrap_or(0.0));
+                a.say(trf("answer-pen-path", &[&side(0), &side(1)]));
+            }
+            if v["framed"] == true {
+                a.note = tr("answer-four-bar-frame");
+            }
+        }
         "add_crank_slider" => a.say(trf("answer-stroke", &[&short(n(v, "stroke_mm"))])),
         "add_escapement" => a.say(trf("answer-anchor", &[&short(n(v, "anchor_swing_deg"))])),
         "add_curve_cam" => {

@@ -618,6 +618,19 @@ fn linkages_and_followers_move_as_the_real_ones_do() {
     let swing = bars["rocker_swing_deg"].as_f64().unwrap();
     assert!(swing > 30.0 && swing < 90.0, "swing {swing}");
     assert!(s.call("add_four_bar", &json!({"crank": 50, "coupler": 30, "rocker": 30, "ground": 40})).is_err());
+    // Two cranks, and bars that would run through a pivot, in a frame: with
+    // and without an arm for a pen, nothing meets in a whole turn.
+    for bars in [json!({"crank": 50, "coupler": 45, "rocker": 55, "ground": 20}), json!({"crank": 30, "coupler": 40, "rocker": 45, "ground": 38, "pen": true}), json!({"crank": 50, "coupler": 45, "rocker": 55, "ground": 20, "point_along": 20, "point_out": -40})] {
+        let mut s = session();
+        let made = ok(&mut s, "add_four_bar", bars.clone());
+        assert_eq!((made["parts"].as_array().unwrap().len(), &made["framed"]), (5, &json!(true)), "{bars}");
+        assert_eq!(made["path"].as_array().map_or(0, Vec::len), if bars.as_object().unwrap().len() > 4 { 72 } else { 0 });
+        for angle in (0..360).step_by(30) {
+            ok(&mut s, "set_joint", json!({"joint": made["joints"][0], "value": angle}));
+            let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+            assert_eq!(fit["collisions"], json!([]), "{bars} meets at {angle}: {fit}");
+        }
+    }
 
     // A crank and slider: half a turn of the crank brings the block back by the stroke.
     let mut s = session();

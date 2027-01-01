@@ -412,7 +412,10 @@ pub const SPECS: &[Spec] = &[
         f("coupler", "form-coupler", Ctl::Mm(4.0, 1000.0)),
         f("rocker", "form-rocker", Ctl::Mm(4.0, 1000.0)),
         f("ground", "form-ground", Ctl::Mm(4.0, 1000.0)),
-        f("width", "form-bar-width", Ctl::Mm(3.5, 100.0)),
+        f("pen", "form-pen", Ctl::Flag),
+        f("point_along", "form-point-along", Ctl::Mm(-1000.0, 1000.0)).when("pen", &["true"]),
+        f("point_out", "form-point-out", Ctl::Mm(-1000.0, 1000.0)).when("pen", &["true"]),
+        f("width", "form-bar-width", Ctl::Mm(3.5, 100.0)).more(),
         f("thickness", "form-bar-thickness", Ctl::Mm(0.8, 50.0)).more(),
         PIN.more(),
         COLOR,
@@ -1308,7 +1311,7 @@ pub fn usual(key: &str) -> Value {
         "add-insert" => json!({"size": "M3", "kind": "heat_set", "wall": 1.6}),
         "add-board-outline" => json!({"path": "", "thickness": 1.6}),
         "add-escapement" => json!({"diameter": 40, "teeth": 30, "thickness": 4, "bore": 3}),
-        "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65, "width": 8, "thickness": 4, "pin_diameter": 3}),
+        "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65, "pen": false, "point_along": 30, "point_out": 30, "width": 8, "thickness": 4, "pin_diameter": 3}),
         "add-crank-slider" => json!({"crank": 12, "rod": 50, "width": 8, "thickness": 4, "pin_diameter": 3}),
         "add-cam-follower" => json!({"direction": [1, 0, 0], "length": 30, "width": 6}),
         "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10], "direction": [0, 1, 0], "clearance": 0.3, "fit": "loose", "depth": 20}),
@@ -1999,12 +2002,25 @@ fn four_bar(_: &Document, v: &Values) -> Wrong {
         return Some(wrong);
     }
     let (coupler, rocker, ground) = (num(v, "coupler"), num(v, "rocker"), num(v, "ground"));
-    // The crank goes round when it stays shorter than each of these.
-    let most = (coupler + rocker - ground).min(ground - (coupler - rocker).abs()).min(ground - num(v, "width") - 0.4) - 0.1;
-    if down(most) < 2.0 {
-        return Some(("ground", tr("err-crank-none")));
+    // The crank goes round when it is the shortest bar, or when the base is:
+    // then it may be this long, and the rocker goes round with it.
+    let (reach, apart) = (coupler + rocker - ground, (coupler - rocker).abs());
+    let most = down(reach.min(ground - apart) - 0.1);
+    let (from, to) = (up(ground + apart + 0.1), down(reach - 0.1));
+    let crank = num(v, "crank");
+    let turns = (most >= 2.0 && crank <= most + 1e-6) || (from <= to && crank >= from - 1e-6 && crank <= to + 1e-6);
+    if !turns {
+        return Some(match (most >= 2.0, from <= to) {
+            (true, true) => ("crank", trf("err-crank-two", &[&most, &from, &to])),
+            (true, false) => ("crank", trf("err-crank-long", &[&most])),
+            (false, true) => ("crank", trf("err-crank-between", &[&from, &to])),
+            (false, false) => ("ground", tr("err-crank-none")),
+        });
     }
-    at_most(v, "crank", "err-crank-long", most)
+    let (along, out) = (num(v, "point_along"), num(v, "point_out"));
+    let clear = num(v, "pin_diameter") + 2.41;
+    let close = v.get("pen") == Some(&json!(true)) && along.hypot(out).min((along - coupler).hypot(out)) < clear;
+    close.then(|| ("point_out", trf("err-point-close", &[&up(clear)])))
 }
 
 fn crank_slider(_: &Document, v: &Values) -> Wrong {
