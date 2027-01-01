@@ -281,9 +281,17 @@ fn piece(name: &str, solid: Manifold) -> Result<Piece> {
     Ok(Piece { name: name.into(), solid: Solid::checked(solid)?, pos: [0.0; 3], turn_deg: 0.0, joint: None, ratio: None, curve: Vec::new(), parent: None })
 }
 
-/// Thickness of the bar that carries a roller, mm.
-fn bar_thick(w: &Wanted) -> f64 {
-    (w.thickness * 0.8).clamp(3.0, 12.0)
+/// The bar that carries a roller, with the pin for it, and the roller round
+/// the origin. The bar lies over the cam, which is `thick`, and runs along X
+/// from the roller's middle, `at`.
+pub(crate) fn roller_on_bar(at: f64, wide: f64, thick: f64, long: f64, clearance: f64) -> (Manifold, Manifold) {
+    let r = wide / 2.0;
+    let pin = r / 2.0;
+    let level = thick + OVER;
+    let plate = round(r).translate(Vec2::new(at, 0.0)).union(&box_at(at, at + long, r));
+    let plate = pull(&plate, level, level + (thick * 0.8).clamp(3.0, 12.0));
+    let bar = plate.union(&pull(&round(pin).translate(Vec2::new(at, 0.0)), 0.0, level + 0.01));
+    (bar, pull(&round(r).difference(&round(pin + clearance)), 0.0, thick))
 }
 
 /// The cam on its shaft with the follower on it: the cam, the follower, and
@@ -308,19 +316,14 @@ pub fn build(w: &Wanted) -> Result<(Vec<Piece>, Cam)> {
             pull(&box_at(front, front + head, half).union(&box_at(front, front + long, stem)), 0.0, thick)
         }
         Rides::Roller(d) => {
-            let (r, at) = (d / 2.0, front + d / 2.0);
-            let pin = r / 2.0;
-            let level = thick + OVER;
-            let plate = round(r).translate(Vec2::new(at, 0.0)).union(&box_at(at, at + long, r));
-            let plate = pull(&plate, level, level + bar_thick(w));
-            let pin_at = |radius: f64| round(radius).translate(Vec2::new(at, 0.0));
-            let ring = round(r).difference(&round(pin + w.clearance));
-            let mut roller = piece("Roller", pull(&ring, 0.0, thick))?;
+            let at = front + d / 2.0;
+            let (bar, ring) = roller_on_bar(at, d, thick, long, w.clearance);
+            let mut roller = piece("Roller", ring)?;
             roller.pos = [at, 0.0, 0.0];
             roller.joint = Some(([at, 0.0, 0.0], [0.0, 0.0, 1.0], false));
             roller.parent = Some(1);
             parts.push(roller);
-            plate.union(&pull(&pin_at(pin), 0.0, level + 0.01))
+            bar
         }
     };
     let mut follower = piece("Follower", bar)?;

@@ -177,6 +177,22 @@ pub fn geneva(slots: u32, crank_radius: f64, pin_diameter: f64, thickness: f64, 
     let mut wheel = piece("Geneva wheel", wheel);
     wheel.pos = [c, 0.0, t + cl.max(0.2)];
     wheel.joint = Some(([c, 0.0, 0.0], [0.0, 0.0, 1.0], false));
+    // The wheel stands while the pin is outside, and looks at the pin while
+    // it is in a slot. The pin comes in square to the slot, at rest.
+    let ratio = -1.0 / f64::from(slots);
+    let inside = PI / 2.0 - half;
+    wheel.ratio = Some(ratio);
+    wheel.curve = (0..360).map(|i| {
+        let pin = f64::from(i).to_radians() - PI;
+        let turned = if pin <= -inside {
+            0.0
+        } else if pin >= inside {
+            -2.0 * half
+        } else {
+            (-a * pin.sin()).atan2(c - a * pin.cos()) - half
+        };
+        turned.to_degrees() - ratio * f64::from(i)
+    }).collect();
     Ok(vec![driver, wheel])
 }
 

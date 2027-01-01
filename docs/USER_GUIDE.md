@@ -1613,7 +1613,7 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Planetary gears | Sun, planets and ring, meshed. Turning the sun turns everything else at the right rate. |
 | Cam | A plate cam on a hinge: round and off-centre, smooth rise and fall, or slow rise with a sudden drop. |
 | Ratchet and pawl | A toothed wheel that turns one way, and the pawl that stops it turning back. |
-| Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. |
+| Geneva drive | A driver whose every turn moves the wheel on by one slot and then holds it. Turn the driver's joint and the wheel goes on and stops as the real one does. |
 | Pin hinge | Two leaves around a pin, printed already assembled, lying flat. |
 | Dovetail slide | A rail and the block that slides along it. |
 | Screw post, heat-set insert post | A round post with a hole for a screw that cuts its own thread, or for a brass insert that is melted in. |
@@ -1621,7 +1621,7 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. With a hole for a pen it also draws curves. See [Four-bar linkages](#four-bar-linkages). |
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
 | Cam from a curve | A cam shaped by the motion you want, with its follower. See [Cam from a curve](#cam-from-a-curve). |
-| Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
+| Cam follower | A bar on a slider that rides on a cam, with a flat face or with a roller on a pin. A roller rubs less and also goes into hollows; the form warns when the cam pushes it so far sideways that it can jam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
 Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_curve_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
 

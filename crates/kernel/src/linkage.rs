@@ -268,9 +268,23 @@ pub fn crank_slider(crank: f64, rod: f64, width: f64, thickness: f64, pin: f64) 
     Ok(vec![crank_piece, rod_piece, block_piece, piece("Base", base, [0.0; 3], 0.0)?])
 }
 
-/// A flat-faced follower for a cam.
+/// What a follower touches its cam with.
+#[derive(Clone, Copy, Debug)]
+pub enum Touch {
+    /// A flat face of this width, mm.
+    Face(f64),
+    /// A roller of this diameter, with this much room round its pin, mm.
+    Roller(f64, f64),
+}
+
+/// A follower for a cam.
 pub struct Follower {
     pub solid: Solid,
+    /// The roller, and where its middle stands.
+    pub roller: Option<(Solid, DVec3)>,
+    /// How far from straight ahead the cam pushes the roller at worst: when
+    /// it turns forward, and when it turns backward.
+    pub push_deg: Option<[f64; 2]>,
     /// The slide direction, a unit vector square to the cam's axis.
     pub direction: DVec3,
     /// Movement of the follower for each degree the cam turns, mm.
@@ -341,10 +355,19 @@ pub fn motion_curve(points: &[[f64; 2]], between: &str) -> Result<Vec<f64>> {
 
 /// A bar that rides on a cam and slides along `direction`. `cam` is the
 /// cam's mesh in the world with its joint at zero; `origin` and `axis` are
-/// the line it turns about. The bar is `width` wide where it touches and
-/// `length` long, and as thick as the cam.
-pub fn cam_follower(cam: &TriMesh, origin: DVec3, axis: DVec3, direction: DVec3, width: f64, length: f64) -> Result<Follower> {
-    let (width, length) = (positive("width", width)?, positive("length", length)?);
+/// the line it turns about. The bar is `length` long. Where it touches it has
+/// a flat face, as thick as the cam, or a roller on a pin.
+pub fn cam_follower(cam: &TriMesh, origin: DVec3, axis: DVec3, direction: DVec3, touch: Touch, length: f64) -> Result<Follower> {
+    let length = positive("length", length)?;
+    let half = match touch {
+        Touch::Face(width) => positive("width", width)? / 2.0,
+        Touch::Roller(wide, clearance) => {
+            if !(6.0..=100.0).contains(&wide) || !(0.0..=1.0).contains(&clearance) {
+                return bad("the roller is 6 to 100 mm wide, and its `clearance` 0 to 1 mm");
+            }
+            wide / 2.0
+        }
+    };
     let k = axis.try_normalize().ok_or_else(|| KernelError::InvalidDimension("the cam's joint has no axis".into()))?;
     let Some(e1) = (direction - k * direction.dot(k)).try_normalize() else {
         return bad("`direction` runs along the cam's shaft; the follower has to push from the side");
@@ -363,7 +386,6 @@ pub fn cam_follower(cam: &TriMesh, origin: DVec3, axis: DVec3, direction: DVec3,
     if flat.is_empty() || hi - lo < 1e-6 {
         return bad("the cam has no thickness along its shaft");
     }
-    let half = width / 2.0;
     let mut reach = Vec::with_capacity(STEPS);
     let mut turned = vec![(0.0, 0.0); flat.len()];
     for step in 0..STEPS {
@@ -391,7 +413,25 @@ pub fn cam_follower(cam: &TriMesh, origin: DVec3, axis: DVec3, direction: DVec3,
                     }
                 }
                 let at = |t: f64| p.0 + (q.0 - p.0) * t;
-                best = best.max(at(t0)).max(at(t1));
+                let Touch::Roller(..) = touch else {
+                    best = best.max(at(t0)).max(at(t1));
+                    continue;
+                };
+                // Where the middle of the roller stands when it touches this
+                // edge: at one of its ends, or flat along it.
+                for end in [p, q] {
+                    if end.1.abs() <= half {
+                        best = best.max(end.0 + (half * half - end.1 * end.1).sqrt());
+                    }
+                }
+                let long = (q.0 - p.0).hypot(ds);
+                if ds.abs() > 1e-9 * long {
+                    let (sin, cos) = ((q.0 - p.0) / long, ds.abs() / long);
+                    let t = (half * sin * ds.signum() - p.1) / ds;
+                    if (0.0..=1.0).contains(&t) {
+                        best = best.max(at(t) + half * cos);
+                    }
+                }
             }
         }
         if best <= 0.0 {
@@ -401,9 +441,27 @@ pub fn cam_follower(cam: &TriMesh, origin: DVec3, axis: DVec3, direction: DVec3,
     }
     let rest = reach[0];
     let lift = reach.iter().copied().fold(f64::MIN, f64::max) - reach.iter().copied().fold(f64::MAX, f64::min);
-    let bar = Manifold::cube(Vec3::new(length, width, hi - lo), false).translate(Vec3::new(rest + 0.05, -half, lo));
-    let place = DMat4::from_cols(e1.extend(0.0), e2.extend(0.0), k.extend(0.0), origin.extend(1.0));
-    Ok(Follower { solid: Solid::checked(bar)?.transformed(&place), direction: e1, curve: reach.iter().map(|r| r - rest).collect(), lift })
+    let place = DMat4::from_cols(e1.extend(0.0), e2.extend(0.0), k.extend(0.0), (origin + k * lo).extend(1.0));
+    let curve = reach.iter().map(|r| r - rest).collect();
+    let (front, thick) = (rest + 0.05, hi - lo);
+    let solid = |m: Manifold| Ok::<_, KernelError>(Solid::checked(m)?.transformed(&place));
+    Ok(match touch {
+        Touch::Face(_) => {
+            let bar = Manifold::cube(Vec3::new(length, 2.0 * half, thick), false).translate(Vec3::new(front, -half, 0.0));
+            Follower { solid: solid(bar)?, roller: None, direction: e1, curve, lift, push_deg: None }
+        }
+        Touch::Roller(wide, clearance) => {
+            let (bar, ring) = crate::cams::roller_on_bar(front, wide, thick, length, clearance);
+            let ring = solid(ring.translate(Vec3::new(front, 0.0, 0.0)))?;
+            // It pushes only while the follower rises.
+            let steep = |way: f64| (0..STEPS).map(|i| {
+                let rise = (reach[(i + 2) % STEPS] - reach[(i + STEPS - 2) % STEPS]) / 4f64.to_radians();
+                (way * rise / reach[i]).atan().to_degrees()
+            }).fold(0.0, f64::max);
+            let push = [steep(1.0), steep(-1.0)];
+            Follower { solid: solid(bar)?, roller: Some((ring, origin + e1 * front)), direction: e1, curve, lift, push_deg: Some(push) }
+        }
+    })
 }
 
 #[cfg(test)]
@@ -469,10 +527,10 @@ mod tests {
     #[test]
     fn a_follower_rides_an_eccentric_disc() {
         let cam = crate::mechanisms::cam("eccentric", 10.0, 6.0, 1, 5.0, 3.0).unwrap().mesh();
-        let f = cam_follower(&cam, DVec3::ZERO, DVec3::Z, DVec3::X, 4.0, 30.0).unwrap();
+        let f = cam_follower(&cam, DVec3::ZERO, DVec3::Z, DVec3::X, Touch::Face(4.0), 30.0).unwrap();
         // A disc of radius 13 set 3 off centre: the face moves as 3 cos.
         assert!((f.lift - 6.0).abs() < 0.05, "lift {}", f.lift);
         assert!((f.curve[180] + 6.0).abs() < 0.05 && (f.curve[90] + 3.0).abs() < 0.2);
-        assert!(cam_follower(&cam, DVec3::ZERO, DVec3::Z, DVec3::Z, 4.0, 30.0).is_err());
+        assert!(cam_follower(&cam, DVec3::ZERO, DVec3::Z, DVec3::Z, Touch::Face(4.0), 30.0).is_err());
     }
 }

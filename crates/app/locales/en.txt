@@ -3586,6 +3586,8 @@ answer-cam-push = Steepest push
 answer-cam-push-at = {0}° at {1}°
 answer-cam-face = Width of the flat face
 answer-cam-steep = The cam pushes the follower sideways by more than 30°. It can jam in its guide. Spread the rise over a wider angle
+answer-follower-back = Turn this cam backward, to negative angles. Forward it pushes the roller sideways by more than 30° and can jam
+answer-follower-steep = The cam pushes the roller sideways by more than 30°. It can jam in its guide. A larger cam with the same lift is gentler
 answer-cam-steep-base = The cam pushes the follower sideways by more than 30°, so it can jam in its guide. A base radius of {0} mm, or a rise over a wider angle, helps
 
 area-menu = Menu bar

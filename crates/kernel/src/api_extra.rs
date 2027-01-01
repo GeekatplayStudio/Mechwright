@@ -93,10 +93,13 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("position", "vec3", "Where the crank's pivot goes. Default [0, 0, 0].", false),
             ("color", "string", "Display colour as #rrggbb.", false),
         ]), false),
-        t("add_cam_follower", "Add a flat-faced follower that rides on a cam: a bar on a slider, linked to the cam's joint so that it moves in and out exactly as the cam's outline pushes it. Works for any part on a hinge, not only those from `add_cam`.", schema(&[
+        t("add_cam_follower", "Add a follower that rides on a cam, with a flat face or with a roller on a pin: a bar on a slider, linked to the cam's joint so that it moves in and out exactly as the cam's outline pushes it. Works for any part on a hinge, not only those from `add_cam`.", schema(&[
             ("cam", "integer", "The cam: a part with a hinge joint.", true),
             ("direction", "vec3", "The way the follower slides, away from the shaft. Default [1, 0, 0].", false),
-            ("width", "number", "Width of the follower's face, mm. Default 6.", false),
+            ("follower", "string", "flat (default): a flat face. roller: a wheel on a pin, which rubs less and also goes into hollows.", false),
+            ("width", "number", "Width of the flat face, mm. Default 6.", false),
+            ("roller", "number", "Diameter of the roller, mm. Default 10.", false),
+            ("clearance", "number", "Room round the pin of the roller, mm a side. Default 0.2.", false),
             ("length", "number", "Length of the follower, mm. Default 30.", false),
             ("name", "string", "Name shown in the parts list.", false),
             ("color", "string", "Display colour as #rrggbb.", false),
@@ -352,15 +355,38 @@ impl Session {
         let rest = self.doc.motion_of(cam).inverse() * self.doc.pose(&part);
         let mesh = self.solid(&part)?.transformed(&rest).mesh();
         let direction = DVec3::from_array(arg(args, "direction")?.unwrap_or([1.0, 0.0, 0.0]));
-        let made = linkage::cam_follower(&mesh, DVec3::from_array(joint.origin), DVec3::from_array(joint.axis), direction, arg(args, "width")?.unwrap_or(6.0), arg(args, "length")?.unwrap_or(30.0))?;
+        let touch = match arg::<String>(args, "follower")?.as_deref() {
+            None | Some("flat") => linkage::Touch::Face(arg(args, "width")?.unwrap_or(6.0)),
+            Some("roller") => linkage::Touch::Roller(arg(args, "roller")?.unwrap_or(10.0), arg(args, "clearance")?.unwrap_or(0.2)),
+            Some(s) => return Err(bad(format!("`{s}` is not a follower; use flat or roller"))),
+        };
+        let made = linkage::cam_follower(&mesh, DVec3::from_array(joint.origin), DVec3::from_array(joint.axis), direction, touch, arg(args, "length")?.unwrap_or(30.0))?;
         let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
         let id = self.add_fixed(&made.solid, [0.0; 3], Some(arg::<String>(args, "name")?.unwrap_or_else(|| "Follower".into())), color);
         let slider = self.doc.add_joint(id, JointKind::Slider, joint.origin, made.direction.to_array());
         let mut link = Link::plain(joint.id, slider, 0.0);
         link.curve = made.curve.iter().map(|v| (v * 1e4).round() / 1e4).collect();
         self.doc.links.push(link);
+        let mut out = json!({"parts": [{"id": id}], "id": id, "joint": slider, "lift_mm": round(made.lift)});
+        if let Some((roller, at)) = &made.roller {
+            let wheel = self.add_fixed(roller, [0.0; 3], Some("Roller".into()), color);
+            out["roller_joint"] = json!(self.doc.add_joint(wheel, JointKind::Hinge, at.to_array(), joint.axis));
+            if let Some(part) = self.doc.part_mut(wheel) {
+                part.parent = Some(id);
+            }
+            out["parts"] = json!([{"id": id}, {"id": wheel}]);
+        }
+        if let Some([push, back]) = made.push_deg {
+            out["steepest_push_deg"] = json!(round(push));
+            out["steepest_push_backward_deg"] = json!(round(back));
+            if push > crate::cams::STEEP_DEG && back <= crate::cams::STEEP_DEG {
+                out["note"] = json!(format!("Turn this cam backward, to negative angles: forward it pushes the roller {} degrees to the side and can jam, backward at most {}.", round(push), round(back)));
+            } else if push > crate::cams::STEEP_DEG {
+                out["note"] = json!(format!("The cam pushes the roller {} degrees to the side; over 30 the follower can jam in its guide. A larger cam with the same lift is gentler.", round(push)));
+            }
+        }
         self.doc.drive(joint.id, joint.value);
-        Ok(json!({"parts": [{"id": id}], "id": id, "joint": slider, "lift_mm": round(made.lift)}))
+        Ok(out)
     }
 
     fn cut_plane(&mut self, args: &Value) -> Result<Value> {

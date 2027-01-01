@@ -95,7 +95,16 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, gentle.map_or_else(|| tr("answer-cam-steep"), |b| trf("answer-cam-steep-base", &[&short(b)])));
             }
         }
-        "add_cam_follower" => a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))])),
+        "add_cam_follower" => {
+            a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))]));
+            if let Some(push) = v["steepest_push_deg"].as_f64() {
+                a.rows = vec![vec![tr("answer-cam-push"), format!("{}°", short(push))]];
+            }
+            if v["note"].is_string() {
+                let back = n(v, "steepest_push_backward_deg") <= gp_kernel::cams::STEEP_DEG;
+                a.judge(Tone::Warn, tr(if back { "answer-follower-back" } else { "answer-follower-steep" }));
+            }
+        }
         "add_geneva" => a.say(trf("answer-geneva", &[&short(360.0 / num(asked, "slots").max(1.0))])),
         "add_belt_drive" | "add_chain_drive" => belt_answer(&mut a, tool == "add_chain_drive", asked, v),
         "add_cycloidal_drive" => {

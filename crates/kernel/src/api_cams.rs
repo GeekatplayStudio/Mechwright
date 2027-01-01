@@ -11,6 +11,7 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
     match (tool, field) {
         ("add_curve_cam", "between") => "stop through straight",
         ("add_curve_cam", "follower") => "roller flat",
+        ("add_cam_follower", "follower") => "flat roller",
         _ => "",
     }
 }

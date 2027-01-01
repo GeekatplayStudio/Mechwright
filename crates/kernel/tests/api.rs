@@ -645,6 +645,25 @@ fn linkages_and_followers_move_as_the_real_ones_do() {
         assert_eq!(fit["collisions"], json!([]), "pieces meet at {angle}: {fit}");
     }
 
+    // A Geneva wheel stands, goes on by one slot, and stands again, and the
+    // pin and the round of the driver never touch it.
+    for slots in [3, 4, 6, 12] {
+        let mut s = session();
+        let made = ok(&mut s, "add_geneva", json!({"slots": slots, "crank_radius": 40, "pin_diameter": 4}));
+        let wheel = |s: &mut Session, angle: f64| {
+            ok(s, "set_joint", json!({"joint": made["joints"][0], "value": angle}));
+            value(s, &made["joints"][1])
+        };
+        let step = 360.0 / f64::from(slots);
+        assert!(wheel(&mut s, 80.0).abs() < 1e-3 && (wheel(&mut s, 280.0) + step).abs() < 1e-3 && (wheel(&mut s, 180.0) + step / 2.0).abs() < 1e-3);
+        assert!((wheel(&mut s, 720.0) + 2.0 * step).abs() < 1e-3, "it goes on turn after turn");
+        for angle in (0..360).step_by(9) {
+            wheel(&mut s, f64::from(angle) + 0.5);
+            let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+            assert_eq!(fit["collisions"], json!([]), "{slots} slots at {angle}: {fit}");
+        }
+    }
+
     // A follower on a cam moves by the cam's lift and never digs into it.
     let mut s = session();
     let cam = ok(&mut s, "add_cam", json!({"kind": "eccentric", "base_radius": 10, "lift": 6}));
@@ -654,6 +673,24 @@ fn linkages_and_followers_move_as_the_real_ones_do() {
         ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": angle}));
         let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
         assert_eq!(fit["collisions"], json!([]), "the follower digs in at {angle}: {fit}");
+    }
+    // A roller stays on the cam too, and turns on its pin with the follower.
+    for kind in ["eccentric", "harmonic", "snail"] {
+        let mut s = session();
+        let cam = ok(&mut s, "add_cam", json!({"kind": kind, "base_radius": 15, "lift": 6}));
+        let made = ok(&mut s, "add_cam_follower", json!({"cam": cam["parts"][0]["id"], "direction": [0, 1, 0], "follower": "roller"}));
+        assert!((made["lift_mm"].as_f64().unwrap() - 6.0).abs() < if kind == "snail" { 0.5 } else { 0.1 }, "{kind}: {made}");
+        // A snail that drops at once is for one way round only.
+        assert_eq!(made["note"].as_str().is_some_and(|n| n.contains("backward")), kind == "snail", "{made}");
+        assert_eq!(made["parts"].as_array().unwrap().len(), 2);
+        for angle in (0..360).step_by(40) {
+            ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": angle}));
+            let fit = ok(&mut s, "check_fit", json!({"ignore_attached": false}));
+            assert_eq!(fit["collisions"], json!([]), "{kind} digs in at {angle}: {fit}");
+            let near = ok(&mut s, "check_clearance", json!({"min_gap": 0.12}));
+            let pair = [&cam["parts"][0]["id"], &made["parts"][1]["id"]];
+            assert!(near["too_close"].as_array().unwrap().iter().any(|c| pair.contains(&&c["a"]) && pair.contains(&&c["b"])), "{kind} at {angle}: the roller left the cam: {near}");
+        }
     }
     // An eccentric pointing along X is at its lowest for a follower on Y three quarters round... and highest a quarter round.
     ok(&mut s, "set_joint", json!({"joint": cam["joints"][0], "value": 90}));

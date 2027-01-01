@@ -145,7 +145,7 @@ pub fn show(ui: &mut Ui, skin: &Skin, key: &str, v: &Values, hot: &str) {
     let said = |name: &str| v.get(name).and_then(Value::as_str).unwrap_or("");
     // What a cam moves is its kind, under another name.
     if key != "add-four-bar" || !four_bar(&s, v) {
-        draw(&s, key, said(if key == "add-curve-cam" { "follower" } else { "kind" }));
+        draw(&s, key, said(if matches!(key, "add-curve-cam" | "add-cam-follower") { "follower" } else { "kind" }));
     }
     components(&s, key, &said);
     ui.add_space(4.0);
@@ -263,6 +263,12 @@ fn draw(s: &Sheet, key: &str, kind: &str) {
                 s.painter.circle_stroke(s.at(at.0, at.1), base * s.scale(), Stroke::new(1.0, s.skin.muted));
                 s.size("base_radius", "form-base-radius", at, (at.0 - base, at.1), UP);
                 s.size("lift", "form-lift", (at.0 + base, at.1), (at.0 + base + lift, at.1), DOWN);
+            } else if kind == "roller" {
+                s.block(122.0, 46.0, 49.0, 12.0);
+                s.disc(124.0, 52.0, 9.0);
+                s.hole(124.0, 52.0, 3.4);
+                s.size("length", "label-length", (124.0, 72.0), (171.0, 72.0), DOWN);
+                s.size("roller", "form-roller", (115.0, 34.0), (133.0, 34.0), UP);
             } else {
                 s.block(115.0, 45.0, 56.0, 14.0);
                 s.size("length", "label-length", (115.0, 72.0), (171.0, 72.0), DOWN);

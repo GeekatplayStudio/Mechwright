@@ -379,9 +379,12 @@ pub const SPECS: &[Spec] = &[
     spec("add-cam-follower", "add_cam_follower", Does::Adds, "do-add-follower", &[
         f("cam", "form-cam", Ctl::TurningPart),
         f("direction", "form-slides", Ctl::Way),
+        f("follower", "form-rides", Ctl::Choice(&[("flat", "rides-flat"), ("roller", "rides-roller")])),
         f("length", "label-length", Ctl::Mm(2.0, 500.0)),
-        f("width", "label-width", Ctl::Mm(1.0, 200.0)),
-        COLOR,
+        f("width", "label-width", Ctl::Mm(1.0, 200.0)).when("follower", &["flat"]),
+        f("roller", "form-roller", Ctl::Mm(6.0, 100.0)).when("follower", &["roller"]),
+        f("clearance", "form-pin-room", Ctl::Gap(0.0, 1.0)).more().when("follower", &["roller"]),
+        COLOR.more(),
     ], follower),
     spec("add-ratchet", "add_ratchet", Does::Adds, "do-add-ratchet", &[
         f("teeth", "gear-teeth", Ctl::Count(6, 120)),
@@ -1313,7 +1316,7 @@ pub fn usual(key: &str) -> Value {
         "add-escapement" => json!({"diameter": 40, "teeth": 30, "thickness": 4, "bore": 3}),
         "add-four-bar" => json!({"crank": 20, "coupler": 60, "rocker": 45, "ground": 65, "pen": false, "point_along": 30, "point_out": 30, "width": 8, "thickness": 4, "pin_diameter": 3}),
         "add-crank-slider" => json!({"crank": 12, "rod": 50, "width": 8, "thickness": 4, "pin_diameter": 3}),
-        "add-cam-follower" => json!({"direction": [1, 0, 0], "length": 30, "width": 6}),
+        "add-cam-follower" => json!({"direction": [1, 0, 0], "follower": "flat", "length": 30, "width": 6, "roller": 10, "clearance": 0.2, "fit": "slide"}),
         "add-connector" => json!({"kind": "usb-c", "position": [0, 0, 10], "direction": [0, 1, 0], "clearance": 0.3, "fit": "loose", "depth": 20}),
         "add-fan" => json!({"size": 40, "position": [0, 0, 25], "direction": [0, 1, 0], "grille": true, "depth": 20}),
         "add-spring" => json!({"kind": "coil", "material": "petg", "force": 5, "travel": 8, "across": 25, "length": 60, "often": "sometimes"}),
