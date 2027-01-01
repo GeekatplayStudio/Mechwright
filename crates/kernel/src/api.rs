@@ -468,6 +468,8 @@ pub fn tools() -> Vec<ToolSpec> {
             ("plate_width", "number", "Start a new row beyond this width, mm. Default 220.", false),
             PLATE_DEPTH,
             PLATE_EDGE,
+            PLATE_TURN,
+            PLATE_TOWER,
         ]), false),
         t("list_export_formats", "The file formats `export` can write, and what each is for.", schema(&[]), true),
         t("add_hull", "Add the smallest convex solid around a set of points: wedges, crystals, facets, any shape without hollows.", with_place(&[
@@ -518,6 +520,8 @@ pub fn tools() -> Vec<ToolSpec> {
             ("plate_width", "number", "Start a new row beyond this width, mm. Default 220.", false),
             PLATE_DEPTH,
             PLATE_EDGE,
+            PLATE_TURN,
+            PLATE_TOWER,
         ]), false),
         t("snapshot", "A picture of the model, to check the work by eye. Parts are drawn in their colours with parallel projection. A cut plane shows the inside. Returns the picture and, with `path`, also writes a PNG file. Changes nothing.", schema(&[
             ("view", "string", "iso (default), front, back, left, right, top or bottom.", false),
@@ -716,6 +720,9 @@ fn parse_color(s: &str) -> Result<[u8; 3]> {
 const PLATE_DEPTH: Field = ("plate_depth", "number", "Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed.", false);
 const PLATE_EDGE: Field = ("plate_edge", "number", "Kept free along the edges of the plate, mm. Default 0.", false);
 
+const PLATE_TURN: Field = ("turn", "boolean", "Parts may be given a quarter turn on the plate where that saves a plate. Needs `plate_depth`. Default false.", false);
+const PLATE_TOWER: Field = ("tower", "number", "The side of a square at the back left corner of every plate that is kept free, mm: room for the purge tower of a print in several colours. Default 0.", false);
+
 /// Width of the plate, and what stays free at its edges.
 fn plate(args: &Value) -> Result<[f64; 2]> {
     let (width, edge) = (arg::<f64>(args, "plate_width")?.unwrap_or(220.0), arg::<f64>(args, "plate_edge")?.unwrap_or(0.0));
@@ -783,6 +790,37 @@ impl Built {
         let skin = self.skin.get_or_init(|| Arc::new(Skin::new(&solid.mesh()))).clone();
         Some(Body { id, solid, skin, pose })
     }
+}
+
+/// Move a part in the world together with its own joints. `carry` is what
+/// the joints of the parts it sits on do to it: the move is turned back into
+/// the part's own numbers.
+fn shove(doc: &mut Document, id: Id, carry: glam::DMat4, by: glam::DMat4) {
+    let by = carry.inverse() * by * carry;
+    let turns = !by.transform_vector3(glam::DVec3::X).abs_diff_eq(glam::DVec3::X, 1e-12) || !by.transform_vector3(glam::DVec3::Y).abs_diff_eq(glam::DVec3::Y, 1e-12);
+    if let Some(p) = doc.part_mut(id) {
+        if turns {
+            p.transform = crate::scene::to_transform(&(by * p.transform.matrix()));
+        } else {
+            p.transform.pos = by.transform_point3(p.transform.pos.into()).to_array();
+        }
+    }
+    for j in doc.joints.iter_mut().filter(|j| j.part == id) {
+        j.origin = by.transform_point3(j.origin.into()).to_array();
+        if turns {
+            j.axis = by.transform_vector3(j.axis.into()).to_array();
+        }
+    }
+}
+
+/// How parts are to be laid out, from the arguments of a call.
+fn bed(args: &Value, gap: f64, width: f64, edge: f64) -> Result<crate::layout::Bed> {
+    let depth = arg::<f64>(args, "plate_depth")?;
+    let tower = arg::<f64>(args, "tower")?.unwrap_or(0.0);
+    if !(0.0..=width / 2.0).contains(&tower) {
+        return Err(bad("`tower` must be from 0 to half the width of the plate"));
+    }
+    Ok(crate::layout::Bed { wide: width - 2.0 * edge, deep: depth.map(|d| d - 2.0 * edge), gap, turn: arg(args, "turn")?.unwrap_or(false), tower: (tower - edge).max(0.0) })
 }
 
 /// A tool name with its arguments.
@@ -905,77 +943,65 @@ impl Session {
         }
     }
 
-    /// Lay parts out in rows on the plate, each resting on Z = 0. Returns
-    /// the width and depth used. With a depth, what finds no room goes onto
-    /// more plates, and on each the parts stand in the middle.
-    fn arrange(&mut self, ids: &[Id], gap: f64, width: f64, depth: Option<f64>, edge: f64) -> Result<[f64; 2]> {
-        let (wide, deep) = (width - 2.0 * edge, depth.map_or(f64::MAX, |d| d - 2.0 * edge));
-        let mut boxes = Vec::new();
-        for id in ids {
-            let part = self.part(*id)?;
-            // Measured where the part really is: one that sits on another
-            // part, or is turned by a joint, is not where its own numbers say.
-            let (lo, hi) = self.solid(part)?.transformed(&self.doc.pose(part)).bounds();
-            // The joints of the parts it sits on turn it, and with it the
-            // direction its own numbers move it in.
-            let mut carry = glam::DMat4::IDENTITY;
-            let mut at = part.parent.and_then(|p| self.doc.part(p));
-            for _ in 0..64 {
-                let Some(p) = at else { break };
-                carry = self.doc.motion_of(p.id) * carry;
-                at = p.parent.and_then(|p| self.doc.part(p));
+    /// Lay parts out on the plate, each resting on Z = 0. Says the width and
+    /// depth used, how many plates, and what was turned. With a depth, what
+    /// finds no room goes onto more plates, and on each the parts stand in
+    /// the middle.
+    fn arrange(&mut self, ids: &[Id], width: f64, bed: &crate::layout::Bed) -> Result<Value> {
+        // What the joints of the parts it sits on do to a part, and how many
+        // such parts there are.
+        let carry = |doc: &Document, part: &Part| {
+            let (mut carry, mut steps) = (glam::DMat4::IDENTITY, 0);
+            let mut at = part.parent.and_then(|p| doc.part(p));
+            while let (Some(p), true) = (at, steps < 64) {
+                carry = doc.motion_of(p.id) * carry;
+                at = p.parent.and_then(|p| doc.part(p));
+                steps += 1;
             }
-            boxes.push((*id, lo, hi, carry));
+            (carry, steps)
+        };
+        // Measured where the part really is: one that sits on another part,
+        // or is turned by a joint, is not where its own numbers say.
+        let boxed = |s: &Self, id: Id| -> Result<(glam::DVec3, glam::DVec3)> {
+            let part = s.part(id)?;
+            Ok(s.solid(part)?.transformed(&s.doc.pose(part)).bounds())
+        };
+        let mut sizes = Vec::new();
+        for id in ids {
+            let (lo, hi) = boxed(self, *id)?;
+            sizes.push([hi.x - lo.x, hi.y - lo.y]);
         }
-        // Deepest first, so rows are filled with parts of similar depth.
-        boxes.sort_by(|a, b| (b.2.y - b.1.y).total_cmp(&(a.2.y - a.1.y)));
-        struct Row {
-            plate: usize,
-            x: f64,
-            y: f64,
-        }
-        let (mut rows, mut used): (Vec<Row>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
-        let mut places = Vec::new();
-        for (_, lo, hi, _) in &boxes {
-            let size = *hi - *lo;
-            // No part is deeper than the row it joins, for they come sorted.
-            let row = rows.iter().position(|r| r.x + size.x <= wide + 1e-6).unwrap_or_else(|| {
-                let below = |u: &[f64; 2]| if u[1] > 0.0 { u[1] + gap } else { 0.0 };
-                let plate = used.iter().position(|u| below(u) + size.y <= deep + 1e-6).unwrap_or_else(|| {
-                    used.push([0.0; 2]);
-                    used.len() - 1
-                });
-                let y = below(&used[plate]);
-                used[plate][1] = y + size.y;
-                rows.push(Row { plate, x: 0.0, y });
-                rows.len() - 1
-            });
-            let row = &mut rows[row];
-            places.push((row.plate, row.x, row.y));
-            used[row.plate][0] = used[row.plate][0].max(row.x + size.x);
-            row.x += size.x + gap;
-        }
+        let laid = crate::layout::lay(&sizes, bed);
         let whole = self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).all(|p| ids.contains(&p.id));
         let mut plates = self.doc.plates.filter(|_| !whole).unwrap_or_else(|| crate::scene::Plates::of_width(width));
-        if depth.is_some() {
-            plates.count = plates.count.max(used.len() as u32);
+        if bed.deep.is_some() {
+            plates.count = plates.count.max(laid.used.len() as u32);
             self.doc.plates = (plates.count > 1).then_some(plates);
         }
-        for ((id, lo, _, carry), (plate, x, y)) in boxes.into_iter().zip(places) {
-            let middle = |i: usize| if depth.is_some() { -used[plate][i] / 2.0 } else { 0.0 };
-            let (x, y) = (x + middle(0) + plates.middle(plate), y + middle(1));
-            // The move wanted on the plate, turned back into the part's own
-            // numbers; its own joint moves along by the same amount.
-            let delta = carry.inverse().transform_vector3(glam::DVec3::new(x - lo.x, y - lo.y, -lo.z));
-            if let Some(p) = self.doc.part_mut(id) {
-                p.transform.pos = (glam::DVec3::from_array(p.transform.pos) + delta).to_array();
+        // What carries others goes first: where it ends up decides where
+        // those are then.
+        let mut order: Vec<usize> = (0..ids.len()).collect();
+        order.sort_by_key(|i| self.doc.part(ids[*i]).map_or(0, |p| carry(&self.doc, p).1));
+        for i in order {
+            let (id, place) = (ids[i], laid.places[i]);
+            let (x, y) = match bed.deep {
+                Some(deep) => (place.at[0] - bed.wide / 2.0 + plates.middle(place.plate), place.at[1] - deep / 2.0),
+                None => (place.at[0], place.at[1]),
+            };
+            let carry = carry(&self.doc, self.part(id)?).0;
+            if place.turned {
+                shove(&mut self.doc, id, carry, glam::DMat4::from_rotation_z(std::f64::consts::FRAC_PI_2));
             }
-            for j in self.doc.joints.iter_mut().filter(|j| j.part == id) {
-                j.origin = (glam::DVec3::from_array(j.origin) + delta).to_array();
-            }
+            let (lo, _) = boxed(self, id)?;
+            shove(&mut self.doc, id, carry, glam::DMat4::from_translation(glam::DVec3::new(x - lo.x, y - lo.y, -lo.z)));
         }
-        let most = |i: usize| round(used.iter().fold(0.0, |m, u| u[i].max(m)));
-        Ok([most(0), most(1)])
+        let most = |i: usize| round(laid.used.iter().fold(0.0, |m, u| u[i].max(m)));
+        let turned: Vec<Id> = (0..ids.len()).filter(|i| laid.places[*i].turned).map(|i| ids[i]).collect();
+        let mut out = json!({"plate_used": [most(0), most(1)], "plates": self.doc.plates.map_or(1, |p| p.count)});
+        if !turned.is_empty() {
+            out["turned"] = json!(turned);
+        }
+        Ok(out)
     }
 
     /// Every visible part that can be printed, as it is written to a file
@@ -2043,8 +2069,9 @@ impl Session {
                 };
                 let gap = arg::<f64>(args, "gap")?.unwrap_or(5.0).max(0.0);
                 let [width, edge] = plate(args)?;
-                let used = self.arrange(&ids, gap, width, arg(args, "plate_depth")?, edge)?;
-                Ok(json!({"parts": ids.len(), "plate_used": used, "plates": self.doc.plates.map_or(1, |p| p.count)}))
+                let mut out = self.arrange(&ids, width, &bed(args, gap, width, edge)?)?;
+                out["parts"] = json!(ids.len());
+                Ok(out)
             }
             "snapshot" => {
                 use crate::snapshot::{View, base64, png, render};
@@ -2394,8 +2421,8 @@ impl Session {
                 }
                 let mut result = json!({"ids": out, "parts": out.len(), "parts_split": split});
                 if arg::<bool>(args, "arrange")?.unwrap_or(true) {
-                    result["plate_used"] = json!(self.arrange(&out, gap, width, arg(args, "plate_depth")?, edge)?);
-                    result["plates"] = json!(self.doc.plates.map_or(1, |p| p.count));
+                    let laid = self.arrange(&out, width, &bed(args, gap, width, edge)?)?;
+                    laid.as_object().into_iter().flatten().for_each(|(k, v)| result[k] = v.clone());
                 }
                 Ok(result)
             }

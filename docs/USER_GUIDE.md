@@ -1883,9 +1883,9 @@ Any change takes the green away until the checks have run again. They start by t
 
 Click the button, or press Ctrl+P. Click it again to close the panel. Like every panel it can be [moved, floated or folded](#arranging-the-window).
 
-![The Print panel with three things to fix](images/manual/print.png)
+![The Print panel with two things to fix](images/manual/print.png)
 
-**Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. **Material** and **Layer** decide, with the nozzle, how much room the [fits](#fits) in the design need; a part that has a material of its own keeps it. The app remembers all of them.
+**Printer** is the largest size your printer can build. Pick it from the list or type the three sizes below it. The plate in the views is drawn at that size. **Nozzle** decides how thin a wall and how narrow a gap can be printed. **Material** and **Layer** decide, with the nozzle, how much room the [fits](#fits) in the design need; a part that has a material of its own keeps it. **Purge tower** keeps a corner free when parts in several colours are [laid out](#more-than-one-plate). The app remembers all of them.
 
 The panel then shows the estimated weight and time, the button that opens your slicer, and the seven checks. What would spoil the print stands first, then what would keep the thing from working:
 
@@ -2163,7 +2163,11 @@ What finds no room on the plate goes onto the next one. The plates stand in a ro
 - **Open in** Bambu Studio, Creality Print, OrcaSlicer or PrusaSlicer, and the [project](#a-project-for-your-slicer) for one of them in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
 - **Export** has **One file for each plate** for the other formats.
 
-Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate. A project with many colours needs room for a purge tower on each plate: leave some, or spread the parts over one plate more.
+Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate.
+
+**How they are laid out.** Parts stand in rows, and equal ones beside each other. Only when it saves a plate are they packed closer, and some of them are then given a quarter turn.
+
+**Room for the purge tower.** At each change of filament a slicer prints a bit of a small tower to clean the nozzle. When the parts have more than one colour or material, the back left corner of each plate is kept free for it, 53 mm wide. New parts are given different colours, so this is so for most designs: if you print them in one filament, or your slicer prints without a tower, clear **Leave room for it** in the Print panel, and the parts may use that corner too. If the tower is set wider than 35 mm in your slicer, check there that it still fits.
 
 ### Splitting a big part
 

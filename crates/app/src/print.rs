@@ -75,11 +75,14 @@ pub struct Settings {
     pub gap: f64,
     /// The slicer opened last, by name.
     pub slicer: String,
+    /// Parts in several colours are laid out with a corner of the plate
+    /// free for the purge tower.
+    pub tower: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { size: PRINTERS[0].0, nozzle: 0.4, layer: 0.2, material: "pla".into(), correction: 0.0, measured: Default::default(), wall: 0.0, gap: 0.0, slicer: String::new() }
+        Self { size: PRINTERS[0].0, nozzle: 0.4, layer: 0.2, material: "pla".into(), correction: 0.0, measured: Default::default(), wall: 0.0, gap: 0.0, slicer: String::new(), tower: true }
     }
 }
 
@@ -776,11 +779,20 @@ fn put_down(app: &mut App, ids: &[Id]) {
     }
 }
 
+/// The side of the corner a purge tower needs: its distance from the edges
+/// of the plate, its usual width and the brim around it, mm.
+const TOWER: f64 = crate::slicing::TOWER_EDGE + 35.0 + 3.0;
+
 /// The printer's plate, for the commands that lay parts out on it. A
-/// finger's width stays free at the edges, if there is room for one.
+/// finger's width stays free at the edges, if there is room for one, and a
+/// corner for the purge tower if the print changes its filament.
 pub fn plate(app: &App) -> Value {
     let [width, depth, _] = app.settings.print.size;
-    json!({ "plate_width": width, "plate_depth": depth, "plate_edge": (width.min(depth) / 10.0).min(5.0) })
+    let mut finishes = app.doc.parts.iter().filter(|p| is_printed(p)).map(Part::finish);
+    let first = finishes.next();
+    let several = finishes.any(|f| Some(f) != first);
+    let tower = if several && app.settings.print.tower { TOWER.min(width.min(depth) / 2.0) } else { 0.0 };
+    json!({ "plate_width": width, "plate_depth": depth, "plate_edge": (width.min(depth) / 10.0).min(5.0), "turn": true, "tower": tower })
 }
 
 /// Say on how many plates the parts are, if one was not enough.
@@ -818,7 +830,12 @@ pub fn arrange(app: &mut App) {
         }
         return;
     }
-    args.as_object_mut().into_iter().for_each(|a| drop(a.remove("plate_depth")));
+    // Beside the others, on no plate of their own: as they are, in rows.
+    for only in ["plate_depth", "turn", "tower"] {
+        if let Some(a) = args.as_object_mut() {
+            a.remove(only);
+        }
+    }
     if app.run_command("arrange_plate", args).is_none() {
         return;
     }
@@ -1019,6 +1036,9 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
         ui.end_row();
         ui.label(RichText::new(tr("print-layer")).color(muted)).on_hover_text(tr("print-layer-hint"));
         ui.add(crate::number::mm(&mut p.layer).speed(0.01).range(0.04..=1.0).max_decimals(2).suffix(" mm"));
+        ui.end_row();
+        ui.label(RichText::new(tr("print-tower")).color(muted)).on_hover_text(tr("print-tower-hint"));
+        crate::ui::checkbox(ui, &mut p.tower, tr("print-tower-room")).on_hover_text(tr("print-tower-hint"));
         ui.end_row();
     });
 }
@@ -1684,6 +1704,7 @@ mod tests {
     fn many_parts_take_several_plates() {
         let (mut app, _ctx) = crate::command::tests::app("plates");
         app.settings.print.size = [180.0, 180.0, 180.0];
+        app.settings.print.tower = false;
         for _ in 0..9 {
             app.run_command("add_box", json!({"width": 80, "depth": 80, "height": 10})).unwrap();
         }
@@ -1717,5 +1738,35 @@ mod tests {
         app.settings.print.size = [300.0, 300.0, 180.0];
         arrange(&mut app);
         assert!(app.doc.plates.is_none());
+    }
+
+    /// A print in two colours has a corner free for the purge tower, if that
+    /// is wanted, and one in a single colour uses all of the plate.
+    #[test]
+    fn two_colours_leave_room_for_the_purge_tower() {
+        let (mut app, _ctx) = crate::command::tests::app("tower");
+        app.settings.print.size = [180.0, 180.0, 180.0];
+        for _ in 0..4 {
+            app.run_command("add_box", json!({"width": 80, "depth": 80, "height": 10})).unwrap();
+        }
+        app.selection.clear();
+        let plates = |app: &mut App| {
+            app.build_parts();
+            arrange(app);
+            app.build_parts();
+            app.doc.laid_on().map_or(1, |p| p.count)
+        };
+        app.doc.parts.iter_mut().for_each(|p| p.color = [30, 30, 200]);
+        assert_eq!(plates(&mut app), 1);
+        app.doc.parts[0].color = [200, 30, 30];
+        assert_eq!(plates(&mut app), 2);
+        let laid = app.doc.plates.unwrap();
+        for p in &app.doc.parts {
+            let (lo, hi) = app.scene.bounds(&app.doc, Some(&[p.id])).unwrap();
+            let middle = laid.middle(laid.at((lo.x + hi.x) / 2.0));
+            assert!(lo.x - middle + 90.0 >= TOWER || hi.y <= 90.0 - TOWER, "{lo} {hi} stands where the tower goes");
+        }
+        app.settings.print.tower = false;
+        assert_eq!(plates(&mut app), 1);
     }
 }

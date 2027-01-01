@@ -12,6 +12,9 @@ pub mod packed;
 pub mod presets;
 pub mod prusa;
 
+/// How far from the edges of the plate a purge tower stands, mm.
+pub const TOWER_EDGE: f64 = 15.0;
+
 /// What was written, for telling the user.
 #[derive(Debug, PartialEq)]
 pub struct Written {

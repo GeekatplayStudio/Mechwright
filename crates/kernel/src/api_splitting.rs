@@ -196,7 +196,9 @@ impl Session {
                 part.transform = to_transform(&(*turn * part.transform.matrix()));
             }
         }
-        self.arrange(ids, 5.0, plate[0], Some(plate[1]), EDGE)?;
+        // Pieces of one model in one colour: no tower. They may lie either way.
+        let bed = crate::layout::Bed { wide: plate[0] - 2.0 * EDGE, deep: Some(plate[1] - 2.0 * EDGE), gap: 5.0, turn: true, tower: 0.0 };
+        self.arrange(ids, plate[0], &bed)?;
         for (i, place) in ids.iter().zip(together) {
             if let Some(part) = self.doc.part_mut(*i) {
                 part.set_home(place, false);

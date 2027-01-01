@@ -230,10 +230,10 @@ fn together(filaments: &[&Preset]) -> Map<String, Value> {
     all
 }
 
-/// Where the purge tower goes on each plate: the corner furthest from the
-/// parts.
+/// Where the purge tower goes on each plate: a corner no part reaches into,
+/// and of those the furthest from the parts.
 fn tower(job: &Job, on: &[usize], [least, size]: [[f64; 2]; 2], wide: f64) -> (Vec<String>, Vec<String>) {
-    const EDGE: f64 = 15.0;
+    const EDGE: f64 = super::TOWER_EDGE;
     let mut plates: Vec<usize> = if on.is_empty() { vec![0] } else { on.to_vec() };
     plates.sort_unstable();
     plates.dedup();
@@ -247,7 +247,20 @@ fn tower(job: &Job, on: &[usize], [least, size]: [[f64; 2]; 2], wide: f64) -> (V
             let at = [c[0] + wide / 2.0 - least[0] - size[0] / 2.0 + middle[0], c[1] + wide / 2.0 - least[1] - size[1] / 2.0 + middle[1]];
             points().map(|p| (p[0] - at[0]).hypot(p[1] - at[1])).fold(f64::MAX, f64::min)
         };
-        let best = corners.iter().copied().reduce(|a, b| if away(&b) > away(&a) + 1e-6 { b } else { a }).unwrap_or(least);
+        // A large flat part may have all its points far from a corner it covers.
+        let taken = |c: &[f64; 2]| {
+            let lo = [c[0] - least[0] - size[0] / 2.0 + middle[0], c[1] - least[1] - size[1] / 2.0 + middle[1]];
+            job.parts.iter().enumerate().filter(|(i, _)| on.is_empty() || on[*i] == *plate).any(|(_, p)| {
+                let r = p.1.positions.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, p| [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])]);
+                r[0] < lo[0] + wide && r[2] > lo[0] && r[1] < lo[1] + wide && r[3] > lo[1]
+            })
+        };
+        let best = corners.iter().copied().reduce(|a, b| match (taken(&a), taken(&b)) {
+            (true, false) => b,
+            (false, true) => a,
+            _ if away(&b) > away(&a) + 1e-6 => b,
+            _ => a,
+        }).unwrap_or(least);
         // Counted from the corner of the plate.
         (format!("{:.2}", best[0]), format!("{:.2}", best[1]))
     }).unzip()
@@ -359,5 +372,15 @@ mod tests {
         let (x, y): (f64, f64) = (x[0].parse().unwrap(), y[0].parse().unwrap());
         assert!((15.0..=150.0).contains(&x) && (15.0..=150.0).contains(&y));
         assert!(y + 35.0 < 90.0 || y > 110.0, "the tower stands in the parts: {x} {y}");
+        // A part that leaves only a strip on the left.
+        let mut wide = cube(0.0);
+        for p in &mut wide.positions {
+            *p = [if p[0] > 0.0 { 99.0 } else { -45.0 }, if p[1] > 0.0 { 99.0 } else { -99.0 }, p[2]];
+        }
+        let parts = [("wide".to_string(), &wide)];
+        let plates = Plates { count: 1, step: 300.0 };
+        let job = Job { parts: &parts, finishes: &[], plates: Some(&plates) };
+        let (x, _) = tower(&job, &[0], [[0.0, 0.0], [200.0, 200.0]], 35.0);
+        assert_eq!(x, ["15.00"], "only on the left is there room");
     }
 }

@@ -906,6 +906,8 @@ Prepare a model for printing piece by piece. Every part made of bodies that do n
 | `plate_depth` | number |  | Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed. |
 | `plate_edge` | number |  | Kept free along the edges of the plate, mm. Default 0. |
 | `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
+| `tower` | number |  | The side of a square at the back left corner of every plate that is kept free, mm: room for the purge tower of a print in several colours. Default 0. |
+| `turn` | boolean |  | Parts may be given a quarter turn on the plate where that saves a plate. Needs `plate_depth`. Default false. |
 
 ## `list_export_formats`
 
@@ -1015,6 +1017,8 @@ Lay parts out side by side on the print plate, each resting on Z = 0, with a gap
 | `plate_depth` | number |  | Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed. |
 | `plate_edge` | number |  | Kept free along the edges of the plate, mm. Default 0. |
 | `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
+| `tower` | number |  | The side of a square at the back left corner of every plate that is kept free, mm: room for the purge tower of a print in several colours. Default 0. |
+| `turn` | boolean |  | Parts may be given a quarter turn on the plate where that saves a plate. Needs `plate_depth`. Default false. |
 
 ## `snapshot`
 

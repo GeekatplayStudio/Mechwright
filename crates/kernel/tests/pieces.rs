@@ -92,3 +92,56 @@ fn what_is_taken_apart_keeps_its_names_and_an_outline_inside_can_be_changed() {
     let names: Vec<Value> = ids.as_array().unwrap().iter().map(|id| call(&mut s, "get_part", json!({"id": id}))["name"].clone()).collect();
     assert_eq!(names, [json!("plate"), json!("window")]);
 }
+
+/// Where a part stands: the corners of its box.
+fn stands(s: &mut Session, id: &Value) -> [[f64; 3]; 2] {
+    let b = call(s, "get_part", json!({"id": id}))["bounds"].clone();
+    ["min", "max"].map(|k| serde_json::from_value(b[k].clone()).unwrap())
+}
+
+#[test]
+fn parts_are_turned_to_save_a_plate_and_keep_their_joints() {
+    let mut s = Session::new(Box::new(gp_kernel::text::NoFonts), Vec::new());
+    for _ in 0..2 {
+        call(&mut s, "add_box", json!({"width": 180, "depth": 60, "height": 5}));
+    }
+    let tall = call(&mut s, "add_box", json!({"width": 40, "depth": 180, "height": 5, "position": [300, 0, 0]}))["id"].clone();
+    call(&mut s, "add_joint", json!({"part": tall, "kind": "hinge", "pivot": [320, 0, 0], "axis": [0, 1, 0]}));
+    let args = json!({"plate_width": 200, "plate_depth": 200, "plate_edge": 5});
+    assert_eq!(call(&mut s, "arrange_plate", args.clone())["plates"], json!(2));
+    let mut turning = args;
+    turning["turn"] = json!(true);
+    let out = call(&mut s, "arrange_plate", turning.clone());
+    assert_eq!((&out["plates"], &out["turned"]), (&json!(1), &json!([tall])));
+    let [lo, hi] = stands(&mut s, &tall);
+    assert!((hi[0] - lo[0] - 180.0).abs() < 1e-6 && (hi[1] - lo[1] - 40.0).abs() < 1e-6 && lo[2].abs() < 1e-6, "{lo:?} {hi:?}");
+    // The hinge ran along the long right edge, and does so still.
+    let j = s.doc.joints[0].clone();
+    assert!(j.axis[0].abs() > 0.999 && (j.origin[1] - hi[1]).abs() < 1e-6, "{j:?} {hi:?}");
+    // Room for the tower: the back left corner is free on every plate.
+    turning["tower"] = json!(50);
+    let plates = call(&mut s, "arrange_plate", turning)["plates"].as_u64().unwrap();
+    assert!(plates >= 2);
+    let ids: Vec<Value> = s.doc.parts.iter().map(|p| json!(p.id)).collect();
+    for id in ids {
+        let [lo, hi] = stands(&mut s, &id);
+        let left = 240.0 * ((lo[0] + hi[0]) / 480.0).round() - 100.0;
+        assert!(lo[0] > left + 50.0 || hi[1] < 50.0, "{lo:?} {hi:?}");
+    }
+}
+
+#[test]
+fn what_sits_on_a_turned_joint_is_laid_beside_it() {
+    let mut s = Session::new(Box::new(gp_kernel::text::NoFonts), Vec::new());
+    let arm = call(&mut s, "add_box", json!({"width": 60, "depth": 10, "height": 10}))["id"].clone();
+    let hand = call(&mut s, "add_box", json!({"width": 10, "depth": 10, "height": 10, "position": [35, 0, 10]}))["id"].clone();
+    call(&mut s, "set_parent", json!({"ids": [hand], "parent": arm}));
+    call(&mut s, "add_joint", json!({"part": arm, "kind": "hinge", "pivot": [-30, 0, 0], "axis": [0, 0, 1]}));
+    let joint = json!(s.doc.joints[0].id);
+    call(&mut s, "set_joint", json!({"joint": joint, "value": 40}));
+    call(&mut s, "arrange_plate", json!({"plate_width": 200, "plate_depth": 200}));
+    let ([a, b], [c, d]) = (stands(&mut s, &arm), stands(&mut s, &hand));
+    assert!(a[2].abs() < 1e-6 && c[2].abs() < 1e-6, "{a:?} {c:?}");
+    let apart = (c[0] - b[0]).max(a[0] - d[0]).max(c[1] - b[1]).max(a[1] - d[1]);
+    assert!((apart - 5.0).abs() < 1e-6, "{apart} apart: {a:?} {b:?} {c:?} {d:?}");
+}
