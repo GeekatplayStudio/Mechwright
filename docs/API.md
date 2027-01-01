@@ -137,6 +137,10 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_join_test`](#add_join_test) | yes | Two small blocks with one joint between them, the same as split_model makes, to try its fit before a big print |
 | [`put_together`](#put_together) | yes | Move pieces that know both places between the two: put together, or laid out to print |
 | [`assembly_sheet`](#assembly_sheet) | no | Write a page that shows how the parts go together: a picture with the parts pulled apart and numbered, and a list with how many of each, their sizes and what to buy |
+| [`list_variables`](#list_variables) | no | The named numbers of the project, such as `wall` = 2: what was typed, the value, and every size and place that follows one |
+| [`set_variable`](#set_variable) | yes | Make a named number, or give one another value |
+| [`delete_variable`](#delete_variable) | yes | Delete a named number |
+| [`set_formula`](#set_formula) | yes | Let a size or the place of a part follow variables, such as `wall*2` |
 | [`add_nozzle`](#add_nozzle) | yes | Add a nozzle or an adapter for a round hose: a cuff that fits a measured hose, and a smooth way with an even wall to another mouth or to a second hose |
 | [`add_hose_branch`](#add_hose_branch) | yes | Add a branch that joins one hose to two |
 | [`add_hose_coupling`](#add_hose_coupling) | yes | Add a quick coupling for hoses: two halves that disc magnets pull together, with a ring on one that goes into the other |
@@ -2015,6 +2019,41 @@ Write a page that shows how the parts go together: a picture with the parts pull
 | `language` | string |  | Language of the page: en (default) or ru. |
 | `path` | string | yes | Absolute path to write, ending in .html. |
 | `title` | string |  | Heading. Default: the name of the group or first part. |
+
+## `list_variables`
+
+The named numbers of the project, such as `wall` = 2: what was typed, the value, and every size and place that follows one.
+
+No arguments.
+
+## `set_variable`
+
+Make a named number, or give one another value. Every size and place that follows it changes at once, in all parts. When one of them cannot, nothing changes and the answer says which. Let sizes follow with `set_formula`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the variable: a letter first, then letters, digits and _. Small and capital letters are the same. |
+| `new_name` | string |  | Another name for it, everywhere it is used. |
+| `value` | string |  | A number in mm, or a sum: `2`, `1in`, `wall*2`, `(width - 2*wall) / 3`. Angles and counts are plain numbers. Leave it out to only rename. |
+
+## `delete_variable`
+
+Delete a named number. What followed it keeps the size it has.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the variable: a letter first, then letters, digits and _. Small and capital letters are the same. |
+
+## `set_formula`
+
+Let a size or the place of a part follow variables, such as `wall*2`. It changes whenever they do, until it is changed by hand.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `field` | string | yes | What follows: width, depth, diameter, height, length, corner_radius, line_width, sides, top_diameter, taper, twist, segments, bore, thickness, text_size, wall (of a hollow part), x, y, z, turn_x, turn_y or turn_z. Diameters, not radii. |
+| `formula` | string | yes | A sum with names of variables in it. Empty: the size keeps its value and follows nothing. |
+| `id` | integer | yes | Part id. |
+| `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
 
 ## `add_nozzle`
 

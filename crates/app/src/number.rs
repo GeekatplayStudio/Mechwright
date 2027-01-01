@@ -1,8 +1,12 @@
-//! Numbers as people type them: sums, inches, a comma for the point. Every
-//! number field of the window is made here, so that it works in all of them.
+//! Numbers as people type them: sums, inches, a comma for the point, names of
+//! variables. Every number field of the window is made here, so that it works
+//! in all of them.
+
+use std::cell::RefCell;
 
 use eframe::egui::DragValue;
 use eframe::emath::Numeric;
+use gp_kernel::formula;
 
 /// A field for a length. Without a unit the number is in millimetres.
 pub fn mm<N: Numeric>(value: &mut N) -> DragValue<'_> {
@@ -35,168 +39,43 @@ pub fn number(text: &str) -> Option<f64> {
     read(text, false)
 }
 
+thread_local! {
+    /// The variables of the project, as they are in this frame.
+    static KNOWN: RefCell<Vec<(String, f64)>> = const { RefCell::new(Vec::new()) };
+    /// What was typed into the last field that was left.
+    static TYPED: RefCell<Option<Typed>> = const { RefCell::new(None) };
+    /// A name that was typed and that nobody knows.
+    static UNKNOWN: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// What was typed, when a field took it.
+pub struct Typed {
+    pub text: String,
+    /// There are names of variables in it.
+    pub named: bool,
+}
+
+/// Once a frame: the variables every number field understands.
+pub fn know(all: Vec<(String, f64)>) {
+    KNOWN.set(all);
+}
+
+/// What was typed since this was asked last.
+pub fn typed() -> Option<Typed> {
+    TYPED.take()
+}
+
+/// A name that was typed and is no variable.
+pub fn unknown() -> Option<String> {
+    UNKNOWN.take()
+}
+
 fn read(text: &str, length: bool) -> Option<f64> {
-    let mut r = Reader { text: text.chars().collect(), at: 0, length, deep: 0 };
-    let value = r.sum()?;
-    r.space();
-    (r.at == r.text.len() && value.is_finite()).then_some(value)
-}
-
-struct Reader {
-    text: Vec<char>,
-    at: usize,
-    length: bool,
-    deep: u8,
-}
-
-impl Reader {
-    fn peek(&self) -> Option<char> {
-        self.text.get(self.at).copied()
+    let sum = KNOWN.with_borrow(|known| formula::read(text, length, &|name| known.iter().find(|k| formula::same(&k.0, name)).map(|k| k.1)));
+    if sum.unknown.is_some() {
+        UNKNOWN.set(sum.unknown);
     }
-
-    fn space(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) {
-            self.at += 1;
-        }
-    }
-
-    /// Take the next sign if it is one of these.
-    fn take(&mut self, any: &[char]) -> Option<char> {
-        self.space();
-        let c = self.peek().filter(|c| any.contains(c))?;
-        self.at += 1;
-        Some(c)
-    }
-
-    fn sum(&mut self) -> Option<f64> {
-        let mut total = self.product()?;
-        while let Some(sign) = self.take(&['+', '-', '−']) {
-            let next = self.product()?;
-            total = if sign == '+' { total + next } else { total - next };
-        }
-        Some(total)
-    }
-
-    fn product(&mut self) -> Option<f64> {
-        let mut total = self.signed()?;
-        while let Some(sign) = self.take(&['*', '×', '·', '/', '÷', ':']) {
-            let next = self.signed()?;
-            total = if matches!(sign, '/' | '÷' | ':') { total / next } else { total * next };
-        }
-        Some(total)
-    }
-
-    fn signed(&mut self) -> Option<f64> {
-        let mut minus = false;
-        while let Some(sign) = self.take(&['+', '-', '−']) {
-            minus ^= sign != '+';
-        }
-        let value = self.value()?;
-        Some(if minus { -value } else { value })
-    }
-
-    fn value(&mut self) -> Option<f64> {
-        if self.take(&['(']).is_none() {
-            return self.quantity();
-        }
-        // Far deeper than anyone types, and no way to use up the stack.
-        self.deep += 1;
-        let inside = if self.deep > 40 { None } else { self.sum() }?;
-        self.deep -= 1;
-        self.take(&[')'])?;
-        Some(inside * self.unit()?.unwrap_or(1.0))
-    }
-
-    /// Digits with a point or a comma.
-    fn digits(&mut self) -> Option<f64> {
-        let start = self.at;
-        while self.peek().is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | ',')) {
-            self.at += 1;
-        }
-        let text: String = self.text[start..self.at].iter().map(|c| if *c == ',' { '.' } else { *c }).collect();
-        text.parse().ok()
-    }
-
-    /// Try to read something; when it is not there, nothing is used up.
-    fn attempt<T>(&mut self, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
-        let start = self.at;
-        let found = read(self);
-        if found.is_none() {
-            self.at = start;
-        }
-        found
-    }
-
-    fn fraction(&mut self) -> Option<f64> {
-        let top = self.digits()?;
-        self.take(&['/'])?;
-        self.space();
-        Some(top / self.digits()?)
-    }
-
-    /// A number with its unit: `12`, `1in`, `1/2in`, `1 1/2 in`, `5ft 6in`.
-    fn quantity(&mut self) -> Option<f64> {
-        self.space();
-        // A fraction and its unit belong together: 1/2in is half an inch.
-        let half = self.attempt(|r| {
-            let share = r.fraction()?;
-            Some(share * r.unit()??)
-        });
-        let (mut value, with_unit) = match half {
-            Some(value) => (value, true),
-            None => {
-                let mut n = self.digits()?;
-                n += self
-                    .attempt(|r| {
-                        r.peek().filter(|c| c.is_whitespace())?;
-                        r.space();
-                        r.fraction()
-                    })
-                    .unwrap_or(0.0);
-                let unit = self.unit()?;
-                (n * unit.unwrap_or(1.0), unit.is_some())
-            }
-        };
-        // Feet and inches go one after the other; a plain number has no
-        // second part, so `2x3` is not 2 and 3 more.
-        if with_unit && self.length {
-            let more = self.attempt(|r| {
-                r.space();
-                r.peek().filter(char::is_ascii_digit)?;
-                r.quantity()
-            });
-            value += more.unwrap_or(0.0);
-        }
-        Some(value)
-    }
-
-    /// What the number before it is measured in: `Some(None)` when nothing
-    /// is said, `None` when it is not a unit that fits here.
-    #[allow(clippy::option_option)]
-    fn unit(&mut self) -> Option<Option<f64>> {
-        let start = self.at;
-        self.space();
-        let mut name = String::new();
-        while let Some(c) = self.peek().filter(|c| c.is_alphabetic() || matches!(c, '"' | '\'' | '″' | '′' | '”' | '’' | '°' | '%')) {
-            name.extend(c.to_lowercase());
-            self.at += 1;
-        }
-        if name.is_empty() {
-            self.at = start;
-            return Some(None);
-        }
-        let size = match (self.length, name.as_str()) {
-            (true, "mm" | "мм") => 1.0,
-            (true, "cm" | "см") => 10.0,
-            (true, "m" | "м") => 1000.0,
-            (true, "in" | "inch" | "inches" | "\"" | "″" | "”" | "''" | "дюйм" | "дюйма" | "дюймов") => 25.4,
-            (true, "ft" | "foot" | "feet" | "'" | "′" | "’" | "фут" | "фута" | "футов") => 304.8,
-            (true, "mil" | "thou") => 0.0254,
-            (false, "°" | "deg" | "%" | "x" | "х") => 1.0,
-            _ => return None,
-        };
-        Some(Some(size))
-    }
+    sum.value.inspect(|_| TYPED.set(Some(Typed { text: text.trim().to_owned(), named: !sum.names.is_empty() })))
 }
 
 #[cfg(test)]

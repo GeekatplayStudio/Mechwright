@@ -57,6 +57,9 @@ pub fn report(shape: &Shape) -> Value {
         if let Fill::Shell { wall, .. } = c.fill {
             v["wall"] = json!(wall);
         }
+        if !c.formulas.is_empty() {
+            v["formulas"] = super::named::told(&c.formulas);
+        }
         if c.off {
             v["left_out"] = json!(true);
         }

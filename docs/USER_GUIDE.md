@@ -332,7 +332,7 @@ New, Open, Save and [Import model](#bringing-in-a-model-from-another-program); E
 
 ![The Edit menu](images/manual/menu-edit.png)
 
-Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
+Undo and redo; **Steps…**, [the list of everything you did](#the-list-of-steps); **Variables…**, [numbers with a name](#variables); copy and paste, duplicate and delete; Select the next part and Select the part before (Page Down, Page Up); Rename (F2), which lets you type a new name for the selected part in the [parts list](#working-in-the-parts-list); the Select, Lasso and Measure tools; hide and show, lock and unlock, see-through. **All parts** holds the commands for everything at once: Hide all, Lock all, Make all see-through, Make all solid again.
 
 ### View menu
 
@@ -618,6 +618,41 @@ Every number field in the program can be given a sum or another unit:
 | `12,5` | 12.5 mm: a comma is a decimal point |
 
 mm, cm, m, in, ft and mil are understood. Without a unit a length is in millimetres. A field for something else, such as an angle or a count, takes sums but no lengths.
+
+### Variables
+
+![The window Variables with four named numbers; in Properties the sizes of the front wall follow them](images/manual/variables.png)
+
+A wall thickness, the diameter of a shaft or the width of a box is often needed in several parts. Give it a name once, and change it in one place later.
+
+1. Choose Edit → **Variables…**, type a name and a value in the last row, such as `wall` and `2.4`, and press Enter.
+2. Select a part, or several. Click a size in Properties, type the name instead of a number, and press Enter. Sums work too: `wall*2`, `width - 2*wall`.
+3. Change the value in the window. Every size that follows it changes at once, in all parts, as one step of Undo.
+
+A field that follows something shows `=` before its number, in the accent colour. Point at it to read what it follows, or click it to change that.
+
+| What can follow | Where |
+|---|---|
+| Width, depth, height, diameter, length, corner radius, number of sides, and the numbers under More | Size |
+| The shaft hole and the thickness of a gear, the size and the thickness of a text | Size |
+| The wall of a hollow part | Inside |
+| X, Y and Z, and the rotation | Position |
+| The same for one piece of a [combined part](#changing-a-piece-of-a-combined-part) | Made of … pieces |
+
+In the window:
+
+- **Value** takes a number, a unit (`1in`) or a sum with other variables. What a sum comes to stands beside it.
+- **Used by** says how many sizes follow. Point at it for the list, click it to select those parts.
+- Type over a **name** to rename the variable. Everything that uses it is renamed with it.
+- The bin deletes a variable. What followed it keeps the size it has.
+
+A name starts with a letter and has letters, digits and `_`; letters of any language will do. Units such as `mm` or `in` cannot be names. Small and capital letters are the same.
+
+**What ends it.** Type a plain number into the field, and the size follows nothing any more. The same happens when you change it in another way: pull a handle, move the part by hand, lay the parts out on the plate. A message says so, and Undo brings it back. A copy of a part follows with its sizes too, and stands where you put it.
+
+**What cannot be.** When a new value would make a size zero or less, or a part could not be built with it, nothing changes, and the line at the foot of the window says which part and which size it was.
+
+In all other number fields, such as those of a form or of an outline's rules, a name stands for the value it has now: the number is taken, and does not change later.
 
 ### Outlines with rules
 

@@ -7,12 +7,14 @@ use eframe::egui::{self, Align2, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui,
 use gp_kernel::fits::Conditions;
 use gp_kernel::gears::{CrownLimit, GearKind, GearSpec};
 use gp_kernel::shaft_bore::{BoreShape, Hub, Shaft, Web};
+use gp_kernel::sizes::{Field, Size};
 
 use crate::app::{App, GearDialog};
 use crate::i18n::{tr, trf};
 use crate::skin::Skin;
 use crate::fonts::strong;
 use crate::ui::{checkbox, mm};
+use crate::variables::Book;
 
 /// Every kind with the numbers it starts with.
 const KINDS: [(&str, GearKind); 9] = [
@@ -236,7 +238,7 @@ fn kinds(ui: &mut Ui, skin: &Skin, spec: &mut GearSpec) {
 pub fn show(app: &App, ui: &mut Ui, d: &mut GearDialog) {
     let skin = app.skin.clone();
     kinds(ui, &skin, &mut d.spec);
-    if main_fields(ui, &mut d.spec, &app.settings.print.conditions()) {
+    if main_fields(ui, &mut Book::default(), &mut d.spec, &app.settings.print.conditions()) {
         d.shaft_fit = (!d.spec.shaft.is_plain()).then_some(gp_kernel::fits::Fit::Snug);
     }
     let meshable = d.can_pair();
@@ -282,7 +284,7 @@ pub fn show(app: &App, ui: &mut Ui, d: &mut GearDialog) {
 
 /// The numbers of a gear in the Properties panel. True when another shaft
 /// was chosen.
-pub fn fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
+pub fn fields(ui: &mut Ui, book: &mut Book, spec: &mut GearSpec, printer: &Conditions) -> bool {
     egui::Grid::new("gear-kind").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
         ui.label(tr("gear-kind"));
         egui::ComboBox::from_id_salt("gear_kind").selected_text(tr(kind_key(&spec.kind))).show_ui(ui, |ui| {
@@ -294,7 +296,7 @@ pub fn fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
         });
         ui.end_row();
     });
-    let shaft = main_fields(ui, spec, printer);
+    let shaft = main_fields(ui, book, spec, printer);
     if spec.check_hole().is_err() {
         ui.add(egui::Label::new(RichText::new(trf("gear-hole-small", &[&format!("{:.1}", spec.widest_hole())])).weak().small()).wrap());
     }
@@ -310,7 +312,7 @@ pub fn has_shaft(spec: &GearSpec) -> bool {
 }
 
 /// What a gear cannot do without. True when another shaft was chosen.
-fn main_fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
+fn main_fields(ui: &mut Ui, book: &mut Book, spec: &mut GearSpec, printer: &Conditions) -> bool {
     let mut shaft = false;
     egui::Grid::new("gear").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
         ui.label(tr("gear-module")).on_hover_text(tr("gear-module-hint"));
@@ -368,13 +370,13 @@ fn main_fields(ui: &mut Ui, spec: &mut GearSpec, printer: &Conditions) -> bool {
         }
         if !matches!(spec.kind, GearKind::Worm { .. }) {
             ui.label(tr("gear-thickness"));
-            mm(ui, &mut spec.thickness);
+            book.mm(ui, Field::Size(Size::Thickness), &mut spec.thickness);
             ui.end_row();
         }
         if has_shaft(spec) {
             ui.label(tr("gear-bore")).on_hover_text(tr("gear-bore-hint"));
             ui.horizontal_wrapped(|ui| {
-                mm(ui, &mut spec.bore);
+                book.mm(ui, Field::Size(Size::Bore), &mut spec.bore);
                 let now = SHAFTS.iter().find(|s| s.0 == spec.shaft.shape).map_or("shaft-round", |s| s.1);
                 let list = egui::ComboBox::from_id_salt("gear_shaft").width(96.0).selected_text(tr(now)).show_ui(ui, |ui| {
                     for (shape, key) in SHAFTS {

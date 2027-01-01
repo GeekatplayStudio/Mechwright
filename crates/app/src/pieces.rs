@@ -6,11 +6,13 @@ use egui_phosphor::regular as icon;
 use gp_kernel::pieces::{self, Role};
 use gp_kernel::scene::{Document, Id, to_transform};
 use gp_kernel::shape::{Child, Shape};
+use gp_kernel::sizes::Field;
 
 use crate::app::{App, ToastKind};
 use crate::i18n::{tr, trf};
 use crate::model::Preview;
 use crate::panels::{self, PLACE, TURN};
+use crate::variables::Book;
 
 #[derive(Default)]
 pub struct State {
@@ -114,14 +116,15 @@ pub fn section(app: &mut App, ui: &mut Ui, id: Id) {
 
 /// The fields of the piece that is chosen.
 fn one(app: &mut App, ui: &mut Ui, id: Id, path: &[usize], body: bool) {
+    let mut book = Book::of(&app.doc, &[id], path);
     let Some(part) = app.doc.parts.iter_mut().find(|p| p.id == id) else { return };
     let Some(at) = pieces::place(&part.shape, path) else { return };
     let Some(piece) = pieces::get_mut(&mut part.shape, path) else { return };
-    panels::sizes_of(ui, &mut piece.shape);
+    panels::sizes_of(ui, &mut book, &mut piece.shape);
     ui.label(RichText::new(tr("piece-place")).weak().small()).on_hover_text(tr("piece-place-hint"));
-    let moved = panels::xyz(ui, &[at], PLACE, "mm");
+    let moved = panels::xyz_linked(ui, &mut book, Field::Place, &[at], PLACE, "mm");
     ui.label(RichText::new(tr("props-rotation")).weak().small());
-    if let Some((axis, v)) = panels::xyz(ui, &[piece.transform.rot_deg], TURN, "") {
+    if let Some((axis, v)) = panels::xyz_linked(ui, &mut book, Field::Turn, &[piece.transform.rot_deg], TURN, "") {
         piece.transform.rot_deg[axis] = v;
     }
     let off = piece.off;
@@ -130,6 +133,7 @@ fn one(app: &mut App, ui: &mut Ui, id: Id, path: &[usize], body: bool) {
         to[axis] = v;
         pieces::move_to(&mut part.shape, path, to);
     }
+    book.write(app, &[id], path);
     let mut failed = false;
     ui.horizontal_wrapped(|ui| {
         if crate::outline::candidate(app).is_some() && ui.button(format!("{}  {}", icon::BEZIER_CURVE, tr("modify-outline"))).clicked() {

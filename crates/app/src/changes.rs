@@ -7,6 +7,8 @@ use gp_kernel::mesh::BoolOp;
 use gp_kernel::pieces;
 use gp_kernel::shape::Shape;
 use gp_kernel::scene::{Document, Id, Joint, JointKind, Part};
+use gp_kernel::sizes::Field;
+use gp_kernel::variables::Formula;
 
 use crate::i18n::{tr, trf};
 
@@ -51,6 +53,15 @@ fn sizes(old: &Shape, new: &Shape) -> Option<String> {
     (!sizes.is_empty()).then(|| sizes.join(", "))
 }
 
+/// What follows a variable now, and what does no longer.
+fn follows(old: &[Formula], new: &[Formula]) -> Option<String> {
+    let name = |f: &Formula| Field::from_name(&f.field).map_or_else(String::new, crate::variables::called);
+    let on = new.iter().filter(|f| !old.iter().any(|o| o.field == f.field && o.text == f.text)).map(|f| trf("change-follows", &[&name(f), &f.text]));
+    let off = old.iter().filter(|o| !new.iter().any(|f| f.field == o.field)).map(|o| trf("change-free", &[&name(o), &o.text]));
+    let all: Vec<String> = on.chain(off).collect();
+    (!all.is_empty()).then(|| all.join(", "))
+}
+
 /// What happened to the pieces of a combined part, when they are the same
 /// ones still.
 fn in_pieces(old: &Shape, new: &Shape) -> Option<String> {
@@ -71,6 +82,8 @@ fn in_pieces(old: &Shape, new: &Shape) -> Option<String> {
             trf("change-turned", &[&triple(b.transform.rot_deg)])
         } else if a.transform != b.transform {
             trf("change-moved", &[&triple((DVec3::from_array(b.transform.pos) - DVec3::from_array(a.transform.pos)).to_array())])
+        } else if let Some(what) = follows(&a.formulas, &b.formulas) {
+            what
         } else {
             continue;
         };
@@ -110,6 +123,7 @@ fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
         let what = sizes(&old.shape, &new.shape).or_else(|| in_pieces(&old.shape, &new.shape));
         out.push(what.unwrap_or_else(|| tr("change-shape")));
     }
+    out.extend(follows(&old.formulas, &new.formulas));
     if old.fill != new.fill {
         out.push(tr("change-fill"));
     }
@@ -149,6 +163,14 @@ fn part(old: &Part, new: &Part, out: &mut Vec<String>) {
 /// when it has been built.
 pub fn between(old: &Document, new: &Document, size: &dyn Fn(Id) -> Option<[f64; 3]>) -> Vec<String> {
     let mut out = Vec::new();
+    for v in &new.variables {
+        match old.variables.iter().find(|o| o.id == v.id) {
+            Some(o) if o.name != v.name => out.push(trf("change-variable-name", &[&o.name, &v.name])),
+            Some(o) if o.text == v.text => {}
+            _ => out.push(trf("change-variable", &[&v.name, &v.text])),
+        }
+    }
+    out.extend(old.variables.iter().filter(|o| new.variables.iter().all(|v| v.id != o.id)).map(|o| trf("change-variable-gone", &[&o.name])));
     let combined = combined(old, new);
     let told = combined.is_some();
     out.extend(combined);

@@ -49,6 +49,8 @@ pub use curved::curve_cam;
 mod drawn;
 #[path = "api_follow.rs"]
 mod following;
+#[path = "api_variables.rs"]
+mod named;
 #[path = "api_pieces.rs"]
 mod made_of;
 #[path = "api_clamps.rs"]
@@ -559,6 +561,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(storage::tools());
     all.extend(drawer::tools());
     all.extend(pieces::tools());
+    all.extend(named::tools());
     all.extend(hoses::tools());
     all.extend(clamped::tools());
     all.extend(following::tools());
@@ -1112,6 +1115,9 @@ impl Session {
         if full {
             v["shape"] = serde_json::to_value(&part.shape).unwrap_or(Value::Null);
             v["fill"] = serde_json::to_value(part.fill).unwrap_or(Value::Null);
+            if !part.formulas.is_empty() {
+                v["formulas"] = named::told(&part.formulas);
+            }
             if !part.form.is_plain() {
                 v["form"] = serde_json::to_value(part.form).unwrap_or(Value::Null);
             }
@@ -2444,6 +2450,7 @@ impl Session {
                     .or_else(|| self.dispatch_cams(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
+                    .or_else(|| self.dispatch_variables(other, args))
                     .or_else(|| self.dispatch_traced(other, args))
                     .or_else(|| self.dispatch_form(other, args))
                     .or_else(|| self.dispatch_drives(other, args))

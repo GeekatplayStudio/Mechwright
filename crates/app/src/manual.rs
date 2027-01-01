@@ -132,7 +132,9 @@ pictures![
     "outline.png",
     "pieces.png",
     "steps.png",
-    "typing.png",    "update.png",
+    "typing.png",
+    "update.png",
+    "variables.png",
     "views.png",
     "window.png",
 ];

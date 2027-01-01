@@ -48,6 +48,7 @@ impl Session {
         if matches!(tool, "new_project" | "open_project" | "batch" | "run_script") || self.doc == *before {
             return;
         }
+        self.settle(out);
         let all = follow::follow(before, &mut self.doc, self.fonts.as_ref());
         if let (false, Some(out)) = (all.is_empty(), out.as_object_mut()) {
             out.insert("followed".into(), told(&all));

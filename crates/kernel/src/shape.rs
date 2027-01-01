@@ -82,11 +82,14 @@ pub struct Child {
     /// Left out for now: kept, but the part is built without it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// Which of its numbers follow variables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formulas: Vec<crate::variables::Formula>,
 }
 
 impl Child {
     pub fn new(shape: Shape, fill: Fill, transform: Transform) -> Child {
-        Child { shape, fill, transform, fits: Vec::new(), made: None, name: String::new(), color: None, material: None, off: false }
+        Child { shape, fill, transform, fits: Vec::new(), made: None, name: String::new(), color: None, material: None, off: false, formulas: Vec::new() }
     }
 }
 

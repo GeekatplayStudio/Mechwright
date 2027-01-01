@@ -111,7 +111,13 @@ pub fn without(before: &Document, after: &Document, now: &Document, fonts: &dyn 
         }
     }
     let merged = back(Some(&b), Some(&a), Some(&n))?.ok_or(Why::Unbuilt)?;
-    let out: Document = serde_json::from_value(merged).map_err(|_| Why::Unbuilt)?;
+    let mut out: Document = serde_json::from_value(merged).map_err(|_| Why::Unbuilt)?;
+    // A size cannot follow what is no longer there, nor a variable another.
+    let values = out.values();
+    if out.variables.iter().any(|v| values.get(&v.name).is_none()) || out.followers().iter().any(|u| values.value(&u.text, u.field.is_length()).is_err()) {
+        return Err(Why::Needed);
+    }
+    out.settle();
     // Nothing may be left that hangs on what is gone.
     let there = |id: Id| out.part(id).is_some();
     let joint = |id: Id| out.joints.iter().any(|j| j.id == id);

@@ -60,6 +60,9 @@ pub struct Part {
     /// The wheels it runs on, when it is a belt or chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belt: Option<crate::follow::OnWheels>,
+    /// Which of its numbers follow variables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formulas: Vec<crate::variables::Formula>,
 }
 
 /// The other place of a piece that is laid out to print.
@@ -364,12 +367,15 @@ pub struct Document {
     /// The numbers of the commercial licences it was worked on under.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub made_under: Vec<String>,
+    /// Named numbers that sizes and places can follow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<crate::variables::Variable>,
     pub next_id: Id,
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, made_under: Vec::new(), variables: Vec::new(), next_id: 1 }
     }
 }
 
@@ -442,6 +448,7 @@ impl Document {
             home: None,
             needs: Vec::new(),
             belt: None,
+            formulas: Vec::new(),
         });
         id
     }
@@ -570,6 +577,7 @@ impl Document {
                     color: Some(p.color),
                     material: p.material.clone(),
                     off: false,
+                    formulas: if plain { crate::variables::without_places(&p.formulas) } else { Vec::new() },
                 }
             })
             .collect();
@@ -581,6 +589,8 @@ impl Document {
         let below: Vec<Id> = ids.iter().flat_map(|i| self.descendants(*i)).collect();
         let parent = members[0].parent.filter(|p| !ids.contains(p) && !below.contains(p));
         let group = members[0].group;
+        // It stands where its first member stood, for the same reason.
+        let formulas = crate::variables::only_places(&members[0].formulas);
         // What is only cut away brings nothing along.
         let mut needs = members[0].needs.clone();
         if op != BoolOp::Subtract {
@@ -600,6 +610,7 @@ impl Document {
             p.parent = parent;
             p.group = group;
             p.needs = needs;
+            p.formulas = formulas;
         }
         // The result is listed where its body was, even when that group
         // had no other part left.
@@ -1157,7 +1168,7 @@ impl Document {
         }
         // A file that was edited by hand or damaged: two things with one
         // number would be changed and deleted together.
-        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).chain(doc.springs.iter().map(|s| s.id)).collect();
+        let mut ids: Vec<Id> = doc.parts.iter().map(|p| p.id).chain(doc.joints.iter().map(|j| j.id)).chain(doc.groups.iter().map(|g| g.id)).chain(doc.springs.iter().map(|s| s.id)).chain(doc.variables.iter().map(|v| v.id)).collect();
         let most = ids.iter().copied().max().unwrap_or(0);
         ids.sort_unstable();
         if ids.first() == Some(&0) || ids.windows(2).any(|w| w[0] == w[1]) {

@@ -10,12 +10,14 @@ use gp_kernel::materials;
 use gp_kernel::profile::Profile;
 use gp_kernel::scene::{Document, Id, JointKind, Part};
 use gp_kernel::shape::{Fill, Shape};
+use gp_kernel::sizes::{Field, Size as Num};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Flag, Mode, ToastKind};
 use crate::dock::{Module, Place};
 use crate::i18n::{tr, trf};
 use crate::skin::CONTROL;
+use crate::variables::Book;
 
 const FLAGS: [Flag; 3] = [Flag::Hidden, Flag::Locked, Flag::SeeThrough];
 /// With more parts than this the list gets a box to search in.
@@ -659,28 +661,56 @@ const COUNT: Look = Look { unit: " ", speed: 0.1, low: 3.0, high: 360.0, decimal
 /// typed one counts when Enter is pressed or the field is left, so that it
 /// is one step to undo.
 fn shared(ui: &mut Ui, width: f32, values: &[f64], look: Look, prefix: &str, tip: &str) -> Option<f64> {
-    let first = *values.first()?;
+    if values.is_empty() {
+        return None;
+    }
+    one_number(ui, width, values, look, prefix, tip, None).0
+}
+
+/// The same for a number that can follow a formula.
+#[allow(clippy::too_many_arguments)]
+fn linked(ui: &mut Ui, book: &mut Book, field: Field, width: f32, values: &[f64], look: Look, prefix: &str, tip: &str) -> Option<f64> {
+    let mut out = None;
+    let (_, named) = book.show(ui, field, |ui, formula, editing| {
+        let (v, response) = one_number(ui, width, values, look, prefix, tip, formula.map(|f| (f, editing)));
+        out = v;
+        response
+    });
+    out.filter(|_| !named)
+}
+
+fn one_number(ui: &mut Ui, width: f32, values: &[f64], look: Look, prefix: &str, tip: &str, formula: Option<(&str, bool)>) -> (Option<f64>, egui::Response) {
+    let first = values.first().copied().unwrap_or_default();
     let mixed = values.iter().any(|x| (x - first).abs() > 1e-9);
     // Behind the dash is a value nobody types, so that every typed one
     // counts, also the one the first part has already.
     let mut v = if mixed { f64::MIN_POSITIVE } else { first };
-    // Dragging a dash would put all parts in one place at the first touch.
-    let speed = if mixed { 0.0 } else { look.speed };
+    // Dragging a dash would put all parts in one place at the first touch,
+    // and dragging what follows a formula would end that by accident.
+    let speed = if mixed || formula.is_some() { 0.0 } else { look.speed };
     let mut field = crate::number::in_unit(&mut v, look.unit).speed(speed).range(look.low..=look.high).clamp_existing_to_range(false).max_decimals(look.decimals).update_while_editing(false);
-    if !prefix.is_empty() {
-        field = field.prefix(format!("{prefix} "));
-    }
+    field = match (prefix.is_empty(), formula.is_some()) {
+        (true, false) => field,
+        (false, false) => field.prefix(format!("{prefix} ")),
+        (true, true) => field.prefix("= "),
+        (false, true) => field.prefix(format!("{prefix} = ")),
+    };
     if !look.unit.trim().is_empty() && !mixed {
         field = field.suffix(look.unit);
     }
     // No zeros after the last digit that says something.
     let decimals = look.decimals;
-    field = field.custom_formatter(move |v, _| if mixed { DASH.to_owned() } else { trimmed(v, decimals) });
+    let typed = formula.filter(|f| f.1).map(|f| f.0.to_owned());
+    field = field.custom_formatter(move |v, _| match &typed {
+        Some(text) => text.clone(),
+        None if mixed => DASH.to_owned(),
+        None => trimmed(v, decimals),
+    });
     let response = ui.add_sized([width, CONTROL], field);
     let response = if tip.is_empty() { response } else { response.on_hover_text(tip) };
     // "W" is enough to see; read aloud it is "Width".
     let response = if tip.is_empty() || prefix.is_empty() { response } else { response.accessible_name(tip) };
-    response.changed().then_some(v)
+    (response.changed().then_some(v), response)
 }
 
 /// The width of each of `n` fields side by side, with room for `tail`.
@@ -726,28 +756,23 @@ pub fn xyz(ui: &mut Ui, values: &[[f64; 3]], look: Look, unit: &str) -> Option<(
     changed
 }
 
+/// The same for a place or a turn that can follow formulas.
+pub fn xyz_linked(ui: &mut Ui, book: &mut Book, field: fn(usize) -> Field, values: &[[f64; 3]], look: Look, unit: &str) -> Option<(usize, f64)> {
+    let mut changed = None;
+    side_by_side(ui, 3, unit, |ui, axis, width| {
+        let all: Vec<f64> = values.iter().map(|v| v[axis]).collect();
+        if let Some(v) = linked(ui, book, field(axis), width, &all, look, ["X", "Y", "Z"][axis], "") {
+            changed = Some((axis, v));
+        }
+    });
+    changed
+}
+
 /// Three plain numbers in one row, for the copies.
 fn vec3(ui: &mut Ui, v: &mut [f64; 3], look: Look, unit: &str) {
     if let Some((axis, value)) = xyz(ui, &[*v], look, unit) {
         v[axis] = value;
     }
-}
-
-/// A number of a shape that Properties can show for several parts at once.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Num {
-    Width,
-    Depth,
-    Diameter,
-    Height,
-    Length,
-    Corner,
-    Line,
-    Sides,
-    TopDiameter,
-    Taper,
-    Twist,
-    Segments,
 }
 
 /// Where a number stands in the Size section.
@@ -761,9 +786,18 @@ enum Rank {
     Rare,
 }
 
+/// How a size is shown and typed.
+trait Typed {
+    fn rank(self) -> Rank;
+    /// The name, and the letter that stands for it in a row.
+    fn keys(self) -> (&'static str, &'static str);
+    fn look(self) -> Look;
+}
+
+/// The sizes Properties can show for several parts at once.
 const NUMS: [Num; 12] = [Num::Width, Num::Depth, Num::Diameter, Num::Height, Num::Length, Num::Corner, Num::Line, Num::Sides, Num::TopDiameter, Num::Taper, Num::Twist, Num::Segments];
 
-impl Num {
+impl Typed for Num {
     fn rank(self) -> Rank {
         match self {
             Num::Width | Num::Depth | Num::Diameter | Num::Height | Num::Length => Rank::Main,
@@ -772,7 +806,6 @@ impl Num {
         }
     }
 
-    /// The name, and the letter that stands for it in a row.
     fn keys(self) -> (&'static str, &'static str) {
         match self {
             Num::Width => ("label-width", "size-w"),
@@ -787,6 +820,9 @@ impl Num {
             Num::Taper => ("label-taper", ""),
             Num::Twist => ("label-twist", ""),
             Num::Segments => ("label-segments", ""),
+            Num::Bore => ("gear-bore", ""),
+            Num::Thickness => ("gear-thickness", ""),
+            Num::TextSize => ("label-size", ""),
         }
     }
 
@@ -799,96 +835,28 @@ impl Num {
             _ => MM,
         }
     }
-
-    fn of(self, shape: &Shape) -> Option<f64> {
-        Some(match (shape, self) {
-            (Shape::Box { size }, Num::Width) => size[0],
-            (Shape::Box { size }, Num::Depth) => size[1],
-            (Shape::Box { size }, Num::Height) => size[2],
-            (Shape::Cylinder { radius, .. } | Shape::Pyramid { radius, .. } | Shape::Sphere { radius, .. }, Num::Diameter) => radius * 2.0,
-            (Shape::Cylinder { top_radius, .. }, Num::TopDiameter) => top_radius * 2.0,
-            (Shape::Cylinder { height, .. } | Shape::Pyramid { height, .. } | Shape::Extrude { height, .. }, Num::Height) => *height,
-            (Shape::Cylinder { segments, .. } | Shape::Sphere { segments, .. } | Shape::Ellipsoid { segments, .. } | Shape::Extrude { segments, .. }, Num::Segments) => f64::from(*segments),
-            (Shape::Pyramid { sides, .. }, Num::Sides) => f64::from(*sides),
-            (Shape::Pyramid { top_scale, .. } | Shape::Extrude { top_scale, .. }, Num::Taper) => *top_scale,
-            (Shape::Ellipsoid { radii, .. }, Num::Width) => radii[0] * 2.0,
-            (Shape::Ellipsoid { radii, .. }, Num::Depth) => radii[1] * 2.0,
-            (Shape::Ellipsoid { radii, .. }, Num::Height) => radii[2] * 2.0,
-            (Shape::Extrude { twist_deg, .. }, Num::Twist) => *twist_deg,
-            (Shape::Extrude { profile, .. }, n) => match (profile, n) {
-                (Profile::Rect { w, .. }, Num::Width) => *w,
-                (Profile::Rect { h, .. }, Num::Depth) => *h,
-                (Profile::Rect { radius, .. }, Num::Corner) => *radius,
-                (Profile::Ellipse { rx, .. }, Num::Width) => rx * 2.0,
-                (Profile::Ellipse { ry, .. }, Num::Depth) => ry * 2.0,
-                (Profile::Ngon { sides, .. }, Num::Sides) => f64::from(*sides),
-                (Profile::Ngon { radius, .. }, Num::Diameter) => radius * 2.0,
-                (Profile::Path { width, .. }, Num::Line) => *width,
-                (Profile::Sketch { width, .. }, Num::Line) if *width > 0.0 => *width,
-                _ => return None,
-            },
-            (Shape::Hole { length, .. }, Num::Length) => *length,
-            _ => return None,
-        })
-    }
-
-    fn set(self, shape: &mut Shape, v: f64) {
-        let whole = |v: f64, low: u32| (v.round().max(f64::from(low))) as u32;
-        match (shape, self) {
-            (Shape::Box { size }, Num::Width) => size[0] = v,
-            (Shape::Box { size }, Num::Depth) => size[1] = v,
-            (Shape::Box { size }, Num::Height) => size[2] = v,
-            (Shape::Cylinder { radius, top_radius, .. }, Num::Diameter) => {
-                // A straight cylinder stays straight.
-                if (*radius - *top_radius).abs() <= 1e-9 {
-                    *top_radius = v / 2.0;
-                }
-                *radius = v / 2.0;
-            }
-            (Shape::Pyramid { radius, .. } | Shape::Sphere { radius, .. }, Num::Diameter) => *radius = v / 2.0,
-            (Shape::Cylinder { top_radius, .. }, Num::TopDiameter) => *top_radius = v / 2.0,
-            (Shape::Cylinder { height, .. } | Shape::Pyramid { height, .. } | Shape::Extrude { height, .. }, Num::Height) => *height = v,
-            (Shape::Cylinder { segments, .. }, Num::Segments) => *segments = whole(v, 3),
-            (Shape::Sphere { segments, .. } | Shape::Ellipsoid { segments, .. }, Num::Segments) => *segments = whole(v, 4),
-            (Shape::Extrude { segments, .. }, Num::Segments) => *segments = whole(v, 6),
-            (Shape::Pyramid { sides, .. }, Num::Sides) => *sides = whole(v, 3),
-            (Shape::Pyramid { top_scale, .. } | Shape::Extrude { top_scale, .. }, Num::Taper) => *top_scale = v,
-            (Shape::Ellipsoid { radii, .. }, Num::Width) => radii[0] = v / 2.0,
-            (Shape::Ellipsoid { radii, .. }, Num::Depth) => radii[1] = v / 2.0,
-            (Shape::Ellipsoid { radii, .. }, Num::Height) => radii[2] = v / 2.0,
-            (Shape::Extrude { twist_deg, .. }, Num::Twist) => *twist_deg = v,
-            (Shape::Extrude { profile, .. }, n) => match (profile, n) {
-                (Profile::Rect { w, .. }, Num::Width) => *w = v,
-                (Profile::Rect { h, .. }, Num::Depth) => *h = v,
-                (Profile::Rect { radius, .. }, Num::Corner) => *radius = v,
-                (Profile::Ellipse { rx, .. }, Num::Width) => *rx = v / 2.0,
-                (Profile::Ellipse { ry, .. }, Num::Depth) => *ry = v / 2.0,
-                (Profile::Ngon { sides, .. }, Num::Sides) => *sides = whole(v, 3),
-                (Profile::Ngon { radius, .. }, Num::Diameter) => *radius = v / 2.0,
-                (Profile::Path { width, .. } | Profile::Sketch { width, .. }, Num::Line) => *width = v,
-                _ => {}
-            },
-            (Shape::Hole { length, .. }, Num::Length) => *length = v,
-            _ => {}
-        }
-    }
 }
 
 /// The numbers every one of the parts has, in the order they are shown.
 /// The sizes of a shape by the names they have in Properties.
 pub fn numbers(shape: &Shape) -> Vec<(&'static str, f64)> {
-    NUMS.iter().filter_map(|n| Some((n.keys().0, n.of(shape)?))).collect()
+    Num::ALL.iter().filter_map(|n| Some((n.keys().0, n.of(shape)?))).collect()
+}
+
+/// The name of a size in Properties.
+pub fn name_of(size: Num) -> &'static str {
+    size.keys().0
 }
 
 /// The sizes of one shape, to be typed.
-pub fn sizes_of(ui: &mut Ui, shape: &mut Shape) {
+pub fn sizes_of(ui: &mut Ui, book: &mut Book, shape: &mut Shape) {
     let nums: Vec<Num> = NUMS.into_iter().filter(|n| n.of(shape).is_some()).collect();
     let main: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Main).collect();
     if !main.is_empty() {
         side_by_side(ui, main.len(), "mm", |ui, i, width| {
             let (name, letter) = main[i].keys();
             let old = main[i].of(shape).unwrap_or_default();
-            if let Some(v) = shared(ui, width, &[old], MM, &tr(letter), &tr(name)) {
+            if let Some(v) = linked(ui, book, Field::Size(main[i]), width, &[old], MM, &tr(letter), &tr(name)) {
                 main[i].set(shape, v);
             }
         });
@@ -898,7 +866,7 @@ pub fn sizes_of(ui: &mut Ui, shape: &mut Shape) {
             ui.label(RichText::new(tr(num.keys().0)).weak());
             let look = num.look();
             let look = if look.unit.is_empty() { Look { unit: " mm", ..look } } else { look };
-            if let Some(v) = shared(ui, 96.0, &[num.of(shape).unwrap_or_default()], look, "", "") {
+            if let Some(v) = linked(ui, book, Field::Size(num), 96.0, &[num.of(shape).unwrap_or_default()], look, "", "") {
                 num.set(shape, v);
             }
         });
@@ -991,19 +959,20 @@ pub fn trimmed(v: f64, decimals: usize) -> String {
 }
 
 /// A number with its name before it, on a line of its own.
-fn named_num(app: &mut App, ui: &mut Ui, ids: &[Id], num: Num) {
+fn named_num(app: &mut App, ui: &mut Ui, book: &mut Book, ids: &[Id], num: Num) {
     let all = values(&app.doc, ids, num);
     let look = num.look();
     ui.label(RichText::new(tr(num.keys().0)).weak());
     let unit = if look.unit.is_empty() { Look { unit: " mm", ..look } } else { look };
     let hint = if num == Num::Segments { tr("hint-segments") } else { String::new() };
-    if let Some(v) = shared(ui, 96.0, &all, unit, "", &hint) {
+    if let Some(v) = linked(ui, book, Field::Size(num), 96.0, &all, unit, "", &hint) {
         set_num(&mut app.doc, ids, num, v);
     }
     ui.end_row();
 }
 
 fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+    let mut book = Book::of(&app.doc, ids, &[]);
     let nums = shared_nums(&app.doc, ids);
     let main: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Main).collect();
     if main.is_empty() {
@@ -1013,7 +982,7 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         let _row = ui.scope(|ui| {
             side_by_side(ui, main.len(), "mm", |ui, i, width| {
                 let (name, letter) = main[i].keys();
-                if let Some(v) = crate::start::seen_in(ui, name, |ui| shared(ui, width, &values(&app.doc, ids, main[i]), MM, &tr(letter), &tr(name))) {
+                if let Some(v) = crate::start::seen_in(ui, name, |ui| linked(ui, &mut book, Field::Size(main[i]), width, &values(&app.doc, ids, main[i]), MM, &tr(letter), &tr(name))) {
                     changed = Some((main[i], v));
                 }
             });
@@ -1030,12 +999,12 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     if !named.is_empty() {
         egui::Grid::new("props_named").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
             for num in named {
-                named_num(app, ui, ids, num);
+                named_num(app, ui, &mut book, ids, num);
             }
         });
     }
     if let [id] = ids[..] {
-        own_fields(app, ui, id);
+        own_fields(app, ui, &mut book, id);
         crate::pieces::section(app, ui, id);
         if crate::pieces::chosen(app).is_none() && crate::outline::candidate(app) == Some(id) && ui.button(format!("{}  {}", icon::BEZIER_CURVE, tr("modify-outline"))).clicked() {
             crate::outline::open(app);
@@ -1057,7 +1026,7 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         ui.indent("size-rare", |ui| {
             egui::Grid::new("props_rare").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 for num in rare {
-                    named_num(app, ui, ids, num);
+                    named_num(app, ui, &mut book, ids, num);
                 }
                 if let [id] = ids[..] {
                     text_style(app, ui, id);
@@ -1065,6 +1034,7 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             });
         });
     }
+    book.write(app, ids, &[]);
 }
 
 /// The names of what stands under More in Size.
@@ -1078,7 +1048,7 @@ fn rare_names(rare: &[Num], text: bool) -> String {
 
 /// What only one kind of part has: the words of a text, the teeth of a
 /// gear, the facts about a board.
-fn own_fields(app: &mut App, ui: &mut Ui, id: Id) {
+fn own_fields(app: &mut App, ui: &mut Ui, book: &mut Book, id: Id) {
     let printer = app.settings.print.conditions();
     let fonts = &app.fonts;
     let Some(part) = app.doc.parts.iter_mut().find(|p| p.id == id) else { return };
@@ -1103,12 +1073,12 @@ fn own_fields(app: &mut App, ui: &mut Ui, id: Id) {
                 }
             });
             egui::Grid::new("props_text").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                row(ui, &tr("label-size"), |ui| drop(crate::ui::mm(ui, size)));
-                row(ui, &tr("label-text-thickness"), |ui| drop(crate::ui::mm(ui, height).on_hover_text(tr("hint-text-thickness"))));
+                row(ui, &tr("label-size"), |ui| drop(book.mm(ui, Field::Size(Num::TextSize), size)));
+                row(ui, &tr("label-text-thickness"), |ui| drop(book.mm(ui, Field::Size(Num::Thickness), height).on_hover_text(tr("hint-text-thickness"))));
             });
         }
         Shape::Gear(spec) => {
-            if crate::gear_form::fields(ui, spec, &printer) {
+            if crate::gear_form::fields(ui, book, spec, &printer) {
                 use gp_kernel::fits::{By, Fit, FitNote, Kind};
                 let (plain, gap, inside) = (spec.shaft.is_plain(), spec.shaft.clearance, Some(spec.bore));
                 part.fits.retain(|n| n.place != Kind::Bore.id());
@@ -1178,6 +1148,7 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     let shells: Vec<(f64, bool, f64)> = fills.iter().filter_map(|f| if let Fill::Shell { wall, open_top, infill } = f { Some((*wall, *open_top, *infill)) } else { None }).collect();
     let mut to: Option<Fill> = None;
     // What is typed for the hollow ones, by the place it has in a shell.
+    let mut book = Book::of(&app.doc, ids, &[]);
     let mut wall = None;
     let mut open = None;
     let mut infill = None;
@@ -1192,7 +1163,7 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     if !shells.is_empty() {
         ui.horizontal_wrapped(|ui| {
             let walls: Vec<f64> = shells.iter().map(|s| s.0).collect();
-            wall = crate::start::seen_in(ui, "label-wall", |ui| shared(ui, 96.0, &walls, Look { unit: " mm", ..MM }, &tr("label-wall"), ""));
+            wall = crate::start::seen_in(ui, "label-wall", |ui| linked(ui, &mut book, Field::Wall, 96.0, &walls, Look { unit: " mm", ..MM }, &tr("label-wall"), ""));
             if walls.iter().any(|w| *w < 0.8) {
                 ui.label(RichText::new(icon::WARNING).color(app.skin.warning)).on_hover_text(tr("hint-thin-wall"));
             }
@@ -1231,15 +1202,17 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             *i = infill.unwrap_or(*i);
         }
     }
+    book.write(app, ids, &[]);
 }
 
 /// Where the parts are and how they are turned.
 fn position(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     let places: Vec<[f64; 3]> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.transform.pos).collect();
     let turns: Vec<[f64; 3]> = ids.iter().filter_map(|id| app.doc.part(*id)).map(|p| p.transform.rot_deg).collect();
-    let moved = xyz(ui, &places, PLACE, "mm");
+    let mut book = Book::of(&app.doc, ids, &[]);
+    let moved = xyz_linked(ui, &mut book, Field::Place, &places, PLACE, "mm");
     ui.label(RichText::new(tr("props-rotation")).weak().small());
-    let turned = xyz(ui, &turns, TURN, "");
+    let turned = xyz_linked(ui, &mut book, Field::Turn, &turns, TURN, "");
     for p in app.doc.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
         if let Some((axis, v)) = moved {
             p.transform.pos[axis] = v;
@@ -1248,6 +1221,7 @@ fn position(app: &mut App, ui: &mut Ui, ids: &[Id]) {
             p.transform.rot_deg[axis] = v;
         }
     }
+    book.write(app, ids, &[]);
 }
 
 const PERCENT: Look = Look { unit: "%", speed: 1.0, low: 1.0, high: 10_000.0, decimals: 2 };

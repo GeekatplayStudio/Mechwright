@@ -1018,7 +1018,7 @@ pub mod tests {
         app.library.open = false;
         app.export_form = None;
         crate::outline::close(app);
-        app.show_steps = false;
+        (app.show_steps, app.variables.open) = (false, false);
         (app.show_about, app.show_shortcuts, app.licence.open) = (false, false, false);
         (app.command.open, app.command.form) = (false, None);
         (app.pie, app.flyout, app.confirm_discard) = (None, None, None);
@@ -1080,6 +1080,10 @@ pub mod tests {
             b.app.run_command("add_box", json!({"width": 10, "depth": 10, "height": 10})).unwrap();
             b.frame(Vec::new());
             b.app.show_steps = true;
+        }),
+        ("variables", |b| {
+            b.app.run_command("set_variable", json!({"name": "wall", "value": "2"})).unwrap();
+            b.app.variables.open = true;
         }),
         ("outline", |b| {
             let made = b.app.run_command("add_extrusion", json!({"rect": [40, 30], "corner_radius": 4, "height": 5})).unwrap();
@@ -1499,6 +1503,68 @@ pub mod tests {
         assert_eq!(widths(&bench), [10.0; 3]);
         bench.app.undo();
         assert_eq!(widths(&bench), [10.0, 11.0, 12.0], "in one step");
+    }
+
+    #[test]
+    fn a_size_follows_the_name_that_is_typed_into_it() {
+        let mut bench = Bench::new("follows");
+        bench.app.run_command("set_variable", json!({"name": "wall", "value": "3"})).unwrap();
+        bench.boxes(2);
+        let ids: Vec<_> = bench.app.doc.parts.iter().map(|p| p.id).collect();
+        bench.app.selection = ids.clone();
+        let nodes = bench.settle();
+        let at = number_named(&nodes, "Width");
+        let typed = |bench: &mut Bench, text: &str| {
+            click(bench, at);
+            bench.press(egui::Modifiers::COMMAND, Key::A);
+            bench.frame(vec![Event::Text(text.into())]);
+            bench.press(NONE, Key::Enter);
+            bench.settle();
+        };
+        let steps = bench.app.undo_steps();
+        typed(&mut bench, "wall*4");
+        assert_eq!((widths(&bench), bench.app.undo_steps()), (vec![12.0; 2], steps + 1));
+        assert_eq!(bench.app.doc.followers().len(), 2, "both parts follow");
+        // Another value for the variable, and both are others.
+        bench.app.run_command("set_variable", json!({"name": "wall", "value": "4"})).unwrap();
+        bench.settle();
+        assert_eq!(widths(&bench), [16.0; 2]);
+        // Clicked, the field shows all of its formula to be typed over.
+        click(&mut bench, at);
+        bench.frame(vec![Event::Text("wall*5".into())]);
+        bench.press(NONE, Key::Enter);
+        bench.settle();
+        assert_eq!(widths(&bench), [20.0; 2]);
+        // Left as it was, it goes on as before.
+        click(&mut bench, at);
+        bench.press(NONE, Key::Enter);
+        bench.settle();
+        assert_eq!((widths(&bench), bench.app.doc.followers().len()), (vec![20.0; 2], 2));
+        // A name nobody knows changes nothing and is said once; a size that
+        // makes no sense neither.
+        typed(&mut bench, "wal");
+        let said = crate::terminal::whole(&bench.app);
+        assert_eq!((widths(&bench), said.matches("no variable wal").count()), (vec![20.0; 2], 1), "{said}");
+        assert!(said.lines().filter(|l| l.contains("no variable wal")).all(|l| !l.contains('×')), "{said}");
+        typed(&mut bench, "wall-9");
+        assert_eq!((widths(&bench), bench.app.doc.followers()[0].text.as_str()), (vec![20.0; 2], "wall*5"));
+        // Dragging does not end it, a plain number does, also the same one.
+        bench.frame(vec![Event::PointerMoved(at)]);
+        bench.frame(vec![button(at, true)]);
+        bench.frame(vec![Event::PointerMoved(at + Vec2::new(40.0, 0.0))]);
+        bench.frame(vec![button(at + Vec2::new(40.0, 0.0), false)]);
+        bench.settle();
+        assert_eq!((widths(&bench), bench.app.doc.followers().len()), (vec![20.0; 2], 2));
+        typed(&mut bench, "20");
+        assert_eq!((widths(&bench), bench.app.doc.followers().len()), (vec![20.0; 2], 0));
+        // Moved by hand, a place follows no longer.
+        bench.app.run_command("set_formula", json!({"id": ids[0], "field": "x", "formula": "wall"})).unwrap();
+        bench.settle();
+        bench.app.doc.part_mut(ids[0]).unwrap().transform.pos[0] = 9.0;
+        bench.settle();
+        assert!(bench.app.doc.followers().is_empty());
+        bench.app.undo();
+        assert_eq!((bench.app.doc.followers().len(), bench.app.doc.part(ids[0]).unwrap().transform.pos[0]), (1, 4.0));
     }
 
     #[test]

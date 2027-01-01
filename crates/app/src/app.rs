@@ -541,6 +541,7 @@ pub struct App {
     pub outline: crate::outline::State,
     pub pieces: crate::pieces::State,
     pub show_steps: bool,
+    pub variables: crate::variables::State,
     /// Where this project was exported to, for doing it again.
     pub exported_to: Option<(PathBuf, crate::exporting::Choice)>,
     pub writing: Option<crate::exporting::Writing>,
@@ -740,6 +741,7 @@ pub(crate) fn same_design(a: &Document, b: &Document) -> bool {
     a.parts.len() == b.parts.len()
         && a.parts.iter().zip(&b.parts).all(|(x, y)| x.same_made(y))
         && a.groups == b.groups
+        && a.variables == b.variables
         && a.springs == b.springs
         && a.links == b.links
         && a.joints.len() == b.joints.len()
@@ -853,6 +855,7 @@ impl App {
             outline: crate::outline::State::default(),
             pieces: crate::pieces::State::default(),
             show_steps: false,
+            variables: crate::variables::State::default(),
             exported_to: None,
             writing: None,
             command: Default::default(),
@@ -1062,6 +1065,7 @@ impl App {
         // A group whose last part went goes with it, as part of the same step.
         self.doc.tidy_groups();
         if !busy && !same_design(&self.doc, &self.committed) {
+            crate::variables::settle(self);
             crate::follows::go_along(self);
             let said = crate::changes::between(&self.committed, &self.doc, &|id| self.scene.built(id).map(|b| b.report.size));
             let next = self.doc.clone();

@@ -43,6 +43,7 @@ mod model;
 mod outline;
 mod pieces;
 mod steps;
+mod variables;
 mod number;
 mod panels;
 mod menus;
@@ -114,6 +115,7 @@ impl eframe::App for App {
         ui::shortcuts(self, ui);
         self.take_dropped(ui.ctx());
         start::tick(self, &ctx);
+        variables::tick(self);
         self.link(&ctx);
         self.poll_plugins(&ctx);
         let dt = f64::from(ctx.input(|i| i.stable_dt)).min(0.1);
@@ -206,6 +208,7 @@ impl eframe::App for App {
         exporting::show(self, ui);
         outline::show(self, ui);
         steps::show(self, ui);
+        variables::show(self, ui);
         library::dialogs(self, ui);
         settings::show(self, ui);
         self.settings.zoom = ctx.zoom_factor();

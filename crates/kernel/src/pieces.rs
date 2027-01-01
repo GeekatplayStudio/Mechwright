@@ -158,6 +158,7 @@ impl Document {
                 shape => (shape, one.fill, Form::default()),
             };
             (whole.fits, whole.made) = (one.fits, one.made);
+            whole.formulas.extend(crate::variables::without_places(&one.formulas));
         }
         if let Some(p) = self.part_mut(new) {
             (p.group, p.parent) = (group, parent);
@@ -175,6 +176,7 @@ impl Document {
         if let Some(p) = self.part_mut(id) {
             p.form = form;
             (p.fits, p.made) = (c.fits, c.made);
+            p.formulas = crate::variables::without_places(&c.formulas);
             if !c.name.is_empty() {
                 p.name = c.name;
             }
