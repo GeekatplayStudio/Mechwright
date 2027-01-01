@@ -11,6 +11,7 @@ sphere ⇒ Шар
 ellipsoid ⇒ Эллипсоид
 wall ⇒ Стенка
 extrusion ⇒ Контур
+path ⇒ Путь
 text ⇒ Текст
 gear ⇒ Шестерня
 fastener ⇒ Крепёж
@@ -190,3 +191,4 @@ Slide test rail ⇒ Дорожка на трение
 Test print ⇒ Пробная печать
 Test ring ⇒ Пробное кольцо
 Plate for {0} ⇒ Пластина для: {0}
+Path of {0} ⇒ Путь: {0}

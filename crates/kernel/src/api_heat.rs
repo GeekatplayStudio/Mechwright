@@ -82,7 +82,7 @@ impl Session {
         let reach = gap.max(TOUCH);
         let (lo, hi) = body.bounds();
         let (mut rows, mut checked) = (Vec::new(), 0usize);
-        for p in self.doc.parts.iter().filter(|p| p.id != id && p.visible && !p.shape.is_bought()) {
+        for p in self.doc.parts.iter().filter(|p| p.id != id && p.visible && p.shape.is_printed()) {
             checked += 1;
             let solid = self.placed(p.id)?;
             let (a, b) = solid.bounds();

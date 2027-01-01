@@ -225,7 +225,7 @@ impl Session {
     fn printable_ids(&self, args: &Value) -> Result<Vec<Id>> {
         Ok(match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
         })
     }
 
@@ -550,7 +550,7 @@ impl Session {
         let limit = arg::<f64>(args, "min_gap")?.unwrap_or(0.75 * nozzle);
         let ids = match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
         };
         let mut solids = Vec::new();
         for id in &ids {
@@ -648,7 +648,7 @@ impl Session {
         let mut rows = Vec::new();
         let mut by_colour: Vec<(String, String, f64, f64)> = Vec::new();
         let (mut grams, mut printed_all) = (0.0, 0.0);
-        for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
+        for part in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()) {
             let Ok(solid) = self.solid(part) else { continue };
             let material = part.material.as_deref().and_then(crate::materials::find);
             // Without a material of its own a part is printed with the usual one.

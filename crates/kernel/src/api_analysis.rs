@@ -114,6 +114,9 @@ impl Session {
 
     fn stress_analysis(&mut self, args: &Value) -> Result<Value> {
         let part = self.part(need(args, "id")?)?;
+        if part.shape.is_line() {
+            return Err(bad("this path is only a line: give it a shape first"));
+        }
         if part.shape.is_bought() {
             return Err(bad(format!("{} is bought, not printed: its material is not in the library. Ask for a printed part", part.name)));
         }

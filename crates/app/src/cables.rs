@@ -36,7 +36,7 @@ pub fn from_selection(app: &App, key: &str, v: &mut Values) {
     if key != KEY {
         return;
     }
-    let printed = app.selection.iter().filter_map(|id| app.doc.part(*id)).filter(|p| !p.shape.is_bought() && !p.locked).map(|p| p.id);
+    let printed = app.selection.iter().filter_map(|id| app.doc.part(*id)).filter(|p| p.shape.is_printed() && !p.locked).map(|p| p.id);
     v.insert("through".into(), json!(printed.collect::<Vec<_>>()));
     if v.contains_key("cable") {
         return;

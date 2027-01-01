@@ -1047,7 +1047,7 @@ impl Document {
         }
         if let Some(b) = o.board {
             let part = self.part(b).ok_or_else(|| bad("the board does not exist"))?;
-            if part.shape.is_bought() || matches!(part.shape, Shape::Gear(_)) {
+            if !part.shape.is_printed() || matches!(part.shape, Shape::Gear(_)) {
                 return Err(bad("choose a printed part as the board, not a gear or something bought"));
             }
             if part.locked {

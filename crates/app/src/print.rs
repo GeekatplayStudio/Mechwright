@@ -355,7 +355,7 @@ impl State {
 
 /// The parts that go to the printer. Boards are there to design around.
 pub fn is_printed(part: &Part) -> bool {
-    part.visible && !part.shape.is_bought()
+    part.visible && part.shape.is_printed()
 }
 
 /// Called once a frame, after the parts are built: keep the answers up to

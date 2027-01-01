@@ -500,6 +500,7 @@ fn view(app: &mut App, ui: &mut Ui, rect: Rect, index: usize, over_other: bool) 
     let painter = ui.painter_at(rect);
     overlays(app, &painter, rect, index, &pads);
     chrome(app, ui, rect, index, over_other, response.has_focus());
+    crate::pen::card(app, ui, rect, index);
     // The view that is worked in has a frame, and its name is lit.
     if on_screen(&app.settings) > 1 && app.active_view == index {
         painter.rect_stroke(rect, 0.0, Stroke::new(2.0, app.skin.accent), egui::StrokeKind::Inside);
@@ -868,7 +869,13 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         // Shapes are drawn the same way: drag out the base, move up for the
         // height. A plain click still places one of the usual size.
         Tool::Rect | Tool::Circle | Tool::Box | Tool::Cylinder | Tool::Cone | Tool::Sphere | Tool::Ellipsoid | Tool::Pyramid | Tool::Prism => draw_footprint(app, response, at, drawn, shift, alt, free, &cam, rect),
-        Tool::Polygon | Tool::Wall => draw_points(app, response, at, drawn, shift, alt, free, &cam, rect),
+        Tool::Polygon | Tool::Wall | Tool::Pen => {
+            if matches!(app.draft, Draft::Pull { .. }) {
+                pull(app, response, at, alt, free, &cam, rect);
+            } else {
+                crate::pen::draw(app, response, at, drawn, shift, alt, free, &cam, rect);
+            }
+        }
         tool => {
             if response.clicked_by(primary) {
                 if let Some(p) = on_plane {
@@ -881,7 +888,7 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
 
 /// The pointer on the plane that is drawn on, along the axes of the
 /// drawing. A new drawing takes the plane of the view it begins in.
-fn on_drawing(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) -> Option<DVec3> {
+pub(crate) fn on_drawing(app: &mut App, cam: &Camera, rect: Rect, at: Pos2, free: bool) -> Option<DVec3> {
     if app.draft == Draft::None {
         app.draft_turn = drawing_turn(cam);
     }
@@ -925,7 +932,7 @@ fn pull(app: &mut App, response: &egui::Response, at: Pos2, alt: bool, free: boo
     }
 }
 
-fn start_pull(app: &mut App, profile: Profile, origin: DVec3, at: Pos2) {
+pub(crate) fn start_pull(app: &mut App, profile: Profile, origin: DVec3, at: Pos2) {
     let p = &app.settings.params;
     // Start from the last height so repeating a shape is one click.
     app.draft = Draft::Pull {
@@ -1003,87 +1010,11 @@ pub fn finish_footprint(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
 }
 
 /// Move the pull anchor down so the starting height matches the pointer.
-fn offset_anchor(app: &mut App, cam: &Camera, rect: Rect) {
+pub(crate) fn offset_anchor(app: &mut App, cam: &Camera, rect: Rect) {
     let k = cam.mm_per_pixel(rect);
     if let Draft::Pull { anchor, height, .. } = &mut app.draft {
         anchor.y += (*height / k) as f32;
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_points(app: &mut App, response: &egui::Response, at: Pos2, on_plane: Option<DVec3>, shift: bool, alt: bool, free: bool, cam: &Camera, rect: Rect) {
-    let primary = egui::PointerButton::Primary;
-    if matches!(app.draft, Draft::Pull { .. }) {
-        pull(app, response, at, alt, free, cam, rect);
-        return;
-    }
-    let Some(mut p) = on_plane else { return };
-    let closing = app.tool == Tool::Polygon;
-    if let Draft::Points { pts, cur } = &mut app.draft {
-        if let (true, Some(last)) = (shift, pts.last()) {
-            // Shift locks the segment to the nearest 45°.
-            let d = p - *last;
-            let angle = (d.y.atan2(d.x) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
-            let len = d.length();
-            p = *last + DVec3::new(angle.cos() * len, angle.sin() * len, 0.0);
-            if app.settings.snap && !free {
-                let s = app.settings.grid_step.max(1e-6);
-                p = *last + DVec3::new((angle.cos() * len / s).round() * s, (angle.sin() * len / s).round() * s, 0.0);
-            }
-        }
-        if let Some(last) = pts.last() {
-            p = app.typing.held(*last, p, if app.settings.snap && !free { app.settings.grid_step } else { 0.0 });
-        }
-        *cur = p;
-    }
-    let typed = app.typing.fixed(Size::Length).is_some() || app.typing.fixed(Size::Angle).is_some();
-    let near_first = match &app.draft {
-        Draft::Points { pts, .. } if closing && !typed && pts.len() >= 3 => {
-            cam.project(rect, app.draft_turn * pts[0]).is_some_and(|s| s.distance(at) < SNAP_PX)
-        }
-        _ => false,
-    };
-    if response.double_clicked_by(primary) || (response.clicked_by(primary) && near_first) {
-        finish_points(app, at, cam, rect);
-    } else if response.clicked_by(primary) {
-        match &mut app.draft {
-            Draft::Points { pts, .. } => {
-                if pts.last().is_none_or(|l| (*l - p).length() > 1e-6) {
-                    pts.push(p);
-                    app.typing.next_corner();
-                }
-            }
-            _ => {
-                app.draft = Draft::Points { pts: vec![p], cur: p };
-                app.typing.next_corner();
-                response.ctx.memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
-            }
-        }
-    }
-}
-
-/// Turn the clicked points into an outline and start pulling it up.
-pub fn finish_points(app: &mut App, at: Pos2, cam: &Camera, rect: Rect) {
-    let Draft::Points { pts, .. } = &app.draft else { return };
-    let closing = app.tool == Tool::Polygon;
-    if pts.len() < if closing { 3 } else { 2 } {
-        app.draft = Draft::None;
-        return;
-    }
-    let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
-    for p in pts {
-        lo = lo.min(*p);
-        hi = hi.max(*p);
-    }
-    let origin = DVec3::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, 0.0);
-    let points: Vec<[f64; 2]> = pts.iter().map(|p| [p.x - origin.x, p.y - origin.y]).collect();
-    let profile = if closing {
-        Profile::Polygon { points }
-    } else {
-        Profile::Path { points, width: app.settings.params.wall.max(1.2), closed: false }
-    };
-    start_pull(app, profile, origin, at);
-    offset_anchor(app, cam, rect);
 }
 
 /// The box around the selection on screen: for each axis its four edges,
@@ -1425,8 +1356,6 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
     let turn = app.draft_turn;
     let seg_here = seg;
     let seg = |a: DVec3, b: DVec3, stroke: Stroke| seg_here(turn * a, turn * b, stroke);
-    let dot_here = dot;
-    let dot = |at: DVec3, color: Color32| dot_here(turn * at, color);
     match &app.draft {
         Draft::None => {}
         Draft::Footprint { start, cur } => {
@@ -1446,17 +1375,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
                 seg(*start, *cur, Stroke::new(1.0, skin.muted));
             }
         }
-        Draft::Points { pts, cur } => {
-            for w in pts.windows(2) {
-                seg(w[0], w[1], line);
-            }
-            if let Some(last) = pts.last() {
-                seg(*last, *cur, Stroke::new(1.5, faded(skin.accent_2, 0.7)));
-            }
-            for p in pts {
-                dot(*p, skin.accent_2);
-            }
-        }
+        Draft::Points { .. } => crate::pen::overlay(app, painter, cam, rect),
         Draft::Pull { profile, origin, height, wall, .. } => {
             let up = DVec3::Z * *height;
             let mut loops = profile.outline(app.settings.params.segments);
@@ -1482,7 +1401,7 @@ fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize, pads: 
         }
     }
 
-    let (seg, dot) = (seg_here, dot_here);
+    let seg = seg_here;
     if app.tool == Tool::Measure {
         for p in &app.measure {
             dot(*p, skin.accent_2);

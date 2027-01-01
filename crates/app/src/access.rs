@@ -783,6 +783,10 @@ pub fn nudge(app: &mut App, ctx: &egui::Context, right: f64, up: f64) {
         let away = if away.length() > 0.2 { away } else { flat(y) };
         along(flat(x)) * right + if shift { DVec3::Z } else { along(away) } * up
     } * step;
+    if crate::path_edit::editing(app).is_some() {
+        crate::path_edit::nudge(app, way, right + up);
+        return;
+    }
     if app.mode == Mode::Edit {
         if app.edit.selected.is_empty() {
             return;
@@ -856,10 +860,10 @@ pub fn draw_here(app: &mut App) -> bool {
         Tool::Ellipsoid => (DVec3::new(p.radii[0], p.radii[1], 0.0), &[crate::typing::Size::Width, crate::typing::Size::Depth, crate::typing::Size::Height]),
         Tool::Sphere => (DVec3::new(p.radius, 0.0, 0.0), &[crate::typing::Size::Diameter]),
         Tool::Circle | Tool::Cylinder | Tool::Cone | Tool::Pyramid | Tool::Prism => (DVec3::new(p.radius, 0.0, 0.0), &[crate::typing::Size::Diameter, crate::typing::Size::Height]),
-        Tool::Wall | Tool::Polygon => {
+        Tool::Wall | Tool::Polygon | Tool::Pen => {
             // The first corner; a typed length and angle give the next.
             app.draft_turn = gp_kernel::glam::DQuat::IDENTITY;
-            app.draft = Draft::Points { pts: vec![middle], cur: middle };
+            app.draft = Draft::Points { pts: vec![gp_kernel::paths::Knot::corner(middle)], cur: middle };
             app.typing.next_corner();
             app.typing.at = Some((index, at));
             return true;

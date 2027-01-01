@@ -116,6 +116,9 @@ impl Session {
         let id: Id = need(args, "part")?;
         let how = split(args)?;
         let source = self.part(id)?.clone();
+        if source.shape.is_line() {
+            return Err(bad("this path is only a line: give it a shape first"));
+        }
         if source.shape.is_bought() {
             return Err(bad("this is a bought part: it cannot be split"));
         }

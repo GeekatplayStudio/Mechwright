@@ -55,7 +55,7 @@ impl Session {
         let ends = [cables::start(&self.doc, &from)?, cables::start(&self.doc, &to)?];
         let through: Vec<Id> = arg(args, "through")?.unwrap_or_default();
         for id in &through {
-            if self.part(*id)?.shape.is_bought() || self.part(*id)?.locked {
+            if !self.part(*id)?.shape.is_printed() || self.part(*id)?.locked {
                 return Err(bad("a cable goes only through printed parts that are not locked"));
             }
         }
@@ -64,7 +64,7 @@ impl Session {
             .parts
             .iter()
             .filter(|p| p.visible && Some(p.id) != again && plugs::shown(&p.shape).is_none())
-            .map(|p| Ok((p.id, self.placed(p.id)?, !p.shape.is_bought() && !p.locked)))
+            .map(|p| Ok((p.id, self.placed(p.id)?, p.shape.is_printed() && !p.locked)))
             .collect::<Result<_>>()?;
         let others = |open: &dyn Fn(Id, bool) -> bool| -> Vec<Other> { solids.iter().map(|(id, solid, printed)| Other { id: *id, solid, through: open(*id, *printed) }).collect() };
         let laid = match cables::lay(ends[0], ends[1], &want, &others(&|id, _| through.contains(&id)))? {

@@ -561,7 +561,7 @@ fn pick(app: &mut App, ids: &[Id], add: bool) {
 
 // ---- properties ------------------------------------------------------------
 
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.label(RichText::new(label).weak());
     ui.horizontal(add);
     ui.end_row();
@@ -570,7 +570,7 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
 /// A heading of Properties that opens and closes what is under it. What
 /// the user chose is kept; `usual` is how it stands until then. Closed, it
 /// says `what` is inside.
-fn section(app: &mut App, ui: &mut Ui, key: &str, title: &str, usual: bool, what: impl FnOnce(&App) -> String) -> bool {
+pub(crate) fn section(app: &mut App, ui: &mut Ui, key: &str, title: &str, usual: bool, what: impl FnOnce(&App) -> String) -> bool {
     let open = app.settings.panels.sections.get(key).copied().unwrap_or(usual);
     let what = if open { String::new() } else { what(app) };
     if crate::ui::fold_line(ui, open, title, &what) {
@@ -985,7 +985,14 @@ fn named_num(app: &mut App, ui: &mut Ui, book: &mut Book, ids: &[Id], num: Num) 
     ui.end_row();
 }
 
-fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+pub(crate) fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+    // A path chooses its shape here, and stands on the plate again when it
+    // has become thicker.
+    let paths: Vec<Part> = ids.iter().filter_map(|id| app.doc.part(*id)).filter(|p| matches!(p.shape, Shape::Path(_))).cloned().collect();
+    if !paths.is_empty() && paths.len() == ids.len() {
+        crate::path_fields::shapes(app, ui);
+    }
+    let paths: Vec<Part> = paths.iter().filter_map(|p| app.doc.part(p.id).cloned()).collect();
     let mut book = Book::of(&app.doc, ids, &[]);
     let nums = shared_nums(&app.doc, ids);
     let main: Vec<Num> = nums.iter().copied().filter(|n| n.rank() == Rank::Main).collect();
@@ -1052,6 +1059,14 @@ fn size(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         });
     }
     book.write(app, ids, &[]);
+    for before in paths {
+        let now = app.doc.part(before.id).map(|p| (p.fill, p.shape.clone()));
+        let Some((fill, Shape::Path(path))) = now.filter(|n| n.1 != before.shape) else { continue };
+        // What cannot be built says so below, as with every part.
+        if let (Ok(next), Some(part)) = (gp_kernel::paths::changed(&before, path, fill, &app.fonts), app.doc.part_mut(before.id)) {
+            part.transform = next.transform;
+        }
+    }
 }
 
 /// The names of what stands under More in Size.
@@ -1075,6 +1090,7 @@ fn own_fields(app: &mut App, ui: &mut Ui, book: &mut Book, id: Id) {
     }
     match &mut part.shape {
         Shape::Extrude { profile: Profile::Polygon { points }, .. } => quiet(ui, format!("{}: {}", tr("label-points"), points.len())),
+        Shape::Path(path) => crate::path_fields::own(ui, path),
         Shape::Hull { points } => quiet(ui, format!("{}: {}", tr("label-points"), points.len())),
         Shape::Extrude { profile: Profile::Path { points, closed, .. }, .. } => {
             ui.horizontal(|ui| {
@@ -1165,6 +1181,8 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
     let (all_solid, all_hollow) = (fills.iter().all(|f| !hollow(f)), fills.iter().all(hollow));
     let shells: Vec<(f64, bool, f64)> = fills.iter().filter_map(|f| if let Fill::Shell { wall, open_top, infill } = f { Some((*wall, *open_top, *infill)) } else { None }).collect();
     let mut to: Option<Fill> = None;
+    // A pipe has two ends and no top.
+    let ends = ids.iter().filter_map(|id| app.doc.part(*id)).all(|p| matches!(&p.shape, Shape::Path(path) if path.section != gp_kernel::paths::Section::Filled));
     // What is typed for the hollow ones, by the place it has in a shell.
     let mut book = Book::of(&app.doc, ids, &[]);
     let mut wall = None;
@@ -1191,7 +1209,7 @@ fn inside(app: &mut App, ui: &mut Ui, ids: &[Id]) {
                 let v = ui.visuals_mut();
                 v.widgets.inactive.bg_stroke = v.widgets.hovered.bg_stroke;
                 v.widgets.inactive.bg_fill = v.extreme_bg_color;
-                ui.add(egui::Checkbox::new(&mut on, tr("label-open-top")).indeterminate(mixed))
+                ui.add(egui::Checkbox::new(&mut on, tr(if ends { "path-open-ends" } else { "label-open-top" })).indeterminate(mixed))
             });
             if tick.inner.changed() {
                 open = Some(on || mixed);
@@ -1449,6 +1467,14 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
     }
 }
 
+/// Solid or hollow, for parts that can be either.
+pub(crate) fn hollow_section(app: &mut App, ui: &mut Ui, ids: &[Id]) {
+    let shells = ids.iter().filter_map(|id| app.doc.part(*id)).all(|p| p.shape.supports_shell());
+    if shells && section(app, ui, "inside", &tr("props-fill"), true, |a| closed::inside(a, ids)) {
+        inside(app, ui, ids);
+    }
+}
+
 pub fn properties(app: &mut App, ui: &mut Ui) {
     // In Edit mode the panel is about the points, edges and faces.
     if app.mode == Mode::Edit {
@@ -1467,9 +1493,9 @@ pub fn properties(app: &mut App, ui: &mut Ui) {
     if section(app, ui, "size", &tr("props-size"), true, |a| closed::size(a, &ids)) {
         size(app, ui, &ids);
     }
-    let shells = ids.iter().filter_map(|id| app.doc.part(*id)).all(|p| p.shape.supports_shell());
-    if shells && section(app, ui, "inside", &tr("props-fill"), true, |a| closed::inside(a, &ids)) {
-        inside(app, ui, &ids);
+    hollow_section(app, ui, &ids);
+    if let [id] = ids[..] {
+        crate::path_fields::slices_section(app, ui, id);
     }
     if section(app, ui, "position", &tr("props-position"), true, |a| closed::position(a, &ids)) {
         position(app, ui, &ids);

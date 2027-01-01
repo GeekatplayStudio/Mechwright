@@ -139,7 +139,7 @@ pub fn section(app: &mut App, ui: &mut Ui, id: Id) {
     if found.len() > LINES {
         ui.label(RichText::new(trf("plug-more", &[&(found.len() - LINES)])).small().weak());
     }
-    let printed = |id: Id| app.doc.part(id).is_some_and(|p| !p.locked && !p.shape.is_bought());
+    let printed = |id: Id| app.doc.part(id).is_some_and(|p| !p.locked && p.shape.is_printed());
     let can = found.iter().any(|f| matches!(rooms[f.room].need, Need::Plug | Need::Card) && printed(f.part));
     let button = egui::Button::new(format!("{}  {}", icon::PLUG, tr("plug-cut")));
     if ui.add_enabled(can, button).on_hover_text(tr("plug-cut-hint")).on_disabled_hover_text(tr("plug-cut-none")).clicked() {
@@ -160,7 +160,7 @@ fn cut(app: &mut App, id: Id, dev: &Device, turn: Turn, found: &[Found]) {
     let Some(pose) = pose(app, id) else { return };
     let margin = devices::EnclosureOptions::default().cutout_margin;
     let done = plugs::cutters(dev, turn, &pose, found, margin).and_then(|mut tools| {
-        tools.retain(|(id, _)| app.doc.part(*id).is_some_and(|p| !p.locked && !p.shape.is_bought()));
+        tools.retain(|(id, _)| app.doc.part(*id).is_some_and(|p| !p.locked && p.shape.is_printed()));
         app.doc.cut_plug_room(tools, &tr("plug-room"))
     });
     match done {

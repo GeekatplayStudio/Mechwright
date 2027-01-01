@@ -77,7 +77,7 @@ impl Session {
         let (mut rows, mut meshes, mut colors, mut drawn, mut solids) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let (mut lo, mut hi, mut volume) = (glam::DVec3::splat(f64::MAX), glam::DVec3::splat(f64::MIN), 0.0);
         let mut shades = BTreeSet::new();
-        for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
+        for part in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()) {
             let world = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part));
             let mesh = world.print_mesh();
             if !mesh.report().is_printable() {

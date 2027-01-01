@@ -844,7 +844,7 @@ pub fn part_section(app: &mut App, ui: &mut Ui, id: Id) {
         ui.label(RichText::new(&material.notes).weak().small());
     }
 
-    let printed = app.doc.part(id).is_some_and(|p| !p.shape.is_bought());
+    let printed = app.doc.part(id).is_some_and(|p| p.shape.is_printed());
     let button = egui::Button::new(format!("{}  {}", icon::SCALES, tr("print-strength")));
     if ui.add_enabled(printed, button).on_hover_text(tr("print-strength-about")).on_disabled_hover_text(tr("stress-not-printed")).clicked() {
         app.selection = vec![id];

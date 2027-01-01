@@ -58,6 +58,7 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
                 "rect" => Tool::Rect,
                 "circle" => Tool::Circle,
                 "polygon" => Tool::Polygon,
+                "pen" => Tool::Pen,
                 "wall" => Tool::Wall,
                 "box" => Tool::Box,
                 "sphere" => Tool::Sphere,

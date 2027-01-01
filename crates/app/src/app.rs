@@ -32,6 +32,7 @@ pub enum Tool {
     Circle,
     Polygon,
     Wall,
+    Pen,
     Box,
     Cylinder,
     Cone,
@@ -65,7 +66,8 @@ pub const TOOLS: &[ToolInfo] = &[
     ToolInfo { tool: Tool::Wall, icon: icon::LINE_SEGMENTS, key: "tool-wall", shortcut: Some(Key::L), group: 1 },
     ToolInfo { tool: Tool::Rect, icon: icon::RECTANGLE, key: "tool-rect", shortcut: Some(Key::R), group: 1 },
     ToolInfo { tool: Tool::Circle, icon: icon::CIRCLE, key: "tool-circle", shortcut: Some(Key::C), group: 1 },
-    ToolInfo { tool: Tool::Polygon, icon: icon::POLYGON, key: "tool-polygon", shortcut: Some(Key::P), group: 1 },
+    ToolInfo { tool: Tool::Polygon, icon: icon::POLYGON, key: "tool-polygon", shortcut: Some(Key::O), group: 1 },
+    ToolInfo { tool: Tool::Pen, icon: icon::PEN_NIB, key: "tool-pen", shortcut: Some(Key::P), group: 1 },
     ToolInfo { tool: Tool::Box, icon: icon::CUBE, key: "tool-box", shortcut: Some(Key::B), group: 2 },
     ToolInfo { tool: Tool::Cylinder, icon: icon::CYLINDER, key: "tool-cylinder", shortcut: Some(Key::Y), group: 2 },
     ToolInfo { tool: Tool::Sphere, icon: icon::SPHERE, key: "tool-sphere", shortcut: Some(Key::S), group: 2 },
@@ -142,8 +144,8 @@ pub enum Draft {
     None,
     /// Dragging out a rectangle or circle on the work plane.
     Footprint { start: DVec3, cur: DVec3 },
-    /// Clicking the corners of a polygon or wall.
-    Points { pts: Vec<DVec3>, cur: DVec3 },
+    /// Setting the corners and curves of a path, an outline or a wall.
+    Points { pts: Vec<gp_kernel::paths::Knot>, cur: DVec3 },
     /// The outline is done; moving the pointer sets the height.
     Pull {
         profile: Profile,
@@ -544,6 +546,8 @@ pub struct App {
     /// The Export window, while it is open.
     pub export_form: Option<crate::exporting::Choice>,
     pub outline: crate::outline::State,
+    pub pen: crate::pen::State,
+    pub path_edit: crate::path_edit::State,
     pub pieces: crate::pieces::State,
     pub show_steps: bool,
     pub variables: crate::variables::State,
@@ -864,6 +868,8 @@ impl App {
             print: Default::default(),
             export_form: None,
             outline: crate::outline::State::default(),
+            pen: crate::pen::State::default(),
+            path_edit: crate::path_edit::State::default(),
             pieces: crate::pieces::State::default(),
             show_steps: false,
             variables: crate::variables::State::default(),
@@ -1521,6 +1527,9 @@ impl App {
         let mut broken = Vec::new();
         for id in ids {
             let (Some(part), Some(built)) = (self.doc.part(id), self.scene.built(id)) else { continue };
+            if part.shape.is_line() {
+                continue;
+            }
             let Ok(solid) = &built.solid else {
                 broken.push(part.name.clone());
                 continue;
@@ -2594,6 +2603,7 @@ impl App {
             (Some(Shape::Pyramid { sides, top_scale, .. }), Profile::Ellipse { rx, .. }) => Some(Shape::Pyramid { sides, radius: *rx, top_scale, height: tall }),
             _ => None,
         };
+        let drawn = drawn.or_else(|| crate::pen::pulled(self, &profile, tall));
         let shape = drawn.unwrap_or(Shape::Extrude {
             profile,
             height: tall,

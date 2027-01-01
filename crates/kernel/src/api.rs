@@ -53,6 +53,8 @@ mod curved;
 pub use curved::curve_cam;
 #[path = "api_outlines.rs"]
 mod outline_tools;
+#[path = "api_paths.rs"]
+mod path_tools;
 #[path = "api_sketch.rs"]
 mod drawn;
 #[path = "api_follow.rs"]
@@ -585,6 +587,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(heat::tools());
     all.extend(drawn::tools());
     all.extend(outline_tools::tools());
+    all.extend(path_tools::tools());
     all.extend(made_of::tools());
     all.extend(again::tools());
     all.extend(traced::tools());
@@ -627,6 +630,8 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("combine", "operation") => list("join cut intersect"),
         ("add_following_plate", "at") => list("on_top inside below same"),
         ("add_path_bar", "section") => list("round rectangle oval outline"),
+        ("add_path" | "shape_path", "shape") => list("line round rectangle polygon star wall filled outline"),
+        ("add_path_slice" | "change_path_slice", "shape") => list("same round rectangle polygon star outline"),
         ("add_joint", "kind") => list("hinge slider"),
         ("set_cam_curve", "between") => list("stop through straight"),
         ("list_devices", "family") => list("raspberry_pi arduino esp32 esp8266 pico display sensor module other"),
@@ -999,7 +1004,7 @@ impl Session {
             sizes.push([hi.x - lo.x, hi.y - lo.y]);
         }
         let laid = crate::layout::lay(&sizes, bed);
-        let whole = self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).all(|p| ids.contains(&p.id));
+        let whole = self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).all(|p| ids.contains(&p.id));
         let mut plates = self.doc.plates.filter(|_| !whole).unwrap_or_else(|| crate::scene::Plates::of_width(width));
         if bed.deep.is_some() {
             plates.count = plates.count.max(laid.used.len() as u32);
@@ -1035,7 +1040,7 @@ impl Session {
     /// (stand-in boards left out), with its colour and material.
     pub fn print_parts(&self) -> Result<(Vec<(String, crate::TriMesh)>, Vec<export::Finish>)> {
         let (mut meshes, mut finishes) = (Vec::new(), Vec::new());
-        for part in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()) {
+        for part in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()) {
             let mesh = self.solid(&part.at_rest())?.transformed(&self.doc.pose(part)).print_mesh();
             if !mesh.report().is_printable() {
                 return Err(bad(format!("part {} ({}) is not a closed solid and was not exported", part.id, part.name)));
@@ -1073,7 +1078,7 @@ impl Session {
 
     /// The visible parts where they stand now, ready for collision checks.
     fn bodies(&self) -> Vec<Body> {
-        let parts: Vec<&Part> = self.doc.parts.iter().filter(|p| p.visible).collect();
+        let parts: Vec<&Part> = self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_line()).collect();
         in_parallel(parts.len(), |i| self.built(parts[i]).body(parts[i].id, self.doc.pose(parts[i]))).into_iter().flatten().collect()
     }
 
@@ -2124,7 +2129,7 @@ impl Session {
             "arrange_plate" => {
                 let ids: Vec<Id> = match arg(args, "ids")? {
                     Some(ids) => ids,
-                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
                 };
                 let gap = arg::<f64>(args, "gap")?.unwrap_or(5.0).max(0.0);
                 let [width, edge] = plate(args)?;
@@ -2249,7 +2254,7 @@ impl Session {
                 let ids = match arg::<Vec<Id>>(args, "ids")? {
                     Some(ids) => ids,
                     // Stand-in boards are for designing around, not for printing.
-                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
                 };
                 let (mut meshes, mut colors) = (Vec::new(), Vec::new());
                 let mut exacts = Vec::new();
@@ -2354,7 +2359,7 @@ impl Session {
             "split_parts" => {
                 let ids: Vec<Id> = match arg(args, "ids")? {
                     Some(ids) => ids,
-                    None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+                    None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
                 };
                 if ids.is_empty() {
                     return Err(KernelError::Empty);
@@ -2410,6 +2415,7 @@ impl Session {
                     .or_else(|| self.dispatch_heat(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_outlines(other, args))
+                    .or_else(|| self.dispatch_paths(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))
                     .or_else(|| self.dispatch_recipe(other, args))

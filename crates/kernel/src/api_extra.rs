@@ -139,7 +139,7 @@ impl Session {
     pub(super) fn printable(&self, args: &Value) -> Result<Vec<Id>> {
         Ok(match arg::<Vec<Id>>(args, "ids")? {
             Some(ids) => ids,
-            None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
+            None => self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed()).map(|p| p.id).collect(),
         })
     }
 

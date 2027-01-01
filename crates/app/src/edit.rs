@@ -153,7 +153,10 @@ fn faded(c: Color32, alpha: f32) -> Color32 {
 
 /// Keep the mesh in step with the part being edited. Call once a frame.
 pub fn sync(app: &mut App) {
-    let Some(id) = app.focus.filter(|_| app.mode == crate::app::Mode::Edit) else {
+    crate::path_edit::sync(app);
+    // A path opens its own points, not those of the mesh around it.
+    let path = crate::path_edit::editing(app).is_some();
+    let Some(id) = app.focus.filter(|_| app.mode == crate::app::Mode::Edit && !path) else {
         if app.edit.mesh.is_some() {
             app.edit = State { kind: app.edit.kind, size: app.edit.size, segments: app.edit.segments, distance: app.edit.distance, inset: app.edit.inset, lines: app.edit.lines, steps: app.edit.steps, typed_move: app.edit.typed_move, typed_turn: app.edit.typed_turn, typed_scale: app.edit.typed_scale, ..State::default() };
         }
@@ -381,6 +384,9 @@ fn why_merge(app: &App) -> Option<String> {
 }
 
 pub fn why_remove(app: &App) -> Option<String> {
+    if crate::path_edit::editing(app).is_some() {
+        return crate::path_edit::why_keep(app);
+    }
     let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return Some(tr("why-edit-any")) };
     if app.edit.selected.is_empty() {
         return Some(tr("why-edit-any"));
@@ -438,6 +444,14 @@ fn drawn(app: &mut App, op: Op) -> gp_kernel::Result<(EditMesh, Vec<Element>)> {
 }
 
 pub fn apply(app: &mut App, op: Op) {
+    if crate::path_edit::editing(app).is_some() {
+        match op {
+            Op::Remove => crate::path_edit::remove(app),
+            Op::SelectAll => crate::path_edit::pick_all(app),
+            _ => {}
+        }
+        return;
+    }
     let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return };
     let edges: Vec<u32> = app.edit.selected.iter().filter_map(|e| if let Element::Edge(i) = e { Some(*i) } else { None }).collect();
     let face = app.edit.selected.iter().find_map(|e| if let Element::Face(i) = e { Some(*i) } else { None });
@@ -550,6 +564,9 @@ fn sharp(mesh: &EditMesh, edge: u32) -> bool {
 /// What edit mode shows in the options bar: the three kinds of thing to
 /// pick. Everything that is done to them is in Properties.
 pub fn options(app: &mut App, ui: &mut Ui) {
+    if crate::path_edit::editing(app).is_some() {
+        return crate::path_fields::options(app, ui);
+    }
     let skin = app.skin.clone();
     for (kind, key, glyph, n) in [(ElementKind::Vertex, "edit-points", icon::DOT_OUTLINE, 1), (ElementKind::Edge, "edit-edges", icon::LINE_SEGMENT, 2), (ElementKind::Face, "edit-faces", icon::SQUARE, 3)] {
         let active = app.edit.kind == kind;
@@ -594,6 +611,9 @@ fn op_button(app: &mut App, ui: &mut Ui, ready: bool, glyph: &str, key: &str, hi
 /// the way back to the whole part, what is picked, and all that can be
 /// done to it.
 pub fn panel(app: &mut App, ui: &mut Ui) {
+    if crate::path_edit::editing(app).is_some() {
+        return crate::path_fields::panel(app, ui);
+    }
     let skin = app.skin.clone();
     if ui.button(format!("{}  {}", icon::ARROW_LEFT, tr("edit-back"))).on_hover_text(tr("edit-back-hint")).clicked() {
         app.toggle_mode();
@@ -830,7 +850,7 @@ const SCALE_AT: f64 = 1.22;
 
 /// Whether a handle of the gizmo is being dragged.
 pub fn dragging(app: &App) -> bool {
-    app.edit.gizmo.is_some()
+    crate::path_edit::dragging(app) || app.edit.gizmo.is_some()
 }
 
 /// The room the gizmo takes in a view, for labels to keep clear of.
@@ -840,7 +860,7 @@ pub fn handle_rects(app: &App, cam: &Camera, rect: Rect) -> Vec<Rect> {
 
 /// Whether a handle of what is picked can be taken hold of here.
 pub fn on_handle(app: &App, index: usize, rect: Rect, at: Pos2) -> bool {
-    app.mode == crate::app::Mode::Edit && crate::viewport::marks_in(app, index) && app.view_woke.is_none() && gizmo_at(app, &app.views[index], rect, at).is_some()
+    crate::path_edit::on_handle(app, index, rect, at) || app.mode == crate::app::Mode::Edit && crate::viewport::marks_in(app, index) && app.view_woke.is_none() && gizmo_at(app, &app.views[index], rect, at).is_some()
 }
 
 fn gizmo_at(app: &App, cam: &Camera, rect: Rect, at: Pos2) -> Option<(Grip, usize)> {
@@ -1010,6 +1030,9 @@ fn gizmo(app: &mut App, ui: &Ui, rect: Rect, cam: &Camera, response: &egui::Resp
 }
 
 pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Response, at: Pos2) {
+    if crate::path_edit::editing(app).is_some() {
+        return crate::path_edit::pointer(app, ui, rect, index, response, at);
+    }
     let Some(world) = pose(app) else { return };
     let cam = app.views[index];
     // Its handles are only in the view being worked in, and the press that
@@ -1173,6 +1196,7 @@ pub fn pointer(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui
 
 /// What edit mode draws over the view.
 pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
+    crate::path_edit::overlays(app, painter, rect, index);
     let Some((_, _, mesh)) = app.edit.mesh.as_ref() else { return };
     let Some(world) = pose(app) else { return };
     let cam = &app.views[index];
@@ -1313,6 +1337,9 @@ pub fn overlays(app: &App, painter: &egui::Painter, rect: Rect, index: usize) {
 /// Escape in edit mode: clear the element selection first. Returns false
 /// when there was nothing to clear, so the caller leaves edit mode.
 pub fn escape(app: &mut App) -> bool {
+    if crate::path_edit::editing(app).is_some() {
+        return crate::path_edit::escape(app);
+    }
     app.edit.drag = None;
     app.edit.area = None;
     if app.edit.selected.is_empty() {
@@ -1512,6 +1539,7 @@ fn end_drag(app: &mut App) {
 
 /// The button was let go where no view saw it: nothing is held any more.
 pub fn let_go(app: &mut App) {
+    crate::path_edit::let_go(app);
     end_drag(app);
     app.edit.area = None;
 }

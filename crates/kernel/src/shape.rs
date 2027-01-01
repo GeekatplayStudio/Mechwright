@@ -114,6 +114,8 @@ pub enum Shape {
         style: crate::text::TextStyle,
     },
     Gear(GearSpec),
+    /// A path with what goes along it.
+    Path(crate::paths::PathShape),
     /// A bolt, nut, washer or standoff.
     Fastener(FastenerSpec),
     /// A spring, printed or bought.
@@ -186,6 +188,7 @@ impl Shape {
             Shape::Extrude { .. } => "extrusion",
             Shape::Text { .. } => "text",
             Shape::Gear(_) => "gear",
+            Shape::Path(_) => "path",
             Shape::Fastener(_) => "fastener",
             Shape::Spring(_) => "spring",
             Shape::Hole { .. } => "hole",
@@ -256,6 +259,7 @@ impl Shape {
                 crate::text::styled(&cs.translate(centre), *height, style)?
             }
             Shape::Gear(spec) => spec.build()?.0,
+            Shape::Path(path) => path.solid()?,
             Shape::Fastener(spec) => spec.build()?.0,
             Shape::Spring(spec) => spec.build()?.0,
             Shape::Hole { spec, length } => spec.cutter(*length)?.0,
@@ -343,6 +347,7 @@ impl Shape {
                     .scale(Vec3::new(radii[0] - wall, radii[1] - wall, radii[2] - wall))
                     .translate(up(radii[2])),
             ),
+            Shape::Path(path) => path.cavity(wall, open_top)?,
             _ => None,
         })
     }
@@ -372,9 +377,19 @@ impl Shape {
         }
     }
 
+    /// A path without a shape: a line to work with, and nothing to print.
+    pub fn is_line(&self) -> bool {
+        matches!(self, Shape::Path(path) if path.is_line())
+    }
+
+    /// Made on the printer: neither bought nor only a line.
+    pub fn is_printed(&self) -> bool {
+        !self.is_bought() && !self.is_line()
+    }
+
     /// Whether a wall thickness means anything for this shape.
     pub fn supports_shell(&self) -> bool {
-        !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Spring(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::FlexCup(_) | Shape::Formed { .. } | Shape::Group { .. })
+        !self.is_line() && !matches!(self, Shape::Text { .. } | Shape::Gear(_) | Shape::Fastener(_) | Shape::Spring(_) | Shape::Hole { .. } | Shape::Mesh(_) | Shape::Fixed(_) | Shape::Hull { .. } | Shape::Device(_) | Shape::FlexCup(_) | Shape::Formed { .. } | Shape::Group { .. })
     }
 }
 

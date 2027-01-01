@@ -85,7 +85,7 @@ A small open box, from nothing to a file for the slicer. [Show me how](#show-me-
 | Button | What it holds |
 |---|---|
 | Select | Select and move (V), Lasso select (Q) |
-| Draw | Wall (L), Rectangle (R), Circle (C), Outline (P) |
+| Draw | Pen (P), Wall (L), Rectangle (R), Circle (C), Outline (O) |
 | Shapes | Box (B), Cylinder (Y), Sphere (S), Oval, Cone, Pyramid, Prism |
 | Text | Raised letters (T) |
 | Library | Everything ready-made: gears, bolts, boards, hinges, mechanisms (G). See [The Library](#the-library). |
@@ -368,6 +368,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 |---|---|
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
 | Change how it was made | Opens the form the part was made with, with its numbers. See [Changing what a form made](#changing-what-a-form-made). |
+| Path | The shape of a path, its slices, closed or open, a path from an outline. See [Paths](#paths). |
 | Edit outline | Corners, lines, sizes and rules of a part you have drawn. See [Outlines with rules](#outlines-with-rules). |
 | Lid that follows | A lid, bottom, gasket or rim with the outline of another part. See [A lid that follows its box](#a-lid-that-follows-its-box). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
@@ -575,7 +576,10 @@ In the top view and the free view you draw on the plate. In the front, back, lef
 
 - **Rectangle** and **Circle**: drag out the base, let go, move up for the height, and click.
 - **Outline**: click each corner. Click the first corner again, or press Enter, to close it. Then move up for the height and click.
-- **Wall**: click along a line and press Enter. Then move up for the height and click. The line becomes a wall of the thickness in the options bar.
+- **Wall**: click along a line and press Enter. Then move up for the height and click. The line becomes a wall of the thickness in the options bar. Point at the first corner again to close the wall into a ring.
+- **Pen**: a line of corners and curves that becomes a pipe, a bar or a wall: [Paths](#paths).
+
+Walls and outlines can bend as well: press and drag where you would click.
 
 The corners and lines can be changed later: [Outlines with rules](#outlines-with-rules).
 
@@ -588,6 +592,7 @@ The corners and lines can be changed later: [Outlines with rules](#outlines-with
 | Ctrl | Ignore the grid for a moment |
 | Digits, Tab | [Type exact sizes](#exact-sizes-while-drawing) |
 | Backspace | Remove the last corner |
+| Drag a corner that is there | It moves |
 | Enter | Go on, or finish. With a drawing tool and nothing begun: a shape of the usual size in the middle of the view, with its sizes ready to type |
 | Esc | Cancel |
 
@@ -699,6 +704,87 @@ A box in small, medium and large, a bracket for three widths of shelf: that is o
 | **Export all…** | Writes the design once for each variant into a folder, such as `shelf-small.3mf` and `shelf-large.3mf`, in the format you exported last. The project itself stays as it is. |
 
 A variant holds what was typed, so a sum such as `width/2` stays a sum. It does not hold places, colours or which parts are hidden: those are the same in all variants. A variable you make later is left alone by variants from before; keep their values again to add it. When a variant cannot be built any more, because the design has changed since, nothing changes and the foot of the window says which part is the reason.
+
+### Paths
+
+A path is a line with corners and curves that you draw with the pen and then give a shape: a pipe, a bar with any number of corners, a star, a wall. It stays a path. Its points, curves and shape can be changed at any time.
+
+![A curved pipe with three slices, its points and handles, and its shape in Properties](images/manual/path.png)
+
+**Draw it**
+
+1. Press **P**, or choose **Pen** under Draw.
+2. Click for a corner. Press and drag for a curve: two handles come out of the point, and the line bends along them.
+3. To correct something, take hold of it again. Drag a point to move it, drag the end of a handle to bend the line another way.
+4. Press Enter, or double-click, to finish. The path stays open.
+
+To close it, point at the first point. A small card asks **Close the loop?** Choose **Yes, close it** or **No, leave it open**. Move away and the card goes, and you go on drawing. A click on the first point itself also closes it.
+
+![The card at the first point of a path](images/manual/path-close.png)
+
+| While drawing | Effect |
+|---|---|
+| Shift | The line, or the handle, in steps of 45° |
+| Alt while dragging a handle | Only this side bends; the other keeps its direction |
+| Alt-click on a point | A corner becomes a curve, a curve a corner |
+| Backspace | The last point goes |
+| Digits, Tab | [Length and angle](#exact-sizes-while-drawing) of the line to the next point |
+| Ctrl | Ignore the grid for a moment |
+| Esc | Cancel |
+
+Walls and outlines can be curved in the same way: press and drag where the line should bend. What has a curve becomes a path with a wall on it or filled inside. What has only corners stays what it was, with its [rules](#outlines-with-rules).
+
+**Give it a shape**
+
+A new path is only a line. It is not printed and not exported until it has a shape. Choose one in Properties, or right-click the path and choose **Apply shape**:
+
+| Shape | What it makes |
+|---|---|
+| Round | A bar, or a pipe when it is hollow |
+| Square | A bar with a width and a height |
+| Polygon | A bar with 3 to 64 corners |
+| Star | A bar with 3 to 32 points; **Inner corners** sets how deep they are cut |
+| Wall on the path | A wall standing on the line |
+| Filled loop | What a closed path runs around, pulled up |
+| Outline of the other part | The outline of a part you have drawn: select it together with the path |
+
+- **Hollow** makes a pipe of any of them. Set the wall, and tick **Open ends** to leave them open.
+- **Corner** rounds the corners of the shape.
+- **Turned by** turns it around the path.
+- In a bend tighter than the shape is wide, the inside is filled. It prints without a gap.
+
+**Change the shape on the way**
+
+A slice is a place on the path where the shape has its own size, turn, position or form.
+
+1. Right-click and choose **Add slice**, or press the button under **Slices** in Properties.
+2. Click on the path. A ring stands there, selected.
+3. Drag the squares beside the ring: one for the width, one for the height, one for both.
+4. Drag the ring to push it along the path. Drag the dot in its middle to put the shape beside the path.
+
+Between slices the shape goes over from one to the next, also from a circle to a star. **Soft between slices** decides whether it swells softly or goes in straight lines. The ends keep the size of the whole path unless you put a slice there: type 0 or 100 for **Where**.
+
+Every slice can also be typed: where it is, width, height, turn, position and shape.
+
+**Change the path later**
+
+Select it and press **E**. Its points open, not its faces.
+
+| In Edit mode | Effect |
+|---|---|
+| Drag a point or the end of a handle | It moves; in the free view along the plane of the path |
+| Shift and drag | Straight up or down in the free view, for a path that leaves the plate |
+| Click on the line | A new point there. Press and drag moves it at once |
+| Ctrl-click beside an open path | Goes on with the path from its end |
+| Alt-click on a point | Corner or curve |
+| Drag over empty space | Selects several points |
+| Arrow keys | Move the selected points by a grid step, or the slice along |
+| Delete | Removes the selected points or the slice |
+| Esc | Lets go of what is selected, then leaves Edit mode |
+
+The position of a selected point can be typed in Properties. **Closed loop** closes the path or opens it again.
+
+Under **Modify › Path** there are two more commands. **Path from outline** makes a path along the edge of a part you have drawn, for a rim or a seal. **Make free-form** turns the path into points, edges and faces; the path itself is gone then, and Undo brings it back.
 
 ### Outlines with rules
 

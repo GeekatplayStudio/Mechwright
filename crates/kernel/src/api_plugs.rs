@@ -123,7 +123,7 @@ impl Session {
         let (dev, found) = self.in_the_way(board, turn)?;
         let pose = self.doc.pose(self.part(board)?);
         let mut tools = plugs::cutters(dev, turn, &pose, &found, arg(args, "margin")?.unwrap_or(0.5))?;
-        tools.retain(|(id, _)| only.as_ref().is_none_or(|o| o.contains(id)) && self.doc.part(*id).is_some_and(|p| !p.locked && !p.shape.is_bought()));
+        tools.retain(|(id, _)| only.as_ref().is_none_or(|o| o.contains(id)) && self.doc.part(*id).is_some_and(|p| !p.locked && p.shape.is_printed()));
         if tools.is_empty() {
             return Err(bad("nothing to cut: no printed part that is not locked keeps a plug out"));
         }

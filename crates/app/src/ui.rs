@@ -117,7 +117,7 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             continue;
         }
         // In Edit mode the numbers choose points, edges and faces.
-        if app.mode == Mode::Edit && name.starts_with("look-") && mods.is_none() {
+        if app.mode == Mode::Edit && crate::path_edit::editing(app).is_none() && name.starts_with("look-") && mods.is_none() {
             continue;
         }
         if !hit(mods, key) {
@@ -230,7 +230,7 @@ fn press_shortcuts(app: &mut App, ui: &mut Ui, typing: bool) {
             Draft::Points { .. } => {
                 let (index, at) = (app.active_view, ctx.pointer_hover_pos().unwrap_or_default());
                 let cam = app.views[index];
-                crate::viewport::finish_points(app, at, &cam, app.view_rects[index]);
+                crate::pen::finish(app, at, &cam, app.view_rects[index], false);
             }
             Draft::None if app.form.is_some() => crate::forms::apply(app),
             _ => {}
@@ -261,7 +261,7 @@ struct Family {
 
 const FAMILIES: &[Family] = &[
     Family { id: "select", name: "tools-select", tools: &[Tool::Select, Tool::Lasso] },
-    Family { id: "draw", name: "tools-draw", tools: &[Tool::Wall, Tool::Rect, Tool::Circle, Tool::Polygon] },
+    Family { id: "draw", name: "tools-draw", tools: &[Tool::Pen, Tool::Wall, Tool::Rect, Tool::Circle, Tool::Polygon] },
     Family { id: "solid", name: "tools-solid", tools: &[Tool::Box, Tool::Cylinder, Tool::Sphere, Tool::Ellipsoid, Tool::Cone, Tool::Pyramid, Tool::Prism] },
     Family { id: "text", name: "tools-text", tools: &[Tool::Text] },
 ];
@@ -702,6 +702,8 @@ pub(crate) enum Opt {
     /// A size of the shape that is being pulled up.
     Live(crate::typing::Size),
     Corner,
+    /// Close the line that is being drawn.
+    Loop,
     Done,
     Cancel,
     /// Points, edges or faces, in Edit mode.
@@ -758,6 +760,7 @@ pub(crate) fn options_now(app: &App) -> Vec<Opt> {
             list.push(Segments);
         }
         Tool::Wall => list.extend([Thickness, Height]),
+        Tool::Pen => {}
         Tool::Box => {
             list.extend([Side(0), Side(1), Side(2), Line]);
             list.extend(fill);
@@ -776,7 +779,26 @@ pub(crate) fn options_now(app: &App) -> Vec<Opt> {
         }
         Tool::Text => list.extend([Words, Font, TextSize, TextThickness, TextBevel, TextRound, TextWeight, TextBend]),
     }
+    // A line being drawn can also be ended here.
+    if let Draft::Points { pts, .. } = &app.draft {
+        list.push(Line);
+        list.extend((app.tool != Tool::Polygon && crate::pen::can_close(app)).then_some(Loop));
+        list.extend((pts.len() > 1).then_some(Done));
+        list.push(Cancel);
+    }
     list
+}
+
+/// What is being drawn is done: a line goes on to its height or becomes a
+/// path, a shape being pulled up is made.
+fn finish(app: &mut App, close: bool) {
+    if matches!(app.draft, Draft::Points { .. }) {
+        let (index, at) = app.typing.at.unwrap_or((app.active_view, app.view_rects[app.active_view].center()));
+        let cam = app.views[index];
+        crate::pen::finish(app, at, &cam, app.view_rects[index], close);
+    } else {
+        app.commit_draft();
+    }
 }
 
 /// Draw one of them.
@@ -804,7 +826,12 @@ fn option(app: &mut App, ui: &mut Ui, opt: Opt) {
         }
         Opt::Done => {
             if ui.button(format!("{}  {}", icon::CHECK_CIRCLE, tr("action-done"))).clicked() {
-                app.commit_draft();
+                finish(app, false);
+            }
+        }
+        Opt::Loop => {
+            if ui.button(format!("{}  {}", icon::CIRCLE_NOTCH, tr("pie-close-loop"))).clicked() {
+                finish(app, true);
             }
         }
         Opt::Cancel => {
@@ -1055,8 +1082,10 @@ pub fn hint_key(app: &App) -> String {
     }
     match (&app.draft, app.tool) {
         (Draft::Pull { .. }, _) => "hint-pull".into(),
+        (Draft::Points { .. }, Tool::Pen) => "hint-pen".into(),
         (Draft::Points { .. }, _) => "hint-points".into(),
         (Draft::Footprint { .. }, _) => "hint-footprint".into(),
+        (Draft::None, _) if crate::path_edit::editing(app).is_some() => if app.path_edit.adding { "path-status-slice" } else if app.path_edit.slice.is_some() { "path-status-sliced" } else { "path-status" }.into(),
         (_, Tool::Lasso) if app.mode == Mode::Edit => "edit-status-lasso".into(),
         (_, Tool::Select) if app.mode == Mode::Edit => match (app.edit.selected.is_empty(), app.edit.kind) {
             (false, _) => "edit-status-selected",
@@ -1074,7 +1103,8 @@ fn hint_more(app: &App) -> Option<&'static str> {
     Some(match (&app.draft, app.tool) {
         (Draft::Pull { .. }, _) => "hint-more-pull",
         (Draft::Footprint { .. }, _) => "hint-more-typing",
-        (Draft::Points { .. }, _) | (_, Tool::Wall | Tool::Polygon) => "hint-more-points",
+        (Draft::Points { .. }, _) | (_, Tool::Wall | Tool::Polygon | Tool::Pen) => "hint-more-points",
+        _ if crate::path_edit::editing(app).is_some() => "hint-more-path",
         (_, Tool::Select | Tool::Lasso) if app.mode == Mode::Edit => "hint-more-edit",
         (_, Tool::Select | Tool::Lasso) => "hint-more-select",
         (_, Tool::Measure) => "hint-more-measure",

@@ -5,6 +5,7 @@
 use eframe::egui::{self, Event, Key, Pos2, Rect, Stroke, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::glam::DVec3;
+use gp_kernel::paths::Knot;
 use gp_kernel::profile::Profile;
 
 use crate::app::{App, Draft, Tool};
@@ -168,7 +169,7 @@ pub fn value(app: &App, size: Size) -> f64 {
             }
         }
         Draft::Points { pts, cur } => {
-            let d = *cur - pts.last().copied().unwrap_or(*cur);
+            let d = *cur - pts.last().map_or(*cur, Knot::place);
             if size == Size::Angle { app.typing.fixed(Size::Angle).unwrap_or_else(|| d.y.atan2(d.x).to_degrees()) } else { d.length() }
         }
         Draft::Pull { profile, height, wall, .. } => match (size, profile) {
@@ -210,7 +211,7 @@ pub fn hold(app: &mut App) {
         }
         Draft::Points { pts, cur } => {
             if let Some(last) = pts.last() {
-                *cur = typing.held(*last, *cur, 0.0);
+                *cur = typing.held(last.place(), *cur, 0.0);
             }
         }
         Draft::Pull { profile, origin, height, wall, height_locked, kind, .. } => {
@@ -359,12 +360,12 @@ fn enter(app: &mut App, size: Size) {
         Draft::Pull { .. } => app.commit_draft(),
         Draft::Footprint { .. } => crate::viewport::finish_footprint(app, at, &cam, rect),
         Draft::Points { pts, cur } if set => {
-            if pts.last().is_none_or(|l| (*l - *cur).length() > 1e-6) {
-                pts.push(*cur);
+            if pts.last().is_none_or(|l| (l.place() - *cur).length() > 1e-6) {
+                pts.push(Knot::corner(*cur));
             }
             app.typing.next_corner();
         }
-        Draft::Points { .. } => crate::viewport::finish_points(app, at, &cam, rect),
+        Draft::Points { .. } => crate::pen::finish(app, at, &cam, rect, false),
         Draft::None => {}
     }
 }
@@ -506,12 +507,12 @@ mod tests {
 
     #[test]
     fn corners_go_by_length_and_angle() {
-        let zero = Draft::Points { pts: vec![DVec3::ZERO], cur: DVec3::new(9.0, 1.0, 0.0) };
+        let zero = Draft::Points { pts: vec![Knot::corner(DVec3::ZERO)], cur: DVec3::new(9.0, 1.0, 0.0) };
         let mut app = app(Tool::Polygon, zero);
         write(&mut app, "30>0!");
         write(&mut app, "20>90!");
         let Draft::Points { pts, .. } = &app.draft else { panic!() };
-        assert!(pts.len() == 3 && (pts[2] - DVec3::new(30.0, 20.0, 0.0)).length() < 1e-9, "{pts:?}");
+        assert!(pts.len() == 3 && (pts[2].place() - DVec3::new(30.0, 20.0, 0.0)).length() < 1e-9, "{pts:?}");
         // Nothing typed: Enter closes it, and the height comes next.
         write(&mut app, "!7!");
         assert!(matches!(app.doc.parts.last().unwrap().shape, Shape::Extrude { height, .. } if height == 7.0));

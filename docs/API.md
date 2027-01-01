@@ -170,6 +170,13 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, what it follows of other parts, and how many sizes are still free (0: the outline is fully set) |
 | [`add_following_plate`](#add_following_plate) | yes | Add a plate whose outline follows that of another part: a lid, a bottom, a gasket, or the rim of a lid that goes into the box |
 | [`follow_outline`](#follow_outline) | yes | Let the outline of a part follow that of another one all round, or let it go again |
+| [`add_path`](#add_path) | yes | Draw a path through points, with corners or curves, and give it a shape: a pipe, a bar with any number of corners, a star, a wall, or what it runs around |
+| [`shape_path`](#shape_path) | yes | Give a path another shape or other sizes: round, rectangle, polygon, star, wall, filled, an outline of your own, or back to only a line; solid or hollow |
+| [`change_path`](#change_path) | yes | Change where a path goes: its points and curves, closed or open, or the other way round |
+| [`add_path_slice`](#add_path_slice) | yes | Put a slice on a path: a place where the shape has its own size, turn, position or form |
+| [`change_path_slice`](#change_path_slice) | yes | Change a slice of a path, move it along, or take it away |
+| [`path_from_outline`](#path_from_outline) | yes | Make a path along the outline of a part that was drawn and pulled up, or along the line of a wall |
+| [`path_info`](#path_info) | no | A path in numbers: its points and handles in the world, its length, its shape and its slices |
 | [`list_pieces`](#list_pieces) | no | The pieces a part made with `combine` (or by cutting holes) consists of: the path of each, its name, what it does (body, joined, cut, shared), its shape with all sizes, its place in the part, and whether it is left out for now |
 | [`change_piece`](#change_piece) | yes | Change one piece of a combined part without taking it apart: another size, another place, left out or back in |
 | [`copy_piece`](#copy_piece) | yes | Copy one piece of a combined part: a second hole like the first, say |
@@ -2497,6 +2504,117 @@ Let the outline of a part follow that of another one all round, or let it go aga
 | `offset` | number |  | How far outside that outline this one runs all round, mm; less than 0 is inside, as for a rim that goes into a box. For a wall or a rim this is its outer edge. Default 0. |
 | `on` | boolean |  | false lets go: the outline stays as it is and no longer follows, also with single corners and lines. Default true. |
 | `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
+
+## `add_path`
+
+Draw a path through points, with corners or curves, and give it a shape: a pipe, a bar with any number of corners, a star, a wall, or what it runs around. Everything can be changed later: points, curves, shape, size, and the shape at single places on the way (`add_path_slice`).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `closed` | boolean |  | It goes on from the last point to the first. Default false. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `corners` | integer |  | For a polygon its corners, 3 to 64; for a star its points, 3 to 32. Default 6 and 5. |
+| `handles` | [[x, y], …] |  | For curves of your own: for each point where its handle ahead ends, seen from the point, [x, y, z] in mm. The handle behind is its mirror. [0, 0, 0] is a corner. |
+| `handles_back` | [[x, y], …] |  | For points whose handles differ: the handles behind, like `handles`. |
+| `height` | number |  | Up, mm: as `width` when left out, 20 for a wall or what is filled. |
+| `inner` | number |  | For a star: how far out its inner corners are, percent of its points, 10 to 95. Default 50. |
+| `name` | string |  | Name shown in the parts list. |
+| `open_ends` | boolean |  | With `wall`: the ends are open; for a filled one the top. Default true. |
+| `outline_of` | integer |  | For `outline`: id of a part that was drawn and pulled up; its outline is what goes along the path. |
+| `points` | [[x, y], …] | yes | The points of the path, [x, y, z] in mm. |
+| `round_corners` | number |  | Radius of the corners of the shape, mm. Default 0. |
+| `shape` | string |  | line: only the path, which is not printed. round: a bar or, with `wall`, a pipe. rectangle, polygon and star: the same with corners. wall: a wall standing on the path. filled: what a closed path runs around, pulled up. outline: the outline of a drawn part, see `outline_of`. |
+| `smooth_points` | boolean |  | Curve the path through its points instead of giving it corners there. Default false. |
+| `soft` | boolean |  | Between slices the size changes softly (default) and not in straight lines. |
+| `turn` | number |  | Degrees the shape is turned about the path. |
+| `wall` | number |  | Makes it hollow with a wall this thick, mm: a pipe of any of the shapes. 0 makes it solid. |
+| `width` | number |  | Across, mm: the diameter of a round one, of the circle through the corners of a polygon or star, the thickness of a wall. Default 10; 2 for a wall. |
+
+## `shape_path`
+
+Give a path another shape or other sizes: round, rectangle, polygon, star, wall, filled, an outline of your own, or back to only a line; solid or hollow. What is left out stays.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `corners` | integer |  | For a polygon its corners, 3 to 64; for a star its points, 3 to 32. Default 6 and 5. |
+| `height` | number |  | Up, mm: as `width` when left out, 20 for a wall or what is filled. |
+| `id` | integer | yes | Id of the path. |
+| `inner` | number |  | For a star: how far out its inner corners are, percent of its points, 10 to 95. Default 50. |
+| `open_ends` | boolean |  | With `wall`: the ends are open; for a filled one the top. Default true. |
+| `outline_of` | integer |  | For `outline`: id of a part that was drawn and pulled up; its outline is what goes along the path. |
+| `round_corners` | number |  | Radius of the corners of the shape, mm. Default 0. |
+| `shape` | string |  | line: only the path, which is not printed. round: a bar or, with `wall`, a pipe. rectangle, polygon and star: the same with corners. wall: a wall standing on the path. filled: what a closed path runs around, pulled up. outline: the outline of a drawn part, see `outline_of`. |
+| `soft` | boolean |  | Between slices the size changes softly (default) and not in straight lines. |
+| `turn` | number |  | Degrees the shape is turned about the path. |
+| `wall` | number |  | Makes it hollow with a wall this thick, mm: a pipe of any of the shapes. 0 makes it solid. |
+| `width` | number |  | Across, mm: the diameter of a round one, of the circle through the corners of a polygon or star, the thickness of a wall. Default 10; 2 for a wall. |
+
+## `change_path`
+
+Change where a path goes: its points and curves, closed or open, or the other way round.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `closed` | boolean |  | Whether it goes on from the last point to the first. |
+| `handles` | [[x, y], …] |  | For curves of your own: for each point where its handle ahead ends, seen from the point, [x, y, z] in mm. The handle behind is its mirror. [0, 0, 0] is a corner. |
+| `handles_back` | [[x, y], …] |  | For points whose handles differ: the handles behind, like `handles`. |
+| `id` | integer | yes | Id of the path. |
+| `points` | [[x, y], …] |  | All points anew, [x, y, z] in mm. |
+| `reverse` | boolean |  | Let it run the other way round. |
+| `smooth_points` | boolean |  | Curve the path through its points instead of giving it corners there. Default false. |
+
+## `add_path_slice`
+
+Put a slice on a path: a place where the shape has its own size, turn, position or form. Between slices it goes over from one to the next. What is left out is as the shape is there now.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number | yes | Where on the way, percent of its length: 0 is the beginning, 100 the end. |
+| `corners` | integer |  | For a polygon its corners, 3 to 64; for a star its points, 3 to 32. Default 6 and 5. |
+| `height` | number |  | Up, mm: as `width` when left out, 20 for a wall or what is filled. |
+| `id` | integer | yes | Id of the path. |
+| `inner` | number |  | For a star: how far out its inner corners are, percent of its points, 10 to 95. Default 50. |
+| `outline_of` | integer |  | For `outline`: id of a part that was drawn and pulled up; its outline is what goes along the path. |
+| `shape` | string |  | A shape of its own at this place: round, rectangle, polygon, star or outline; same: that of the whole path. In between one goes over into the other. |
+| `shift` | [number, …] |  | How far the shape is beside the path, mm: to the left and up, looking along it. Default [0, 0]. |
+| `turn` | number |  | Degrees more than the whole shape is turned. |
+| `width` | number |  | Across, mm: the diameter of a round one, of the circle through the corners of a polygon or star, the thickness of a wall. Default 10; 2 for a wall. |
+
+## `change_path_slice`
+
+Change a slice of a path, move it along, or take it away.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number |  | Where on the way, percent of its length. It does not pass its neighbours. |
+| `corners` | integer |  | For a polygon its corners, 3 to 64; for a star its points, 3 to 32. Default 6 and 5. |
+| `height` | number |  | Up, mm: as `width` when left out, 20 for a wall or what is filled. |
+| `id` | integer | yes | Id of the path. |
+| `inner` | number |  | For a star: how far out its inner corners are, percent of its points, 10 to 95. Default 50. |
+| `outline_of` | integer |  | For `outline`: id of a part that was drawn and pulled up; its outline is what goes along the path. |
+| `remove` | boolean |  | Take the slice away. |
+| `shape` | string |  | A shape of its own at this place: round, rectangle, polygon, star or outline; same: that of the whole path. In between one goes over into the other. |
+| `shift` | [number, …] |  | How far the shape is beside the path, mm: to the left and up, looking along it. Default [0, 0]. |
+| `slice` | integer | yes | Which slice, counted from the beginning of the path, the first being 1. |
+| `turn` | number |  | Degrees more than the whole shape is turned. |
+| `width` | number |  | Across, mm: the diameter of a round one, of the circle through the corners of a polygon or star, the thickness of a wall. Default 10; 2 for a wall. |
+
+## `path_from_outline`
+
+Make a path along the outline of a part that was drawn and pulled up, or along the line of a wall. The part stays. Give the path a shape with `shape_path`.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the drawn part. |
+| `raise` | number |  | How high above its base the path runs, mm. Default 0. |
+
+## `path_info`
+
+A path in numbers: its points and handles in the world, its length, its shape and its slices.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | integer | yes | Id of the path. |
 
 ## `list_pieces`
 

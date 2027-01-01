@@ -82,6 +82,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
 - An illustrated manual built into the program, with question marks that open it at the right section.
 - Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. Lines can be bent into arcs, and holes keep their distance to the edges. Sums and inches work in every number field: `40/2`, `1in`.
+- Paths: draw a line of corners and curves with a pen, as in a drawing program, and give it a shape: a pipe, a bar with 3 to 64 corners, a star, a wall. Solid or hollow, open or closed. Slices on the way make it wider, narrower, turned, shifted or another shape, and everything stays changeable.
 - Variables: give a wall thickness or a shaft diameter a name, let sizes in any number of parts follow it, also as sums such as `wall*2`, and change them all in one place.
 - Variants: one design in several sizes, such as small, medium and large. Switch between them, or export all of them at once.
 - Change what a form made, later and in the same form: a box gets another compartment, a hinge more room. The parts stay where they are and keep their names, colours and joints, and the numbers can follow variables.

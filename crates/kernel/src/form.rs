@@ -228,6 +228,10 @@ impl Shape {
                 *height *= by[2];
                 [by[0], by[1], 1.0]
             }
+            Shape::Path(path) => {
+                *path = path.scaled(by);
+                DONE
+            }
             Shape::Hull { points } => {
                 points.iter_mut().for_each(|p| (0..3).for_each(|i| p[i] *= by[i]));
                 DONE

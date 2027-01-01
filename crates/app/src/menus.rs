@@ -110,7 +110,7 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("view-ring"),
     ]),
     ("menu-add", &[
-        Sub(icon::PENCIL_LINE, "tools-draw", &[Do("tool-wall"), Do("tool-rect"), Do("tool-circle"), Do("tool-polygon")]),
+        Sub(icon::PENCIL_LINE, "tools-draw", &[Do("tool-pen"), Do("tool-wall"), Do("tool-rect"), Do("tool-circle"), Do("tool-polygon")]),
         Sub(icon::SHAPES, "tools-solid", &[
             Do("tool-box"),
             Do("tool-cylinder"),
@@ -134,6 +134,13 @@ pub const MENUS: [(&str, &[Row]); 8] = [
         Do("modify-made"),
         Do("modify-outline"),
         Do("modify-follow"),
+        Sub(icon::PATH, "modify-path", &[
+            Do("path-round"), Do("path-square"), Do("path-polygon"), Do("path-star"), Do("path-wall"), Do("path-filled"), Do("path-outline-of"), Do("path-line"),
+            Line,
+            Do("path-slice"), Do("path-bend"), Do("path-closed"),
+            Line,
+            Do("path-along"), Do("path-free"),
+        ]),
         Line,
         Do("bool-union"),
         Do("bool-subtract"),

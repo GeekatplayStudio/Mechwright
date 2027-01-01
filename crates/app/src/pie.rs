@@ -24,8 +24,11 @@ pub enum Action {
     More,
     FinishDraft,
     UndoPoint,
+    CloseLoop,
     CancelDraft,
     Edit(crate::edit::Op),
+    /// The shapes for a path, listed.
+    Shapes,
 }
 
 #[derive(Clone)]
@@ -75,12 +78,17 @@ pub fn command(app: &App, key: &'static str) -> Item {
         label: tr(key),
         action: Action::Do(key),
         why: why_not(app, key),
-        active: tool.is_some_and(|t| t.tool == app.tool),
+        active: tool.is_some_and(|t| t.tool == app.tool) || key.starts_with("path-") && crate::path_edit::has(app, key) || key == "path-closed" && crate::path_edit::is_closed(app),
     }
 }
 
 fn more() -> Item {
     item(icon::DOTS_THREE_CIRCLE, "pie-more", Action::More)
+}
+
+/// Opens the list of shapes for a path.
+fn shapes(app: &App) -> Item {
+    Item { why: why_not(app, "path-round"), ..item(icon::PATH, "path-apply", Action::Shapes) }
 }
 
 /// The ring for the current situation, what "More…" lists, and what it is
@@ -90,8 +98,15 @@ fn situation(app: &App) -> (Ring, Vec<Item>, String) {
     // Mid-drawing: only what finishes or abandons the shape.
     if app.draft != Draft::None {
         let undo = matches!(app.draft, Draft::Points { .. }).then(|| item(icon::ARROW_U_UP_LEFT, "pie-undo-point", Action::UndoPoint));
-        let ring = [Some(item(icon::CHECK, "pie-finish", Action::FinishDraft)), None, None, None, None, Some(item(icon::X, "pie-cancel", Action::CancelDraft)), undo, None];
+        let close = (app.tool != crate::app::Tool::Polygon && crate::pen::can_close(app)).then(|| item(icon::CIRCLE_NOTCH, "pie-close-loop", Action::CloseLoop));
+        let ring = [Some(item(icon::CHECK, "pie-finish", Action::FinishDraft)), None, close, None, None, Some(item(icon::X, "pie-cancel", Action::CancelDraft)), undo, None];
         return (ring, Vec::new(), tr(tool_info(app.tool).key));
+    }
+    if crate::path_edit::editing(app).is_some() {
+        let ring = [Some(Item { label: tr("mode-leave"), icon: icon::CUBE, ..command(app, "mode-edit") }), place("path-slice"), Some(shapes(app)), place("path-bend"), Some(more()), place("edit-delete"), place("path-closed"), place("view-fit")];
+        let mut rest: Vec<Item> = crate::path_edit::SHAPES.iter().map(|k| command(app, k)).collect();
+        rest.extend(["edit-select-all", "path-free"].map(|k| command(app, k)));
+        return (ring, rest, tr("mode-edit"));
     }
     if app.mode == Mode::Edit {
         let (ring, more) = crate::edit::ring(app);
@@ -110,8 +125,13 @@ fn situation(app: &App) -> (Ring, Vec<Item>, String) {
         return (ring, rest, tr("pie-nothing-selected"));
     }
     let (up, right, left) = if n == 1 { ("mode-edit", "turn-z", "edit-hide") } else { ("bool-union", "bool-subtract", "bool-intersect") };
-    let ring = [place(up), place("edit-duplicate"), place(right), place("tool-drop"), Some(more()), place("edit-delete"), place(left), place("view-fit")];
+    let path = crate::path_edit::chosen(app).is_some();
+    let right = if path { Some(shapes(app)) } else { place(right) };
+    let ring = [place(up), place("edit-duplicate"), right, place("tool-drop"), Some(more()), place("edit-delete"), place(left), place("view-fit")];
     let mut rest = list(&["tool-select", "tool-lasso", "mode-edit", "edit-rename", "edit-hide", "edit-isolate", "edit-lock", "edit-see-through", "bool-separate"]);
+    if path {
+        rest.extend(list(&["path-slice", "path-closed", "path-free"]));
+    }
     if n >= 2 {
         rest.extend(list(&["modify-group", "modify-snap", "modify-cut-clearance"]));
     }
@@ -147,13 +167,18 @@ fn run(app: &mut App, action: Action, ctx: &egui::Context) {
     match action {
         Action::Do(key) => command::run(app, ctx, key),
         Action::Library => crate::library::toggle(app),
-        Action::More => {}
+        Action::More | Action::Shapes => {}
+        Action::CloseLoop => {
+            let index = app.active_view;
+            let cam = app.views[index];
+            crate::pen::finish(app, ctx.pointer_hover_pos().unwrap_or_default(), &cam, app.view_rects[index], true);
+        }
         Action::FinishDraft => match app.draft {
             Draft::Points { .. } => {
                 let index = app.active_view;
                 let cam = app.views[index];
                 let at = ctx.pointer_hover_pos().unwrap_or_default();
-                crate::viewport::finish_points(app, at, &cam, app.view_rects[index]);
+                crate::pen::finish(app, at, &cam, app.view_rects[index], false);
             }
             Draft::Pull { .. } => app.commit_draft(),
             _ => {}
@@ -193,6 +218,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Some(Action::More) => {
             if let Some(pie) = &mut app.pie {
                 pie.listing = true;
+                pie.opened_at = ctx.input(|i| i.time);
+            }
+        }
+        Some(Action::Shapes) => {
+            let list: Vec<Item> = crate::path_edit::SHAPES.iter().map(|k| command(app, k)).collect();
+            if let Some(pie) = &mut app.pie {
+                (pie.listing, pie.more, pie.scope) = (true, list, tr("path-apply"));
                 pie.opened_at = ctx.input(|i| i.time);
             }
         }

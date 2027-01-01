@@ -107,6 +107,8 @@ pictures![
     "outline.png",
     "parts.png",
     "path-bar.png",
+    "path-close.png",
+    "path.png",
     "pieces.png",
     "publish.png",
     "place-new.png",
@@ -271,6 +273,8 @@ pub fn answer(app: &mut App, ctx: &egui::Context) {
 /// The section about the tool in hand.
 pub fn for_tool(app: &App) -> &'static str {
     match app.tool {
+        Tool::Select | Tool::Lasso if crate::path_edit::editing(app).is_some() => "paths",
+        Tool::Pen => "paths",
         Tool::Select | Tool::Lasso if app.mode == Mode::Edit => "edit-mode-points-edges-and-faces",
         Tool::Select | Tool::Lasso => "selecting-and-moving",
         Tool::Measure => "measuring",

@@ -218,7 +218,7 @@ fn keep(app: &mut App, choice: &Choice, target: &Path) {
 pub fn exacts(app: &App, selected: bool) -> Vec<Option<Exact>> {
     let ids: Vec<_> = if selected { app.selection.clone() } else { app.doc.parts.iter().filter(|p| crate::print::is_printed(p)).map(|p| p.id).collect() };
     let built = ids.iter().filter(|id| app.scene.built(**id).is_some_and(|b| b.solid.is_ok()));
-    built.filter_map(|id| app.doc.part(*id)).map(|p| gp_kernel::step::exact(p, app.doc.pose(p))).collect()
+    built.filter_map(|id| app.doc.part(*id)).filter(|p| !p.shape.is_line()).map(|p| gp_kernel::step::exact(p, app.doc.pose(p))).collect()
 }
 
 /// Write to `target`, a file or a folder. Returns how many files there are.

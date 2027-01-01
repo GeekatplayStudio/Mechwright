@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use crate::fasteners::FastenerKind;
 use crate::form::Form;
 use crate::gears::GearKind;
+use crate::paths::Section;
 use crate::pieces;
 use crate::profile::Profile;
 use crate::scene::Part;
@@ -107,6 +108,16 @@ impl Size {
                 (Profile::Sketch { width, .. }, Size::Line) if *width > 0.0 => *width,
                 _ => return None,
             },
+            (Shape::Path(p), n) => match (n, &p.section) {
+                (Size::Width, s) if !matches!(s, Section::Line | Section::Wall | Section::Filled) => p.width,
+                (Size::Line, Section::Wall) => p.width,
+                (Size::Height, s) if *s != Section::Line => p.height,
+                (Size::Corner, s) if !matches!(s, Section::Line | Section::Round | Section::Filled) => p.round,
+                (Size::Sides, Section::Polygon { corners }) => f64::from(*corners),
+                (Size::Sides, Section::Star { points, .. }) => f64::from(*points),
+                (Size::Segments, _) => f64::from(p.segments),
+                _ => return None,
+            },
             (Shape::Hole { length, .. }, Size::Length) => *length,
             (Shape::Gear(g), Size::Bore) if g.bore > 0.0 => g.bore,
             (Shape::Gear(g), Size::Thickness) if !matches!(g.kind, GearKind::Worm { .. }) => g.thickness,
@@ -158,6 +169,15 @@ impl Size {
                 (Profile::Ngon { sides, .. }, Size::Sides) => *sides = whole(v, 3),
                 (Profile::Ngon { radius, .. }, Size::Diameter) => *radius = v / 2.0,
                 (Profile::Path { width, .. } | Profile::Sketch { width, .. }, Size::Line) => *width = v,
+                _ => {}
+            },
+            (Shape::Path(p), n) => match (n, &mut p.section) {
+                (Size::Width | Size::Line, _) => p.width = v,
+                (Size::Height, _) => p.height = v,
+                (Size::Corner, _) => p.round = v,
+                (Size::Sides, Section::Polygon { corners }) => *corners = whole(v, 3),
+                (Size::Sides, Section::Star { points, .. }) => *points = whole(v, 3).min(32),
+                (Size::Segments, _) => p.segments = whole(v, 8),
                 _ => {}
             },
             (Shape::Hole { length, .. }, Size::Length) => *length = v,

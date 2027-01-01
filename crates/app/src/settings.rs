@@ -505,18 +505,18 @@ mod tests {
         let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
         open(&mut app);
         app.settings_form.waiting = Some("tool-cone");
-        press(&mut app, Modifiers::NONE, Key::O);
-        assert_eq!(command::key_of(&app, "tool-cone"), Some((Modifiers::NONE, Key::O)));
+        press(&mut app, Modifiers::NONE, Key::K);
+        assert_eq!(command::key_of(&app, "tool-cone"), Some((Modifiers::NONE, Key::K)));
         assert!(app.tool != crate::app::Tool::Cone, "the key that is set does not run anything");
-        press(&mut app, Modifiers::NONE, Key::O);
+        press(&mut app, Modifiers::NONE, Key::K);
         assert!(app.tool != crate::app::Tool::Cone, "nor does it behind the open window");
         app.settings_form.open = false;
-        press(&mut app, Modifiers::NONE, Key::O);
+        press(&mut app, Modifiers::NONE, Key::K);
         assert!(app.tool == crate::app::Tool::Cone);
         open(&mut app);
         // The same key twice is said, and both are named.
         app.settings_form.waiting = Some("tool-prism");
-        press(&mut app, Modifiers::NONE, Key::O);
+        press(&mut app, Modifiers::NONE, Key::K);
         assert_eq!(clashes(&app, "tool-prism"), ["tool-cone"]);
         // Esc leaves it as it was.
         app.settings_form.waiting = Some("edit-undo");

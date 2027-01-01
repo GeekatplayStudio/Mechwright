@@ -379,7 +379,7 @@ impl Session {
         let off = |p: &&Place| matches!(p.state, State::Tight | State::Roomy);
         let plain: Vec<Id> = fits::plain_parts(&self.doc).into_iter().filter(|id| ids.as_ref().is_none_or(|ids| ids.contains(id))).collect();
         let mut shrink: Vec<(String, f64, Vec<Id>)> = Vec::new();
-        for p in self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought() && ids.as_ref().is_none_or(|ids| ids.contains(&p.id))) {
+        for p in self.doc.parts.iter().filter(|p| p.visible && p.shape.is_printed() && ids.as_ref().is_none_or(|ids| ids.contains(&p.id))) {
             let Some(m) = crate::materials::find(p.material.as_deref().unwrap_or(&c.material)) else { continue };
             let s = fits::shrinkage(m);
             if s < fits::HIGH_SHRINKAGE {

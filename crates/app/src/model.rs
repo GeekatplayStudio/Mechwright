@@ -20,6 +20,8 @@ use crate::render::{Geometry, LineVertex, Vertex};
 
 pub struct Built {
     key: u64,
+    /// Milliseconds it took to build.
+    pub took: f64,
     pub solid: Result<Arc<Solid>, String>,
     /// Its surface, prepared for collision checks when first needed.
     skin: OnceLock<Arc<Skin>>,
@@ -209,8 +211,9 @@ impl Scene {
             let report = mesh.report();
             let (lo, hi) = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
             let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
-            self.news.push((part.id, began.elapsed().as_secs_f64() * 1000.0));
-            self.built.insert(part.id, Built { key, solid, skin: OnceLock::new(), mesh, edges, report, centre });
+            let took = began.elapsed().as_secs_f64() * 1000.0;
+            self.news.push((part.id, took));
+            self.built.insert(part.id, Built { key, took, solid, skin: OnceLock::new(), mesh, edges, report, centre });
         }
     }
 
@@ -240,7 +243,7 @@ impl Scene {
             let bodies: Vec<Body> = doc
                 .parts
                 .iter()
-                .filter(|p| p.visible)
+                .filter(|p| p.visible && !p.shape.is_line())
                 .filter_map(|p| {
                     let b = self.built.get(&p.id)?;
                     let solid = b.solid.as_ref().ok()?.clone();

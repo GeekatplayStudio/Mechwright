@@ -1117,3 +1117,27 @@ this outline follows no other one ⇒ этот контур ни за чем н�
 say with `of` which part's outline is followed ⇒ укажите в `of`, за контуром какой детали следовать
 this rule belongs to the outline that is followed: use `follow_outline` with `on` false ⇒ это правило относится к контуру, за которым следуют: вызовите `follow_outline` с `on` false
 the outline it followed is gone, so it stays as it is ⇒ контура, за которым она следовала, больше нет, поэтому она остаётся как есть
+
+# Paths
+a shape has 3 to {0} corners ⇒ у формы от 3 до {0} углов
+a star has 3 to {0} points ⇒ у звезды от 3 до {0} лучей
+the inner corners of a star are at 10 to 95 percent ⇒ внутренние углы звезды — от 10 до 95 процентов
+only the outline of a part that was drawn and pulled up can go along a path ⇒ по пути может идти только контур детали, которую нарисовали и вытянули
+a point of the path is not a place ⇒ точка пути не является местом
+a path has at most {0} points and {1} slices ⇒ у пути не больше {0} точек и {1} сечений
+the corners cannot be rounded by less than nothing ⇒ радиус скругления углов не может быть меньше нуля
+close the loop first: only a closed path can be filled ⇒ сначала замкните путь: залить можно только замкнутый
+only a path that lies flat can be filled ⇒ залить можно только путь, лежащий в одной плоскости
+a slice is somewhere between the beginning and the end: 0 to 1 ⇒ сечение стоит между началом и концом: от 0 до 1
+a slice is turned by at most 3600 degrees ⇒ сечение поворачивают не больше чем на 3600 градусов
+a slice is round, a rectangle, a polygon, a star or an outline ⇒ сечение — это круг, прямоугольник, многоугольник, звезда или контур
+give the path a shape first: a line has nothing to slice ⇒ сначала задайте пути форму: у линии нет сечений
+what is filled is the same all the way up: slices are for shapes that go along the path ⇒ заливка одинакова по всей высоте: сечения — для форм, идущих по пути
+`{0}` needs one entry for each point ⇒ в `{0}` нужна одна запись на каждую точку
+this part is not a path: draw one with the pen, or use `path_from_outline` ⇒ эта деталь не путь: нарисуйте его пером или вызовите `path_from_outline`
+say with `outline_of` which drawn part's outline it is ⇒ укажите в `outline_of`, контур какой нарисованной детали взять
+`shape` is line, round, rectangle, polygon, star, wall, filled or outline ⇒ `shape` — это line, round, rectangle, polygon, star, wall, filled или outline
+`at` is 0 to 100 percent of the way ⇒ `at` — от 0 до 100 процентов пути
+this path has {0} slices, counted from 1 ⇒ у этого пути сечений: {0}, счёт с 1
+`id` is a part that was drawn and pulled up, and is not scaled or bent ⇒ `id` — это деталь, которую нарисовали и вытянули, без масштаба и изгиба
+this path is only a line: give it a shape first ⇒ этот путь — только линия: сначала задайте ему форму
