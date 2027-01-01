@@ -717,6 +717,7 @@ pub enum LidStyle {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EnclosureOptions {
     /// Wall thickness. For [`posts_and_cutouts`]: of the box being modified.
     pub wall: f64,
@@ -745,6 +746,9 @@ pub struct EnclosureOptions {
     pub top_clearance: f64,
     /// Outer corner radius of the case.
     pub corner_radius: f64,
+    /// Openings as large as the plug, not the connector, where the wall
+    /// would hold the plug off.
+    pub plug_room: bool,
     /// Ventilation slots: in the lid, or in the floor when there is no lid.
     pub vents: bool,
 }
@@ -765,6 +769,7 @@ impl Default for EnclosureOptions {
             cutout_margin: 0.5,
             top_clearance: 2.0,
             corner_radius: 2.0,
+            plug_room: true,
             vents: false,
         }
     }
@@ -781,6 +786,8 @@ const LIP_FIT: f64 = 0.2;
 const LIP_WALL: f64 = 1.2;
 /// Width of the rails that carry a board without mounting holes.
 const RAIL: f64 = 1.5;
+/// Walls thinner than this beside an opening for a plug are left out.
+const THIN: f64 = 1.2;
 /// Gap kept between posts or rails and parts under the board.
 const UNDER_GAP: f64 = 0.3;
 
@@ -926,6 +933,18 @@ fn standoff_for(dev: &Device, opts: &EnclosureOptions) -> Result<f64> {
     }
 }
 
+/// Free height the tallest part and the plugs need above the board. A plug
+/// is often taller than a small board with all its parts.
+fn above_board(dev: &Device, opts: &EnclosureOptions, room: &[f64; 4]) -> f64 {
+    let plugs = dev.components.iter().filter(|c| opts.plug_room && wants_cutout(c, opts)).filter_map(|c| {
+        let s = c.exits.side_index()?;
+        let out = opts.clearance + opts.wall + room[s] - c.protrusion(&dev.board)[s];
+        let [_, hi] = crate::plugs::face(dev, c)?;
+        (out > crate::plugs::SLACK).then_some(hi[1] - dev.board.thickness + opts.cutout_margin)
+    });
+    plugs.fold(dev.top_height() + opts.top_clearance, f64::max)
+}
+
 fn mm(v: f64) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -948,7 +967,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
     let required = [
         need[0] + 2.0 * opts.clearance,
         need[1] + 2.0 * opts.clearance,
-        need[2] + opts.top_clearance,
+        standoff + t + above_board(dev, opts, &room),
     ];
     let name = &dev.name;
     if !exact {
@@ -1149,6 +1168,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
     let m = opts.cutout_margin;
     let face_at = [-iw / 2.0, iw / 2.0, -idp / 2.0, idp / 2.0];
     let mut cutouts = Vec::new();
+    let mut widened = Vec::new();
     for c in dev.components.iter().filter(|c| wants_cutout(c, opts)) {
         let (z0, z1) = match c.side {
             Side::Top => (standoff + t + c.z - m, standoff + t + c.z + c.h + m),
@@ -1159,11 +1179,38 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
         match c.exits.side_index() {
             Some(s) => {
                 let f = face_at[s];
-                let (min, max) = if s < 2 { ([f, y0, z0], [f, y1, z1]) } else { ([x0, f, z0], [x1, f, z1]) };
-                cutouts.push(CutoutPlan { component: c.name.clone(), kind: c.kind, face: c.exits, min, max });
+                let (mut min, mut max) = if s < 2 { ([f, y0, z0], [f, y1, z1]) } else { ([x0, f, z0], [x1, f, z1]) };
                 let p = c.protrusion(b)[s];
                 let gap = margins[s] - p;
-                if gap > 3.0 {
+                // A wall this far in front of the mouth stops the body of
+                // the plug, so the body has to pass through it.
+                let plug = crate::plugs::face(dev, c).filter(|_| opts.plug_room && gap + opts.wall > crate::plugs::SLACK);
+                if let Some([lo, hi]) = plug {
+                    let (across, from) = if s < 2 { (1, oy) } else { (0, ox) };
+                    min[across] = min[across].min(from + lo[0] - m);
+                    max[across] = max[across].max(from + hi[0] + m);
+                    min[2] = min[2].min(standoff + lo[1] - m);
+                    max[2] = max[2].max(standoff + hi[1] + m);
+                    // No strip that is too thin to print above or below it.
+                    if standoff + lo[1] < 0.0 {
+                        // A notch in the edge of the floor.
+                        min[2] = -opts.floor - 1.0;
+                    } else if min[2] < THIN {
+                        min[2] = 0.0;
+                    }
+                    if standoff + hi[1] > ih + 1e-9 && opts.lid != LidStyle::None {
+                        warnings.push(format!(
+                            "The plug of \"{}\" is taller than the inside: make it {} mm higher, or the top stops the plug.",
+                            c.name, mm(standoff + hi[1] - ih)
+                        ));
+                    }
+                    if max[2] > ih - THIN {
+                        max[2] = ih.max(z1);
+                    }
+                    widened.push(cutouts.len());
+                }
+                cutouts.push(CutoutPlan { component: c.name.clone(), kind: c.kind, face: c.exits, min, max });
+                if gap > 3.0 && plug.is_none() {
                     warnings.push(format!(
                         "\"{}\" sits {} mm behind the wall; a plug may not reach it.",
                         c.name, mm(gap)
@@ -1186,6 +1233,24 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
                 });
             }
             None => {}
+        }
+    }
+
+    // Nor between two openings.
+    for i in widened {
+        for j in 0..cutouts.len() {
+            if i == j || cutouts[i].face != cutouts[j].face || cutouts[i].min[2] >= cutouts[j].max[2] || cutouts[j].min[2] >= cutouts[i].max[2] {
+                continue;
+            }
+            let across = if cutouts[i].face.side_index() < Some(2) { 1 } else { 0 };
+            let between = cutouts[j].min[across] - cutouts[i].max[across];
+            if between > 0.0 && between < THIN {
+                cutouts[i].max[across] = cutouts[j].min[across];
+            }
+            let between = cutouts[i].min[across] - cutouts[j].max[across];
+            if between > 0.0 && between < THIN {
+                cutouts[i].min[across] = cutouts[j].max[across];
+            }
         }
     }
 
@@ -1342,7 +1407,7 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
     let standoff = standoff_for(dev, o)?;
     let iw = dev.board.width + room[0] + room[1] + 2.0 * o.clearance;
     let idp = dev.board.depth + room[2] + room[3] + 2.0 * o.clearance;
-    let ih = standoff + dev.board.thickness + dev.top_height() + o.top_clearance;
+    let ih = standoff + dev.board.thickness + above_board(dev, o, &room);
     let laid = lay_out(dev, o, [iw, idp, ih], true)?;
     let mut report = laid.report;
 

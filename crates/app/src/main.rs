@@ -31,6 +31,7 @@ mod numbers;
 mod placing;
 mod play;
 mod plugins;
+mod plugs;
 mod print;
 mod proven;
 mod library;

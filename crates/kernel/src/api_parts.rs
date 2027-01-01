@@ -638,7 +638,7 @@ impl Session {
                     None => inside.push((key, b.count, *b)),
                 }
             }
-            if !part.shape.is_bought() {
+            if !part.shape.is_bought() || crate::plugs::shown(&part.shape).is_some() {
                 continue;
             }
             let key = match &part.shape {

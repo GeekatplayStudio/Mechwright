@@ -150,6 +150,9 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`change_belt`](#change_belt) | yes | Change a belt or chain that is on its wheels: give one wheel another number of teeth or another diameter, or move one of two wheels, with its shaft, until the belt fits exactly |
 | [`set_following`](#set_following) | yes | Say whether a belt goes along when its wheels are moved, or the seats of a bought part (bearing, motor, nut) when that part is moved |
 | [`add_curve_cam`](#add_curve_cam) | yes | Add a cam whose outline is worked out from the motion you want, with the follower that rides on it: say how high the follower stands at a few angles of the cam |
+| [`check_plug_room`](#check_plug_room) | no | Find what keeps plugs, cards and jumper leads from going into a board: a wall without an opening, an opening that lets the metal tongue of a plug through but not its body (so the plug stays out by the thickness of the wall), something that stands where the cable goes, a lid too low above the pins, and metal beside an antenna |
+| [`cut_plug_room`](#cut_plug_room) | yes | Cut openings as large as the plugs into what keeps them out, as check_plug_room finds it |
+| [`show_plug_room`](#show_plug_room) | yes | Show the room that the plugs, cards and leads of a board need as a see-through part that goes with the board and is never printed |
 | [`add_sketch`](#add_sketch) | yes | Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners |
 | [`change_sketch`](#change_sketch) | yes | Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: add rules, give them other numbers, move corners |
 | [`sketch_info`](#sketch_info) | no | The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set) |
@@ -766,6 +769,7 @@ Make a printable case for a device: a base with mounting posts under the board's
 | `lid_screws` | boolean |  | Hold the lid with screws in corner lugs. Default false. |
 | `opening_margin` | number |  | Extra room around each opening, mm. Default 0.5. |
 | `openings` | array |  | Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none. |
+| `plug_room` | boolean |  | Where the wall would keep the body of a plug out, or fingers from a card, make the opening as large as the plug instead of the connector. Default true. |
 | `position` | [number, …] |  | Where the base goes, mm. Default [0, 0, 0]. |
 | `posts` | string |  | How the board is held: pilot (posts with a hole for a self-tapping screw, default), bolt (through hole for a bolt from below) or peg (locating pegs, no screws). |
 | `screw` | number |  | Force a screw diameter in mm (1.6, 2, 2.5, 3 or 4). Default: the largest that passes the board's holes. |
@@ -786,6 +790,7 @@ Fit a device into a hollow box you already made: add mounting posts under the bo
 | `id` | integer | yes | The hollow part to fit the device into. |
 | `opening_margin` | number |  | Extra room around each opening, mm. Default 0.5. |
 | `openings` | array |  | Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none. |
+| `plug_room` | boolean |  | Where the wall would keep the body of a plug out, or fingers from a card, make the opening as large as the plug instead of the connector. Default true. |
 | `posts` | string |  | How the board is held: pilot (posts with a hole for a self-tapping screw, default), bolt (through hole for a bolt from below) or peg (locating pegs, no screws). |
 | `resize` | boolean |  | For a plain box: first set its size to exactly what the board needs (and hollow it if solid). Default false. |
 | `screw` | number |  | Force a screw diameter in mm (1.6, 2, 2.5, 3 or 4). Default: the largest that passes the board's holes. |
@@ -2214,6 +2219,33 @@ Add a cam whose outline is worked out from the motion you want, with the followe
 | `position` | [number, …] |  | Where the middle of the shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
 | `roller` | number |  | Diameter of the roller, mm. Default 10. |
 | `thickness` | number |  | Thickness of the cam, mm. Default 6. |
+
+## `check_plug_room`
+
+Find what keeps plugs, cards and jumper leads from going into a board: a wall without an opening, an opening that lets the metal tongue of a plug through but not its body (so the plug stays out by the thickness of the wall), something that stands where the cable goes, a lid too low above the pins, and metal beside an antenna. Needs a board placed with add_device, fit_device or an assembled add_enclosure. Changes nothing.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `board` | integer |  | The board. Default: every visible board. |
+
+## `cut_plug_room`
+
+Cut openings as large as the plugs into what keeps them out, as check_plug_room finds it. Parts that are locked or not printed stay as they are. Each cut part gets a new id (returned); the cut is a piece of it that can be changed or taken out again.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `board` | integer | yes | The board. |
+| `margin` | number |  | Room around each plug, mm. Default 0.5. |
+| `targets` | [integer, …] |  | Parts to cut. Default: every printed part that is in the way. |
+
+## `show_plug_room`
+
+Show the room that the plugs, cards and leads of a board need as a see-through part that goes with the board and is never printed. What overlaps it in check_fit is in the way.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `board` | integer | yes | The board. |
+| `show` | boolean |  | false: take it away again. Default true. |
 
 ## `add_sketch`
 

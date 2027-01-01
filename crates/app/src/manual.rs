@@ -100,6 +100,7 @@ pictures![
     "place-new.png",
     "planetary-gearbox.png",
     "plates.png",
+    "plugs.png",
     "print-motion.png",
     "print-show.png",
     "print.png",

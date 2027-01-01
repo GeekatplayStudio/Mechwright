@@ -88,7 +88,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Join, cut out and keep-overlap between parts, always reversible.
 - Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.
 - Metric bolts, nuts, washers and standoffs with printable threads, and matching threaded or clearance holes cut where a bolt sits.
-- A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and connector openings.
+- A library of electronics boards, displays and sensors (Raspberry Pi, Arduino, ESP32 and more): fit one into your box, or get a ready-made case with mounting posts and openings that the plugs fit through. Select a board to see what keeps a plug, a card or a lead out, and cut the openings with one click.
 - A printing-materials table, and a strength check on the real shape: click the faces that are held and pushed, and see stress, bending and idle material in colour. Also a quick estimate by beam formulas.
 - A tolerance stack for sizes that must leave a gap, and a parts list with weights, time and prices that saves as CSV.
 - Raised text from any installed font, with bevel, rounded corners, weight and bends about each axis. Text is a part like any other.

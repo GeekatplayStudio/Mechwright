@@ -573,6 +573,7 @@ pub struct App {
     /// The form that is open in the side panel.
     pub form: Option<crate::forms::Form>,
     pub stress: crate::strength::State,
+    pub plugs: crate::plugs::State,
     pub library: crate::library::State,
     pub edit: crate::edit::State,
     /// What the Parts and Properties panels keep between frames.
@@ -881,6 +882,7 @@ impl App {
             terminal: Default::default(),
             form: None,
             stress: Default::default(),
+            plugs: crate::plugs::State::default(),
             library: Default::default(),
             edit: Default::default(),
             panels: Default::default(),

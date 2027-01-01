@@ -47,6 +47,7 @@ pub mod mesh;
 pub mod nozzles;
 pub mod prices;
 pub mod pieces;
+pub mod plugs;
 pub mod printcheck;
 pub mod printed;
 pub mod profile;

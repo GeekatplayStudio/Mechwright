@@ -42,6 +42,8 @@ pub use pieces::split;
 mod hoses;
 #[path = "api_trace.rs"]
 mod traced;
+#[path = "api_plugs.rs"]
+mod plugged;
 #[path = "api_cams.rs"]
 mod curved;
 pub use curved::curve_cam;
@@ -176,7 +178,7 @@ pub fn opening_kinds(groups: &[String]) -> Result<Vec<crate::devices::ComponentK
     Ok(out)
 }
 
-const ENCLOSURE: [Field; 9] = [
+const ENCLOSURE: [Field; 10] = [
     ("device", "string", "Device id or name from list_devices, for example raspberry-pi-5.", true),
     ("wall", "number", "Wall and floor thickness of a new case, mm. Default 2.", false),
     ("clearance", "number", "Gap around the board, mm. Default 0.5.", false),
@@ -185,6 +187,7 @@ const ENCLOSURE: [Field; 9] = [
     ("standoff_height", "number", "Height of the posts under the board, mm. Default: enough to clear the parts on the underside.", false),
     ("openings", "strings", "Which board parts get an opening: any of connectors, buttons, leds, screens, cards, sensors. Default: all of them. An empty list cuts none.", false),
     ("opening_margin", "number", "Extra room around each opening, mm. Default 0.5.", false),
+    ("plug_room", "boolean", "Where the wall would keep the body of a plug out, or fingers from a card, make the opening as large as the plug instead of the connector. Default true.", false),
     ("with_board", "boolean", "Also add the board itself as a stand-in part, seated in place. Default true.", false),
 ];
 
@@ -206,6 +209,7 @@ fn enclosure_options(args: &Value) -> Result<crate::devices::EnclosureOptions> {
         },
         cutouts: arg::<Vec<String>>(args, "openings")?.map(|g| opening_kinds(&g)).transpose()?,
         cutout_margin: arg(args, "opening_margin")?.unwrap_or(d.cutout_margin),
+        plug_room: arg(args, "plug_room")?.unwrap_or(d.plug_room),
         ..d
     })
 }
@@ -566,6 +570,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(clamped::tools());
     all.extend(following::tools());
     all.extend(curved::tools());
+    all.extend(plugged::tools());
     all.extend(drawn::tools());
     all.extend(made_of::tools());
     all.extend(traced::tools());
@@ -2448,6 +2453,7 @@ impl Session {
                     .or_else(|| self.dispatch_clamps(other, args))
                     .or_else(|| self.dispatch_follow(other, args))
                     .or_else(|| self.dispatch_cams(other, args))
+                    .or_else(|| self.dispatch_plugs(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))

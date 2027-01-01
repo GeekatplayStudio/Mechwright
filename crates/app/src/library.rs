@@ -341,6 +341,11 @@ pub fn device_facts(ui: &mut Ui, id: &str) {
         ui.label(RichText::new(tr("belt-stand-in")).weak().small());
         return;
     }
+    if let Some(board) = gp_kernel::plugs::of_key(id) {
+        ui.label(RichText::new(&board.name).strong());
+        ui.label(RichText::new(tr("plug-show-hint")).weak().small());
+        return;
+    }
     let Some(d) = devices::find(id) else {
         ui.label(RichText::new(format!("{}  {id}", icon::WARNING)).weak());
         return;
@@ -546,7 +551,7 @@ pub fn board_form(app: &App, ui: &mut Ui, d: &mut DeviceDialog) {
     } else {
         crate::ui::checkbox(ui, &mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));
     }
-    let inside = crate::ui::names(&["device-openings", "device-clearance", "device-vents", "device-with-board"]);
+    let inside = crate::ui::names(&["device-openings", "device-clearance", "device-plug-room", "device-vents", "device-with-board"]);
     if !crate::ui::folded(ui, "device-more", &tr("form-more"), &inside) {
         return;
     }
@@ -561,6 +566,7 @@ pub fn board_form(app: &App, ui: &mut Ui, d: &mut DeviceDialog) {
             ui.label(tr("device-clearance"));
             mm(ui, &mut d.options.clearance);
         });
+        crate::ui::checkbox(ui, &mut d.options.plug_room, tr("device-plug-room")).on_hover_text(tr("device-plug-room-hint"));
         crate::ui::checkbox(ui, &mut d.options.vents, tr("device-vents"));
         crate::ui::checkbox(ui, &mut d.with_board, tr("device-with-board"));
     });

@@ -1467,6 +1467,29 @@ The board sits centred, with its long side along the box's X. Any warnings (a pl
 
 The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
 
+### Room for plugs
+
+![A board in a case whose openings are as small as the connectors: what keeps each plug out is listed in Properties, and the see-through room for the plugs turns red where the wall is in the way](images/manual/plugs.png)
+
+The metal end of a plug goes through a small opening, but the plastic body behind it does not. Then the wall holds the plug out by its own thickness, and the contacts may not meet. So **Make a case** and **Fit into selected** cut openings as large as the plug wherever the wall would do that, and make a low case as high as the plug needs. To have openings as small as the connectors, open **More** in the form and clear **Openings as large as the plugs**.
+
+For a case you draw yourself, select the board. Its Properties say under **Room for plugs** what is in the way:
+
+| It says | What to do |
+|---|---|
+| No opening, or one that is too small | **Cut openings for plugs** |
+| Keeps the plug some millimetres out | The same, or make the wall thinner. Up to 1 mm is not reported: a plug still makes contact |
+| Keeps fingers from the card | The same: the opening gets wide enough for two fingertips |
+| Stands in front of it, where the cable goes | Move the part. Cutting makes a way through it |
+| Leaves little above the pins | Only matters if you plug jumper leads onto the pins. Raise the lid or cut a window yourself |
+| Is metal and that near it weakens the radio | Keep bearings, shafts, magnets and motors 10 mm away from the antenna. Plastic does not matter |
+
+**Cut openings for plugs** cuts all of them at once, with 0.5 mm of room around each plug. Parts that are locked or not printed stay as they are. The openings are [pieces of the part](#changing-a-piece-of-a-combined-part): you can make one larger, move it or take it out.
+
+**Show the room for plugs** adds a see-through part that goes with the board and is never printed or put on the shopping list. Build around it. With **Check for collisions** on, whatever reaches into it turns red.
+
+The USB-C size is that of its standard. The other plugs have usual sizes, rounded up, and cables differ: measure yours if it is a thick one. Right-angled plugs are not covered.
+
 ## Bolts, nuts and threads
 
 ![The form of a bolt](images/manual/bolts.png)

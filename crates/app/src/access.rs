@@ -1506,6 +1506,40 @@ pub mod tests {
     }
 
     #[test]
+    fn openings_for_plugs_are_cut_from_the_properties_of_the_board() {
+        let mut bench = Bench::new("plugs");
+        bench.app.run_command("add_enclosure", json!({"device": "raspberry-pi-4b", "assembled": true, "wall": 3, "plug_room": false})).unwrap();
+        let board = bench.app.doc.parts.iter().find(|p| p.shape.is_bought()).unwrap().id;
+        bench.app.selection = vec![board];
+        // Where the control with this name is, and whether it can be used.
+        let find = |bench: &mut Bench, name: &str| {
+            let nodes = bench.settle();
+            let node = nodes.iter().find(|(_, n)| n.label().is_some_and(|l| l.ends_with(name)) && n.bounds().is_some() && n.role() != egui::accesskit::Role::Label);
+            let (_, n) = node.unwrap_or_else(|| panic!("no {name}"));
+            let at = n.bounds().unwrap();
+            (egui::pos2(((at.x0 + at.x1) / 2.0) as f32, ((at.y0 + at.y1) / 2.0) as f32), !n.is_disabled())
+        };
+        let count = bench.app.doc.parts.len();
+        // Only now is the board itself a step.
+        bench.settle();
+        let steps = bench.app.undo_steps();
+        let (at, _) = find(&mut bench, "Show the room for plugs");
+        click(&mut bench, at);
+        bench.settle();
+        assert!(bench.app.doc.plug_room(board).is_some() && bench.app.doc.parts.len() == count + 1);
+        let (at, _) = find(&mut bench, "Show the room for plugs");
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!((bench.app.doc.plug_room(board), bench.app.undo_steps()), (None, steps + 2));
+        let (at, can) = find(&mut bench, "Cut openings for plugs");
+        assert!(can);
+        click(&mut bench, at);
+        bench.settle();
+        assert_eq!((bench.app.undo_steps(), bench.app.doc.parts.len(), bench.app.selection.clone()), (steps + 3, count, vec![board]));
+        assert!(!find(&mut bench, "Cut openings for plugs").1, "nothing is left to cut");
+    }
+
+    #[test]
     fn a_size_follows_the_name_that_is_typed_into_it() {
         let mut bench = Bench::new("follows");
         bench.app.run_command("set_variable", json!({"name": "wall", "value": "3"})).unwrap();

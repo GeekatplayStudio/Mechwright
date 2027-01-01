@@ -172,6 +172,7 @@ pub struct Scene {
     /// The box of what stands beside the parts.
     beside: Option<(DVec3, DVec3)>,
     last_key: u64,
+    doc_key: u64,
     version: u64,
 }
 
@@ -184,6 +185,11 @@ fn f3(v: DVec3) -> [f32; 3] {
 }
 
 impl Scene {
+    /// Another number for every document that was drawn.
+    pub fn doc_key(&self) -> u64 {
+        self.doc_key
+    }
+
     pub fn built(&self, id: Id) -> Option<&Built> {
         self.built.get(&id)
     }
@@ -212,7 +218,8 @@ impl Scene {
     pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
         self.build(doc, fonts);
         let mut h = DefaultHasher::new();
-        hash_of(doc).hash(&mut h);
+        self.doc_key = hash_of(doc);
+        self.doc_key.hash(&mut h);
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
         opts.lit.hash(&mut h);

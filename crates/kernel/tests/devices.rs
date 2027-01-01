@@ -309,7 +309,11 @@ fn check_case(d: &Device, opts: &EnclosureOptions, label: &str) -> Vec<String> {
             && l.ray_cast(from, from + dir * far).is_some() {
                 fail(format!("lid rim blocks \"{}\"", c.name));
             }
-        // The opening is no bigger than asked: just outside it the wall is there.
+        // The opening is no bigger than asked: just outside it the wall is
+        // there. One for a plug is larger, and has tests of its own.
+        if opts.plug_room {
+            continue;
+        }
         let m = opts.cutout_margin + 0.6;
         let beside = match c.exits {
             Exit::PlusX | Exit::MinusX => DVec3::new(0.0, c.d / 2.0 + m, 0.0),
@@ -334,6 +338,7 @@ fn every_device_gets_a_printable_case_with_posts_and_openings() {
     let mut problems = Vec::new();
     for d in devices::library() {
         problems.extend(check_case(d, &EnclosureOptions::default(), "default"));
+        problems.extend(check_case(d, &EnclosureOptions { plug_room: false, ..Default::default() }, "as the connectors"));
     }
     assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n"));
 }
@@ -370,7 +375,7 @@ fn every_device_builds_with_other_post_and_lid_styles() {
 #[test]
 fn case_dimensions_follow_the_options() {
     let pi = dev("raspberry-pi-4b");
-    let o = EnclosureOptions::default();
+    let o = EnclosureOptions { plug_room: false, ..Default::default() };
     let case = enclosure(pi, &o).unwrap();
     // Every part that overhangs has an opening, so the cavity is board plus clearance.
     assert!(close(case.inner[0], 85.0 + 2.0 * o.clearance, 1e-9));
@@ -415,7 +420,7 @@ fn case_dimensions_follow_the_options() {
 #[test]
 fn fitting_into_an_existing_box() {
     let pi = dev("raspberry-pi-4b");
-    let o = EnclosureOptions { wall: 2.0, floor: 2.0, ..Default::default() };
+    let o = EnclosureOptions { wall: 2.0, floor: 2.0, plug_room: false, ..Default::default() };
     let (iw, id, ih) = (100.0, 70.0, 30.0);
     let fit = fit_into(iw, id, ih, pi, &o).unwrap();
     assert!(close(fit.margins[0], 7.5, 1e-9) && close(fit.margins[2], 7.0, 1e-9));
