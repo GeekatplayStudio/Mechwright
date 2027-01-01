@@ -38,7 +38,28 @@ pub enum Rule {
     Distance { corner: usize, to: usize, mm: f64 },
     /// From a corner to a line, square to it.
     Offset { corner: usize, line: usize, mm: f64 },
+    /// Of a line that is bent.
+    Radius { line: usize, mm: f64 },
+    /// Two neighbours run into each other without a corner.
+    Smooth { line: usize, to: usize },
+    /// Two corners are each other's mirror image. With `to` the same corner,
+    /// it is on the middle line itself.
+    Mirror { corner: usize, to: usize, across: Axis },
 }
+
+/// Which way the line runs that corners are mirrored at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    /// Level: above and below are alike.
+    X,
+    /// Upright: left and right are alike.
+    Y,
+}
+
+/// A line is bent by no more than this, degrees: at a full circle both its
+/// ends would be in one place.
+pub const MOST_BENT: f64 = 340.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Sketch {
@@ -50,6 +71,18 @@ pub struct Sketch {
     /// Corners that are rounded: which, and the radius in mm.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rounds: Vec<(usize, f64)>,
+    /// Lines that are arcs: which, and by how many degrees they turn from
+    /// one end to the other. More than 0 turns to the left.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<(usize, f64)>,
+    /// Where the middle lines are that corners are mirrored at: X of the
+    /// upright one, Y of the level one.
+    #[serde(default, skip_serializing_if = "at_zero")]
+    pub middle: Pt,
+}
+
+fn at_zero(p: &Pt) -> bool {
+    *p == [0.0; 2]
 }
 
 fn bad(text: impl Into<String>) -> KernelError {
@@ -74,8 +107,10 @@ impl Rule {
     pub fn about(&self) -> (Vec<usize>, Vec<usize>) {
         use Rule::*;
         match *self {
-            Level { line } | Upright { line } | Length { line, .. } => (vec![line], vec![]),
-            Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } => (vec![line, to], vec![]),
+            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } => (vec![line], vec![]),
+            Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } | Smooth { line, to } => (vec![line, to], vec![]),
+            Mirror { corner, to, .. } if corner == to => (vec![], vec![corner]),
+            Mirror { corner, to, .. } => (vec![], vec![corner, to]),
             Place { corner, .. } => (vec![], vec![corner]),
             Distance { corner, to, .. } => (vec![], vec![corner, to]),
             Offset { corner, line, .. } => (vec![line], vec![corner]),
@@ -93,12 +128,16 @@ impl Rule {
             [&mut l1, &mut c1, &mut l2, &mut c2].into_iter().for_each(|l| l.sort_unstable());
             l1 == l2 && c1 == c2
         };
+        // A corner has one mirror image in each middle line.
+        if let (Mirror { corner, to, across }, Mirror { corner: c, to: t, across: a }) = (*self, *old) {
+            return across == a && [c, t].iter().any(|o| *o == corner || *o == to);
+        }
         same(self, old) && (way(self) && way(old) || between(self) && between(old) || std::mem::discriminant(self) == std::mem::discriminant(old))
     }
 
     fn with(mut self, v: f64) -> Rule {
         match &mut self {
-            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } => *mm = v,
+            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } => *mm = v,
             Rule::Angle { degrees, .. } => *degrees = v,
             _ => {}
         }
@@ -108,7 +147,7 @@ impl Rule {
     /// The number it asks for.
     pub fn number(&self) -> Option<f64> {
         match self {
-            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } => Some(*mm),
+            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } => Some(*mm),
             Rule::Angle { degrees, .. } => Some(*degrees),
             _ => None,
         }
@@ -133,6 +172,35 @@ impl Sketch {
 
     pub fn length(&self, line: usize) -> f64 {
         long(self.way(line))
+    }
+
+    /// By how many degrees a line is bent; 0 when it is straight.
+    pub fn bend(&self, line: usize) -> f64 {
+        self.bends.iter().find(|b| b.0 == line).map_or(0.0, |b| b.1)
+    }
+
+    /// The radius of a bent line.
+    pub fn bow(&self, line: usize) -> Option<f64> {
+        let turn = self.bend(line);
+        (turn != 0.0).then(|| self.length(line) / (2.0 * (turn.to_radians() / 2.0).sin().abs()).max(1e-12))
+    }
+
+    /// Where a line is half way, also when it is bent.
+    pub fn half(&self, line: usize) -> Pt {
+        let [a, b] = self.ends(line).map(|c| self.points[c]);
+        // To the right of a line that turns to the left.
+        let high = (self.bend(line).to_radians() / 4.0).tan() / 2.0;
+        let d = sub(b, a);
+        [(a[0] + b[0]) / 2.0 + d[1] * high, (a[1] + b[1]) / 2.0 - d[0] * high]
+    }
+
+    /// By how many degrees a line is bent that goes through this point on
+    /// its way.
+    pub fn bend_through(&self, line: usize, p: Pt) -> f64 {
+        let [a, b] = self.ends(line).map(|c| self.points[c]);
+        let (d, half) = (sub(b, a), [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
+        let high = -cross(d, sub(p, half)) / dot(d, d).max(1e-12);
+        (4.0 * (2.0 * high).atan()).to_degrees()
     }
 
     /// The direction of a line, 0 to 360 degrees from X.
@@ -168,6 +236,7 @@ impl Sketch {
             Rule::Angle { line, to, .. } => Some(self.angle(line, to)),
             Rule::Distance { corner, to, .. } => Some(long(sub(self.points[to], self.points[corner]))),
             Rule::Offset { corner, line, .. } => Some(self.offset(corner, line)),
+            Rule::Radius { line, .. } => self.bow(line),
             _ => None,
         }
     }
@@ -198,7 +267,27 @@ impl Sketch {
                 let (_, d, l) = pair(line, to);
                 d * l
             }
+            // Arcs are alike when their radii are.
+            Rule::Equal { line, to } if self.bend(line) != 0.0 && self.bend(to) != 0.0 => {
+                let [s, t] = [line, to].map(|l| (self.bend(l).to_radians() / 2.0).sin().abs());
+                self.length(line) * t - self.length(to) * s
+            }
             Rule::Equal { line, to } => self.length(line) - self.length(to),
+            Rule::Radius { line, mm } => self.length(line) - 2.0 * mm * (self.bend(line).to_radians() / 2.0).sin().abs(),
+            Rule::Smooth { line, to } => {
+                let (a, b) = if self.ends(line)[1] == self.ends(to)[0] { (line, to) } else { (to, line) };
+                let (c, d, l) = pair(a, b);
+                let off = c.atan2(d) - (self.bend(a) + self.bend(b)).to_radians() / 2.0;
+                ((off + PI).rem_euclid(TAU) - PI) * l
+            }
+            Rule::Mirror { corner, to, across } => {
+                let (p, q) = (self.points[corner], self.points[to]);
+                let (k, m) = match across {
+                    Axis::Y => (0, 1),
+                    Axis::X => (1, 0),
+                };
+                return if corner == to { [p[k] - self.middle[k], 0.0] } else { [p[k] + q[k] - 2.0 * self.middle[k], p[m] - q[m]] };
+            }
             Rule::Length { line, mm } => self.length(line) - mm,
             Rule::Angle { line, to, degrees } => {
                 let (c, d, l) = pair(line, to);
@@ -214,38 +303,71 @@ impl Sketch {
         [one, 0.0]
     }
 
-    /// How each rule changes when a corner moves: one row for each number.
+    /// Everything that gives way: X and Y of the corners, then how far each
+    /// line is bent, then the two middle lines. An angle counts as the way
+    /// it makes at the end of an arm of `arm` mm.
+    fn value(&self, v: usize, arm: f64) -> f64 {
+        let (n, b) = (2 * self.points.len(), self.bends.len());
+        if v < n { self.points[v / 2][v % 2] } else if v < n + b { self.bends[v - n].1.to_radians() * arm } else { self.middle[v - n - b] }
+    }
+
+    fn give(&mut self, v: usize, arm: f64, x: f64) {
+        let (n, b) = (2 * self.points.len(), self.bends.len());
+        if v < n {
+            self.points[v / 2][v % 2] = x;
+        } else if v < n + b {
+            self.bends[v - n].1 = (x / arm).to_degrees();
+        } else {
+            self.middle[v - n - b] = x;
+        }
+    }
+
+    fn values(&self) -> usize {
+        2 * self.points.len() + self.bends.len() + 2
+    }
+
+    fn arm(&self) -> f64 {
+        self.size() / 4.0
+    }
+
+    /// How each rule changes when something gives way: one row for each
+    /// number.
     fn slopes(&self) -> Vec<(f64, Vec<(usize, f64)>)> {
         let h = self.size() * 1e-6;
+        let arm = self.arm();
+        let n = 2 * self.points.len();
         let mut rows = Vec::new();
         let mut moved = self.clone();
         for rule in &self.rules {
             let (lines, mut corners) = rule.about();
-            corners.extend(lines.into_iter().flat_map(|l| self.ends(l)));
+            corners.extend(lines.iter().flat_map(|l| self.ends(*l)));
             corners.sort_unstable();
             corners.dedup();
+            let mut of: Vec<usize> = corners.into_iter().flat_map(|c| [2 * c, 2 * c + 1]).collect();
+            of.extend((0..self.bends.len()).filter(|b| lines.contains(&self.bends[*b].0)).map(|b| n + b));
+            if let Rule::Mirror { across, .. } = rule {
+                of.push(n + self.bends.len() + usize::from(*across == Axis::X));
+            }
             let now = self.off(rule);
             let mut row = [Vec::new(), Vec::new()];
-            for c in corners {
-                for k in 0..2 {
-                    let was = moved.points[c][k];
-                    moved.points[c][k] = was + h;
-                    let more = moved.off(rule);
-                    moved.points[c][k] = was - h;
-                    let less = moved.off(rule);
-                    moved.points[c][k] = was;
-                    for (i, row) in row.iter_mut().enumerate() {
-                        let d = (more[i] - less[i]) / (2.0 * h);
-                        // An angle that jumps over the half turn says nothing.
-                        if d.abs() > 1e-9 && d.abs() < 1e6 {
-                            row.push((2 * c + k, d));
-                        }
+            for v in of {
+                let was = moved.value(v, arm);
+                moved.give(v, arm, was + h);
+                let more = moved.off(rule);
+                moved.give(v, arm, was - h);
+                let less = moved.off(rule);
+                moved.give(v, arm, was);
+                for (i, row) in row.iter_mut().enumerate() {
+                    let d = (more[i] - less[i]) / (2.0 * h);
+                    // An angle that jumps over the half turn says nothing.
+                    if d.abs() > 1e-9 && d.abs() < 1e6 {
+                        row.push((v, d));
                     }
                 }
             }
             let [a, b] = row;
             rows.push((now[0], a));
-            if matches!(rule, Rule::Place { .. }) {
+            if matches!(rule, Rule::Place { .. }) || matches!(rule, Rule::Mirror { corner, to, .. } if corner != to) {
                 rows.push((now[1], b));
             }
         }
@@ -257,9 +379,11 @@ impl Sketch {
     }
 
     /// Move the corners as little as it takes for every rule to hold.
-    /// `stay` are those that should move least.
+    /// `stay` are those, by the number of the value, that should give way
+    /// least; the middle lines stay before the corners do.
     fn settle(&mut self, stay: &[usize]) -> Result<()> {
-        let weight = |v: usize| if stay.contains(&(v / 2)) { 1e-4 } else { 1.0 };
+        let middle = self.values() - 2;
+        let weight = |v: usize| if stay.contains(&v) { 1e-4 } else if v >= middle { 1e-2 } else { 1.0 };
         for _ in 0..80 {
             let worst = self.worst();
             if worst < HOLDS {
@@ -277,7 +401,8 @@ impl Sketch {
                 a[i][m] = -rows[i].0;
             }
             let Some(k) = solve(a) else { break };
-            let mut step = vec![0.0; 2 * self.points.len()];
+            let arm = self.arm();
+            let mut step = vec![0.0; self.values()];
             for (row, k) in rows.iter().zip(&k) {
                 for (v, d) in &row.1 {
                     step[*v] += weight(*v) * d * k;
@@ -289,20 +414,22 @@ impl Sketch {
             }
             // Not further than a part of its size at once, and not uphill.
             let mut part = (0.5 * self.size() / most.max(1e-12)).min(1.0);
-            let from = self.points.clone();
+            let from = self.clone();
             let mut better = false;
             for _ in 0..12 {
-                for (i, p) in self.points.iter_mut().enumerate() {
-                    *p = [from[i][0] + part * step[2 * i], from[i][1] + part * step[2 * i + 1]];
+                for (v, s) in step.iter().enumerate().filter(|s| *s.1 != 0.0) {
+                    self.give(v, arm, from.value(v, arm) + part * s);
                 }
-                if self.worst() < worst {
+                // A line does not wind up, and does not turn inside out.
+                let whole = self.bends.iter().zip(&from.bends).all(|(b, was)| b.1.abs() <= MOST_BENT && b.1 * was.1 > 0.0);
+                if whole && self.worst() < worst {
                     better = true;
                     break;
                 }
                 part *= 0.5;
             }
             if !better {
-                self.points = from;
+                *self = from;
                 break;
             }
         }
@@ -328,6 +455,17 @@ impl Sketch {
         if !self.points.iter().flatten().all(|c| c.is_finite() && c.abs() < 1e6) {
             return Err(bad("a corner is out of reach"));
         }
+        for (i, (line, turn)) in self.bends.iter().enumerate() {
+            if *line >= self.lines() {
+                return Err(bad(format!("there is no line {line}; they count from 0 to {}", self.lines() - 1)));
+            }
+            if !(turn.abs() > 0.0 && turn.abs() <= MOST_BENT) {
+                return Err(bad(format!("a line can be bent by up to {MOST_BENT} degrees")));
+            }
+            if self.bends[..i].iter().any(|b| b.0 == *line) {
+                return Err(bad(format!("line {line} is bent twice")));
+            }
+        }
         for r in &self.rules {
             let (lines, corners) = r.about();
             if let Some(l) = lines.iter().find(|l| **l >= self.lines()) {
@@ -343,6 +481,10 @@ impl Sketch {
                 return Err(bad("that corner is on the line itself"));
             }
             match *r {
+                Rule::Radius { line, .. } if self.bend(line) == 0.0 => return Err(bad(format!("line {line} is straight: only a bent line has a radius"))),
+                Rule::Radius { mm, .. } if !(mm >= 0.01 && mm < 1e5) => return Err(bad("a radius must be at least 0.01 mm")),
+                Rule::Smooth { line, to } if self.shared(line, to).is_none() => return Err(bad("only neighbours can run into each other")),
+                Rule::Smooth { line, to } if self.bend(line) == 0.0 && self.bend(to) == 0.0 => return Err(bad("two straight lines cannot run into each other: bend one of them first")),
                 Rule::Angle { degrees, .. } if !(degrees > 0.0 && degrees < 180.0) => return Err(bad("an angle must be more than 0 and less than 180 degrees")),
                 Rule::Length { mm, .. } | Rule::Distance { mm, .. } if !(mm >= 0.01 && mm < 1e5) => return Err(bad("a length must be at least 0.01 mm")),
                 Rule::Offset { mm, .. } if !(mm >= 0.0 && mm < 1e5) => return Err(bad("a distance must not be less than 0")),
@@ -357,10 +499,13 @@ impl Sketch {
         if let Some(l) = (0..self.lines()).find(|l| self.length(*l) < SHORT) {
             return Err(bad(format!("line {l} would have no length")));
         }
-        let n = self.lines();
+        self.trimmed()?;
         if self.closed {
+            let seen = if self.bends.is_empty() { self.points.clone() } else { self.drawn(48)? };
+            let n = seen.len();
+            let ends = |i: usize| [seen[i], seen[(i + 1) % n]];
             let crossing = (0..n).any(|i| (i + 2..n).filter(|j| (j + 1) % n != i).any(|j| {
-                let ([a, b], [c, d]) = (self.ends(i).map(|k| self.points[k]), self.ends(j).map(|k| self.points[k]));
+                let ([a, b], [c, d]) = (ends(i), ends(j));
                 let side = |a: Pt, b: Pt, c: Pt| cross(sub(b, a), sub(c, a));
                 side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
             }));
@@ -368,18 +513,34 @@ impl Sketch {
                 return Err(bad("the outline would cross itself"));
             }
         }
-        self.trimmed().map(|_| ())
+        Ok(())
     }
 
     /// With one more rule, or another number in one that is there already.
     pub fn with(&self, rule: Rule) -> Result<Sketch> {
         let mut next = self.clone();
         next.rules.retain(|r| !rule.replaces(r));
+        match rule {
+            // A straight line that gets a radius is bent, to the outside.
+            Rule::Radius { line, mm } if line < self.lines() && self.bend(line) == 0.0 && mm > 0.0 => {
+                let turn = 2.0 * (self.length(line) / (2.0 * mm)).min(1.0).asin().to_degrees();
+                next.bends.push((line, if self.area() < 0.0 { -turn } else { turn }));
+            }
+            // The first pair says where the middle is.
+            Rule::Mirror { corner, to, across } if corner < self.points.len() && to < self.points.len() => {
+                if !next.rules.iter().any(|r| matches!(r, Rule::Mirror { across: a, .. } if *a == across)) {
+                    let k = usize::from(across == Axis::X);
+                    next.middle[k] = (self.points[corner][k] + self.points[to][k]) / 2.0;
+                }
+            }
+            _ => {}
+        }
         next.rules.push(rule);
         next.check()?;
         let last = next.rules.len() - 1;
+        let now = next.now(&rule).map(|v| v.min(10.0 * self.size().max(rule.number().unwrap_or(0.0))));
         // A large change goes in small steps, so that nothing turns over.
-        let steps = match (self.now(&rule), rule.number()) {
+        let steps = match (now, rule.number()) {
             (Some(a), Some(b)) => {
                 let usual = if matches!(rule, Rule::Angle { .. }) { 10.0 } else { 0.1 * self.size() };
                 ((b - a).abs() / usual).ceil().clamp(1.0, 60.0) as usize
@@ -387,7 +548,7 @@ impl Sketch {
             _ => 1,
         };
         for i in 1..=steps {
-            if let (Some(a), Some(b)) = (self.now(&rule), rule.number()) {
+            if let (Some(a), Some(b)) = (now, rule.number()) {
                 next.rules[last] = rule.with(a + (b - a) * i as f64 / steps as f64);
             }
             next.settle(&[])?;
@@ -405,7 +566,7 @@ impl Sketch {
         }
         let far = to.iter().map(|(c, p)| long(sub(*p, self.points[*c]))).fold(0.0, f64::max);
         let steps = (far / (0.1 * self.size())).ceil().clamp(1.0, 60.0) as usize;
-        let which: Vec<usize> = to.iter().map(|t| t.0).collect();
+        let which: Vec<usize> = to.iter().flat_map(|t| [2 * t.0, 2 * t.0 + 1]).collect();
         for i in 1..=steps {
             for (c, p) in to {
                 let (from, now) = (self.points[*c], &mut next.points[*c]);
@@ -418,6 +579,55 @@ impl Sketch {
             let mut all = next.clone();
             to.iter().for_each(|(c, p)| all.points[*c] = *p);
             if all.settle(&which).is_ok() {
+                next = all;
+            }
+        }
+        next.sound()?;
+        Ok(next)
+    }
+
+    /// Twice what the corners go round, more than 0 when they go round to
+    /// the left.
+    pub fn area(&self) -> f64 {
+        let n = self.points.len();
+        (0..n).map(|i| cross(self.points[i], self.points[(i + 1) % n])).sum()
+    }
+
+    /// With a line bent into an arc that turns by so many degrees from one
+    /// end to the other, as far as the rules let it; straight again with 0.
+    pub fn bent(&self, line: usize, degrees: f64) -> Result<Sketch> {
+        if line >= self.lines() {
+            return Err(bad(format!("there is no line {line}")));
+        }
+        if !(degrees.abs() <= MOST_BENT) {
+            return Err(bad(format!("a line can be bent by up to {MOST_BENT} degrees")));
+        }
+        let mut next = self.clone();
+        if degrees.abs() < 0.01 {
+            next.bends.retain(|b| b.0 != line);
+            let straight = |l: usize| next.bend(l) == 0.0;
+            let gone: Vec<Rule> = next.rules.iter().filter(|r| matches!(r, Rule::Radius { line: l, .. } if *l == line) || matches!(r, Rule::Smooth { line: a, to: b } if straight(*a) && straight(*b))).copied().collect();
+            next.rules.retain(|r| !gone.contains(r));
+            return next.solved();
+        }
+        let from = self.bend(line);
+        let i = next.bends.iter().position(|b| b.0 == line).unwrap_or_else(|| {
+            next.bends.push((line, degrees.signum()));
+            next.bends.len() - 1
+        });
+        let value = 2 * self.points.len() + i;
+        next.check()?;
+        let steps = ((degrees - from).abs() / 10.0).ceil().max(1.0) as usize;
+        for k in 1..=steps {
+            let turn = from + (degrees - from) * k as f64 / steps as f64;
+            next.bends[i].1 = if turn.abs() < 0.01 { 0.01 * degrees.signum() } else { turn };
+            next.settle(&[value])?;
+        }
+        // The others made room; now it can go all the way.
+        for _ in 0..3 {
+            let mut all = next.clone();
+            all.bends[i].1 = degrees;
+            if all.settle(&[value]).is_ok() {
                 next = all;
             }
         }
@@ -452,18 +662,34 @@ impl Sketch {
         if line >= self.lines() {
             return Err(bad(format!("there is no line {line}")));
         }
-        let [a, b] = self.ends(line).map(|c| self.points[c]);
         let mut next = self.clone();
-        next.points.insert(line + 1, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]);
+        next.points.insert(line + 1, self.half(line));
         let l = |i: usize| i + usize::from(i > line);
         // What was said about the length of the line is no longer meant.
         next.rules.retain(|r| !matches!(r, Rule::Length { line: a, .. } if *a == line) && !matches!(r, Rule::Equal { line: a, to: b } if *a == line || *b == line));
+        // Half an arc points another way than the whole one did.
+        let turn = self.bend(line) / 2.0;
+        if turn != 0.0 {
+            next.rules.retain(|r| !r.about().0.contains(&line) || matches!(r, Rule::Radius { .. } | Rule::Smooth { .. }));
+        }
+        // The second half is the one that runs on into the next line.
+        let (n, after) = (self.points.len(), |r: &Rule| matches!(r, Rule::Smooth { line: a, to: b } if (*a == line || *b == line) && self.shared(*a, *b) == Some(self.ends(line)[1])));
+        let runs: Vec<Rule> = self.rules.iter().filter(|r| after(r)).copied().collect();
+        next.rules.retain(|r| !after(r));
         next.rules.iter_mut().for_each(|r| r.renumber(l, |c| c + usize::from(c > line)));
+        next.rules.extend(runs.iter().map(|_| Rule::Smooth { line: line + 1, to: (line + 2) % (n + 1) }));
+        next.bends.iter_mut().for_each(|b| b.0 = l(b.0));
+        if turn != 0.0 {
+            next.bends.retain(|b| b.0 != line);
+            next.bends.extend([(line, turn), (line + 1, turn)]);
+            next.rules.push(Rule::Smooth { line, to: line + 1 });
+        }
         // Its direction is: both halves keep it.
         for r in self.rules.clone() {
             match r {
-                Rule::Level { line: a } if a == line => next.rules.push(Rule::Level { line: line + 1 }),
-                Rule::Upright { line: a } if a == line => next.rules.push(Rule::Upright { line: line + 1 }),
+                Rule::Level { line: a } if a == line && turn == 0.0 => next.rules.push(Rule::Level { line: line + 1 }),
+                Rule::Upright { line: a } if a == line && turn == 0.0 => next.rules.push(Rule::Upright { line: line + 1 }),
+                Rule::Radius { line: a, mm } if a == line => next.rules.push(Rule::Radius { line: line + 1, mm }),
                 _ => {}
             }
         }
@@ -488,6 +714,8 @@ impl Sketch {
         next.rules.iter_mut().for_each(|r| r.renumber(down, down));
         next.rounds.retain(|r| r.0 != corner);
         next.rounds.iter_mut().for_each(|r| r.0 = down(r.0));
+        next.bends.retain(|b| b.0 != corner && b.0 != before);
+        next.bends.iter_mut().for_each(|b| b.0 = down(b.0));
         next.solved()
     }
 
@@ -498,6 +726,7 @@ impl Sketch {
             let end = self.points.len() - 1;
             next.rules.retain(|r| !r.about().0.contains(&end));
             next.rounds.retain(|r| r.0 != 0 && r.0 != end);
+            next.bends.retain(|b| b.0 != end);
         }
         next.solved()
     }
@@ -506,8 +735,9 @@ impl Sketch {
     /// whole stands and how it is turned does not count.
     pub fn free(&self) -> usize {
         let n = self.points.len();
+        let corners = 2 * n + self.bends.len();
         let rows: Vec<Vec<f64>> = self.slopes().into_iter().map(|(_, r)| {
-            let mut row = vec![0.0; 2 * n];
+            let mut row = vec![0.0; self.values()];
             r.into_iter().for_each(|(v, d)| row[v] += d);
             row
         }).collect();
@@ -516,12 +746,15 @@ impl Sketch {
         // Pushing the whole along X and Y and turning it, as far as the rules
         // leave that open.
         let whole = |v: usize, k: usize| match k {
+            _ if (2 * n..corners).contains(&v) => 0.0,
+            _ if v >= corners => f64::from(u8::from(v - corners == k)),
             2 if v % 2 == 0 => -(self.points[v / 2][1] - cy) / size,
             2 => (self.points[v / 2][0] - cx) / size,
             _ => f64::from(u8::from(v % 2 == k)),
         };
         let held: Vec<Vec<f64>> = rows.iter().map(|r| (0..3).map(|k| r.iter().enumerate().map(|(v, d)| d * whole(v, k)).sum()).collect()).collect();
-        (2 * n).saturating_sub(rank(rows) + 3 - rank(held))
+        let middles = [Axis::Y, Axis::X].iter().filter(|a| self.rules.iter().any(|r| matches!(r, Rule::Mirror { across, .. } if across == *a))).count();
+        (corners + middles).saturating_sub(rank(rows) + 3 - rank(held))
     }
 
     /// For each corner how much of both its lines the rounding takes.
@@ -531,6 +764,9 @@ impl Sketch {
         for &(c, r) in &self.rounds {
             if c >= n || !self.closed && (c == 0 || c + 1 == n) {
                 return Err(bad("only a corner between two lines can be rounded"));
+            }
+            if self.bend((c + n - 1) % n) != 0.0 || self.bend(c) != 0.0 {
+                return Err(bad(format!("corner {c} is at a bent line and cannot be rounded: let the lines run into each other instead")));
             }
             let (p, q) = (self.way((c + n - 1) % n), self.way(c));
             let turn = cross(p, q).atan2(dot(p, q)).abs();
@@ -546,6 +782,33 @@ impl Sketch {
         Ok(trim)
     }
 
+    /// What lies between the two ends of a line: nothing when it is straight.
+    fn along(&self, line: usize, segs: u32, out: &mut Vec<Pt>) {
+        let turn = self.bend(line).to_radians();
+        if turn == 0.0 {
+            return;
+        }
+        let (p, d) = (self.points[line], self.way(line));
+        // From the middle of the line to that of the circle.
+        let high = 0.5 / (turn / 2.0).tan();
+        let mid = [p[0] + d[0] / 2.0 - d[1] * high, p[1] + d[1] / 2.0 + d[0] * high];
+        let v = sub(p, mid);
+        let steps = (f64::from(segs.max(8)) * turn.abs() / TAU).ceil().max(crate::extras::arc_steps(long(v), turn) as f64) as usize;
+        for i in 1..steps {
+            let (s, k) = (turn * i as f64 / steps as f64).sin_cos();
+            out.push([mid[0] + v[0] * k - v[1] * s, mid[1] + v[0] * s + v[1] * k]);
+        }
+    }
+
+    /// The points one line goes through, its two corners among them.
+    pub fn course(&self, line: usize, segs: u32) -> Vec<Pt> {
+        let [a, b] = self.ends(line);
+        let mut out = vec![self.points[a]];
+        self.along(line, segs, &mut out);
+        out.push(self.points[b]);
+        out
+    }
+
     /// The outline with its corners rounded. `segs` is the number of pieces
     /// of a full circle.
     pub fn drawn(&self, segs: u32) -> Result<Vec<Pt>> {
@@ -556,6 +819,9 @@ impl Sketch {
             let r = self.radius(c);
             if r <= 0.0 || trim[c] < 1e-9 {
                 out.push(*p);
+                if c < self.lines() {
+                    self.along(c, segs, &mut out);
+                }
                 continue;
             }
             let (a, b) = (self.way((c + n - 1) % n), self.way(c));
@@ -586,10 +852,10 @@ impl Rule {
     fn renumber(&mut self, lines: impl Fn(usize) -> usize, corners: impl Fn(usize) -> usize) {
         use Rule::*;
         match self {
-            Level { line } | Upright { line } | Length { line, .. } => *line = lines(*line),
-            Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } => (*line, *to) = (lines(*line), lines(*to)),
+            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } => *line = lines(*line),
+            Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } | Smooth { line, to } => (*line, *to) = (lines(*line), lines(*to)),
             Place { corner, .. } => *corner = corners(*corner),
-            Distance { corner, to, .. } => (*corner, *to) = (corners(*corner), corners(*to)),
+            Distance { corner, to, .. } | Mirror { corner, to, .. } => (*corner, *to) = (corners(*corner), corners(*to)),
             Offset { corner, line, .. } => (*corner, *line) = (corners(*corner), lines(*line)),
         }
     }
@@ -620,7 +886,7 @@ pub fn of(shape: &Shape) -> Option<(Sketch, f64)> {
 /// The outline to keep in a part: plain when there is nothing to say about it.
 pub fn profile(s: Sketch, width: f64) -> Profile {
     match s {
-        Sketch { points, closed, rules, rounds } if rules.is_empty() && rounds.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
+        Sketch { points, closed, rules, rounds, bends, .. } if rules.is_empty() && rounds.is_empty() && bends.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
         sketch => Profile::Sketch { sketch, width },
     }
 }
@@ -754,6 +1020,91 @@ mod tests {
         let wall = Sketch { closed: false, ..s };
         assert!(wall.rounded(0, 2.0).is_err() && wall.rounded(1, 2.0).is_ok());
         assert!(wall.profile(2.0, 48).unwrap().section(48).unwrap().area() > 190.0);
+    }
+
+    /// A plain rectangle, 40 by 20, held at its first corner.
+    fn plate() -> Sketch {
+        let s = Sketch { points: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]], closed: true, ..Sketch::default() };
+        all(s, &[Level { line: 0 }, Upright { line: 1 }, Level { line: 2 }, Upright { line: 3 }, Place { corner: 0, at: [0.0, 0.0] }])
+    }
+
+    fn surface(s: &Sketch) -> f64 {
+        let p = s.drawn(360).unwrap();
+        (0..p.len()).map(|i| cross(p[i], p[(i + 1) % p.len()])).sum::<f64>() / 2.0
+    }
+
+    #[test]
+    fn a_line_is_bent_into_an_arc_outward_or_inward() {
+        let s = plate();
+        let half = PI * 100.0 / 2.0;
+        let out = s.bent(1, 180.0).unwrap();
+        assert!((surface(&out) - 800.0 - half).abs() < 0.3 && (out.bow(1).unwrap() - 10.0).abs() < 1e-9 && out.half(1) == [50.0, 10.0]);
+        assert!((surface(&s.bent(1, -180.0).unwrap()) - 800.0 + half).abs() < 0.3);
+        assert!((out.bend_through(1, [50.0, 10.0]) - 180.0).abs() < 1e-9 && out.bend_through(1, [30.0, 10.0]) < -179.0);
+        assert!((surface(&s.bent(1, 270.0).unwrap()) - 800.0 - 200.0 * (0.75 * PI + 0.5)).abs() < 0.5);
+        // What was bent is one more size that is free, and straight again it is none.
+        assert_eq!((s.free(), out.free()), (2, 3));
+        assert_eq!(out.bent(1, 0.0).unwrap(), s);
+        // A radius that is typed bends a straight line, and one that is too small
+        // for it makes it shorter.
+        let r = s.with(Radius { line: 1, mm: 12.5 }).unwrap();
+        assert!((r.bow(1).unwrap() - 12.5).abs() < 1e-5 && (r.length(1) - 20.0).abs() < 1e-3 && r.half(1)[0] > 44.0);
+        let r = r.with(Radius { line: 1, mm: 7.0 }).unwrap();
+        assert!((r.bow(1).unwrap() - 7.0).abs() < 1e-5 && r.length(1) < 14.1, "{r:?}");
+        for refused in [s.bent(1, 350.0), s.bent(9, 20.0), s.bent(0, -200.0).and_then(|s| s.bent(2, -200.0)), out.rounded(1, 2.0), s.rounded(2, 3.0).unwrap().bent(1, 30.0)] {
+            assert!(refused.is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn lines_run_into_each_other_without_a_corner() {
+        // A slot: two straight sides, and ends that touch them.
+        let s = plate().bent(1, 90.0).unwrap().bent(3, 90.0).unwrap();
+        let s = all(s, &[Smooth { line: 0, to: 1 }, Smooth { line: 1, to: 2 }, Smooth { line: 2, to: 3 }]);
+        assert!((s.bend(1) - 180.0).abs() < 1e-4 && (s.bend(3) - 180.0).abs() < 1e-4 && (s.worst() < 1e-5), "{:?}", s.bends);
+        let s = all(s, &[Radius { line: 1, mm: 6.0 }, Length { line: 0, mm: 30.0 }]);
+        assert!((surface(&s) - 30.0 * 12.0 - PI * 36.0).abs() < 0.2, "{}", surface(&s));
+        assert_eq!(s.free(), 0);
+        // A straight line has nothing to run into without a bent one.
+        assert!(plate().with(Smooth { line: 0, to: 1 }).is_err() && s.with(Smooth { line: 0, to: 2 }).is_err());
+        // Straightened, the rules about its arc go.
+        let t = s.bent(1, 0.0).unwrap();
+        assert!(!t.rules.iter().any(|r| matches!(r, Radius { .. }) || matches!(r, Smooth { line: 0, to: 1 } | Smooth { line: 1, to: 2 })) && t.rules.contains(&Smooth { line: 2, to: 3 }));
+        // Cut in two it stays the same arc, and smooth on both sides.
+        let t = s.split(1).unwrap();
+        assert!((surface(&t) - surface(&s)).abs() < 0.1 && (t.bend(1) - 90.0).abs() < 1e-3 && (t.bow(2).unwrap() - 6.0).abs() < 1e-4);
+        for r in [Smooth { line: 0, to: 1 }, Smooth { line: 1, to: 2 }, Smooth { line: 2, to: 3 }, Smooth { line: 3, to: 4 }] {
+            assert!(t.rules.contains(&r), "{r:?} in {:?}", t.rules);
+        }
+        let t = t.without(2).unwrap();
+        assert_eq!((t.bends.len(), t.points.len()), (1, 4));
+        // Equal arcs have equal radii.
+        let u = plate().bent(1, 100.0).unwrap().bent(3, 60.0).unwrap().with(Equal { line: 1, to: 3 }).unwrap();
+        assert!((u.bow(1).unwrap() - u.bow(3).unwrap()).abs() < 1e-4);
+    }
+
+    #[test]
+    fn corners_are_mirrored_at_a_middle_line_that_goes_along() {
+        let s = Sketch { points: vec![[10.0, 0.0], [52.0, 1.0], [47.0, 20.0], [31.0, 33.0], [14.0, 22.0]], closed: true, ..Sketch::default() };
+        let s = all(s, &[Mirror { corner: 0, to: 1, across: Axis::Y }, Mirror { corner: 2, to: 4, across: Axis::Y }, Mirror { corner: 3, to: 3, across: Axis::Y }]);
+        let even = |s: &Sketch| {
+            let (p, m) = (&s.points, s.middle[0]);
+            (p[0][0] + p[1][0] - 2.0 * m).abs() < 1e-5 && (p[2][0] + p[4][0] - 2.0 * m).abs() < 1e-5 && (p[3][0] - m).abs() < 1e-5 && (p[2][1] - p[4][1]).abs() < 1e-5
+        };
+        assert!(even(&s) && (s.middle[0] - 31.0).abs() < 1.0, "{s:?}");
+        // Five corners: two pairs and one in the middle leave two sizes each and
+        // a height, less where the whole stands.
+        assert_eq!(s.free(), 4);
+        // One side is dragged, the other does the same and the middle stays.
+        let t = s.moved(&[(1, [60.0, -4.0])]).unwrap();
+        assert!(even(&t) && long(sub(t.points[1], [60.0, -4.0])) < 0.1 && (t.middle[0] - s.middle[0]).abs() < 0.3, "{t:?}");
+        // The pair of the other axis may be there as well.
+        let u = all(plate(), &[Mirror { corner: 0, to: 1, across: Axis::Y }, Mirror { corner: 1, to: 2, across: Axis::X }]);
+        assert!(long(sub(u.middle, [20.0, 10.0])) < 1e-5);
+        // Another partner takes the place of the first; the other axis does not.
+        let v = s.with(Mirror { corner: 3, to: 3, across: Axis::X }).unwrap();
+        assert_eq!(v.rules.len(), 4);
+        assert!(Mirror { corner: 2, to: 3, across: Axis::Y }.replaces(&Mirror { corner: 3, to: 3, across: Axis::Y }));
     }
 
     #[test]

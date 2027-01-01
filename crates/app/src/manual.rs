@@ -94,6 +94,7 @@ pictures![
     "nozzle-form.png",
     "numbers.png",
     "opening.png",
+    "outline-arcs.png",
     "outline.png",
     "parts.png",
     "pieces.png",

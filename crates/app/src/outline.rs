@@ -9,7 +9,7 @@ use gp_kernel::profile::Pt;
 use gp_kernel::scene::Id;
 use gp_kernel::pieces;
 use gp_kernel::shape::Shape;
-use gp_kernel::sketch::{self, Rule, Sketch};
+use gp_kernel::sketch::{self, Axis, MOST_BENT, Rule, Sketch};
 
 use crate::app::App;
 use crate::i18n::{tr, trf};
@@ -44,6 +44,8 @@ impl Map {
 
 struct Drag {
     what: Thing,
+    /// The line is bent and not moved.
+    bend: bool,
     from: Pt,
     start: Sketch,
     map: (Pt, f32),
@@ -120,6 +122,11 @@ fn said(error: &str) -> String {
         ("cross itself", "outline-no-cross"),
         ("no length", "outline-no-length"),
         ("does not fit on its lines", "outline-no-round"),
+        ("can be bent by up to", "outline-no-bend"),
+        ("at a bent line", "outline-why-round"),
+        ("run into each other", "outline-why-smooth"),
+        ("a radius must be", "outline-no-radius"),
+        ("a length must be", "outline-no-length"),
         ("up to", "outline-no-many"),
         ("at least", "outline-no-few"),
         ("more than 0 and less than 180", "outline-no-angle"),
@@ -133,9 +140,16 @@ fn short(v: f64) -> String {
 }
 
 /// A rule in words. Lines and corners count from 1 here.
-fn in_words(rule: &Rule) -> String {
+fn in_words(s: &Sketch, rule: &Rule) -> String {
     let n = |i: usize| i + 1;
+    let arc = |l: usize| s.bend(l) != 0.0;
     match *rule {
+        Rule::Equal { line, to } if arc(line) && arc(to) => trf("outline-is-alike", &[&n(line), &n(to)]),
+        Rule::Length { line, mm } if arc(line) => trf("outline-is-span", &[&n(line), &short(mm)]),
+        Rule::Radius { line, mm } => trf("outline-is-radius", &[&n(line), &short(mm)]),
+        Rule::Smooth { line, to } => trf("outline-is-smooth", &[&n(line), &n(to)]),
+        Rule::Mirror { corner, to, across } if corner == to => trf(if across == Axis::Y { "outline-is-centred-y" } else { "outline-is-centred-x" }, &[&n(corner)]),
+        Rule::Mirror { corner, to, across } => trf(if across == Axis::Y { "outline-is-mirror-y" } else { "outline-is-mirror-x" }, &[&n(corner), &n(to)]),
         Rule::Level { line } => trf("outline-is-level", &[&n(line)]),
         Rule::Upright { line } => trf("outline-is-upright", &[&n(line)]),
         Rule::Parallel { line, to } => trf("outline-is-parallel", &[&n(line), &n(to)]),
@@ -161,14 +175,32 @@ fn glyph(rule: &Rule) -> &'static str {
         Rule::Place { .. } => icon::PUSH_PIN,
         Rule::Distance { .. } => icon::LINE_SEGMENT,
         Rule::Offset { .. } => icon::RULER,
+        Rule::Radius { .. } => icon::CIRCLE_NOTCH,
+        Rule::Smooth { .. } => icon::TILDE,
+        Rule::Mirror { corner, to, across: Axis::Y } if corner == to => icon::ALIGN_CENTER_HORIZONTAL_SIMPLE,
+        Rule::Mirror { corner, to, .. } if corner == to => icon::ALIGN_CENTER_VERTICAL_SIMPLE,
+        Rule::Mirror { across: Axis::Y, .. } => icon::FLIP_HORIZONTAL,
+        Rule::Mirror { .. } => icon::FLIP_VERTICAL,
     }
 }
 
 fn name(s: &Sketch, thing: Thing) -> String {
     match thing {
+        Line(l) if let Some(r) = s.bow(l) => trf("outline-arc", &[&(l + 1), &short(r)]),
         Line(l) => trf("outline-line", &[&(l + 1), &short(s.length(l))]),
         Corner(c) => trf("outline-corner", &[&(c + 1), &short(s.points[c][0]), &short(s.points[c][1])]),
     }
+}
+
+/// Whether an arc of this outline that turns to the left goes outward, as 1
+/// or -1. A wall with two ends has no outside: to the left it is then.
+fn outward(s: &Sketch) -> f64 {
+    if s.closed && s.area() < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// The line that has a handle to bend it.
+fn bendable(chosen: &[Thing]) -> Option<usize> {
+    if let [Line(l)] = *chosen { Some(l) } else { None }
 }
 
 /// What a click on `thing` leaves chosen.
@@ -215,13 +247,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let window = egui::Window::new(format!("{}  {}: {title}", icon::BEZIER_CURVE, tr("modify-outline").trim_end_matches('…'))).id(egui::Id::unique("outline-window"));
     window.default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "outline", |ui| {
         let room = ui.ctx().content_rect();
-        let wide = 670.0f32.min(room.width() - 60.0);
+        let wide = 704.0f32.min(room.width() - 60.0);
         ui.set_width(wide);
         let foot = ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y + 8.0;
         crate::access::tall_over(ui, foot, |ui| {
             let beside = wide > 560.0;
-            let side = 280.0;
-            let size = if beside { Vec2::new(wide - side - 12.0, 392.0f32.min(room.height() - 170.0).max(200.0)) } else { Vec2::new(wide, 220.0) };
+            let side = 314.0;
+            let size = if beside { Vec2::new(wide - side - 12.0, 444.0f32.min(room.height() - 170.0).max(200.0)) } else { Vec2::new(wide, 220.0) };
             let layout = if beside { Layout::left_to_right(Align::Min) } else { Layout::top_down(Align::Min) };
             ui.with_layout(layout, |ui| {
                 let dragged = drawing(app, ui, &skin, &s, width, size, locked);
@@ -265,7 +297,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 /// How the outline fits into the drawing.
 fn fitted(s: &Sketch, width: f64, rect: Rect) -> Map {
     let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for p in &s.points {
+    for p in (0..s.lines()).flat_map(|l| s.course(l, 48)) {
         for k in 0..2 {
             lo[k] = lo[k].min(p[k] - width / 2.0);
             hi[k] = hi[k].max(p[k] + width / 2.0);
@@ -296,11 +328,15 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     let hit = |p: Pos2| {
         let corner = (0..s.points.len()).map(|c| (map.to(s.points[c]).distance(p), Corner(c))).filter(|c| c.0 < 10.0).min_by(|a, b| a.0.total_cmp(&b.0));
         let line = (0..s.lines()).map(|l| {
-            let [a, b] = s.ends(l).map(|c| map.to(s.points[c]));
-            (near_line(p, a, b), Line(l))
+            let near = s.course(l, 48).windows(2).map(|w| near_line(p, map.to(w[0]), map.to(w[1]))).fold(f32::MAX, f32::min);
+            (near, Line(l))
         }).filter(|l| l.0 < 8.0).min_by(|a, b| a.0.total_cmp(&b.0));
         corner.or(line).map(|h| h.1)
     };
+    // Above all else the handle in the middle of the line that is chosen.
+    let handle = bendable(&app.outline.chosen).filter(|_| !locked);
+    let on_handle = |p: Pos2| handle.filter(|l| map.to(s.half(*l)).distance(p) < 9.0);
+    let over_handle = response.hover_pos().and_then(on_handle).is_some();
     let over = response.hover_pos().and_then(hit);
     if response.clicked() {
         pick(&mut app.outline.chosen, response.interact_pointer_pos().and_then(hit), more);
@@ -308,12 +344,20 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     let mut made = None;
     if response.drag_started() && !locked {
         let from = ui.input(|i| i.pointer.press_origin());
-        if let Some((what, from)) = from.and_then(|p| Some((hit(p)?, map.from(p)))) {
+        if let Some((what, bend, from)) = from.and_then(|p| Some((on_handle(p).map(Line).or_else(|| hit(p))?, on_handle(p).is_some(), map.from(p)))) {
             app.outline.chosen = vec![what];
-            app.outline.drag = Some(Drag { what, from, start: s.clone(), map: (map.middle, map.scale) });
+            app.outline.drag = Some(Drag { what, bend, from, start: s.clone(), map: (map.middle, map.scale) });
         }
     }
-    if let (Some(d), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
+    if let (Some(Drag { what: Line(l), bend: true, start, .. }), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
+        // By whole steps of 5 degrees, so that straight and half a circle are
+        // easy to meet.
+        let turn = start.bend_through(*l, map.from(p));
+        let turn = if free { turn } else { (turn / 5.0).round() * 5.0 }.clamp(-MOST_BENT, MOST_BENT);
+        if turn != start.bend(*l) || s != start {
+            made = Some(start.bent(*l, turn));
+        }
+    } else if let (Some(d), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
         let now = map.from(p);
         let by = [now[0] - d.from[0], now[1] - d.from[1]];
         // The corner goes to the grid; a line goes by whole steps.
@@ -337,7 +381,7 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     if response.drag_stopped() {
         app.outline.drag = None;
     }
-    if over.is_some() {
+    if over.is_some() || over_handle {
         ui.ctx().set_cursor_icon(if locked { egui::CursorIcon::Default } else { egui::CursorIcon::Grab });
     }
 
@@ -366,9 +410,17 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     let round = !s.rounds.is_empty();
     let chosen = |t: Thing| app.outline.chosen.contains(&t);
     let lit = |l: usize| chosen(Line(l)) || over == Some(Line(l));
-    let line = |l: usize, stroke| {
-        paint.line_segment(s.ends(l).map(|c| map.to(s.points[c])), stroke);
+    let line = |l: usize, stroke: Stroke| {
+        paint.add(egui::Shape::line(s.course(l, 48).into_iter().map(|p| map.to(p)).collect(), stroke));
     };
+    // The middle lines that corners are mirrored at.
+    for (k, across) in [Axis::Y, Axis::X].into_iter().enumerate() {
+        if s.rules.iter().any(|r| matches!(r, Rule::Mirror { across: a, .. } if *a == across)) {
+            let p = map.to(s.middle);
+            let ends = if k == 0 { [Pos2::new(p.x, rect.top()), Pos2::new(p.x, rect.bottom())] } else { [Pos2::new(rect.left(), p.y), Pos2::new(rect.right(), p.y)] };
+            paint.extend(egui::Shape::dashed_line(&ends, Stroke::new(1.0, skin.muted), 8.0, 5.0));
+        }
+    }
     for l in (0..s.lines()).filter(|l| !lit(*l)) {
         line(l, if round { Stroke::new(1.0, skin.lit(skin.input, 0.25)) } else { Stroke::new(2.0, skin.text) });
     }
@@ -393,13 +445,14 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
             continue;
         }
         let [a, b] = s.ends(l).map(|c| map.to(s.points[c]));
-        let mid = a + (b - a) * 0.5;
+        let mid = map.to(s.half(l));
         let mut out = (b - a).rot90().normalized();
         if if s.closed { out.dot((b - a).rot90()) * area as f32 > 0.0 } else { out.dot(mid - middle) < 0.0 } {
             out = -out;
         }
-        let set = s.rules.iter().any(|r| matches!(r, Rule::Length { line, .. } if *line == l));
-        let text = format!("{} · {} {marks}", l + 1, short(s.length(l)));
+        let set = s.rules.iter().any(|r| if s.bend(l) == 0.0 { matches!(r, Rule::Length { line, .. } if *line == l) } else { matches!(r, Rule::Radius { line, .. } if *line == l) });
+        let size = s.bow(l).map_or_else(|| short(s.length(l)), |r| format!("R{}", short(r)));
+        let text = format!("{} · {size} {marks}", l + 1);
         let color = if chosen(Line(l)) { skin.accent_2 } else if set { skin.text } else { skin.muted };
         let text = paint.layout_no_wrap(text.trim_end().to_owned(), skin.font(11.0), color);
         // Beside the line whichever way it runs.
@@ -416,10 +469,16 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
             paint.text(at + Vec2::new(8.0, -8.0), egui::Align2::LEFT_BOTTOM, icon::PUSH_PIN, skin.font(13.0), skin.accent_2);
         }
     }
+    if let Some(l) = handle {
+        let big = over_handle || app.outline.drag.as_ref().is_some_and(|d| d.bend);
+        paint.circle(map.to(s.half(l)), if big { 6.5 } else { 5.0 }, skin.input, Stroke::new(2.0, skin.accent_2));
+    }
     if response.has_focus() {
         paint.rect_stroke(rect, skin.corner(), skin.focus_ring(), egui::StrokeKind::Inside);
     }
-    if let Some(t) = over.filter(|_| app.outline.drag.is_none()) {
+    if over_handle && app.outline.drag.is_none() {
+        response.on_hover_text_at_pointer(tr("outline-handle"));
+    } else if let Some(t) = over.filter(|_| app.outline.drag.is_none()) {
         response.on_hover_text_at_pointer(name(s, t));
     }
     made
@@ -448,19 +507,22 @@ fn sized(ui: &mut Ui, label: &str, value: f64, unit: &str, set: Option<usize>, r
     out
 }
 
-/// A rule that is on or off.
-fn switch(ui: &mut Ui, s: &Sketch, rule: Rule, label: &str) -> Option<Ask> {
+/// A rule that is on or off. `why` is the reason when it cannot be set.
+fn switch(ui: &mut Ui, s: &Sketch, rule: Rule, label: &str, why: Option<&str>) -> Option<Ask> {
     let on = s.rules.iter().position(|r| {
-        let same = |a: (Vec<usize>, Vec<usize>)| {
-            let mut l = a.0;
+        let same = |(mut l, mut c): (Vec<usize>, Vec<usize>)| {
             l.sort_unstable();
-            (l, a.1)
+            c.sort_unstable();
+            (l, c)
         };
-        std::mem::discriminant(r) == std::mem::discriminant(&rule) && same(r.about()) == same(rule.about())
+        let across = |r: &Rule| if let Rule::Mirror { across, .. } = r { Some(*across) } else { None };
+        across(r) == across(&rule) && std::mem::discriminant(r) == std::mem::discriminant(&rule) && same(r.about()) == same(rule.about())
     });
     let hint = tr(&format!("{label}-hint"));
     let button = egui::Button::new(format!("{}  {}", glyph(&rule), tr(label))).selected(on.is_some());
-    ui.add(button).on_hover_text(hint).clicked().then(|| on.map_or_else(|| Ask::Change(s.with(rule)), Ask::Drop))
+    let made = ui.add_enabled(why.is_none() || on.is_some(), button).on_hover_text(hint);
+    let made = if let Some(why) = why { made.on_disabled_hover_text(tr(why)) } else { made };
+    made.clicked().then(|| on.map_or_else(|| Ask::Change(s.with(rule)), Ask::Drop))
 }
 
 /// The numbers and rules for what is chosen, and the list of all rules.
@@ -478,6 +540,8 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| crate::ui::help_button(ui, "outlines-with-rules", &tr("modify-outline")));
     });
     crate::access::start(ui);
+    // A word is not broken: what has no room goes to the next row.
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
     // Every line and corner by key and by number.
     let more = ui.input(|i| i.modifiers.command || i.modifiers.shift);
     egui::ScrollArea::vertical().id_salt("outline-things").max_height(64.0).show(ui, |ui| {
@@ -504,10 +568,20 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
         match chosen[..] {
             [] => quiet(ui, tr("outline-how")),
             [Line(l)] => {
-                ask = sized(ui, "label-length", s.length(l), " mm", at(&|r| matches!(r, Rule::Length { line, .. } if *line == l)), |mm| Rule::Length { line: l, mm }, s);
+                let bend = s.bend(l);
+                ask = sized(ui, if bend == 0.0 { "label-length" } else { "outline-span" }, s.length(l), " mm", at(&|r| matches!(r, Rule::Length { line, .. } if *line == l)), |mm| Rule::Length { line: l, mm }, s);
+                crate::forms::row(ui, &tr("outline-bend"), Some(&tr(if s.closed { "outline-bend-hint" } else { "outline-bend-hint-open" })), |ui| {
+                    let mut v = outward(s) * bend + 0.0;
+                    if ui.add(crate::number::plain(&mut v).speed(1.0).range(-MOST_BENT..=MOST_BENT).max_decimals(2).suffix("°")).changed() {
+                        ask = Some(Ask::Change(s.bent(l, outward(s) * v)));
+                    }
+                });
+                if let Some(r) = s.bow(l) {
+                    ask = sized(ui, "outline-radius", r, " mm", at(&|r| matches!(r, Rule::Radius { line, .. } if *line == l)), |mm| Rule::Radius { line: l, mm }, s).or(ask.take());
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (rule, label) in [(Rule::Level { line: l }, "outline-level"), (Rule::Upright { line: l }, "outline-upright")] {
-                        ask = switch(ui, s, rule, label).or(ask.take());
+                        ask = switch(ui, s, rule, label, None).or(ask.take());
                     }
                     if ui.button(format!("{}  {}", icon::PLUS, tr("outline-split"))).on_hover_text(tr("outline-split-hint")).clicked() {
                         ask = Some(Ask::Change(s.split(l)));
@@ -531,38 +605,55 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                 });
                 let inner = s.closed || c > 0 && c + 1 < s.points.len();
                 if inner {
+                    let n = s.points.len();
+                    let (a, b) = ((c + n - 1) % n, c);
+                    let bent = s.bend(a) != 0.0 || s.bend(b) != 0.0;
                     crate::forms::row(ui, &tr("outline-round"), None, |ui| {
                         let mut r = s.radius(c);
-                        if crate::ui::mm(ui, &mut r).changed() {
+                        if ui.add_enabled_ui(!bent, |ui| crate::ui::mm(ui, &mut r)).inner.on_disabled_hover_text(tr("outline-why-round")).changed() {
                             ask = Some(Ask::Change(s.rounded(c, r)));
                         }
                     });
-                    let n = s.points.len();
-                    let (a, b) = ((c + n - 1) % n, c);
                     ask = sized(ui, "outline-angle", s.angle(a, b), "°", at(&|r| matches!(r, Rule::Angle { line, to, .. } if (*line, *to) == (a, b) || (*line, *to) == (b, a))), |degrees| Rule::Angle { line: a, to: b, degrees }, s).or(ask.take());
                 }
                 ui.horizontal_wrapped(|ui| {
-                    ask = switch(ui, s, Rule::Place { corner: c, at: p }, "outline-hold").or(ask.take());
+                    ask = switch(ui, s, Rule::Place { corner: c, at: p }, "outline-hold", None).or(ask.take());
                     let few = s.points.len() <= if s.closed { 3 } else { 2 };
                     ui.add_enabled_ui(!few, |ui| {
                         if ui.button(format!("{}  {}", icon::TRASH, tr("outline-remove"))).on_hover_text(tr("outline-remove-hint")).on_disabled_hover_text(tr("outline-no-few")).clicked() {
                             ask = Some(Ask::Change(s.without(c)));
                         }
                     });
+                    for (across, label) in [(Axis::Y, "outline-centred-y"), (Axis::X, "outline-centred-x")] {
+                        let none = !s.rules.iter().any(|r| matches!(r, Rule::Mirror { across: a, .. } if *a == across));
+                        ask = switch(ui, s, Rule::Mirror { corner: c, to: c, across }, label, none.then_some("outline-why-centred")).or(ask.take());
+                    }
                 });
                 quiet(ui, tr("outline-second-corner"));
             }
             [Line(a), Line(b), ..] => {
                 ask = sized(ui, "outline-angle", s.angle(a, b), "°", at(&|r| matches!(r, Rule::Angle { line, to, .. } if (*line, *to) == (a, b) || (*line, *to) == (b, a))), |degrees| Rule::Angle { line: a, to: b, degrees }, s);
                 ui.horizontal_wrapped(|ui| {
-                    for (rule, label) in [(Rule::Parallel { line: b, to: a }, "outline-parallel"), (Rule::Square { line: b, to: a }, "outline-square"), (Rule::Equal { line: b, to: a }, "outline-equal")] {
-                        ask = switch(ui, s, rule, label).or(ask.take());
+                    let arcs = (s.bend(a) != 0.0, s.bend(b) != 0.0);
+                    let apart = s.shared(a, b).is_none() || !arcs.0 && !arcs.1;
+                    for (rule, label, why) in [
+                        (Rule::Parallel { line: b, to: a }, "outline-parallel", None),
+                        (Rule::Square { line: b, to: a }, "outline-square", None),
+                        (Rule::Equal { line: b, to: a }, if arcs == (true, true) { "outline-alike" } else { "outline-equal" }, None),
+                        (Rule::Smooth { line: a, to: b }, "outline-smooth", apart.then_some("outline-why-smooth")),
+                    ] {
+                        ask = switch(ui, s, rule, label, why).or(ask.take());
                     }
                 });
             }
             [Corner(a), Corner(b), ..] => {
                 let d = (s.points[a][0] - s.points[b][0]).hypot(s.points[a][1] - s.points[b][1]);
                 ask = sized(ui, "outline-distance", d, " mm", at(&|r| matches!(r, Rule::Distance { corner, to, .. } if (*corner, *to) == (a, b) || (*corner, *to) == (b, a))), |mm| Rule::Distance { corner: a, to: b, mm }, s);
+                ui.horizontal_wrapped(|ui| {
+                    for (across, label) in [(Axis::Y, "outline-mirror-y"), (Axis::X, "outline-mirror-x")] {
+                        ask = switch(ui, s, Rule::Mirror { corner: a, to: b, across }, label, None).or(ask.take());
+                    }
+                });
             }
             [Corner(c), Line(l), ..] | [Line(l), Corner(c), ..] => {
                 if s.ends(l).contains(&c) {
@@ -584,7 +675,7 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
         egui::ScrollArea::vertical().id_salt("outline-rules").max_height(ui.available_height().max(110.0)).auto_shrink([false, true]).show(ui, |ui| {
             for (i, rule) in s.rules.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    let words = in_words(rule);
+                    let words = in_words(s, rule);
                     if crate::access::tip(ui.add(egui::Button::new(icon::X).frame(false)), crate::access::of(&words, &tr("outline-drop"))).clicked() {
                         ask = Some(Ask::Drop(i));
                     }
@@ -598,4 +689,76 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
         });
     });
     ask
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::access::tests::Bench;
+    use egui::{Event, Modifiers, pos2};
+    use serde_json::json;
+
+    fn outline_of(b: &Bench) -> Sketch {
+        sketch::of(&b.app.doc.part(b.app.outline.of.unwrap()).unwrap().shape).unwrap().0
+    }
+
+    /// Where a point of the outline is on the screen.
+    fn seen(b: &mut Bench, p: Pt) -> Pos2 {
+        let label = trf("outline-drawing", &[&4]);
+        let nodes = b.settle();
+        let at = nodes.iter().find(|n| n.1.label() == Some(label.as_str())).and_then(|n| n.1.bounds()).expect("no drawing");
+        let rect = Rect::from_min_max(pos2(at.x0 as f32, at.y0 as f32), pos2(at.x1 as f32, at.y1 as f32));
+        fitted(&outline_of(b), 0.0, rect).to(p)
+    }
+
+    fn drag(b: &mut Bench, from: Pos2, by: Vec2) {
+        let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        b.frame(vec![Event::PointerMoved(from)]);
+        b.frame(vec![press(from, true)]);
+        for i in 1..=4 {
+            b.frame(vec![Event::PointerMoved(from + by * i as f32 / 4.0)]);
+        }
+        b.frame(vec![press(from + by, false)]);
+        b.settle();
+    }
+
+    #[test]
+    fn the_handle_in_the_middle_of_a_line_bends_it_and_the_line_beside_it_moves_it() {
+        let mut b = Bench::new("outline-bend");
+        let made = b.app.run_command("add_extrusion", json!({"rect": [40, 20], "height": 5})).unwrap();
+        b.app.selection = vec![made["id"].as_u64().unwrap()];
+        open(&mut b.app);
+        b.app.outline.chosen = vec![Line(1)];
+        let at = seen(&mut b, [20.0, 0.0]);
+        let far = seen(&mut b, [30.0, 0.0]) - at;
+        let steps = b.app.undo_steps();
+        drag(&mut b, at, far);
+        let s = outline_of(&b);
+        // Half a circle, as the pointer went 10 mm out.
+        assert_eq!((s.bend(1), b.app.undo_steps()), (180.0, steps + 1), "{:?}", b.app.outline.refused);
+        assert!((s.half(1)[0] - 30.0).abs() < 1e-6);
+        // Away from the handle the same line is moved as it is.
+        let at = seen(&mut b, [20.0 + 10.0 * 0.6, 8.0]);
+        let by = seen(&mut b, [5.0, 0.0]) - seen(&mut b, [0.0, 0.0]);
+        drag(&mut b, at, by);
+        let s = outline_of(&b);
+        assert!((s.points[1][0] - 25.0).abs() < 1e-6 && (s.bend(1) - 180.0).abs() < 1e-3, "{s:?}");
+        // Back to where it is straight, and nothing is left of the arc.
+        let (from, to) = (seen(&mut b, s.half(1)), seen(&mut b, [25.0, 0.0]));
+        b.app.outline.chosen = vec![Line(1)];
+        drag(&mut b, from, to - from);
+        assert!(outline_of(&b).bends.is_empty(), "{:?}", outline_of(&b).bends);
+    }
+
+    #[test]
+    fn every_rule_has_its_words_and_every_refusal_too() {
+        let s = Sketch { points: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]], closed: true, bends: vec![(1, 90.0), (3, 90.0)], ..Sketch::default() };
+        let rules = [Rule::Equal { line: 1, to: 3 }, Rule::Length { line: 1, mm: 9.0 }, Rule::Radius { line: 1, mm: 9.0 }, Rule::Smooth { line: 0, to: 1 }, Rule::Mirror { corner: 0, to: 1, across: Axis::Y }, Rule::Mirror { corner: 0, to: 3, across: Axis::X }, Rule::Mirror { corner: 0, to: 0, across: Axis::Y }, Rule::Mirror { corner: 0, to: 0, across: Axis::X }];
+        let words: std::collections::HashSet<String> = rules.iter().map(|r| in_words(&s, r)).collect();
+        assert_eq!(words.len(), rules.len());
+        for refused in [s.bent(0, 341.0), s.with(Rule::Smooth { line: 1, to: 3 }), s.with(Rule::Radius { line: 1, mm: 0.0 }), s.with(Rule::Length { line: 0, mm: 0.0 }), s.rounded(1, 2.0)] {
+            let why = refused.unwrap_err().to_string();
+            assert!(!said(&why).contains(&why), "{why}");
+        }
+    }
 }

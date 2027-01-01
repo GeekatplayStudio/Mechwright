@@ -11,26 +11,29 @@ use crate::shape::Shape;
 use crate::sketch::{self, Rule, Sketch};
 use crate::pieces;
 
-const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line.";
+const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line; {\"rule\": \"radius\", \"line\": 1, \"mm\": 12} makes the line an arc, or sets the radius of one; {\"rule\": \"smooth\", \"line\": 0, \"to\": 1} neighbours run into each other without a corner, one of them bent; {\"rule\": \"mirror\", \"corner\": 0, \"to\": 1, \"across\": \"y\"} the two are mirror images left and right (\"x\": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line.";
+const BENDS: &str = "Lines to bend into arcs as [[line, degrees], ...]: by how much the line turns from one end to the other, 180 for a half circle. More than 0 turns to the left, which is outward when the corners go round counter-clockwise; 0 makes it straight again.";
 
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
-        t("add_sketch", "Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners. Rough corners are enough: they are moved as little as it takes for all rules to hold. Later changes with `change_sketch` keep the rules.", with_place(&[
+        t("add_sketch", "Pull a drawn outline up into a solid whose corners keep to rules: lines that are level, square or equal, lengths, angles, distances, rounded corners, arcs, mirrored sides. Rough corners are enough: they are moved as little as it takes for all rules to hold. Later changes with `change_sketch` keep the rules.", with_place(&[
             ("points", "points", "The corners in order as [[x, y], ...] relative to `position`, mm.", true),
             ("height", "number", "Height, mm.", true),
+            ("bends", "points", BENDS, false),
             ("rules", "array", RULES, false),
             ("rounds", "points", "Rounded corners as [[corner, radius in mm], ...].", false),
             ("closed", "boolean", "Whether the last corner is joined to the first. Default true. An open line needs `width`.", false),
             ("width", "number", "Makes a wall of this thickness along the line instead of a filled outline, mm.", false),
             ("segments", "integer", "Pieces of a full circle for rounded corners. Default 48.", false),
         ]), false),
-        t("change_sketch", "Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: add rules, give them other numbers, move corners. The rest gives way as little as it can, and every rule still holds afterwards; what cannot be is refused and changes nothing. The steps are done in the order of this list.", schema(&[
+        t("change_sketch", "Change the outline of a part made with `add_sketch`, or of any part drawn as an outline or wall: bend lines into arcs, add rules, give them other numbers, move corners. The rest gives way as little as it can, and every rule still holds afterwards; what cannot be is refused and changes nothing. The steps are done in the order of this list.", schema(&[
             ("id", "integer", "Id of the part.", true),
             PIECE,
             ("remove_rules", "ids", "Rules to take away, by their number in `sketch_info`.", false),
             ("split_line", "integer", "Put a new corner in the middle of this line. Lines and corners after it count one more.", false),
             ("remove_corner", "integer", "Take this corner away, with the rules about it and its two lines.", false),
+            ("bends", "points", BENDS, false),
             ("rules", "array", RULES, false),
             ("move", "array", "Corners to move: [{\"corner\": 2, \"to\": [40, 30]}, ...], in mm. They go as far as the rules let them.", false),
             ("rounds", "points", "Corners to round as [[corner, radius in mm], ...]; radius 0 makes it sharp again.", false),
@@ -53,7 +56,13 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
         }
         v
     }).collect();
-    let lines: Vec<Value> = (0..s.lines()).map(|l| json!({"line": l, "length": round(s.length(l)), "direction": round(s.direction(l)) % 360.0})).collect();
+    let lines: Vec<Value> = (0..s.lines()).map(|l| {
+        let mut v = json!({"line": l, "length": round(s.length(l)), "direction": round(s.direction(l)) % 360.0});
+        if let Some(r) = s.bow(l) {
+            (v["bend"], v["radius"]) = (json!(round(s.bend(l))), json!(round(r)));
+        }
+        v
+    }).collect();
     let rules: Vec<Value> = s.rules.iter().enumerate().map(|(i, r)| {
         let mut v = json!(r);
         v["number"] = json!(i);
@@ -92,6 +101,9 @@ impl Session {
             return Err(bad("an open line needs a `width`"));
         }
         let mut s = Sketch { points: need(args, "points")?, closed, ..Sketch::default() };
+        for (line, degrees) in arg::<Vec<(usize, f64)>>(args, "bends")?.unwrap_or_default() {
+            s = s.bent(line, degrees)?;
+        }
         for rule in arg::<Vec<Rule>>(args, "rules")?.unwrap_or_default() {
             s = s.with(rule)?;
         }
@@ -131,6 +143,9 @@ impl Session {
         }
         if let Some(corner) = arg(args, "remove_corner")? {
             s = s.without(corner)?;
+        }
+        for (line, degrees) in arg::<Vec<(usize, f64)>>(args, "bends")?.unwrap_or_default() {
+            s = s.bent(line, degrees)?;
         }
         for rule in arg::<Vec<Rule>>(args, "rules")?.unwrap_or_default() {
             s = s.with(rule)?;

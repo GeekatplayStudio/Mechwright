@@ -49,3 +49,31 @@ fn drawn_parts_take_rules_later_and_survive_being_saved() {
     assert!(s.call("sketch_info", &json!({"id": cube["id"]})).is_err());
     assert!(s.call("add_sketch", &json!({"points": [[0, 0], [9, 0]], "closed": false, "height": 5})).is_err());
 }
+
+#[test]
+fn arcs_run_smoothly_into_lines_and_sides_mirror_each_other() {
+    let mut s = Session::new(Box::new(NoFonts), Vec::new());
+    // A slot of 30 by 12: two lines and two half circles that touch them.
+    let slot = ok(&mut s, "add_sketch", json!({"points": [[0, 0], [38, 1], [40, 19], [1, 21]], "height": 4, "bends": [[1, 120], [3, 120]],
+        "rules": [{"rule": "place", "corner": 0, "at": [0, 0]}, {"rule": "level", "line": 0}, {"rule": "level", "line": 2},
+            {"rule": "smooth", "line": 0, "to": 1}, {"rule": "smooth", "line": 1, "to": 2}, {"rule": "smooth", "line": 2, "to": 3}, {"rule": "smooth", "line": 3, "to": 0},
+            {"rule": "radius", "line": 1, "mm": 6}, {"rule": "length", "line": 0, "mm": 30}]}));
+    let id = slot["id"].clone();
+    let size: Vec<f64> = serde_json::from_value(slot["size"].clone()).unwrap();
+    assert!((size[0] - 42.0).abs() < 0.03 && (size[1] - 12.0).abs() < 0.01 && slot["print_ready"] == json!(true), "{slot}");
+    let info = ok(&mut s, "sketch_info", json!({"id": id}));
+    assert!((info["lines"][1]["bend"].as_f64().unwrap() - 180.0).abs() < 0.01 && info["lines"][1]["radius"] == json!(6.0) && info["lines"][0].get("bend").is_none(), "{info}");
+    let text = serde_json::to_string(&s.doc).unwrap();
+    let back: gp_kernel::scene::Document = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.parts[0].shape, s.doc.parts[0].shape);
+    // A shield: its sides follow each other.
+    let shield = ok(&mut s, "add_sketch", json!({"points": [[0, 0], [22, 18], [20, 40], [-19, 41], [-20, 20]], "height": 4,
+        "rules": [{"rule": "mirror", "corner": 1, "to": 4, "across": "y"}, {"rule": "mirror", "corner": 2, "to": 3, "across": "y"}, {"rule": "mirror", "corner": 0, "to": 0, "across": "y"}]}));
+    let moved = ok(&mut s, "change_sketch", json!({"id": shield["id"], "move": [{"corner": 2, "to": [30, 44]}], "bends": [[2, 60]]}));
+    let corners = moved["sketch"]["corners"].as_array().unwrap();
+    let at = |c: usize, k: usize| corners[c]["at"][k].as_f64().unwrap();
+    assert!((at(2, 0) + at(3, 0) - 2.0 * at(0, 0)).abs() < 0.01 && (at(2, 1) - at(3, 1)).abs() < 0.01, "{moved}");
+    // Two straight lines do not run into each other.
+    let why = s.call("change_sketch", &json!({"id": shield["id"], "rules": [{"rule": "smooth", "line": 0, "to": 1}]})).unwrap_err().to_string();
+    assert!(why.contains("bend one of them first"), "{why}");
+}

@@ -664,10 +664,10 @@ Rules say what must stay as it is. Draw roughly, then say "this line is level", 
 
 | Choose | You can set |
 |---|---|
-| A line | Its length. **Level** (along X) or **Upright** (along Y). **New corner** puts a corner in its middle. |
-| Two lines | The angle between them. **Parallel**, **Square** (90°) or **Equal length**. |
-| A corner | Its place, the radius it is rounded with, the angle of its two lines. **Hold here** keeps it where it is. **Remove corner** makes one line of two. |
-| Two corners | The distance between them |
+| A line | Its length. By how much it is **bent**, and then its radius. **Level** (along X) or **Upright** (along Y). **New corner** puts a corner in its middle. |
+| Two lines | The angle between them. **Parallel**, **Square** (90°) or **Equal length**. **Smooth**, for neighbours of which one is bent. |
+| A corner | Its place, the radius it is rounded with, the angle of its two lines. **Hold here** keeps it where it is. **Remove corner** makes one line of two. **Upright middle** and **Level middle** keep it on the middle line of what is mirrored. |
+| Two corners | The distance between them. **Mirror left–right** or **Mirror up–down**. |
 | A corner and a line | The distance from the corner to the line, straight across |
 
 - Click chooses; Ctrl or Shift with a click adds a second line or corner. The numbers of all lines and corners stand beside the drawing and can be chosen there too, also with the keys.
@@ -678,6 +678,14 @@ Rules say what must stay as it is. Draw roughly, then say "this line is level", 
 - What cannot be, such as a rule against another rule or an outline that crosses itself, is refused with the reason, and nothing changes.
 - Dragging goes by the grid. Hold Ctrl to ignore it.
 - A wall can be closed to a loop with **Closed loop**. Its thickness is in Properties.
+
+**Arcs.** Click a line and drag the ring in its middle: the line becomes an arc that follows the pointer. It goes by steps of 5°, so that a half circle and a straight line are easy to meet; hold Ctrl for any angle. By number: type into **Bent by**, where 0° is straight, 180° half a circle and less than 0 bends inward, or type the radius once the line is bent. What the window says about the length, direction or angle of an arc is about the straight way between its two ends. A corner beside an arc cannot be rounded.
+
+**Smooth.** Choose an arc and the line next to it and press **Smooth**: they run into each other without a corner. A slot is a rectangle whose two short sides are bent and smooth at all four corners. Two arcs can run into each other too.
+
+**Mirror.** Choose two corners and press **Mirror left–right**: from now on one does what the other does, on the other side of a middle line that is drawn dashed. All corners that mirror the same way share that line; the first two say where it is. For arcs on both sides add **Equal radius**.
+
+![A hanger whose sides mirror each other: line 4 is an arc with a radius of 14 mm, and the dashed middle line goes through it](images/manual/outline-arcs.png)
 
 A bracket, for example:
 

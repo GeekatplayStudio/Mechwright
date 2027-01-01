@@ -261,7 +261,7 @@ impl Sexp {
 
 /// Into how many straight lines a turn by `sweep` radians is cut: none is
 /// further than 0.02 mm from the arc, and a small arc still looks round.
-fn arc_steps(r: f64, sweep: f64) -> usize {
+pub(crate) fn arc_steps(r: f64, sweep: f64) -> usize {
     let each = if r > 0.04 { 2.0 * (1.0 - 0.02 / r).acos() } else { PI / 12.0 };
     ((sweep.abs() / each.clamp(PI / 360.0, PI / 12.0)).ceil() as usize).clamp(2, 720)
 }
