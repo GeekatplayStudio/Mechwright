@@ -132,6 +132,72 @@ mod tests {
         assert_eq!((Kind::by_id("3mf"), Kind::of("UltiMaker Cura")), (None, None));
     }
 
+    /// The slicers themselves read the projects and slice them, with every
+    /// colour. Those installed are asked, and those named in
+    /// MECHWRIGHT_SLICERS, separated by `;`. Creality Print has no command
+    /// line for it.
+    #[test]
+    #[ignore = "needs slicers"]
+    fn the_slicers_slice_a_sample() {
+        use std::process::{Command, Stdio};
+        let named = std::env::var("MECHWRIGHT_SLICERS").unwrap_or_default();
+        let of_file = |exe: &str| {
+            let name = Path::new(exe).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let kind = [("bambu", Kind::Bambu), ("orca", Kind::Orca), ("prusa", Kind::Prusa)].into_iter().find(|(n, _)| name.starts_with(n)).map(|k| k.1);
+            (kind.unwrap_or_else(|| panic!("{exe} is no slicer that can be asked")), PathBuf::from(exe))
+        };
+        let mut slicers: Vec<(Kind, PathBuf)> = named.split(';').filter(|s| !s.is_empty()).map(of_file).collect();
+        slicers.extend(crate::slicers::installed().into_iter().filter_map(|s| Some((s.project.filter(|k| *k != Kind::Creality)?, s.exe))));
+        assert!(!slicers.is_empty(), "no slicer was found");
+
+        let base = std::env::temp_dir().join(format!("mechwright-slice-{}", std::process::id()));
+        let samples: [(&str, usize, &[(&str, serde_json::Value)]); 3] = [
+            ("one", 1, &[("add_gear", serde_json::json!({"teeth": 20, "module": 1.5, "width": 8, "position": [0, 0, 4]}))]),
+            ("lid", 2, &[("add_box_with_lid", serde_json::json!({"width": 50, "depth": 40, "height": 15}))]),
+            ("four", 4, &[("add_box", serde_json::json!({"width": 12, "depth": 12, "height": 6, "position": [-40, 0, 0], "color": "#ff0000"})), ("add_box", serde_json::json!({"width": 12, "depth": 12, "height": 6, "position": [-10, 0, 0], "color": "#00ff00"})), ("add_cylinder", serde_json::json!({"diameter": 12, "height": 6, "position": [20, 0, 0], "color": "#0000ff"})), ("add_cylinder", serde_json::json!({"diameter": 12, "height": 6, "position": [50, 0, 0], "color": "#ffff00"}))]),
+        ];
+        let mut wrong = Vec::new();
+        for (sample, colours, steps) in &samples {
+            let mut s = gp_kernel::api::Session::new(Box::new(NoFonts), Vec::new());
+            for (tool, args) in *steps {
+                s.call(tool, args).unwrap_or_else(|e| panic!("{tool}: {e}"));
+            }
+            let (meshes, finishes) = s.print_parts().unwrap();
+            let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+            for (kind, exe) in &slicers {
+                let dir = base.join(format!("{sample}-{}", kind.id()));
+                let (project, own) = (dir.join("sample.3mf"), dir.join("settings"));
+                std::fs::create_dir_all(&own).unwrap();
+                let written = kind.write(exe, &Job { parts: &refs, finishes: &finishes, plates: None }, &project).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+                // A printer with one nozzle and nothing to change filaments
+                // has one.
+                let filaments = written.filaments.len();
+                assert!(filaments == *colours || *kind == Kind::Prusa && filaments == 1, "{sample}: {kind:?} {filaments}");
+                let mut run = Command::new(exe);
+                // With settings of its own, so that those of the user stay.
+                match kind {
+                    Kind::Prusa => run.arg("--datadir").arg(&own).args(["--no-binary-gcode", "-g", "-o"]).arg(dir.join("plate_1.gcode")).arg(&project),
+                    _ => run.arg("--datadir").arg(&own).args(["--slice", "0", "--outputdir"]).arg(&dir).arg(&project),
+                };
+                let out = run.stdin(Stdio::null()).output().unwrap();
+                let code = std::fs::read_to_string(dir.join("plate_1.gcode")).unwrap_or_default();
+                // The tools that are called for, apart from numbers that only
+                // stand for putting the filament away.
+                let tools: std::collections::BTreeSet<usize> = code.lines().filter_map(|l| l.strip_prefix('T')?.split_whitespace().next()?.parse().ok()).filter(|t| *t < 16).collect();
+                let lines = code.lines().filter(|l| l.starts_with("G1 ") && l.contains(" E")).count();
+                let whole = filaments == 1 || tools == (0..filaments).collect();
+                println!("{sample} {}: {} {} lines, tools {tools:?}, {}", kind.program(), out.status, lines, written.printer);
+                if !out.status.success() || lines < 200 || !whole {
+                    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                    let end: Vec<&str> = said.lines().rev().take(6).collect();
+                    wrong.push(format!("{sample} in {}: {}, {lines} lines, tools {tools:?}: {}", kind.program(), out.status, end.join(" | ")));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
     fn all_on_one_plate_is_like_having_none() {
         let (a, b) = (cube(0.0), cube(120.0));
