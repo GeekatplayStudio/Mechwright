@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, round, schema};
 use crate::Result;
+use crate::bought::{Bought, Kind};
 use crate::mechanisms::Piece;
 use crate::mesh::Solid;
 use crate::nozzles::barbs::{Barb, End, THREADS};
@@ -265,7 +266,9 @@ impl Session {
                 let narrow = a.way_area.min(b.way_area);
                 let mut out = self.add_for_hose(vec![piece("Coupling, half with the ring", a.solid, [0.0; 3]), piece("Coupling, other half", b.solid, [x, 0.0, 0.0])], args)?;
                 out["narrowest_area_mm2"] = json!(round(narrow));
-                out["buy"] = json!([{"what": format!("disc magnet {} x {} mm", round(c.magnet[0]), round(c.magnet[1])), "kind": "magnet", "diameter": round(c.magnet[0]), "length": round(c.magnet[1]), "count": 2 * c.count}]);
+                let each = Bought::new(Kind::Magnet, c.magnet[0], c.magnet[1], c.count as usize);
+                let halves: Vec<_> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).map(|id| (id, each)).collect();
+                out["buy"] = self.put_in(&halves);
                 Ok(out)
             })(),
             "add_hose_barb" => (|| {

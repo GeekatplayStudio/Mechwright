@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::super::{Field, Session, ToolSpec, arg, bad, need, round};
 use super::{AT, New, with};
+use crate::bought::{Bought, Kind as Bit};
 use crate::fits::{self, By, Fit, FitNote, Kind};
 use crate::gear_parts::{Compound, Crank, Item, PlanetaryBox, PrintedShaft};
 use crate::scene::{Id, JointKind};
@@ -157,8 +158,9 @@ pub fn planetary_gearbox(args: &Value) -> Result<PlanetaryBox> {
 }
 
 /// A row of the shopping list, as `add_case` has them.
-fn screws(count: u32, length: f64) -> Value {
-    json!({"what": format!("M3 x {} socket head screw", round(length)), "kind": "screw", "diameter": 3, "length": round(length), "count": count})
+/// The parts an answer names, in their order.
+fn added(out: &Value) -> Vec<Id> {
+    out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect()
 }
 
 /// The pieces in rows on the plate, as they print, the first in the middle.
@@ -257,7 +259,8 @@ impl Session {
     fn add_crank(&mut self, args: &Value) -> Result<Value> {
         let c = crank(args)?;
         let mut out = self.add_items(c.parts()?, args, "Crank")?;
-        out["buy"] = json!([screws(1, c.screw())]);
+        // The screw goes into the arm, the first part.
+        out["buy"] = self.put_in(&[(added(&out)[0], Bought::new(Bit::Screw, 3.0, c.screw(), 1))]);
         out["reach_mm"] = json!(round(c.radius));
         Ok(out)
     }
@@ -278,12 +281,14 @@ impl Session {
         items.extend(cover);
         let mut out = self.add_items(items, args, "Planetary gearbox")?;
         let ((count, long), (pins, pin, length)) = (g.screws()?, g.pins()?);
-        let mut buy = vec![screws(count, long)];
+        // The screws hold the cover on the housing, the first part.
+        let box_id = added(&out)[0];
+        let mut buy = vec![(box_id, Bought::new(Bit::Screw, 3.0, long, count as usize))];
         if metal {
-            buy.push(json!({"what": format!("rod {} mm, {} mm long", round(pin), round(length)), "kind": "rod", "diameter": round(pin), "length": round(length), "count": pins}));
+            buy.push((box_id, Bought::new(Bit::Rod, pin, length, pins as usize)));
         }
         let (wide, high) = g.size()?;
-        out["buy"] = json!(buy);
+        out["buy"] = self.put_in(&buy);
         out["output_turns_per_input_turn"] = json!(round(g.ratio()));
         out["input_turns_per_output_turn"] = json!(round(1.0 / g.ratio()));
         out["ring_teeth"] = json!(g.sun + 2 * g.planet);

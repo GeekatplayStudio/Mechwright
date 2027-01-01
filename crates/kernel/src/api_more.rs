@@ -658,7 +658,8 @@ impl Session {
             grams += weight;
             printed_all += printed;
         }
-        let to_buy = self.to_buy();
+        let seen: Vec<Id> = self.doc.parts.iter().filter(|p| p.visible).map(|p| p.id).collect();
+        let to_buy = self.to_buy(&seen);
         if rows.is_empty() && to_buy.is_empty() {
             return Err(bad("there are no parts to list"));
         }

@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, round, schema};
+use crate::bought::{Bought, Kind};
 use crate::cases::{Case, Latch};
 use crate::containers::{Container, Lid, Mount, Outline};
 use crate::grids::{self, Bin};
@@ -363,19 +364,15 @@ impl Session {
         }
         let name = self.part(ids[0])?.name.clone();
         self.doc.group_parts(&ids, &name);
-        let mut buy = Vec::new();
+        let (mut buy, c) = (Vec::new(), case(args)?);
         if made.magnets > 0 {
-            let c = case(args)?;
-            buy.push(json!({"what": format!("disc magnet {} x {} mm", round(c.magnet[0]), round(c.magnet[1])), "kind": "magnet", "diameter": round(c.magnet[0]), "length": round(c.magnet[1]), "count": made.magnets}));
+            // Half of them in the box, half in its lid.
+            buy.extend(ids[..2].iter().map(|id| (*id, Bought::new(Kind::Magnet, c.magnet[0], c.magnet[1], made.magnets as usize / 2))));
         }
         if metal {
-            let mut pins = made.pins.clone();
-            pins.sort_by(f64::total_cmp);
-            for same in pins.chunk_by(|a, b| (a - b).abs() < 0.05) {
-                buy.push(json!({"what": format!("rod {} mm, {} mm long", round(case(args)?.pin), round(same[0])), "kind": "rod", "diameter": round(case(args)?.pin), "length": round(same[0]), "count": same.len()}));
-            }
+            buy.extend(made.pins.iter().map(|long| (ids[0], Bought::new(Kind::Rod, c.pin, *long, 1))));
         }
-        out["buy"] = json!(buy);
+        out["buy"] = self.put_in(&buy);
         out["inside_mm"] = json!(made.inside.map(round));
         out["overall_mm"] = json!([round(hi.x - lo.x), round(hi.y - lo.y), round(case(args)?.height)]);
         if let Some(bend) = made.strain {

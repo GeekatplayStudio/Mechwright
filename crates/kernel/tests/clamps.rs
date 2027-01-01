@@ -178,3 +178,41 @@ fn what_cannot_be_made_says_what_would_work() {
         session().call("add_pipe_clamp", &again).unwrap_or_else(|e| panic!("{v}: {n} was named, but {e}"));
     }
 }
+
+/// What goes into the parts is counted with them: twice for a second one, not
+/// for a hidden one, and together with the same thing from the library.
+#[test]
+fn what_goes_into_the_parts_is_in_the_parts_list() {
+    let count = |s: &mut Session, name: &str| -> u64 {
+        let list = s.call("parts_list", &json!({})).unwrap();
+        list["to_buy"].as_array().unwrap().iter().filter(|b| b["component"].as_str().unwrap_or("").starts_with(name)).map(|b| b["count"].as_u64().unwrap()).sum()
+    };
+    let mut s = session();
+    let made = s.call("add_pipe_clamp", &json!({"pipe": 25, "kind": "pair", "pipe_2": 20})).unwrap();
+    assert_eq!((count(&mut s, "screw-4x"), count(&mut s, "nut-4x"), count(&mut s, "washer-4x")), (4, 4, 8));
+    let ids: Vec<u64> = made["parts"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect();
+    s.call("add_hose_coupling", &json!({"hose": 32})).unwrap();
+    assert_eq!(count(&mut s, "magnet-disc-6x3"), 12);
+    s.call("add_component", &json!({"component": "magnet-disc-6x3"})).unwrap();
+    assert_eq!(count(&mut s, "magnet-disc-6x3"), 13);
+    // A design that was saved and read again still knows.
+    let again: gp_kernel::scene::Document = serde_json::from_value(serde_json::to_value(&s.doc).unwrap()).unwrap();
+    assert_eq!(again.parts, s.doc.parts);
+    s.doc.part_mut(ids[0]).unwrap().visible = false;
+    assert_eq!(count(&mut s, "screw"), 0);
+    // Magnets are glued into both sides of every cut.
+    let mut s = session();
+    let id = s.call("add_box", &json!({"width": 400, "depth": 60, "height": 40})).unwrap()["id"].clone();
+    let out = s.call("split_model", &json!({"part": id, "join": "magnets"})).unwrap();
+    let all = out["buy"][0]["count"].as_u64().unwrap();
+    assert!(all > 0 && count(&mut s, "magnet") == all && s.doc.parts.iter().all(|p| p.needs.iter().any(|b| b.count > 0)), "{out}");
+    let page = std::env::temp_dir().join(format!("mechwright-bought-{}.html", std::process::id()));
+    s.call("assembly_sheet", &json!({"path": page, "language": "ru"})).unwrap();
+    let text = std::fs::read_to_string(&page).unwrap();
+    let _ = std::fs::remove_file(&page);
+    assert!(text.contains(&format!("<td>дисковый магнит</td><td>Ø6 × 3</td><td>{all}</td>")));
+    // Parts that are joined to one bring theirs along; what is cut away does not.
+    let two: Vec<u64> = s.doc.parts.iter().take(2).map(|p| p.id).collect();
+    s.doc.combine(&two, gp_kernel::mesh::BoolOp::Add).unwrap();
+    assert_eq!(count(&mut s, "magnet"), all);
+}

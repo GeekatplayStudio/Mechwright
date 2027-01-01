@@ -8,12 +8,13 @@ use glam::{DMat4, DVec3};
 use serde_json::{Value, json};
 
 use super::{Field, Id, Session, ToolSpec, arg, bad, need, round, schema};
+use crate::bought::{self, Bought, Kind};
 use crate::mechanisms::Piece;
 use crate::mesh::Solid;
-use crate::scene::{to_transform};
+use crate::scene::to_transform;
 use crate::shape::{Fill, Shape};
 use crate::snapshot::{View, base64, png, render_marked};
-use crate::splitting::{Join, LEAST_ROOM, Split};
+use crate::splitting::{Join, LEAST_ROOM, Made, Split};
 use crate::{Result, export};
 
 /// Kept free around a piece on the plate, mm.
@@ -94,11 +95,10 @@ pub fn split(args: &Value) -> Result<Split> {
     })
 }
 
-fn to_buy(magnets: usize, s: &Split, size: f64) -> Value {
-    if magnets == 0 {
-        return json!([]);
-    }
-    json!([{"what": format!("disc magnet {} x {} mm", round(size), round(s.magnet)), "kind": "magnet", "diameter": round(size), "length": round(s.magnet), "count": magnets}])
+/// The magnets that are glued into each piece.
+fn magnets(made: &Made, s: &Split, ids: &[Id]) -> Vec<(Id, Bought)> {
+    let size = made.used.iter().find(|u| u.0 == Join::Magnets).map_or(0.0, |u| u.1);
+    made.bits.iter().zip(ids).filter(|(b, _)| b.magnets > 0).map(|(b, id)| (*id, Bought::new(Kind::Magnet, size, s.magnet, b.magnets))).collect()
 }
 
 impl Session {
@@ -170,7 +170,7 @@ impl Session {
             })
             .collect();
         let bare: Vec<_> = made.seams.iter().filter(|s| s.joints == 0 && how.join != Join::None).map(|s| s.between).collect();
-        let magnet = made.used.iter().find(|u| u.0 == Join::Magnets).map_or(0.0, |u| u.1);
+        let buy = self.put_in(&magnets(&made, &how, &ids));
         let mut out = json!({
             "pieces": rows,
             "loose": ids[made.bits.len()..].to_vec(),
@@ -179,7 +179,7 @@ impl Session {
             "meet": made.seams.iter().map(|s| json!({"pieces": s.between, "area_mm2": round(s.area), "joints": s.joints})).collect::<Vec<_>>(),
             "bare": bare,
             "small_pins_instead": made.instead,
-            "buy": to_buy(made.magnets, &how, magnet),
+            "buy": buy,
         });
         if let Some(bend) = made.strain {
             out["clip_stretch_percent"] = json!(round(bend));
@@ -237,7 +237,7 @@ impl Session {
         self.doc.group_parts(&ids, &name);
         out["id"] = out["parts"][0]["id"].clone();
         out["joints_made"] = made.used.iter().map(|(join, size, count)| json!({"kind": join.id(), "size_mm": round(*size), "count": count})).collect();
-        out["buy"] = to_buy(made.magnets, &how, made.used.first().map_or(0.0, |u| u.1));
+        out["buy"] = self.put_in(&magnets(&made, &how, &ids));
         Ok(out)
     }
 
@@ -350,7 +350,14 @@ impl Session {
             })
         };
         let head = format!("<tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>", words[1], words[2], words[3], words[4], words[8]);
-        let bought = list(true);
+        // What goes into the parts has no number: it is not in the picture.
+        let mut inside = Vec::new();
+        parts.iter().for_each(|(p, _)| bought::add(&mut inside, &p.needs));
+        let bought = inside.iter().fold(list(true), |mut s, b| {
+            let name = if russian { b.kind.russian() } else { b.kind.name() };
+            let _ = write!(s, "<tr><td></td><td>{name}</td><td>{}</td><td>{}</td><td class=\"box\"></td></tr>\n", b.size(), b.count);
+            s
+        });
         let bought = if bought.is_empty() { String::new() } else { format!("<h2>{}</h2>\n<table>{head}\n{bought}</table>\n", words[5]) };
         let page = format!(
             "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{title}: {}</title><style>{STYLE}</style></head>\n<body><h1>{title}</h1>\n<p>{}</p>\n<svg viewBox=\"0 0 {w} {h}\"><image width=\"{w}\" height=\"{h}\" href=\"data:image/png;base64,{picture}\"/>{labels}</svg>\n<table>{head}\n{}</table>\n{bought}<footer>{}</footer></body></html>\n",

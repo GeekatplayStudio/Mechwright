@@ -1599,7 +1599,11 @@ Give the shaft as you bought it, in millimetres. The hole is made larger by the 
 
 ![The parts list, with the bought parts in a table of their own](images/manual/to-buy.png)
 
-Print → **Weight, time and parts list** keeps two tables: what you print, with its weight, and what you buy, counted by kind and size. Boards, belts, chains and metal springs are in it as well. **Copy the table** copies both.
+Print → **Weight, time and parts list** keeps two tables: what you print, with its weight, and what you buy, counted by kind and size. Equal parts share a row: "Pipe clamp × 4" gives the size of one, and the weight and cost of all four. In the saved table each colour has its own row. Boards, belts, chains and metal springs are in it as well.
+
+So is what goes into the printed parts and is not drawn as a part of its own: the magnets of a [case](#cases-that-close), a hose coupling or a [split model](#splitting-a-big-part), the bolts, nuts and washers of a [clamp](#pipe-clamps) for two pipes, the screws of a crank or a closed gearbox, steel pins cut to length. They belong to the part they go into: with a second clamp there are twice as many bolts, and with the clamp hidden there are none. Wood screws that hold something on a wall are not counted, as their length depends on the wall.
+
+**Copy the table** copies both tables. The [assembly sheet](#the-assembly-sheet) lists the same things.
 
 ## Structure
 

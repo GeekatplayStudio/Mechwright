@@ -5,6 +5,7 @@ use glam::{DMat4, DVec3};
 use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_color, round, schema};
+use crate::bought::{self, Bought};
 use crate::components::{self, Component};
 use crate::fits::{self, By, CutShape, Fit, FitNote, How, Kind, Made};
 use crate::materials::{self, Axis, FixedEnd, LoadCase, PrintSettings, Verdict};
@@ -598,10 +599,31 @@ impl Session {
         Ok(json!({"body": body, "added_mm3": round(after.volume() - before.volume())}))
     }
 
-    /// What has to be bought for the visible parts, alike ones counted.
-    pub(super) fn to_buy(&self) -> Vec<Value> {
+    /// Note what is bought and goes into which part, and say all of it.
+    pub(super) fn put_in(&mut self, list: &[(Id, Bought)]) -> Value {
+        let mut all = Vec::new();
+        for (id, b) in list {
+            bought::add(&mut all, &[*b]);
+            if let Some(part) = self.doc.part_mut(*id) {
+                bought::add(&mut part.needs, &[*b]);
+            }
+        }
+        all.iter().map(Bought::json).collect()
+    }
+
+    /// What has to be bought for these parts, alike ones counted.
+    pub(super) fn to_buy(&self, given: &[Id]) -> Vec<Value> {
         let mut rows: Vec<(String, String, String, Vec<Id>)> = Vec::new();
-        for part in self.doc.parts.iter().filter(|p| p.visible) {
+        // What goes into printed parts: how many, and what it is.
+        let mut inside: Vec<(String, u32, Bought)> = Vec::new();
+        for part in self.doc.parts.iter().filter(|p| given.contains(&p.id)) {
+            for b in &part.needs {
+                let key = b.key();
+                match inside.iter_mut().find(|r| r.0 == key) {
+                    Some(r) => r.1 += b.count,
+                    None => inside.push((key, b.count, *b)),
+                }
+            }
             if !part.shape.is_bought() {
                 continue;
             }
@@ -636,8 +658,17 @@ impl Session {
             };
             rows.push((key, name, size, vec![part.id]));
         }
+        for (key, _, b) in inside.iter().filter(|i| !rows.iter().any(|r| r.0 == i.0)).collect::<Vec<_>>() {
+            let (name, size) = components::resolve(key).map_or_else(|| (b.what(), b.size()), |(c, length)| (c.label(length), c.size_text()));
+            rows.push((key.clone(), name, size, Vec::new()));
+        }
         rows.into_iter().map(|(key, name, size, ids)| {
-                let mut row = json!({"component": key, "name": name, "size": size, "count": ids.len(), "ids": ids});
+                let more = inside.iter().find(|i| i.0 == key);
+                let mut row = json!({"component": key, "name": name, "size": size, "count": ids.len() as u32 + more.map_or(0, |m| m.1), "ids": ids});
+                if let Some((_, _, b)) = more {
+                    row["goes_into"] = self.doc.parts.iter().filter(|p| given.contains(&p.id) && p.needs.iter().any(|n| n.key() == key)).map(|p| p.id).collect();
+                    row["item"] = json!({"kind": b.kind.id(), "diameter": b.diameter, "length": b.length});
+                }
                 // A spring has no id: it is all in its sizes.
                 if let Ok(spring) = serde_json::from_str::<Value>(&key) {
                     row["spring"] = spring;

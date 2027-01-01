@@ -54,6 +54,9 @@ pub struct Part {
     /// or where it lies to be printed while they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<Home>,
+    /// What is bought and goes into it: magnets, screws, rods.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<crate::bought::Bought>,
 }
 
 /// The other place of a piece that is laid out to print.
@@ -387,6 +390,7 @@ impl Document {
             made: None,
             form: crate::form::Form::default(),
             home: None,
+            needs: Vec::new(),
         });
         id
     }
@@ -519,6 +523,11 @@ impl Document {
         let below: Vec<Id> = ids.iter().flat_map(|i| self.descendants(*i)).collect();
         let parent = members[0].parent.filter(|p| !ids.contains(p) && !below.contains(p));
         let group = members[0].group;
+        // What is only cut away brings nothing along.
+        let mut needs = members[0].needs.clone();
+        if op != BoolOp::Subtract {
+            members[1..].iter().for_each(|m| crate::bought::add(&mut needs, &m.needs));
+        }
         let attached: Vec<Id> = self.parts.iter().filter(|p| !ids.contains(&p.id) && p.parent.is_some_and(|x| ids.contains(&x))).map(|p| p.id).collect();
         let joints: Vec<Joint> = self.joints_of(members[0].id).cloned().collect();
         let links = self.links.clone();
@@ -532,6 +541,7 @@ impl Document {
             p.material = material;
             p.parent = parent;
             p.group = group;
+            p.needs = needs;
         }
         // The result is listed where its body was, even when that group
         // had no other part left.

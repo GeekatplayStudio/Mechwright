@@ -113,6 +113,27 @@ pub fn key(row: &Value) -> Option<String> {
     Some(format!("{}, {}, {turns} turns", row["name"].as_str()?, row["size"].as_str()?))
 }
 
+/// The printed parts of a list, equal ones as one row: how many, and what
+/// they weigh and cost together. With `colours`, each colour has its own.
+pub fn alike(list: &Value, colours: bool) -> Vec<(Value, u32)> {
+    let mut rows: Vec<(Value, u32)> = Vec::new();
+    for p in list["parts"].as_array().into_iter().flatten() {
+        let same = |r: &Value| ["name", "size", "material", "weight_g", "cost"].iter().all(|k| r[*k] == p[*k]) && (!colours || r["colour"] == p["colour"]);
+        match rows.iter_mut().find(|r| same(&r.0)) {
+            Some(r) => r.1 += 1,
+            None => rows.push((p.clone(), 1)),
+        }
+    }
+    for (row, count) in &mut rows {
+        for k in ["weight_g", "cost"] {
+            if let Some(v) = row[k].as_f64() {
+                row[k] = json!(cents(v * f64::from(*count)));
+            }
+        }
+    }
+    rows
+}
+
 /// The names of the columns and rows of the table: item, material, colour,
 /// size mm, count, weight g, price each, cost; plastic, electricity, total, and what has no price.
 pub const HEADS: [&str; 12] = ["Item", "Material", "Colour", "Size, mm", "Count", "Weight, g", "Price each", "Cost", "Plastic", "Electricity", "Total", "Not counted, no price"];
@@ -132,9 +153,9 @@ pub fn csv(list: &Value, heads: &[String; 12], comma: bool) -> String {
     let mut rows: Vec<[String; 8]> = vec![std::array::from_fn(|i| heads[i].clone())];
     let costs = &list["costs"];
     rows[0][7] = format!("{} ({})", heads[7], text(&costs["currency"]));
-    for p in list["parts"].as_array().into_iter().flatten() {
+    for (p, count) in alike(list, true) {
         let size: Vec<String> = p["size"].as_array().into_iter().flatten().map(number).collect();
-        rows.push([text(&p["name"]), text(&p["material"]), text(&p["colour"]), size.join(" x "), "1".into(), number(&p["weight_g"]), String::new(), number(&p["cost"])]);
+        rows.push([text(&p["name"]), text(&p["material"]), text(&p["colour"]), size.join(" x "), count.to_string(), number(&p["weight_g"]), String::new(), number(&p["cost"])]);
     }
     for b in list["to_buy"].as_array().into_iter().flatten() {
         rows.push([text(&b["name"]), String::new(), String::new(), text(&b["size"]), number(&b["count"]), String::new(), number(&b["price"]), number(&b["cost"])]);
@@ -206,5 +227,15 @@ mod tests {
         assert_eq!(v["costs"]["without_a_price"].as_array().unwrap().len(), 3);
         assert!(Prices { watts: -1.0, ..Default::default() }.check().is_err());
         assert_eq!(serde_json::from_str::<Prices>("{}").unwrap(), Prices::default());
+    }
+
+    #[test]
+    fn equal_parts_are_one_row() {
+        let part = |name: &str, weight: f64, colour: &str| json!({"name": name, "size": [10, 10, 5], "material": "PLA", "colour": colour, "weight_g": weight, "cost": 0.25});
+        let list = json!({"parts": [part("Clamp", 10.5, "#ffffff"), part("Pin", 1.0, "#ffffff"), part("Clamp", 10.5, "#000000"), part("Clamp", 9.0, "#ffffff")]});
+        assert_eq!(alike(&list, true).len(), 4);
+        let rows = alike(&list, false);
+        assert_eq!(rows.iter().map(|r| r.1).collect::<Vec<_>>(), [2, 1, 1]);
+        assert_eq!((rows[0].0["weight_g"].as_f64(), rows[0].0["cost"].as_f64()), (Some(21.0), Some(0.5)));
     }
 }

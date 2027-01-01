@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Session, ToolSpec, arg, bad, need, round, schema};
 use crate::Result;
+use crate::bought::{Bought, Kind};
 use crate::clamps::{Clamp, Holds};
 use crate::mechanisms::Piece;
 use crate::scene::{Id, to_transform};
@@ -92,11 +93,8 @@ impl Session {
         out["screws"] = json!(made.screws);
         if let Holds::Second { .. } = clamp.holds {
             let (i, long) = (crate::printed::metric(&clamp.screw)?, clamp.bolt(made.through)?);
-            out["buy"] = json!([
-                {"what": format!("{} x {} screw", i.name, long), "kind": "screw", "diameter": i.diameter, "length": long, "count": made.screws},
-                {"what": format!("{} nut", i.name), "kind": "nut", "diameter": i.diameter, "count": made.screws},
-                {"what": format!("{} washer", i.name), "kind": "washer", "diameter": i.diameter, "count": 2 * made.screws},
-            ]);
+            let n = made.screws as usize;
+            out["buy"] = self.put_in(&[(Kind::Screw, long, n), (Kind::Nut, 0.0, n), (Kind::Washer, 0.0, 2 * n)].map(|(kind, long, n)| (ids[0], Bought::new(kind, i.diameter, long, n))));
         }
         Ok(out)
     }

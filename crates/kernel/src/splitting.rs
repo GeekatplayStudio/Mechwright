@@ -112,6 +112,8 @@ pub struct Bit {
     pub solid: Solid,
     /// The number stands on it. A small face has no room for one.
     pub marked: bool,
+    /// How many disc magnets are glued into it.
+    pub magnets: usize,
 }
 
 /// A loose thing that goes across a cut, in its place, and the turn that
@@ -143,7 +145,6 @@ pub struct Made {
     pub used: Vec<(Join, f64, usize)>,
     /// Where the walls are too thin for what was asked, small pins.
     pub instead: bool,
-    pub magnets: usize,
     /// How far a clip is bent when it snaps in, percent.
     pub strain: Option<f64>,
 }
@@ -591,7 +592,7 @@ impl Split {
 
         let mut plus: Vec<Vec<Manifold>> = vec![Vec::new(); rooms.len()];
         let mut minus: Vec<Vec<Manifold>> = vec![Vec::new(); rooms.len()];
-        let (mut loose, mut magnets, mut strain) = (Vec::new(), 0, None);
+        let (mut loose, mut magnets, mut strain) = (Vec::new(), vec![0; rooms.len()], None);
         // Which cut, the two rooms it parts, and the faces there.
         let mut meets: Vec<(usize, f64, usize, usize, &Vec<Face>)> = Vec::new();
         let mut used: Vec<(Join, f64, usize)> = Vec::new();
@@ -639,7 +640,8 @@ impl Split {
                                 let hole = put(pull(&hole_disc(size + 2.0 * self.gap), -deep, deep), *p);
                                 minus[low].push(hole.clone());
                                 minus[high].push(hole);
-                                magnets += 2;
+                                magnets[low] += 1;
+                                magnets[high] += 1;
                             }
                             Join::Dovetail => {
                                 // Between the level cuts above and below.
@@ -677,10 +679,10 @@ impl Split {
         // Numbered from the bottom up, front to back, left to right.
         let mut bits: Vec<Bit> = Vec::new();
         let mut of_room: Vec<Vec<usize>> = Vec::new();
-        for pieces in made {
+        for (pieces, magnets) in made.into_iter().zip(magnets) {
             of_room.push((bits.len()..bits.len() + pieces.len()).collect());
-            for solid in pieces {
-                bits.push(Bit { number: bits.len() + 1, solid, marked: false });
+            for (i, solid) in pieces.into_iter().enumerate() {
+                bits.push(Bit { number: bits.len() + 1, solid, marked: false, magnets: if i == 0 { magnets } else { 0 } });
             }
         }
         // Who touches whom, and with how many joints.
@@ -737,7 +739,7 @@ impl Split {
                 }
             }
         }
-        Ok(Made { bits, loose, seams, cuts, used, instead: meets.iter().flat_map(|m| m.4).any(|f| f.instead && !f.places.is_empty()), magnets, strain })
+        Ok(Made { bits, loose, seams, cuts, used, instead: meets.iter().flat_map(|m| m.4).any(|f| f.instead && !f.places.is_empty()), strain })
     }
 
     /// A round hole across the cut, wider at its mouth so that no burr

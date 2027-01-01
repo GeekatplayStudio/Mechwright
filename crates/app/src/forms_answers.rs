@@ -38,16 +38,8 @@ impl Answer {
     /// What has to be bought for it, in a table of its own.
     fn shopping(&mut self, v: &Value) {
         let row = |b: &Value| {
-            let (key, wide) = match b["kind"].as_str() {
-                Some("magnet") => ("buy-magnet", "Ø"),
-                Some("screw") => ("buy-screw", "M"),
-                Some("nut") => ("buy-nut", "M"),
-                Some("washer") => ("buy-washer", "M"),
-                _ => ("buy-rod", "Ø"),
-            };
-            let wide = format!("{wide}{}", short(n(b, "diameter")));
-            let size = if b["length"].is_number() { format!("{wide} × {} mm", short(n(b, "length"))) } else { wide };
-            vec![tr(key), size, n(b, "count").to_string()]
+            let (name, size) = small_thing(b);
+            vec![name, size, n(b, "count").to_string()]
         };
         let rows: Vec<Vec<String>> = v["buy"].as_array().into_iter().flatten().map(row).collect();
         if !rows.is_empty() {
@@ -235,9 +227,10 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
                 a.judge(Tone::Warn, trf("price-missing", &[&open.join(", ")]));
             }
             a.head = vec![tr("answer-part"), tr("label-size"), tr("answer-grams"), tr("answer-price")];
-            for p in v["parts"].as_array().into_iter().flatten() {
+            for (p, count) in gp_kernel::prices::alike(v, false) {
                 let size: Vec<String> = p["size"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(short).collect();
-                a.rows.push(vec![p["name"].as_str().unwrap_or("").to_owned(), size.join(" × "), short(n(p, "weight_g")), sum(&p["cost"])]);
+                let name = p["name"].as_str().unwrap_or("");
+                a.rows.push(vec![if count > 1 { format!("{name} × {count}") } else { name.to_owned() }, size.join(" × "), short(n(&p, "weight_g")), sum(&p["cost"])]);
             }
             a.note = tr("answer-weight-note");
             let rows: Vec<Vec<String>> = v["to_buy"].as_array().into_iter().flatten().map(|b| { let (name, size) = to_buy(b); vec![name, size, n(b, "count").to_string(), sum(&b["cost"])] }).collect();
@@ -442,6 +435,19 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
     a
 }
 
+/// A magnet, screw, nut, washer or rod: its name and its size.
+fn small_thing(b: &Value) -> (String, String) {
+    let (key, wide) = match b["kind"].as_str() {
+        Some("magnet") => ("buy-magnet", "Ø"),
+        Some("screw") => ("buy-screw", "M"),
+        Some("nut") => ("buy-nut", "M"),
+        Some("washer") => ("buy-washer", "M"),
+        _ => ("buy-rod", "Ø"),
+    };
+    let wide = format!("{wide}{}", short(n(b, "diameter")));
+    (tr(key), if n(b, "length") > 0.0 { format!("{wide} × {} mm", short(n(b, "length"))) } else { wide })
+}
+
 /// One thing that has to be bought: named in the user's language when it
 /// is from the library.
 pub fn to_buy(row: &Value) -> (String, String) {
@@ -463,6 +469,8 @@ pub fn to_buy(row: &Value) -> (String, String) {
         if spring.kind.coiled() {
             size = format!("{size}, {}", trf("list-turns", &[&short(spring.turns)]));
         }
+    } else if row["item"].is_object() {
+        (name, size) = small_thing(&row["item"]);
     }
     (name, size)
 }
