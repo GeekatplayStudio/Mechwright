@@ -68,7 +68,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Linkages that move as the real ones do: four-bar, crank and slider, followers riding on cams.
 - Belt and chain drives with true tooth forms, the exact distance of the shafts and the belt to buy; cycloidal and strain-wave drives; gearboxes planned from speeds and torque.
 - Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
-- Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
+- Enclosure helpers: caps for the buttons of a board and light pipes for its lamps, openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
 - Splitting a part that is too large for the printer into numbered pieces, with pins, pegs, snap clips, dovetails or magnets across the cuts, a small test piece of the joint, and an assembly sheet to print.
 - Drawing sheets as SVG with the size, depth and place of every hole, MP4 recordings.
 - Import STEP files from other CAD programs, with the names, colours and places of an assembly, and STL, OBJ and 3MF meshes, mended into closed solids where needed.

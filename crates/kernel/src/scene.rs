@@ -790,17 +790,29 @@ impl Document {
     pub fn add_enclosure(&mut self, device: &crate::devices::Device, options: &crate::devices::EnclosureOptions, at: [f64; 3], assembled: bool, with_board: bool) -> Result<(Vec<Id>, Option<Id>, crate::devices::FitReport)> {
         let case = crate::devices::enclosure(device, options)?;
         let mut ids = Vec::new();
-        let mut shift = 0.0;
-        // Build every mesh before touching the document.
-        for part in &case.parts {
-            let mut t = if assembled { part.position_hint } else { Transform::at([shift, 0.0, 0.0]) };
-            for i in 0..3 {
-                t.pos[i] += at[i];
+        // The base and its lid side by side, what is loose in rows before them.
+        let small = case.parts.iter().skip(2).map(|p| p.solid.bounds()).map(|(lo, hi)| (hi.x - lo.x).max(hi.y - lo.y)).fold(0.0, f64::max) + 4.0;
+        let row = ((2.0 * case.outer[0] + 10.0) / small).floor().max(1.0) as usize;
+        let place = |i: usize, closed: bool| {
+            let mut t = match i {
+                _ if closed => case.parts[i].position_hint,
+                0 | 1 => Transform::at([i as f64 * (case.outer[0] + 10.0), 0.0, 0.0]),
+                _ => Transform::at([small / 2.0 - case.outer[0] / 2.0 + ((i - 2) % row) as f64 * small, -case.outer[1] / 2.0 - 10.0 - small * ((i - 2) / row) as f64, 0.0]),
+            };
+            for k in 0..3 {
+                t.pos[k] += at[k];
             }
-            shift += case.outer[0] + 10.0;
+            t
+        };
+        // Build every mesh before touching the document.
+        for (i, part) in case.parts.iter().enumerate() {
+            let t = place(i, assembled);
             let id = self.add(Shape::from_solid(&part.solid), Fill::Solid, t);
             if let Some(p) = self.part_mut(id) {
                 p.name = format!("{} {}", device.name, part.name);
+                if part.name.starts_with("light pipe") {
+                    p.color = [214, 234, 248];
+                }
                 // Only noted: a case is one solid and is made again as a whole.
                 if ids.is_empty() {
                     let by = if options.clearance == crate::devices::EnclosureOptions::default().clearance { crate::fits::By::Usual } else { crate::fits::By::Typed };
@@ -824,13 +836,8 @@ impl Document {
         });
         // Without a board in it, it can be closed and laid out again.
         if board.is_none() && ids.len() > 1 {
-            let mut shift = 0.0;
-            for (id, part) in ids.iter().zip(&case.parts) {
-                let mut other = if assembled { Transform::at([shift, 0.0, 0.0]) } else { part.position_hint };
-                for i in 0..3 {
-                    other.pos[i] += at[i];
-                }
-                shift += case.outer[0] + 10.0;
+            for (i, id) in ids.iter().enumerate() {
+                let other = place(i, !assembled);
                 if let Some(p) = self.part_mut(*id) {
                     p.set_home(other, assembled);
                 }

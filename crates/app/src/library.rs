@@ -547,6 +547,8 @@ pub fn board_form(app: &App, ui: &mut Ui, d: &mut DeviceDialog) {
     });
     if d.what == What::Case {
         crate::ui::checkbox(ui, &mut d.options.lid_screws, tr("device-lid-screws"));
+        let lid = d.options.lid != LidStyle::None;
+        ui.add_enabled_ui(lid, |ui| crate::ui::checkbox(ui, &mut d.options.caps, tr("device-caps"))).inner.on_hover_text(tr("device-caps-hint")).on_disabled_hover_text(tr("device-caps-lid"));
         crate::ui::checkbox(ui, &mut d.assembled, tr("device-assembled"));
     } else {
         crate::ui::checkbox(ui, &mut d.resize, tr("device-resize")).on_hover_text(tr("device-resize-hint"));

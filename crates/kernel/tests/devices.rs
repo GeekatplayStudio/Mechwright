@@ -186,7 +186,7 @@ fn check_case(d: &Device, opts: &EnclosureOptions, label: &str) -> Vec<String> {
         }
     };
     let want_parts = if opts.lid == LidStyle::None { 1 } else { 2 };
-    if case.parts.len() != want_parts || case.parts[0].name != "base" {
+    if case.parts.len() < want_parts || !opts.caps && case.parts.len() > want_parts || case.parts[0].name != "base" {
         fail(format!("expected {want_parts} parts starting with the base"));
         return bad;
     }
@@ -370,6 +370,96 @@ fn every_device_builds_with_other_post_and_lid_styles() {
         problems.extend(check_case(d, &screwed_lip, "lipped lid with screws"));
     }
     assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n"));
+}
+
+/// Every cap and light pipe of a case: where it is, it touches nothing, it
+/// cannot fall out, and a cap that is pressed meets its button.
+fn check_caps(d: &Device, opts: &EnclosureOptions, label: &str) -> (usize, usize, Vec<String>) {
+    let mut bad = Vec::new();
+    let case = enclosure(d, opts).unwrap();
+    let board = device_solid(d).unwrap().transformed(&case.board.matrix());
+    let placed: Vec<Solid> = case.parts.iter().map(|p| p.assembled()).collect();
+    let (_, lid_top) = placed[1].bounds();
+    let shared = |a: &Solid, b: &Solid| a.intersection_opt(b).map_or(0.0, |o| o.volume());
+    for (i, cap) in placed.iter().enumerate().skip(2) {
+        let name = &case.parts[i].name;
+        let mut fail = |s: String| bad.push(format!("{} [{label}] {name}: {s}", d.id));
+        for (j, other) in placed.iter().enumerate().filter(|o| o.0 != i) {
+            if shared(cap, other) > 1e-4 {
+                fail(format!("is {:.3} mm3 inside {}", shared(cap, other), case.parts[j].name));
+            }
+        }
+        if shared(cap, &board) > 1e-4 {
+            fail("is inside the board".into());
+        }
+        let (lo, hi) = cap.bounds();
+        let light = name.starts_with("light pipe");
+        if !close(hi.z - lid_top.z, if light { 0.0 } else { 1.0 }, 1e-6) {
+            fail(format!("ends {} over the lid", hi.z - lid_top.z));
+        }
+        if shared(&cap.translated(DVec3::Z * 0.5), &placed[1]) < 0.3 {
+            fail("is not held by the lid".into());
+        }
+        if !light && shared(&cap.translated(-DVec3::Z * 0.4), &board) < 0.1 {
+            fail("does not press its button".into());
+        }
+        // Whoever stands beside it is not touched either when it is pressed.
+        if !light {
+            let down = cap.translated(-DVec3::Z * 0.4);
+            let (a, b) = down.bounds();
+            let touched = d.components.iter().filter(|c| {
+                let at = case.board.pos;
+                let high = at[2] + d.board.thickness + c.z + c.h;
+                c.side == Side::Top && high > a.z + 1e-6 && at[0] + c.x < b.x && at[0] + c.x + c.w > a.x && at[1] + c.y < b.y && at[1] + c.y + c.d > a.y
+            }).count();
+            let hit = shared(&down, &board);
+            let own = d.components.iter().find(|c| name.ends_with(&c.name)).unwrap();
+            if touched > 1 && hit > 0.2 * own.w * own.d + 1e-6 + 0.2 * 9.0 {
+                fail(format!("presses more than its button: {hit:.2} mm3"));
+            }
+        }
+        if lo.z < 0.0 {
+            fail("starts below the floor".into());
+        }
+    }
+    let wanted = d.components.iter().filter(|c| c.exits == Exit::Up && matches!(c.kind, ComponentKind::Button | ComponentKind::Led)).count();
+    let plain = case.layout.warnings.iter().filter(|w| w.contains("keeps a plain opening")).count();
+    if placed.len() - 2 + plain != wanted {
+        bad.push(format!("{} [{label}]: {} caps and {plain} plain openings for {wanted}", d.id, placed.len() - 2));
+    }
+    (placed.len() - 2, plain, bad)
+}
+
+#[test]
+fn buttons_get_caps_and_lamps_light_pipes_wherever_there_is_room() {
+    let kinds = [
+        (EnclosureOptions { caps: true, ..Default::default() }, "lipped"),
+        (EnclosureOptions { caps: true, lid: LidStyle::Flat, lid_screws: true, vents: true, wall: 3.0, floor: 3.0, ..Default::default() }, "flat with slots"),
+        (EnclosureOptions { caps: true, top_clearance: 4.0, clearance: 1.5, ..Default::default() }, "roomy"),
+    ];
+    let mut problems = Vec::new();
+    for (o, label) in &kinds {
+        let (mut made, mut plain) = (0, 0);
+        for d in devices::library() {
+            problems.extend(check_case(d, o, label));
+            let (m, p, bad) = check_caps(d, o, label);
+            if p > 0 {
+                println!("{label} {}: {:?}", d.id, enclosure(d, o).unwrap().layout.warnings.iter().filter(|w| w.contains("plain")).collect::<Vec<_>>());
+            }
+            (made, plain) = (made + m, plain + p);
+            problems.extend(bad);
+        }
+        println!("{label}: {made} made, {plain} without room");
+        assert!(made > plain, "{label}: {made} made, {plain} without room");
+    }
+    assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n"));
+    // Without a lid there is nothing to hold them, and with too low a lid no room.
+    let uno = dev("arduino-uno-r3");
+    assert_eq!(enclosure(uno, &EnclosureOptions { caps: true, lid: LidStyle::None, ..Default::default() }).unwrap().parts.len(), 1);
+    // They lie in front of the case to print, and go along when it is closed.
+    let mut doc = gp_kernel::scene::Document::default();
+    let (ids, _, _) = doc.add_enclosure(uno, &kinds[0].0, [0.0; 3], false, false).unwrap();
+    assert!(ids.len() > 2 && doc.parts[2..].iter().all(|p| p.transform.pos[1] < -25.0 && p.transform.pos[2] == 0.0));
 }
 
 #[test]

@@ -406,6 +406,7 @@ pub fn tools() -> Vec<ToolSpec> {
             ("lid", "string", "lipped (a lid with a rim that drops into the base, default), flat or none.", false),
             ("lid_screws", "boolean", "Hold the lid with screws in corner lugs. Default false.", false),
             ("vents", "boolean", "Cut cooling slots. Default false.", false),
+            ("caps", "boolean", "Make a loose cap for every button and a light pipe for every lamp that points up, held under the lid by a collar, in round holes instead of plain openings. Print the light pipes in a clear material. Where there is no room for one the opening stays plain and a warning says why. Needs a lid. Default false.", false),
             ("top_clearance", "number", "Air above the tallest part, mm. Default 2.", false),
             ("corner_radius", "number", "Outer corner radius, mm. Default 2.", false),
             ("assembled", "boolean", "true: place the lid on the base. false (default): lay the parts side by side as they print.", false),
@@ -1857,6 +1858,7 @@ impl Session {
                 };
                 options.lid_screws = arg(args, "lid_screws")?.unwrap_or(false);
                 options.vents = arg(args, "vents")?.unwrap_or(false);
+                options.caps = arg(args, "caps")?.unwrap_or(false);
                 options.top_clearance = arg(args, "top_clearance")?.unwrap_or(options.top_clearance);
                 options.corner_radius = arg(args, "corner_radius")?.unwrap_or(options.corner_radius);
                 let assembled = arg(args, "assembled")?.unwrap_or(false);

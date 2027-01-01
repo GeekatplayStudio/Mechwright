@@ -1490,6 +1490,19 @@ The board sits centred, with its long side along the box's X. Any warnings (a pl
 
 The board itself is a stand-in. It is left out when you export everything; hide or delete it if you no longer need it.
 
+### Caps for buttons and light pipes
+
+![A case for an ESP32 board laid out to print: the base, the lid with three round holes, two button caps and a light pipe](images/manual/caps.png)
+
+Without them a case has a plain opening over every button and lamp that points up: a button is then pressed with something thin, and a lamp is seen only from straight above. Tick **Caps for buttons, light pipes for lamps** in **Make a case** and the lid gets round holes, with a loose part for each:
+
+- A **button cap** stands on the button and comes 1 mm out of the lid. It has 0.25 mm of room all round and moves with the button.
+- A **light pipe** starts just above the lamp and ends level with the lid. Print it in a clear material, with every layer solid. It fits closely; a drop of glue holds it if it is loose.
+
+Both have a collar that keeps them under the lid. To put the case together, turn the lid over, drop them into their holes, and lower the base with the board onto it. They print standing, as they are laid out, without supports; give small ones a brim.
+
+Where neighbours are too close, as with two lamps 2 mm apart, the opening stays plain, and a line under the button says which and why. Buttons that are pressed from the side keep their opening in the wall. Nothing of this has been test-printed yet: print the lid and one cap first.
+
 ### Room for plugs
 
 ![A board in a case whose openings are as small as the connectors: what keeps each plug out is listed in Properties, and the see-through room for the plugs turns red where the wall is in the way](images/manual/plugs.png)

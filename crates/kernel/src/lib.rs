@@ -13,6 +13,7 @@ pub mod clamps;
 pub mod clash;
 pub mod components;
 pub mod cams;
+mod caps;
 pub mod cases;
 pub mod containers;
 pub mod devices;

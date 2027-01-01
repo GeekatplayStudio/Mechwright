@@ -763,6 +763,7 @@ Make a printable case for a device: a base with mounting posts under the board's
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `assembled` | boolean |  | true: place the lid on the base. false (default): lay the parts side by side as they print. |
+| `caps` | boolean |  | Make a loose cap for every button and a light pipe for every lamp that points up, held under the lid by a collar, in round holes instead of plain openings. Print the light pipes in a clear material. Where there is no room for one the opening stays plain and a warning says why. Needs a lid. Default false. |
 | `clearance` | number |  | Gap around the board, mm. Default 0.5. |
 | `corner_radius` | number |  | Outer corner radius, mm. Default 2. |
 | `device` | string | yes | Device id or name from list_devices, for example raspberry-pi-5. |

@@ -751,6 +751,9 @@ pub struct EnclosureOptions {
     pub plug_room: bool,
     /// Ventilation slots: in the lid, or in the floor when there is no lid.
     pub vents: bool,
+    /// Loose caps over the buttons and light pipes over the lamps that point
+    /// up, in round holes instead of plain openings.
+    pub caps: bool,
 }
 
 impl Default for EnclosureOptions {
@@ -771,6 +774,7 @@ impl Default for EnclosureOptions {
             corner_radius: 2.0,
             plug_room: true,
             vents: false,
+            caps: false,
         }
     }
 }
@@ -864,6 +868,9 @@ pub struct CutoutPlan {
     pub face: Exit,
     pub min: [f64; 3],
     pub max: [f64; 3],
+    /// A round hole as wide as the window.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub round: bool,
 }
 
 /// Where a device sits in a cavity and what has to be added and cut for it.
@@ -1209,7 +1216,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
                     }
                     widened.push(cutouts.len());
                 }
-                cutouts.push(CutoutPlan { component: c.name.clone(), kind: c.kind, face: c.exits, min, max });
+                cutouts.push(CutoutPlan { component: c.name.clone(), kind: c.kind, face: c.exits, min, max, round: false });
                 if gap > 3.0 && plug.is_none() {
                     warnings.push(format!(
                         "\"{}\" sits {} mm behind the wall; a plug may not reach it.",
@@ -1230,6 +1237,7 @@ fn lay_out(dev: &Device, opts: &EnclosureOptions, inner: [f64; 3], exact: bool) 
                     face: Exit::Up,
                     min: [ox + a.x - m, oy + a.y - m, ih],
                     max: [ox + a.x + a.w + m, oy + a.y + a.d + m, ih],
+                    round: false,
                 });
             }
             None => {}
@@ -1298,6 +1306,9 @@ fn cutter(c: &CutoutPlan, inward: f64, outward: f64) -> Manifold {
             hi[2] += outward;
         }
     }
+    if c.round {
+        return cylinder((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, around((hi[0] - lo[0]) / 2.0), lo[2], hi[2]);
+    }
     block(lo, hi)
 }
 
@@ -1361,7 +1372,7 @@ pub fn posts_and_cutouts(
 /// One printable part of a case.
 #[derive(Clone)]
 pub struct EnclosurePart {
-    /// "base" or "lid".
+    /// "base", "lid", or "button cap" or "light pipe" and what it is for.
     pub name: String,
     /// Print orientation: resting on Z = 0, centred on the Z axis.
     pub solid: Solid,
@@ -1378,7 +1389,7 @@ impl EnclosurePart {
 
 #[derive(Clone)]
 pub struct Enclosure {
-    /// The base first, then the lid when one was asked for.
+    /// The base first, then the lid when one was asked for, then loose parts.
     pub parts: Vec<EnclosurePart>,
     /// Places [`device_solid`] on its posts, in the base's coordinates.
     pub board: Transform,
@@ -1447,6 +1458,12 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
     }
     let cavity_cs = rounded_cs(0.0, 0.0, iw, idp, r_in)?;
 
+    let mut caps = Vec::new();
+    if o.caps && o.lid != LidStyle::None {
+        caps = crate::caps::plan(dev, o, report.board.pos, [iw, idp, ih], &cavity_cs, &mut report.cutouts, &mut report.warnings)?;
+    }
+    let collars: Vec<CrossSection> = caps.iter().map(crate::caps::collar_room).collect::<Result<_>>()?;
+
     // Vent slots run along Y across the middle of the case.
     let mut slots = Vec::new();
     if o.vents {
@@ -1454,7 +1471,11 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
         if count >= 1 && idp >= 10.0 {
             for i in 0..count {
                 let x = (i as f64 - (count - 1) as f64 / 2.0) * 5.0;
-                slots.push(rect_cs(x - 1.0, -idp * 0.3, x + 1.0, idp * 0.3));
+                // A collar needs a whole lid over it.
+                let slot = collars.iter().fold(rect_cs(x - 1.0, -idp * 0.3, x + 1.0, idp * 0.3), |s, c| s.difference(c));
+                if !slot.is_empty() {
+                    slots.push(slot);
+                }
             }
         } else {
             report.warnings.push("The case is too small for ventilation slots.".into());
@@ -1522,6 +1543,7 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
                 fl,
             ));
         }
+        lid_cuts.extend(collars.iter().map(|c| slab(c, top - lip_depth - 1.0, top)));
         let clear_r = clearance_diameter(lid_screw) / 2.0;
         lid_cuts.extend(lug_at.iter().map(|(x, y)| cylinder(*x, *y, clear_r, top - 1.0, top + lt + 1.0)));
         if let Some(s) = slot_body(top - lip_depth - 1.0, top + lt + 1.0) {
@@ -1535,6 +1557,7 @@ fn build_enclosure(dev: &Device, o: &EnclosureOptions) -> Result<Enclosure> {
         let printed = Solid::checked(lid)?.transformed(&hint.matrix().inverse());
         parts.push(EnclosurePart { name: "lid".into(), solid: printed, position_hint: hint });
     }
+    parts.extend(caps.into_iter().map(|c| EnclosurePart { name: c.name, solid: c.solid, position_hint: Transform::at([c.at[0], c.at[1], c.at[2] + fl]) }));
 
     let seat = report.board.pos;
     Ok(Enclosure {
