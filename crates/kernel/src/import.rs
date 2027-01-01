@@ -349,43 +349,160 @@ pub(crate) fn orient(mesh: &mut TriMesh) -> Vec<usize> {
     done
 }
 
-/// Close every simple loop of open edges with a fan of triangles.
-fn fill_holes(mesh: &mut TriMesh) {
+/// The loops of open edges, each the way round that a patch goes. Where two
+/// of them touch in a point they are told apart there.
+fn open_loops(mesh: &TriMesh) -> Vec<Vec<u32>> {
     let mut directed = std::collections::HashSet::new();
     for t in &mesh.tris {
         for k in 0..3 {
             directed.insert((t[k], t[(k + 1) % 3]));
         }
     }
-    let mut next: HashMap<u32, u32> = HashMap::new();
+    // The patch runs along the open edge the other way.
+    let mut next: std::collections::BTreeMap<u32, Vec<u32>> = Default::default();
     for &(a, b) in &directed {
         if !directed.contains(&(b, a)) {
-            // The patch runs along the open edge the other way.
-            next.insert(b, a);
+            next.entry(b).or_default().push(a);
         }
     }
-    let mut starts: Vec<u32> = next.keys().copied().collect();
-    starts.sort_unstable();
-    for start in starts {
-        let mut ring = vec![start];
+    next.values_mut().for_each(|to| to.sort_unstable());
+    let mut loops = Vec::new();
+    while let Some((&start, _)) = next.first_key_value() {
+        let mut way = vec![start];
         let mut at = start;
-        let mut closed = false;
-        while let Some(to) = next.remove(&at) {
-            if to == start {
-                closed = true;
-                break;
+        loop {
+            let Some(to) = next.get_mut(&at).and_then(Vec::pop) else { break };
+            if next.get(&at).is_some_and(Vec::is_empty) {
+                next.remove(&at);
             }
-            ring.push(to);
+            // Back at a point on the way: what lies between is a loop.
+            if let Some(i) = way.iter().rposition(|v| *v == to) {
+                let ring = way.split_off(i);
+                if ring.len() >= 3 {
+                    loops.push(ring);
+                }
+                if way.is_empty() && !next.contains_key(&to) {
+                    break;
+                }
+            }
+            way.push(to);
             at = to;
-            if ring.len() > 100_000 {
-                break;
+        }
+        // A way that ends nowhere closes nothing.
+        next.remove(&at);
+    }
+    loops
+}
+
+/// An open loop that lies flat: its middle, the direction its patch looks,
+/// twice its area.
+struct Flat {
+    middle: DVec3,
+    up: DVec3,
+    area: f64,
+}
+
+fn flat(ring: &[DVec3]) -> Option<Flat> {
+    let middle = ring.iter().sum::<DVec3>() / ring.len() as f64;
+    let sum: DVec3 = (0..ring.len()).map(|i| (ring[i] - middle).cross(ring[(i + 1) % ring.len()] - middle)).sum();
+    let up = sum.try_normalize()?;
+    let size = ring.iter().map(|p| p.distance(middle)).fold(0.0, f64::max);
+    ring.iter().all(|p| (*p - middle).dot(up).abs() < 1e-4 * size).then_some(Flat { middle, up, area: sum.length() })
+}
+
+/// Triangles that fill flat loops: the first is the outer one, the others
+/// are left open. `None` when they cannot be filled without covering a place
+/// twice.
+fn flat_patch(at: &dyn Fn(u32) -> DVec3, loops: &[&[u32]], f: &Flat) -> Option<Vec<[u32; 3]>> {
+    use manifold_rust::{linalg::Vec2, types::PolyVert};
+    let x = f.up.any_orthonormal_vector();
+    let y = f.up.cross(x);
+    let seen = |v: u32| [(at(v) - f.middle).dot(x), (at(v) - f.middle).dot(y)];
+    let named: Vec<Vec<PolyVert>> = loops.iter().map(|l| l.iter().map(|v| PolyVert { pos: Vec2::new(seen(*v)[0], seen(*v)[1]), idx: *v as i32 }).collect()).collect();
+    let twice = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(seen);
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    };
+    let tris: Vec<[u32; 3]> = manifold_rust::polygon::triangulate_idx(&named, 1e-7 * f.area.sqrt(), false).into_iter().map(|t| [t.x as u32, t.y as u32, t.z as u32]).collect();
+    let want: f64 = loops.iter().map(|l| (1..l.len() - 1).map(|k| twice(&[l[0], l[k], l[k + 1]])).sum::<f64>()).sum();
+    let have: f64 = tris.iter().map(|t| twice(t).abs()).sum();
+    let count = loops.iter().map(|l| l.len()).sum::<usize>() + 2 * (loops.len() - 1) - 2;
+    (tris.len() == count && (have - want).abs() < 1e-6 * f.area).then_some(tris)
+}
+
+/// Fill a loop that does not lie flat with as little surface as possible;
+/// with a fan when it is too long for that.
+fn tight_patch(at: &dyn Fn(u32) -> DVec3, ring: &[u32]) -> Vec<[u32; 3]> {
+    let n = ring.len();
+    if n > 160 {
+        return (1..n - 1).map(|k| [ring[0], ring[k], ring[k + 1]]).collect();
+    }
+    let p: Vec<DVec3> = ring.iter().map(|v| at(*v)).collect();
+    let mut least = vec![vec![(0.0_f64, 0_usize); n]; n];
+    for wide in 2..n {
+        for i in 0..n - wide {
+            let j = i + wide;
+            least[i][j] = (i + 1..j).map(|k| (least[i][k].0 + least[k][j].0 + (p[k] - p[i]).cross(p[j] - p[i]).length(), k)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, i + 1));
+        }
+    }
+    let (mut out, mut ahead) = (Vec::new(), vec![(0, n - 1)]);
+    while let Some((i, j)) = ahead.pop() {
+        if j - i >= 2 {
+            let k = least[i][j].1;
+            out.push([ring[i], ring[k], ring[j]]);
+            ahead.extend([(i, k), (k, j)]);
+        }
+    }
+    out
+}
+
+/// Close the loops of open edges. A flat one gets a flat patch of its own
+/// form, one that lies in another is left open in the patch of that, as the
+/// bore in the end of a tube.
+fn fill_holes(mesh: &mut TriMesh) {
+    let loops = open_loops(mesh);
+    let positions = mesh.positions.clone();
+    let at = |v: u32| DVec3::from_array(positions[v as usize]);
+    let flats: Vec<Option<Flat>> = loops.iter().map(|l| flat(&l.iter().map(|v| at(*v)).collect::<Vec<_>>())).collect();
+    // For each the smallest flat loop around it that looks the other way.
+    let around = |i: usize| -> Option<usize> {
+        let f = flats[i].as_ref()?;
+        let p = at(loops[i][0]);
+        let all = (0..loops.len()).filter(|o| *o != i && flats[*o].as_ref().is_some_and(|g| {
+            let size = g.area.sqrt();
+            g.area > f.area && g.up.dot(f.up).abs() > 1.0 - 1e-6 && (p - g.middle).dot(g.up).abs() < 1e-4 * size && {
+                let x = g.up.any_orthonormal_vector();
+                let y = g.up.cross(x);
+                let see = |q: DVec3| ((q - g.middle).dot(x), (q - g.middle).dot(y));
+                let (px, py) = see(p);
+                let l = &loops[*o];
+                (0..l.len()).filter(|k| {
+                    let ((ax, ay), (bx, by)) = (see(at(l[*k])), see(at(l[(k + 1) % l.len()])));
+                    (ay > py) != (by > py) && px < ax + (py - ay) / (by - ay) * (bx - ax)
+                }).count() % 2 == 1
+            }
+        }));
+        let area = |o: &usize| flats[*o].as_ref().map_or(0.0, |g| g.area);
+        let o = all.min_by(|a, b| area(a).total_cmp(&area(b)))?;
+        (flats[o].as_ref()?.up.dot(f.up) < 0.0).then_some(o)
+    };
+    let holder: Vec<Option<usize>> = (0..loops.len()).map(around).collect();
+    let mut done = vec![false; loops.len()];
+    // The outer ones first, with what is left open in them.
+    for i in (0..loops.len()).filter(|i| holder[*i].is_none()) {
+        let inner: Vec<usize> = (0..loops.len()).filter(|o| holder[*o] == Some(i)).collect();
+        if let Some(f) = &flats[i] {
+            let all: Vec<&[u32]> = [i].iter().chain(&inner).map(|o| &loops[*o][..]).collect();
+            if let Some(tris) = flat_patch(&at, &all, f) {
+                mesh.tris.extend(tris);
+                done[i] = true;
+                inner.iter().for_each(|o| done[*o] = true);
             }
         }
-        if closed && ring.len() >= 3 {
-            for k in 1..ring.len() - 1 {
-                mesh.tris.push([ring[0], ring[k], ring[k + 1]]);
-            }
-        }
+    }
+    for i in (0..loops.len()).filter(|i| !done[*i]) {
+        let alone = flats[i].as_ref().and_then(|f| flat_patch(&at, &[&loops[i]], f));
+        mesh.tris.extend(alone.unwrap_or_else(|| tight_patch(&at, &loops[i])));
     }
 }
 
@@ -412,6 +529,69 @@ mod tests {
         let report = mended.report();
         assert!(report.is_printable(), "{report:?}");
         assert!((report.volume - 1.0).abs() < 1e-9);
+    }
+
+    /// What is pulled up from rings, without the faces that look down.
+    fn without_floor(rings: &[Vec<[f64; 2]>], height: f64) -> (TriMesh, f64) {
+        use manifold_rust::{cross_section::CrossSection, linalg::Vec2, manifold::Manifold};
+        let polys = rings.iter().map(|r| r.iter().map(|p| Vec2::new(p[0], p[1])).collect()).collect::<Vec<Vec<Vec2>>>();
+        let solid = crate::mesh::Solid::checked(Manifold::extrude(&CrossSection::new(polys).to_polygons(), height, 0, 0.0, Vec2::new(1.0, 1.0))).unwrap();
+        let mut mesh = solid.mesh().welded(1e-9);
+        let volume = mesh.report().volume;
+        let low = |t: &[u32; 3]| t.iter().all(|v| mesh.positions[*v as usize][2] < 1e-9);
+        let tris = mesh.tris.iter().filter(|t| !low(t)).copied().collect();
+        mesh.tris = tris;
+        (mesh, volume)
+    }
+
+    fn patched(mesh: &TriMesh) -> TriMesh {
+        let out = repair(mesh);
+        // No patch covers a place twice: the surface is no larger than it was.
+        assert!(crate::mesh::Solid::from_mesh(&out).is_ok());
+        out
+    }
+
+    fn area(mesh: &TriMesh) -> f64 {
+        mesh.tris.iter().map(|t| {
+            let [a, b, c] = t.map(|v| DVec3::from_array(mesh.positions[v as usize]));
+            (b - a).cross(c - a).length() / 2.0
+        }).sum()
+    }
+
+    #[test]
+    fn holes_of_any_form_are_closed_without_covering_a_place_twice() {
+        let l = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 8.0], [8.0, 8.0], [8.0, 30.0], [0.0, 30.0]];
+        let round = |r: f64, n: usize, back: bool| -> Vec<[f64; 2]> {
+            let at = |i: usize| std::f64::consts::TAU * i as f64 / n as f64 * if back { -1.0 } else { 1.0 };
+            (0..n).map(|i| [r * at(i).cos(), r * at(i).sin()]).collect()
+        };
+        let star: Vec<[f64; 2]> = round(1.0, 400, false).iter().enumerate().map(|(i, p)| p.map(|v| v * if i % 2 == 0 { 30.0 } else { 18.0 })).collect();
+        for (rings, floor) in [(vec![l], 496.0), (vec![star], 0.0), (vec![round(20.0, 64, false), round(12.0, 48, true)], 0.0)] {
+            let (broken, volume) = without_floor(&rings, 10.0);
+            let mended = patched(&broken);
+            assert!((mended.report().volume - volume).abs() < 1e-6 * volume, "{} is not {volume}", mended.report().volume);
+            let patch = area(&mended) - area(&broken);
+            assert!((patch - volume / 10.0).abs() < 1e-6 * patch, "{patch} is not {}", volume / 10.0);
+            assert!(floor == 0.0 || (patch - floor).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn holes_that_touch_in_a_point_and_bent_ones_are_closed() {
+        // Two triangles of the top that share its middle are gone.
+        let p = |x: f64, y: f64, z: f64| [x, y, z];
+        let mut mesh = cube();
+        mesh.positions.push(p(0.5, 0.5, 1.0));
+        mesh.tris.retain(|t| !t.iter().all(|v| *v >= 4));
+        mesh.tris.extend([[4, 5, 8], [6, 7, 8]]);
+        assert_eq!(open_loops(&mesh).len(), 2);
+        let mended = patched(&mesh);
+        assert!((mended.report().volume - 1.0).abs() < 1e-9 && (area(&mended) - 6.0).abs() < 1e-9);
+        // A whole corner of the cube is gone: the loop does not lie flat.
+        let mut mesh = cube();
+        mesh.tris.retain(|t| !t.contains(&6));
+        let mended = patched(&mesh);
+        assert!(mended.report().is_printable() && mended.report().volume > 0.5, "{:?}", mended.report());
     }
 
     #[test]

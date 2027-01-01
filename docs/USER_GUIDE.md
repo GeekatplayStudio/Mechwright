@@ -2495,7 +2495,7 @@ If you can choose, take STEP. Its round surfaces are described exactly, and they
 Good to know:
 
 - **Imported parts have no sizes to type.** They can be moved, scaled, cut, joined and edited point by point. To change a hole, fill it and cut a new one.
-- **A mesh with faults is mended.** Doubled points are merged, faces turned the same way, and holes closed with flat patches. The message says how many parts that was.
+- **A mesh with faults is mended.** Doubled points are merged, faces turned the same way, and holes closed: flat ones with a flat patch of their own form, others with as little surface as possible. What was there before the hole is not guessed. The message says how many parts that was.
 - **Triangles instead of faces.** Some programs write a part as triangles into the STEP file (AP242, "tessellated"). It comes in just as round or flat as it was written. When the file holds the true faces too, those are taken.
 - **What is no solid is left out.** Some STEP files hold loose surfaces without thickness. The message names them. Join them into a solid in the program they come from.
 - **A face that cannot be read is closed flat.** The message says so when it happens. Look the part over before you print it.
