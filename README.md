@@ -70,7 +70,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Springs that print, chosen by the force they must give or by their sizes, and snap hooks, clips and living hinges, each with a plain answer how often it will hold.
 - Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
 - Splitting a part that is too large for the printer into numbered pieces, with pins, pegs, snap clips, dovetails or magnets across the cuts, a small test piece of the joint, and an assembly sheet to print.
-- Drawing sheets as SVG, MP4 recordings.
+- Drawing sheets as SVG with the size, depth and place of every hole, MP4 recordings.
 - Import STEP files from other CAD programs, with the names, colours and places of an assembly, and STL, OBJ and 3MF meshes, mended into closed solids where needed.
 - Numbers on the bins of a drawer and on the pieces of a split part, the same in the view and in the list.
 - A coin, a battery or a bank card beside the parts to show how large they are.

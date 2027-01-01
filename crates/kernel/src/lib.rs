@@ -16,6 +16,7 @@ pub mod cams;
 pub mod cases;
 pub mod containers;
 pub mod devices;
+pub mod drawing;
 pub mod drives;
 pub mod edit;
 pub mod examples;

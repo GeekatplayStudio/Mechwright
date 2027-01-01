@@ -1467,12 +1467,14 @@ Find walls too thin to print well: for each part the thinnest wall, where it is,
 
 ## `drawing_sheet`
 
-Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale. Opens in a browser or Inkscape and prints to scale.
+Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale. For up to four parts also where their steps and holes are, and a list of the holes, round stubs and roundings with diameter and depth; the answer has the same list. Opens in a browser or Inkscape and prints to scale.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `ids` | [integer, …] |  | Parts to draw. Default: every visible part except stand-in boards. |
+| `language` | string |  | Language of the sheet: en (default) or ru. |
 | `note` | string |  | A second line for the title block: material, author, revision. |
+| `only_overall` | boolean |  | true: only the overall sizes, no holes and steps. Default false. |
 | `path` | string | yes | Absolute path ending in .svg. |
 | `title` | string |  | Title for the title block. Default: the name of the first part. |
 

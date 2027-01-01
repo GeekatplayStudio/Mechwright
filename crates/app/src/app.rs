@@ -1619,7 +1619,7 @@ impl App {
         let Some(path) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name(format!("{stem}.svg")).save_file() else {
             return;
         };
-        let mut args = serde_json::json!({ "path": path, "title": stem });
+        let mut args = serde_json::json!({ "path": path, "title": stem, "language": if crate::i18n::language() == "ru" { "ru" } else { "en" } });
         if !self.selection.is_empty() {
             args["ids"] = serde_json::json!(self.selection);
         }

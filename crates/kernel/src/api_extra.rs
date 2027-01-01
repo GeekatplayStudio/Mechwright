@@ -107,11 +107,13 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("ids", "ids", "Parts to check. Default: every visible part except stand-in boards.", false),
             ("min_wall", "number", "Thinnest wall that is fine, mm. Default 0.8 (two lines of a 0.4 nozzle).", false),
         ]), true),
-        t("drawing_sheet", "Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale. Opens in a browser or Inkscape and prints to scale.", schema(&[
+        t("drawing_sheet", "Write a drawing of the model as an SVG sheet (A4 landscape): front, top and right views with hidden edges dashed, a pictorial view, the overall sizes and a title block, at a standard scale. For up to four parts also where their steps and holes are, and a list of the holes, round stubs and roundings with diameter and depth; the answer has the same list. Opens in a browser or Inkscape and prints to scale.", schema(&[
             ("path", "string", "Absolute path ending in .svg.", true),
             ("title", "string", "Title for the title block. Default: the name of the first part.", false),
             ("note", "string", "A second line for the title block: material, author, revision.", false),
             ("ids", "ids", "Parts to draw. Default: every visible part except stand-in boards.", false),
+            ("only_overall", "boolean", "true: only the overall sizes, no holes and steps. Default false.", false),
+            ("language", "string", "Language of the sheet: en (default) or ru.", false),
         ]), true),
     ]
 }
@@ -398,8 +400,14 @@ impl Session {
             Some(t) => t,
             None => ids.first().and_then(|id| self.doc.part(*id)).map_or_else(|| "Drawing".to_string(), |p| p.name.clone()),
         };
-        let (svg, scale) = extras::drawing(&solids, &title, &arg::<String>(args, "note")?.unwrap_or_default())?;
-        crate::licence::write(&path, svg.as_bytes())?;
-        Ok(json!({"path": path, "scale": scale, "parts": ids.len(), "bytes": svg.len()}))
+        let russian = match arg::<String>(args, "language")?.as_deref() {
+            None | Some("en") => false,
+            Some("ru") => true,
+            Some(s) => return Err(bad(format!("`{s}` is not a language of the sheet; use en or ru"))),
+        };
+        let options = crate::drawing::Options { russian, plain: arg::<bool>(args, "only_overall")?.unwrap_or(false) };
+        let sheet = crate::drawing::sheet(&solids, &title, &arg::<String>(args, "note")?.unwrap_or_default(), options)?;
+        crate::licence::write(&path, sheet.svg.as_bytes())?;
+        Ok(json!({"path": path, "scale": sheet.scale, "parts": ids.len(), "bytes": sheet.svg.len(), "round_features": sheet.list, "left_out": sheet.left_out}))
     }
 }

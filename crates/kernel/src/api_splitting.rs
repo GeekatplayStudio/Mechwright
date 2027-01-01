@@ -29,7 +29,7 @@ pub(super) fn choices(tool: &str, field: &str) -> &'static str {
     match (tool, field) {
         ("add_join_test", "join") => "pins pegs clips dovetail magnets",
         ("split_model", "join") => "none pins pegs clips dovetail magnets",
-        ("assembly_sheet", "language") => "en ru",
+        ("assembly_sheet" | "drawing_sheet", "language") => "en ru",
         _ => "",
     }
 }

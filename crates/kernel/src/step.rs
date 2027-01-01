@@ -409,6 +409,64 @@ fn inside(m: &TriMesh, tris: &[usize], p: DVec3) -> bool {
     sum.abs() > std::f64::consts::TAU
 }
 
+/// A surface of a solid, for those who only want to know what is there.
+pub(crate) enum Shown {
+    /// Square to `normal`, with so much area.
+    Flat { at: DVec3, normal: DVec3, area: f64 },
+    /// A cylinder, or a cone with `slope`; `hole` when the solid is outside
+    /// of it. The points lie along its edges, no more than 15 degrees apart.
+    Round { at: DVec3, up: DVec3, radius: f64, slope: f64, hole: bool, points: Vec<DVec3> },
+}
+
+/// The flat faces, cylinders and cones of a closed mesh. None when it cannot
+/// be made out.
+pub(crate) fn surfaces(m: &TriMesh) -> Option<Vec<Shown>> {
+    let mut flat = flats(m)?;
+    straighten(m, &mut flat);
+    let solid = patches(m, &flat, true)?;
+    let mut area = vec![0.0; flat.faces.len()];
+    for (i, t) in m.tris.iter().enumerate() {
+        let [a, b, c] = t.map(|v| m.p(v));
+        area[flat.face_of[i]] += (b - a).cross(c - a).length() / 2.0;
+    }
+    let p = |v: u32| solid.moved.get(&v).copied().unwrap_or_else(|| m.p(v));
+    Some(solid.patches.iter().filter_map(|patch| match &patch.surface {
+        Surface::Plane { at, normal } => Some(Shown::Flat { at: *at, normal: *normal, area: area[patch.face] }),
+        Surface::Round { round, .. } if round.tube > 0.0 => None,
+        Surface::Round { round, out } => {
+            let mut points = Vec::new();
+            for (e, _) in patch.loops.iter().flatten() {
+                let edge = &solid.edges[*e];
+                let [a, b] = edge.ends.map(p);
+                points.extend([a, b]);
+                match &edge.curve {
+                    Curve::Line => {}
+                    Curve::Free(through) => points.extend(through.iter().map(|q| q.0)),
+                    Curve::Arc { middle, up, side, long, short } => {
+                        let other = up.cross(*side);
+                        let angle = |q: DVec3| ((q - *middle).dot(other) / short).atan2((q - *middle).dot(*side) / long);
+                        let (from, mut to) = (angle(a), angle(b));
+                        if to <= from + 1e-9 {
+                            to += std::f64::consts::TAU;
+                        }
+                        let steps = ((to - from) / 0.26).ceil() as usize;
+                        points.extend((1..steps).map(|i| {
+                            let t = from + (to - from) * i as f64 / steps as f64;
+                            *middle + *side * (long * t.cos()) + other * (short * t.sin())
+                        }));
+                    }
+                }
+            }
+            Some(Shown::Round { at: round.at, up: round.up, radius: round.radius, slope: round.slope, hole: !out, points })
+        }
+    }).collect())
+}
+
+/// Whether a point is inside a closed mesh.
+pub(crate) fn within(m: &TriMesh, p: DVec3) -> bool {
+    inside(m, &(0..m.tris.len()).collect::<Vec<_>>(), p)
+}
+
 fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
     let mut flat = flats(m)?;
     straighten(m, &mut flat);

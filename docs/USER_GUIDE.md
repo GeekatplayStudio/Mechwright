@@ -2157,7 +2157,28 @@ To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) i
 ### Pictures and drawings
 
 - **Record turntable GIF** and **Record turntable video (MP4)**: the model turning all the way round, for a listing or a message. The video needs ffmpeg installed.
-- **Drawing sheet (SVG)**: an A4 drawing of the selection, or of everything: front, top and right views, a pictorial view, the overall sizes and a title block, at a standard scale. Hidden edges are dashed on simple models and left out on busy ones. The file opens in a browser or Inkscape and prints to scale.
+- **Drawing sheet (SVG)**: an A4 drawing of the selection, or of everything, described below.
+
+#### Drawing sheet
+
+![A drawing sheet of a motor plate: three views, a pictorial view, positions in blue and a list of the holes](images/manual/drawing-sheet.png)
+
+Select what to draw, or nothing to draw everything, then File → **Drawing sheet (SVG)…**. The sheet is in the language of the program. It opens in a browser or Inkscape and prints to scale; in the print window choose 100 %, not "fit to page".
+
+| On the sheet | What it says |
+|---|---|
+| Views | Front, top over it, right beside it, and a pictorial view. Hidden edges are dashed on simple models and left out on busy ones |
+| Arrows | The overall sizes |
+| Blue numbers in a row | Where the middle of each hole is and where each step begins, all measured from the lower left corner of that view. So you can set a caliper once and read on, and no mistake adds up |
+| Red letters | Each letter in a view is a row in the list at the lower right |
+| Holes and roundings | How many, the diameter, and **through** or the depth. A hole in steps is one row: "Ø5.5 through, Ø10 × 4 deep". **Countersink** gives the widest diameter. **Outside** is a round post or hub. **R** is a rounded corner |
+
+What it leaves out:
+
+- Sizes of features are given for one to four parts. With more, the sheet has only the overall sizes: draw the parts one at a time.
+- At most twelve kinds of holes and roundings are listed, and steps that would be one line on the paper share a number. When something had no room, a line under the list says how many.
+- Threads, holes at an angle, and curved shapes that are not round are drawn but not measured.
+- Of many equal small holes close together, only some carry the letter. The list counts them all.
 
 ### Bringing in a model from another program
 
