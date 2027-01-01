@@ -56,7 +56,7 @@ pub struct Hold {
 /// goes through it, what it is printed with, how much room is left.
 fn stays(f: &Field) -> bool {
     const FITS: &[&str] = &[
-        "label-wall", "form-wall-around", "form-clip-wall", "form-cup-wall", "form-print-wall", "gear-bore", "gear-flat", "form-on-shaft", "form-spool-bore", "form-shaft", "form-shaft-first", "form-shaft-second", "form-pin", "form-pin-room", "form-cord", "form-belt-width", "form-belt-pitch",
+        "label-wall", "form-wall-around", "form-clip-wall", "form-cup-wall", "form-print-wall", "gear-bore", "gear-flat", "form-on-shaft", "form-spool-bore", "form-shaft", "form-shaft-first", "form-shaft-second", "form-pin", "form-pin-room", "form-roller", "form-cord", "form-belt-width", "form-belt-pitch",
         "form-plug-gap", "form-light-strip", "form-groove-room", "form-lid-rim", "form-web", "form-face-frame",
         "form-magnet-wide", "form-magnet-high", "form-pin-wide", "form-seal", "form-bins-gap", "form-drawer-gap",
         "form-pipe", "form-pipe-second", "form-lining", "form-clamp-gap", "form-around-pipe",

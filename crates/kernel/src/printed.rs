@@ -521,17 +521,24 @@ pub fn clip(cable: f64, width: f64, wall: f64, screw: &str) -> Result<Solid> {
     done(body.difference(&hole))
 }
 
+/// The thickest a corner bracket for a profile of this size can be, and how
+/// much longer than it is thick its legs have to be.
+pub fn bracket_limits(size: f64, screw: &str) -> Result<(f64, f64)> {
+    let head = metric(screw)?.washer_outer + 0.6;
+    Ok((((size - head) / 1.2).min(15.0), head + 1.0))
+}
+
 /// A corner bracket between two aluminium profiles: two plates at a right
 /// angle with a rib on each side. Prints standing on one plate.
 pub fn bracket(size: f64, leg: f64, thickness: f64, screw: &str) -> Result<Solid> {
     let i = metric(screw)?;
     let t = check("thickness", thickness, 2.0, 15.0)?;
     let rib = (t * 0.6).max(1.6);
-    let head = i.washer_outer + 0.6;
-    if size - 2.0 * rib < head {
-        return bad(format!("the washer of an {} screw does not fit between the ribs of this bracket; make it thinner", i.name));
+    let (thickest, longer) = bracket_limits(size, screw)?;
+    if size - 2.0 * rib < i.washer_outer + 0.6 {
+        return bad(format!("the washer of an {} screw does not fit between the ribs of this bracket; make it at most {:.1} mm thick", i.name, (thickest * 10.0).floor() / 10.0));
     }
-    let leg = check("leg", leg, t + head + 1.0, 150.0)?;
+    let leg = check("leg", leg, t + longer, 150.0)?;
     let side = CrossSection::new(vec![vec![Vec2::new(0.0, 0.0), Vec2::new(leg, 0.0), Vec2::new(leg, t), Vec2::new(t, leg), Vec2::new(0.0, leg)]]);
     let ell = boxy(leg, t).translate(Vec2::new(leg / 2.0, t / 2.0)).union(&boxy(t, leg).translate(Vec2::new(t / 2.0, leg / 2.0)));
     // Drawn on its side, then stood up so that one plate lies on the bed.

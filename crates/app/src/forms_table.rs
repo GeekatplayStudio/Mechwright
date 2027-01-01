@@ -363,6 +363,19 @@ pub const SPECS: &[Spec] = &[
         BORE.more(),
         COLOR,
     ], cam),
+    spec("add-curve-cam", "add_curve_cam", Does::Adds, "do-add-cam", &[
+        f("points", "form-cam-curve", Ctl::Motion),
+        f("between", "form-curve-between", Ctl::Choice(&[("stop", "between-stop"), ("through", "between-through"), ("straight", "between-straight")])),
+        f("follower", "form-rides", Ctl::Choice(&[("roller", "rides-roller"), ("flat", "rides-flat")])),
+        f("base_radius", "form-base-radius", Ctl::Mm(2.0, 500.0)),
+        f("roller", "form-roller", Ctl::Mm(6.0, 100.0)).when("follower", &["roller"]),
+        f("length", "form-follower-length", Ctl::Mm(4.0, 500.0)),
+        THICK.more(),
+        f("assembled", "form-together", Ctl::Flag).more(),
+        BORE.more(),
+        f("clearance", "form-pin-room", Ctl::Gap(0.0, 1.0)).more().when("follower", &["roller"]),
+        COLOR,
+    ], |_, v| bore_at_most(v, 2.0 * num(v, "base_radius") - 2.4)),
     spec("add-cam-follower", "add_cam_follower", Does::Adds, "do-add-follower", &[
         f("cam", "form-cam", Ctl::TurningPart),
         f("direction", "form-slides", Ctl::Way),
@@ -944,10 +957,10 @@ pub const SPECS: &[Spec] = &[
     ], fine),
     spec("add-corner-bracket", "add_corner_bracket", Does::Adds, "do-add-bracket", &[
         f("profile", "form-profile", Ctl::Component(&["profile"])),
-        f("leg", "form-bracket-leg", Ctl::Mm(10.0, 200.0)).auto(),
-        f("thickness", "gear-thickness", Ctl::Mm(2.0, 20.0)),
+        f("leg", "form-bracket-leg", Ctl::Mm(10.0, 150.0)).auto(),
+        f("thickness", "gear-thickness", Ctl::Mm(2.0, 15.0)),
         COLOR,
-    ], fine),
+    ], corner),
     spec("add-gusset", "add_gusset", Does::Adds, "do-add-gusset", &[
         f("first", "form-face-first", Ctl::Point),
         f("second", "form-face-second", Ctl::Point),
@@ -1283,6 +1296,7 @@ pub fn usual(key: &str) -> Value {
         "add-printed-shaft" => json!({"kind": "spline", "size": 10, "length": 60, "lying": true}),
         "add-crank" => json!({"radius": 50, "bore": 8, "bore_kind": "round", "knob": 22, "knob_length": 40, "thickness": 8, "clearance": 0.2, "fit": "slide", "assembled": true}),
         "add-cam" => json!({"kind": "harmonic", "base_radius": 12, "lift": 5, "lobes": 1, "thickness": 6, "bore": 5}),
+        "add-curve-cam" => json!({"points": [[0, 0], [90, 8], [180, 8], [270, 0]], "between": "stop", "follower": "roller", "base_radius": 20, "roller": 10, "length": 40, "thickness": 6, "assembled": true, "bore": 5, "clearance": 0.2, "fit": "slide"}),
         "add-ratchet" => json!({"teeth": 16, "diameter": 40, "thickness": 6, "bore": 5}),
         "add-geneva" => json!({"slots": 6, "crank_radius": 15, "thickness": 5, "bore": 3, "clearance": 0.2, "fit": "slide"}),
         "add-pin-hinge" => json!({"length": 40, "leaf_width": 15, "thickness": 3, "knuckles": 5, "pin_diameter": 3, "clearance": 0.3, "fit": "print_in_place"}),
@@ -1567,6 +1581,8 @@ fn hung_box(_: &Document, v: &Values) -> Wrong {
 /// Refusals with numbers in them: a piece of the kernel's sentence, the
 /// fields it can be about, and what is said instead with those numbers.
 const LIMITS: &[(&str, &[&str], &str)] = &[
+    ("too sharp for this cam", &["base_radius"], "err-cam-sharp"),
+    ("leaves no cam around it", &["bore"], "err-bore"),
     ("the spring is closed when", &["wind"], "err-run-closed"),
     ("flat of a D shaft", &["shaft_flat"], "err-between"),
     ("two flats must be less than", &["shaft_flat"], "err-flats"),
@@ -1581,7 +1597,6 @@ const LIMITS: &[(&str, &[&str], &str)] = &[
     ("coupler has to be at least", &["length"], "form-at-least"),
     ("flange has to be at least", &["flange"], "form-at-least"),
     ("do not fit beside each other", &["screws"], "err-screws-crowd"),
-    ("does not fit between the ribs", &["thickness"], "err-bracket-thick"),
     ("the pulleys would touch", &["centre_distance"], "form-at-least"),
     ("wall is too thick", &["wall"], "err-wall-section"),
     ("would run into each other", &["spacing", "count"], "err-gussets-close"),
@@ -1673,6 +1688,8 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("pieces, more than", &["printer"], "err-many-pieces"),
     ("more than 200 pieces", &["printer"], "err-many-pieces"),
     ("needs a hinge", &["cam"], "err-choose-part"),
+    ("curve is level", &["points"], "err-cam-level"),
+    ("changes its speed at once", &["between"], "err-cam-at-once"),
     ("no sheet of paper", &["corners"], "err-no-sheet"),
     ("do not make a sheet", &["corners"], "err-sheet-corners"),
     ("found on the sheet", &["sensitivity"], "err-nothing-traced"),
@@ -1914,6 +1931,15 @@ fn follower(doc: &Document, v: &Values) -> Wrong {
     let way: [f64; 3] = serde_json::from_value(v.get("direction")?.clone()).ok()?;
     let across = DVec3::from_array(joint.axis).normalize_or_zero().cross(DVec3::from_array(way)).length();
     (across < 1e-6).then(|| ("direction", tr("err-along-shaft")))
+}
+
+/// The washer has to fit between the ribs, and the leg be long enough for it.
+fn corner(_: &Document, v: &Values) -> Wrong {
+    use gp_kernel::components::{Geometry, find};
+    let Geometry::Profile { cell, screw, .. } = &find(v.get("profile")?.as_str()?)?.geometry else { return None };
+    let (thickest, longer) = gp_kernel::printed::bracket_limits(*cell, screw).ok()?;
+    at_most(v, "thickness", "err-bracket-thick", thickest)
+        .or_else(|| v.contains_key("leg").then(|| at_least(v, "leg", "form-at-least", num(v, "thickness") + longer))?)
 }
 
 fn ratchet(_: &Document, v: &Values) -> Wrong {

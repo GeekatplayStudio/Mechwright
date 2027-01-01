@@ -903,6 +903,7 @@ fn help(key: &str) -> &'static str {
         "print-run" | "joint-spring" => return "does-it-run",
         "add-fit-test" => return "the-fit-test-piece",
         "add-join-test" => return "splitting-a-big-part",
+        "add-curve-cam" => return "cam-from-a-curve",
         "print-compare" => return "test-prints",
         _ => {}
     }
@@ -971,8 +972,10 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let mut table = None;
     let mut play = None;
     let mut keep = None;
+    let mut unseen = None;
     // The values scroll when the window is low, so that the button is always seen.
-    let room = (ui.clip_rect().height() - 206.0).max(150.0);
+    let above = ui.cursor().top() - ui.min_rect().top();
+    let room = (ui.clip_rect().height() - above - skin.sized(HEADING) - below(ui)).max(150.0);
     egui::ScrollArea::vertical().id_salt(form.key).max_height(room).auto_shrink([false, true]).show(ui, |ui| {
         // A form asked for by key is filled in by key: start at its first field.
         if ui.is_visible() && std::mem::take(&mut form.focus) && crate::access::by_key(ui.ctx()) {
@@ -1028,6 +1031,10 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
             if spec.key == crate::running::KEY {
                 play = crate::running::show(app, ui, answer);
             }
+            // A warning further down than can be seen is said above the button.
+            if ui.cursor().top() + ui.text_style_height(&egui::TextStyle::Body) > ui.clip_rect().bottom() {
+                unseen = crate::forms_answers::warning(spec.tool, v, answer);
+            }
             if crate::forms_answers::show(ui, &skin, spec, v, answer) {
                 table = Some(crate::forms_answers::sheet(answer));
             }
@@ -1048,7 +1055,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     let why = problem.as_ref().map(|p| p.1.as_str());
     crate::terminal::refused(app, ui.ctx(), why);
     if !matches!(form.body, Body::Strength | Body::Match(_)) {
-        reason(ui, &skin, why);
+        reason(ui, &skin, why.or(unseen.as_deref()));
     }
     if form.pick.is_some() {
         ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::CROSSHAIR, click_words(&form))).color(skin.accent_2).small()).wrap());
@@ -1093,6 +1100,16 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         crate::library::open(app, crate::library::PROVEN);
         app.library.proven.about(word);
     }
+}
+
+/// The heading of the card with the margins of the card.
+const HEADING: f32 = 64.0;
+
+/// What stands under the values: the lines for what is wrong, and the
+/// button.
+fn below(ui: &Ui) -> f32 {
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    ui.fonts_mut(|f| f.row_height(&small)) * 2.0 + ui.spacing().interact_size.y + 4.0 * ui.spacing().item_spacing.y + 14.0
 }
 
 /// Two short lines for what is wrong, empty or not.
@@ -1689,7 +1706,7 @@ pub(crate) mod tests {
 
     /// Let the thread finish and take what it found.
     pub(crate) fn settle(app: &mut App) {
-        for _ in 0..2000 {
+        for _ in 0..8000 {
             tick(app);
             let form = app.form.as_ref().unwrap();
             if form.running.is_none() && (form.current(app).is_some() && (form.placed || !form.has_place()) || form.wrong(app).is_some()) {

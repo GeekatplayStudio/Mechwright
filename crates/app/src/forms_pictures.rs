@@ -141,13 +141,14 @@ pub fn show(ui: &mut Ui, skin: &Skin, key: &str, v: &Values, hot: &str) {
     let s = Sheet { painter: ui.painter_at(rect), rect, skin, hot };
     s.painter.rect(rect, skin.small_radius(), skin.background, Stroke::new(1.0, skin.border), egui::StrokeKind::Inside);
     let said = |name: &str| v.get(name).and_then(Value::as_str).unwrap_or("");
-    draw(&s, key, said("kind"));
+    // What a cam moves is its kind, under another name.
+    draw(&s, key, said(if key == "add-curve-cam" { "follower" } else { "kind" }));
     components(&s, key, &said);
     ui.add_space(4.0);
 }
 
 pub fn has(key: &str) -> bool {
-    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "add-coil-spring" | "add-pull-spring" | "add-torsion-spring" | "add-clock-spring" | "add-leaf-spring" | "add-disc-spring" | "add-wave-spring" | "add-zigzag-spring" | "add-snap-hook" | "add-snap-clip" | "add-living-hinge" | "joint-ball" | "add-belt-drive" | "add-chain-drive" | "add-cycloidal" | "add-strain-wave" | "add-gearbox" | "add-compound-gear" | "add-planetary-gearbox" | "add-crank") || WITH_COMPONENTS.contains(&key)
+    matches!(key, "add-planetary" | "add-boss" | "add-insert" | "add-pin-hinge" | "add-dovetail" | "add-cam" | "add-curve-cam" | "add-cam-follower" | "add-ratchet" | "add-geneva" | "add-escapement" | "add-four-bar" | "add-crank-slider" | "add-spring" | "add-coil-spring" | "add-pull-spring" | "add-torsion-spring" | "add-clock-spring" | "add-leaf-spring" | "add-disc-spring" | "add-wave-spring" | "add-zigzag-spring" | "add-snap-hook" | "add-snap-clip" | "add-living-hinge" | "joint-ball" | "add-belt-drive" | "add-chain-drive" | "add-cycloidal" | "add-strain-wave" | "add-gearbox" | "add-compound-gear" | "add-planetary-gearbox" | "add-crank") || WITH_COMPONENTS.contains(&key)
 }
 
 /// The forms drawn in `components`.
@@ -222,6 +223,33 @@ fn draw(s: &Sheet, key: &str, kind: &str) {
                 s.size("width", "label-width", (179.0, 45.0), (179.0, 59.0), UP * 2.0);
             }
             s.hole(at.0, at.1, 4.0);
+        }
+        "add-curve-cam" => {
+            // Turned so that the follower stands on the top.
+            let (at, base, lift, wheel) = ((60.0, 50.0), 20.0, 16.0, 9.0);
+            let high = |a: f32| {
+                let t = a.rem_euclid(TAU) / TAU * 4.0;
+                let eased = |t: f32| (1.0 - (t * PI).cos()) / 2.0;
+                match t as u32 { 0 => eased(t), 1 => 1.0, 2 => 1.0 - eased(t - 2.0), _ => 0.0 }
+            };
+            s.outline((0..120).map(|i| {
+                let a = TAU * i as f32 / 120.0;
+                let r = base + lift * high(a + TAU / 4.0);
+                (at.0 + r * a.cos(), at.1 - r * a.sin())
+            }));
+            s.hole(at.0, at.1, 4.0);
+            s.size("base_radius", "form-base-radius", at, (at.0 - base, at.1), DOWN);
+            let x = at.0 + base + lift + 1.0;
+            if kind == "flat" {
+                s.block(x, 30.0, 5.0, 40.0);
+                s.block(x + 5.0, 43.0, 60.0, 14.0);
+            } else {
+                s.block(x + wheel, 43.0, 56.0, 14.0);
+                s.disc(x + wheel, 50.0, wheel);
+                s.hole(x + wheel, 50.0, 3.5);
+                s.size("roller", "form-roller", (x, 66.0), (x + 2.0 * wheel, 66.0), DOWN);
+            }
+            s.size("length", "form-follower-length", (x + wheel, 34.0), (x + wheel + 56.0, 34.0), UP);
         }
         "add-ratchet" => {
             let n = 14;

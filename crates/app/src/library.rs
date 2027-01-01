@@ -77,7 +77,7 @@ const fn thing(group: &'static str, key: &'static str, icon: &'static str, make:
     Thing { group, key, icon, make }
 }
 
-pub const THINGS: [Thing; 113] = [
+pub const THINGS: [Thing; 114] = [
     thing("library-gears", "add-gear", icon::GEAR, Make::Gear(GearKind::Spur)),
     thing("library-gears", "add-ring", icon::FLOWER, Make::Gear(GearKind::Ring { rim: 4.0, smallest_mate: 12 })),
     thing("library-gears", "add-rack", icon::ROWS, Make::Gear(GearKind::Rack)),
@@ -104,6 +104,7 @@ pub const THINGS: [Thing; 113] = [
     thing("library-slides", "add-snap-clip", icon::HAND_GRABBING, Make::Form("add_snap_clip")),
     thing("library-slides", "add-living-hinge", icon::NOTEBOOK, Make::Form("add_living_hinge")),
     thing("library-mechanisms", "add-cam", icon::DROP, Make::Form("add_cam")),
+    thing("library-mechanisms", "add-curve-cam", icon::CHART_POLAR, Make::Form("add_curve_cam")),
     thing("library-mechanisms", "add-cam-follower", icon::ARROWS_DOWN_UP, Make::Form("add_cam_follower")),
     thing("library-mechanisms", "add-ratchet", icon::GEAR_SIX, Make::Form("add_ratchet")),
     thing("library-mechanisms", "add-geneva", icon::STAR_FOUR, Make::Form("add_geneva")),
@@ -967,7 +968,7 @@ mod tests {
         let found = |q: &str| THINGS.iter().filter(|t| matches(t, q)).map(|t| t.key).collect::<Vec<_>>();
         assert!(found("insert").contains(&"add-insert"));
         assert!(found("гайка").contains(&"add-nut"));
-        assert!(found("mechanisms").len() == 7);
+        assert!(found("mechanisms").len() == 8);
         assert!(found("no such thing").is_empty());
     }
 

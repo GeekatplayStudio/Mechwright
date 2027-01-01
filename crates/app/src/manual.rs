@@ -40,6 +40,7 @@ pictures![
     "components.png",
     "containers.png",
     "crown-gear.png",
+    "curve-cam.png",
     "curve.png",
     "docking.png",
     "double-gear.png",

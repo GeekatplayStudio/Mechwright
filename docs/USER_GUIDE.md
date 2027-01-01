@@ -1406,9 +1406,10 @@ Library → Mechanisms, and its neighbours Gears, Fasteners and Hinges and slide
 | Anchor escapement | An escape wheel and the anchor that lets it on by one tooth per swing, as in a clock. The anchor rocks as the wheel turns. |
 | Four-bar linkage | A ground bar, a crank, a coupler and a rocker with pin holes at the pivots. Turn the crank's joint and the other bars move as the real linkage does. The crank has to be able to go all the way round: the shortest bar and the longest together must be shorter than the other two. |
 | Crank and slider | A crank, a connecting rod and a block that slides between two rails of a base, as in an engine or a pump. The block travels twice the crank length. |
+| Cam from a curve | A cam shaped by the motion you want, with its follower. See [Cam from a curve](#cam-from-a-curve). |
 | Cam follower | A flat-faced bar on a slider that rides on a cam. Select the cam first (any part with a hinge will do), then choose the direction the follower slides in. It moves exactly as the cam's outline pushes it. |
 
-Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
+Each entry opens a [form](#forms) with the usual sizes filled in. The form also says how the mechanism will move: how far a rocker swings, how far a slider travels. The same commands (`add_planetary_gears`, `add_cam`, `add_curve_cam`, `add_ratchet`, `add_geneva`, `add_pin_hinge`, `add_dovetail`, `add_boss`, `add_escapement`, `add_four_bar`, `add_crank_slider`, `add_cam_follower`) work from an assistant or a build script. Springs have [a section of their own](#springs).
 
 **Links.** Under the joints, "Links" lists which joint follows which. Each link has four numbers: × how far the following joint moves per degree or millimetre of the leading one (negative for the other way, as between two gears), + an amount added, ~ a rocking motion on top, and n how many times it rocks per full turn of the leader. A link made by a linkage or a cam follower shows a wave mark: it also follows a worked-out motion that the numbers do not show. To make a link, choose the leading and the following joint, set the ratio and press Link joints. A joint can follow only one other.
 
@@ -1424,7 +1425,23 @@ Some parts have to wait, rise twice in a turn, or fall more slowly than they ris
 4. **Between the points**: rest at each point, as at the top and the foot of a cam; pass smoothly; or move evenly.
 5. Press **Link**, then Play in the Motion and fit panel to watch it.
 
-The curve describes the movement only. It does not draw the cam: for a cam with its outline use Library → Mechanisms → Cam and Cam follower.
+This curve describes the movement only, for any two joints. To get the cam that makes such a movement, use the next form.
+
+### Cam from a curve
+
+![The form Cam from a curve, and the cam it makes: up, wait, down, wait](images/manual/curve-cam.png)
+
+Library → Mechanisms → **Cam from a curve** works the other way round from the plain Cam: you say how the follower should move, and the outline is worked out from that.
+
+1. **Height over one turn**: each line is an angle of the cam and how high the follower stands there, in millimetres. The same height twice makes it wait. The lowest height is at the **Base radius**.
+2. **Between the points**: resting at each point is the gentlest. Moving evenly starts and stops with a knock, and only a roller can follow it.
+3. **Rides on it**: a **roller** on a pin runs easily and also follows hollow outlines. A **flat face** is one part less, needs no pin, and is made as wide as the cam needs. It rubs, so grease it.
+4. Look at the answer. **Steepest push** is how far from straight ahead the cam pushes a roller. Above 30° the follower can jam in its guide, and the form names a base radius that keeps it below.
+5. Press **Add cam**, then Play in Motion and fit.
+
+The program rides round the finished outline and compares it with your curve. A cam that would be off by more than 0.05 mm is not made; the form says which base radius would do.
+
+Switch off **Put together** to get the parts beside each other as they print, the bar with its pin up. The follower needs a guide and something that presses it against the cam, such as a [spring](#springs). Both are yours to add, and so is a plate or washer under the roller if it could drop off its pin. How fast the cam may turn before the follower lifts off is not worked out.
 
 ### Does it run?
 

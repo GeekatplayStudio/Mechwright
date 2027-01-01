@@ -71,6 +71,20 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
         "add_four_bar" => a.say(trf("answer-four-bar", &[&short(n(v, "rocker_swing_deg"))])),
         "add_crank_slider" => a.say(trf("answer-stroke", &[&short(n(v, "stroke_mm"))])),
         "add_escapement" => a.say(trf("answer-anchor", &[&short(n(v, "anchor_swing_deg"))])),
+        "add_curve_cam" => {
+            a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))]));
+            a.rows = vec![vec![tr("answer-cam-wide"), format!("{} mm", short(n(v, "cam_diameter_mm")))]];
+            if let Some(push) = v["steepest_push_deg"].as_f64() {
+                a.rows.push(vec![tr("answer-cam-push"), trf("answer-cam-push-at", &[&short(push), &format!("{:.0}", n(v, "steepest_at"))])]);
+            }
+            if let Some(wide) = v["face_mm"].as_f64() {
+                a.rows.push(vec![tr("answer-cam-face"), format!("{} mm", short(wide))]);
+            }
+            if v["note"].is_string() {
+                let gentle = v["gentle_base_radius_mm"].as_f64();
+                a.judge(Tone::Warn, gentle.map_or_else(|| tr("answer-cam-steep"), |b| trf("answer-cam-steep-base", &[&short(b)])));
+            }
+        }
         "add_cam_follower" => a.say(trf("answer-lift", &[&short(n(v, "lift_mm"))])),
         "add_geneva" => a.say(trf("answer-geneva", &[&short(360.0 / num(asked, "slots").max(1.0))])),
         "add_belt_drive" | "add_chain_drive" => belt_answer(&mut a, tool == "add_chain_drive", asked, v),
@@ -560,6 +574,11 @@ pub fn sheet(v: &Value) -> String {
         row["size"] = json!(size);
     }
     gp_kernel::prices::csv(&v, &std::array::from_fn(|i| heads[i].clone()), crate::i18n::language() == "ru")
+}
+
+/// The first warning in an answer.
+pub fn warning(tool: &str, asked: &Values, v: &Value) -> Option<String> {
+    answer(tool, asked, v).lines.into_iter().find(|(tone, _)| matches!(tone, Some(Tone::Warn))).map(|(_, text)| text)
 }
 
 /// Shows the answer. True when the table is to be saved as a file.

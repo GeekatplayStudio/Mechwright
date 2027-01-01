@@ -23,6 +23,7 @@ add-snap-hook
 add-snap-clip
 add-living-hinge
 add-cam
+add-curve-cam
 add-cam-follower
 add-ratchet
 add-geneva

@@ -145,6 +145,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`add_pipe_clamp`](#add_pipe_clamp) | yes | Add a clamp for pipes, tubes or round bars: equal halves with a gap between them, which screws close around the pipe |
 | [`change_belt`](#change_belt) | yes | Change a belt or chain that is on its wheels: give one wheel another number of teeth or another diameter, or move one of two wheels, with its shaft, until the belt fits exactly |
 | [`set_following`](#set_following) | yes | Say whether a belt goes along when its wheels are moved, or the seats of a bought part (bearing, motor, nut) when that part is moved |
+| [`add_curve_cam`](#add_curve_cam) | yes | Add a cam whose outline is worked out from the motion you want, with the follower that rides on it: say how high the follower stands at a few angles of the cam |
 | [`add_traced_tray`](#add_traced_tray) | yes | Make a tray whose pockets have the outlines of tools, traced from a photo of them on a sheet of white paper |
 | [`form_part`](#form_part) | yes | Scale, tilt, twist, bend, taper or squeeze a part, in its own axes |
 | [`add_belt_drive`](#add_belt_drive) | yes | Add a belt drive: pulleys with the true tooth form of a GT2 or HTD 5M belt, or with a V groove for a round belt, on hinges that turn together at the right ratio, and the belt as a stand-in that is not printed |
@@ -2140,6 +2141,26 @@ Say whether a belt goes along when its wheels are moved, or the seats of a bough
 |---|---|---|---|
 | `on` | boolean | yes | true: it goes along. false: it stays as it is. |
 | `part` | integer | yes | The belt, or the bought part that stands in a seat. |
+
+## `add_curve_cam`
+
+Add a cam whose outline is worked out from the motion you want, with the follower that rides on it: say how high the follower stands at a few angles of the cam. Comes with a hinge on the shaft and a slider for the follower, linked as the outline moves it. The outline is checked by riding round it; a curve that is too sharp is refused, with the base radius that would do.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `assembled` | boolean |  | true (default): put together, with its joints. false: the parts beside each other, as they print. |
+| `base_radius` | number |  | From the shaft to the edge where the follower is lowest, mm. Default 20. |
+| `between` | string |  | How it gets from one point to the next: stop (default) comes to rest at each, through passes smoothly, straight moves evenly. |
+| `bore` | number |  | Shaft hole diameter, mm. Default 5; 0 for none. |
+| `clearance` | number |  | Room round the pin of the roller, mm per side. Default 0.2. |
+| `color` | string |  | Display colour as #rrggbb. |
+| `fit` | string |  | Kind of fit, instead of a number for the gap: the gap then comes from the printer and material, and can be set again for another one. See fit_clearance. |
+| `follower` | string |  | roller (default): a wheel on a pin, which also follows hollow outlines. flat: a flat face, for outlines without hollows. |
+| `length` | number |  | Length of the follower, mm. Default 40. |
+| `points` | [[x, y], …] | yes | The motion over one turn, as [[angle of the cam in degrees, height of the follower in mm], ...]. The same height twice makes it wait. The lowest height is at `base_radius`. |
+| `position` | [number, …] |  | Where the middle of the shaft goes, [x, y, z] in mm. Default [0, 0, 0]. |
+| `roller` | number |  | Diameter of the roller, mm. Default 10. |
+| `thickness` | number |  | Thickness of the cam, mm. Default 6. |
 
 ## `add_traced_tray`
 
