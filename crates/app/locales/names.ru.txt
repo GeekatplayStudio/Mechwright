@@ -189,3 +189,4 @@ Slide test block ⇒ Ползун на трение
 Slide test rail ⇒ Дорожка на трение
 Test print ⇒ Пробная печать
 Test ring ⇒ Пробное кольцо
+Plate for {0} ⇒ Пластина для: {0}

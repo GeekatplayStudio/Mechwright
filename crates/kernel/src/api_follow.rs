@@ -38,6 +38,7 @@ fn told(all: &[Followed]) -> Value {
         Did::Belt { strand, off } => json!({"part": f.part, "what": "belt", "to_buy": strand.to_buy(), "mismatch_mm": round(off.abs())}),
         Did::Linked { copies } => json!({"part": f.part, "what": "linked copies", "count": copies}),
         Did::Seat { of } => json!({"part": f.part, "what": "seat", "of": of}),
+        Did::Outline { of } => json!({"part": f.part, "what": "outline", "of": of}),
         Did::Not { of, why } => json!({"part": f.part, "what": "nothing", "of": of, "why": why.to_string()}),
     }).collect::<Vec<_>>())
 }

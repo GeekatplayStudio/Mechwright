@@ -48,6 +48,7 @@ pub mod materials;
 pub mod mechanisms;
 pub mod mesh;
 pub mod nozzles;
+pub mod outlines;
 pub mod prices;
 pub mod pieces;
 pub mod plugs;

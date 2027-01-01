@@ -369,6 +369,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Edit shape (E) | Points, edges and faces of one part. See [Edit mode](#edit-mode-points-edges-and-faces). |
 | Change how it was made | Opens the form the part was made with, with its numbers. See [Changing what a form made](#changing-what-a-form-made). |
 | Edit outline | Corners, lines, sizes and rules of a part you have drawn. See [Outlines with rules](#outlines-with-rules). |
+| Lid that follows | A lid, bottom, gasket or rim with the outline of another part. See [A lid that follows its box](#a-lid-that-follows-its-box). |
 | Join, Cut out, Keep overlap, Separate | See [Combining parts](#combining-parts) |
 | Group, Ungroup | Lists the selected parts under one name in the Parts panel, or takes them out again. See [Groups](#groups). |
 | Mirror | Turns the selection into its mirror image, where it stands. It becomes a plain shape without sizes to type. For a mirrored pair, duplicate the part first. |
@@ -749,6 +750,37 @@ A bracket, for example:
 6. Click the inner corner and type a rounding of `6`.
 
 Rules work for outlines of up to 200 corners. Circles, letters and the outlines of imported parts have no corners to edit here; for those there is [Edit mode](#edit-mode-points-edges-and-faces).
+
+### A lid that follows its box
+
+![The form Lid that follows: a rim 1.6 mm wide is set into an open case, 2.2 mm inside its outline](images/manual/follow-lid.png)
+
+A lid fits only as long as the box stays as it is. Let it follow the box, and it changes along with it.
+
+1. Select the box and choose **Modify → Lid that follows…**. It can be a box, a cylinder, or anything you drew and pulled straight up.
+2. Give the **Thickness**, and say where it lies: on top, inside, underneath, or at the same height.
+3. **Outside it by** is the gap to the outline of the box, the same all round: 0 is flush, 1 stands out by 1 mm, -2.2 lies 2.2 mm inside.
+4. Press **Add plate**.
+
+Change the box now: pull a corner, type another length, bend a side, add a corner. The lid does the same in the same step, and Undo takes both back.
+
+For a lid with a rim that goes into the box, add two: a plate on top, and then a second one **Inside** with **Only a rim** ticked. With walls of 2 mm, -2.2 leaves 0.2 mm of room. Join the plate and the rim; both still follow.
+
+- **Only a rim** makes a wall along the outline instead of a full plate: the lip of a lid, or a gasket. **Outside it by** is then its outer edge.
+- **Its holes too**, under More, makes the same screw holes in the lid, in the same places.
+- The lid can be moved and turned, to print it beside the box, say. It goes on following. Only its outline does; its thickness and height are its own.
+- A copy of both follows the copy of the box. A copy of the lid alone follows nothing.
+- When the box gets too small for the rim, the rim stays as it was and a message says so. It follows again once there is room.
+- When the box is deleted, or its points are changed in Edit shape, the lid stays as it is and no longer follows.
+
+**In Edit outline.** Open the outline of a part you have drawn and choose the other part at **With the outline of**. Its outline appears dashed under yours.
+
+![The outline of a rim inside the dashed outline of its case, which it follows 2.2 mm inside](images/manual/outline-other.png)
+
+- **Follow it all round** gives this part the outline of the other one. Holes and cutouts of its own stay, and can have rules about the edges that follow. **Let go** ends it.
+- For only one side, click a line of yours and Ctrl-click a line of the other outline. Type the distance at **Outside it by**, and it is kept. For a corner or a hole, Ctrl-click the other corner or hole and press **Stays over it**.
+- What follows cannot be dragged here. Change the other part, or let go.
+- Both parts must lie flat in the same direction. Which one is moved to where afterwards does not matter: what counts is how they stood when they were tied.
 
 ### Hollow parts
 

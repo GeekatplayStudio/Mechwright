@@ -20,6 +20,8 @@ fn why(w: &Why) -> String {
         Why::Formed => tr("follow-formed"),
         Why::Away => tr("follow-away"),
         Why::Changed => tr("follow-changed"),
+        Why::Gone => tr("follow-gone"),
+        Why::Outline(text) => trf("follow-outline-not", &[&crate::outline::said(text)]),
         Why::Failed(text) => trf("form-refused", &[text]),
     }
 }
@@ -39,6 +41,7 @@ pub fn go_along(app: &mut App) {
             Did::Belt { strand, .. } => app.toast(crate::forms_answers::belt_to_buy(strand), ToastKind::Info),
             Did::Linked { copies } => app.toast(trf("follow-linked", &[&name(f.part), copies]), ToastKind::Info),
             Did::Seat { of } => app.toast(trf("follow-seat", &[&name(*of), &name(f.part)]), ToastKind::Info),
+            Did::Outline { of } => app.toast(trf("follow-outline", &[&name(f.part), &name(*of)]), ToastKind::Info),
             // A belt that cannot run is told by its name, a seat by that of
             // the part that should stand in it.
             Did::Not { of, why: w } => {

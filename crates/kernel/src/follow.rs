@@ -58,6 +58,10 @@ pub enum Why {
     Away,
     /// The part with the seat was changed since the seat was cut.
     Changed,
+    /// The outline that was followed is no longer there.
+    Gone,
+    /// The outline cannot follow: why not.
+    Outline(String),
     Failed(String),
 }
 
@@ -71,7 +75,8 @@ impl std::fmt::Display for Why {
             Why::Formed => write!(f, "a wheel was scaled or bent, and its teeth no longer suit a belt: give it another size with change_belt"),
             Why::Away => write!(f, "it no longer stands in the part that held it, so its seat stayed where it was"),
             Why::Changed => write!(f, "the part with the seat was changed since the seat was cut, so the seat stayed where it was"),
-            Why::Failed(text) => write!(f, "{text}"),
+            Why::Gone => write!(f, "the outline it followed is gone, so it stays as it is"),
+            Why::Outline(text) | Why::Failed(text) => write!(f, "{text}"),
         }
     }
 }
@@ -84,6 +89,8 @@ pub enum Did {
     Belt { strand: Strand, off: f64 },
     /// Its seat for this part was cut again.
     Seat { of: Id },
+    /// Its outline followed that of this part.
+    Outline { of: Id },
     /// So many linked copies were changed in the same way.
     Linked { copies: usize },
     /// It stays as it was.
@@ -267,6 +274,12 @@ fn laid_out(doc: &Document, id: Id) -> bool {
 pub fn follow(before: &Document, doc: &mut Document, fonts: &dyn FontProvider) -> Vec<Followed> {
     let alike = |all: Vec<(Id, usize)>| all.into_iter().map(|(part, copies)| Followed { part, did: Did::Linked { copies } });
     let mut out: Vec<Followed> = alike(crate::linked::follow(before, doc)).collect();
+    let linked = doc.clone();
+    let outlines = crate::outlines::follow(before, doc, fonts);
+    if !outlines.is_empty() {
+        out.extend(outlines);
+        out.extend(alike(crate::linked::follow(&linked, doc)));
+    }
     let belts: Vec<Id> = doc
         .parts
         .iter()
@@ -558,6 +571,7 @@ pub fn set_loose(doc: &mut Document, id: Id, loose: bool) -> usize {
 /// Copies go along with the copies of what the originals went along with.
 /// What was not copied with them is forgotten.
 pub fn copied(part: &mut Part, twin: impl Fn(Id) -> Option<Id>) {
+    crate::outlines::copied(part, &twin);
     if let Some(b) = &mut part.belt {
         b.printed = b.printed.and_then(&twin);
         let wheels: Option<Vec<OnWheel>> = b.wheels.iter().map(|w| twin(w.part).map(|part| OnWheel { part, ..w.clone() })).collect();

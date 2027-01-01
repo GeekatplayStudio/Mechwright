@@ -10,8 +10,13 @@ use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::Vec2;
 
 use crate::profile::{Profile, Pt};
+use crate::scene::Id;
 use crate::shape::Shape;
 use crate::{KernelError, Result};
+
+#[path = "sketch_ties.rs"]
+mod ties;
+pub use ties::{Other, Whole, seen_through};
 
 /// A rule holds when it is off by less than this, mm.
 const HOLDS: f64 = 1e-7;
@@ -48,6 +53,11 @@ pub enum Rule {
     /// Two corners are each other's mirror image. With `to` the same corner,
     /// it is on the middle line itself.
     Mirror { corner: usize, to: usize, across: Axis },
+    /// A corner that stays over a corner of the outline of another part, or
+    /// so far outside it that its lines run `mm` beside those.
+    Over { corner: usize, part: Id, of: usize, #[serde(default)] mm: f64 },
+    /// A line that runs `mm` outside a line of another part.
+    Along { line: usize, part: Id, of: usize, #[serde(default)] mm: f64 },
 }
 
 /// Which way the line runs that corners are mirrored at.
@@ -94,6 +104,9 @@ pub struct Sketch {
     /// Which of its numbers follow variables.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub follows: Vec<Follow>,
+    /// The outlines of other parts that this one goes along with.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<Other>,
 }
 
 /// A number of an outline, as it is now.
@@ -176,11 +189,11 @@ impl Rule {
     pub fn about(&self) -> (Vec<usize>, Vec<usize>) {
         use Rule::*;
         match *self {
-            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } => (vec![line], vec![]),
+            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } | Along { line, .. } => (vec![line], vec![]),
             Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } | Smooth { line, to } => (vec![line, to], vec![]),
             Mirror { corner, to, .. } if corner == to => (vec![], vec![corner]),
             Mirror { corner, to, .. } => (vec![], vec![corner, to]),
-            Place { corner, .. } => (vec![], vec![corner]),
+            Place { corner, .. } | Over { corner, .. } => (vec![], vec![corner]),
             Distance { corner, to, .. } => (vec![], vec![corner, to]),
             Offset { corner, line, .. } => (vec![line], vec![corner]),
         }
@@ -206,7 +219,7 @@ impl Rule {
 
     fn with(mut self, v: f64) -> Rule {
         match &mut self {
-            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } => *mm = v,
+            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } | Rule::Over { mm, .. } | Rule::Along { mm, .. } => *mm = v,
             Rule::Angle { degrees, .. } => *degrees = v,
             _ => {}
         }
@@ -216,7 +229,7 @@ impl Rule {
     /// The number it asks for.
     pub fn number(&self) -> Option<f64> {
         match self {
-            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } => Some(*mm),
+            Rule::Length { mm, .. } | Rule::Distance { mm, .. } | Rule::Offset { mm, .. } | Rule::Radius { mm, .. } | Rule::Over { mm, .. } | Rule::Along { mm, .. } => Some(*mm),
             Rule::Angle { degrees, .. } => Some(*degrees),
             _ => None,
         }
@@ -356,8 +369,19 @@ impl Sketch {
         (b[2] - b[0]).max(b[3] - b[1]).max(SHORT)
     }
 
-    /// How far a rule is from being kept, in mm: one number, or two for a place.
-    fn off(&self, rule: &Rule) -> [f64; 2] {
+    /// How many numbers say whether a rule is kept.
+    fn numbers(&self, rule: &Rule) -> usize {
+        match *rule {
+            Rule::Place { .. } | Rule::Over { .. } => 2,
+            Rule::Mirror { corner, to, .. } if corner != to => 2,
+            Rule::Along { line, .. } => if self.bend(line) == 0.0 { 2 } else { 3 },
+            _ => 1,
+        }
+    }
+
+    /// How far a rule is from being kept, in mm: one number, or more for a
+    /// place.
+    fn off(&self, rule: &Rule) -> [f64; 3] {
         let pair = |a: usize, b: usize| {
             let (p, q) = (self.way(a), self.way(b));
             let (l, m) = (long(p).max(1e-9), long(q).max(1e-9));
@@ -393,7 +417,7 @@ impl Sketch {
                     Axis::Y => (0, 1),
                     Axis::X => (1, 0),
                 };
-                return if corner == to { [p[k] - self.middle[k], 0.0] } else { [p[k] + q[k] - 2.0 * self.middle[k], p[m] - q[m]] };
+                return if corner == to { [p[k] - self.middle[k], 0.0, 0.0] } else { [p[k] + q[k] - 2.0 * self.middle[k], p[m] - q[m], 0.0] };
             }
             Rule::Length { line, mm } => self.length(line) - mm,
             Rule::Angle { line, to, degrees } => {
@@ -403,11 +427,15 @@ impl Sketch {
                 let off = c.atan2(d) - if c < 0.0 { -turn } else { turn };
                 ((off + PI).rem_euclid(TAU) - PI) * l
             }
-            Rule::Place { corner, at } => return sub(self.points[corner], at),
+            Rule::Place { corner, at } => {
+                let d = sub(self.points[corner], at);
+                return [d[0], d[1], 0.0];
+            }
+            Rule::Over { .. } | Rule::Along { .. } => return self.off_tie(rule),
             Rule::Distance { corner, to, mm } => long(sub(self.points[to], self.points[corner])) - mm,
             Rule::Offset { corner, line, mm } => self.offset(corner, line) - mm,
         };
-        [one, 0.0]
+        [one, 0.0, 0.0]
     }
 
     /// Everything that gives way: X and Y of the corners, then how far each
@@ -456,7 +484,7 @@ impl Sketch {
                 of.push(n + self.bends.len() + usize::from(*across == Axis::X));
             }
             let now = self.off(rule);
-            let mut row = [Vec::new(), Vec::new()];
+            let mut row = [Vec::new(), Vec::new(), Vec::new()];
             for v in of {
                 let was = moved.value(v, arm);
                 moved.give(v, arm, was + h);
@@ -472,11 +500,7 @@ impl Sketch {
                     }
                 }
             }
-            let [a, b] = row;
-            rows.push((now[0], a));
-            if matches!(rule, Rule::Place { .. }) || matches!(rule, Rule::Mirror { corner, to, .. } if corner != to) {
-                rows.push((now[1], b));
-            }
+            rows.extend(now.into_iter().zip(row).take(self.numbers(rule)));
         }
         rows
     }
@@ -596,6 +620,7 @@ impl Sketch {
             if let (Rule::Offset { line, corner, .. }, true) = (r, true) && self.ends(*line).contains(corner) {
                 return Err(bad("that corner is on the line itself"));
             }
+            self.check_tie(r)?;
             match *r {
                 Rule::Radius { line, .. } if self.bend(line) == 0.0 => return Err(bad(format!("line {line} is straight: only a bent line has a radius"))),
                 Rule::Radius { mm, .. } if !(mm >= 0.01 && mm < 1e5) => return Err(bad("a radius must be at least 0.01 mm")),
@@ -637,6 +662,9 @@ impl Sketch {
 
     /// With one more rule, or another number in one that is there already.
     pub fn with(&self, rule: Rule) -> Result<Sketch> {
+        if let Rule::Over { corner: c, .. } | Rule::Along { line: c, .. } = rule {
+            self.only_own(c)?;
+        }
         let mut next = self.clone();
         // One that gets another number keeps its place in the list.
         let at = next.rules.iter().position(|r| rule.replaces(r)).unwrap_or(next.rules.len());
@@ -807,6 +835,7 @@ impl Sketch {
 
     /// With another width of a round hole.
     pub fn bored(&self, hole: usize, wide: f64) -> Result<Sketch> {
+        self.only_own(self.corners() + hole)?;
         let mut next = self.clone();
         *next.holes.get_mut(hole).ok_or_else(|| bad(format!("there is no hole {hole}")))? = wide;
         next.solved()
@@ -817,6 +846,7 @@ impl Sketch {
             return Err(bad(format!("there is no hole {hole}")));
         }
         let at = self.corners() + hole;
+        self.only_own(at)?;
         let mut next = self.clone();
         next.points.remove(at);
         next.holes.remove(hole);
@@ -839,6 +869,7 @@ impl Sketch {
 
     pub fn without_cutout(&self, cutout: usize) -> Result<Sketch> {
         let Some(gone) = self.cutouts.get(cutout).map(|s| self.ring(*s)) else { return Err(bad(format!("there is no cutout {cutout}"))) };
+        self.only_own(gone.start)?;
         let mut next = self.clone();
         next.points.drain(gone.clone());
         next.cutouts.remove(cutout);
@@ -863,6 +894,7 @@ impl Sketch {
         if line >= self.lines() {
             return Err(bad(format!("there is no line {line}")));
         }
+        self.only_own(line)?;
         if !(degrees.abs() <= MOST_BENT) {
             return Err(bad(format!("a line can be bent by up to {MOST_BENT} degrees")));
         }
@@ -911,6 +943,7 @@ impl Sketch {
         if !(radius >= 0.0 && radius < 1e5) {
             return Err(bad("a radius must not be less than 0"));
         }
+        self.only_own(corner)?;
         let mut next = self.clone();
         next.rounds.retain(|r| r.0 != corner);
         if radius > 0.0 {
@@ -926,6 +959,7 @@ impl Sketch {
         if line >= self.lines() {
             return Err(bad(format!("there is no line {line}")));
         }
+        self.only_own(line)?;
         let mut next = self.clone();
         next.points.insert(line + 1, self.half(line));
         next.cutouts.iter_mut().for_each(|s| *s += usize::from(*s > line));
@@ -935,7 +969,7 @@ impl Sketch {
         // Half an arc points another way than the whole one did.
         let turn = self.bend(line) / 2.0;
         if turn != 0.0 {
-            next.rules.retain(|r| !r.about().0.contains(&line) || matches!(r, Rule::Radius { .. } | Rule::Smooth { .. }));
+            next.rules.retain(|r| !r.about().0.contains(&line) || matches!(r, Rule::Radius { .. } | Rule::Smooth { .. } | Rule::Along { .. }));
         }
         // The second half is the one that runs on into the next line.
         let after = |r: &Rule| matches!(r, Rule::Smooth { line: a, to: b } if (*a == line || *b == line) && self.shared(*a, *b) == Some(self.ends(line)[1]));
@@ -957,6 +991,7 @@ impl Sketch {
                 Rule::Level { line: a } if a == line && turn == 0.0 => next.rules.push(Rule::Level { line: line + 1 }),
                 Rule::Upright { line: a } if a == line && turn == 0.0 => next.rules.push(Rule::Upright { line: line + 1 }),
                 Rule::Radius { line: a, mm } if a == line => next.rules.push(Rule::Radius { line: line + 1, mm }),
+                Rule::Along { line: a, part, of, mm } if a == line => next.rules.push(Rule::Along { line: line + 1, part, of, mm }),
                 _ => {}
             }
         }
@@ -969,6 +1004,7 @@ impl Sketch {
         if corner >= self.corners() {
             return Err(bad(format!("there is no corner {corner}")));
         }
+        self.only_own(corner)?;
         let before = self.before(corner);
         let mut next = self.clone();
         next.points.remove(corner);
@@ -989,6 +1025,7 @@ impl Sketch {
 
     /// With its last corner joined to the first, or not.
     pub fn joined(&self, closed: bool) -> Result<Sketch> {
+        self.only_own(0)?;
         let mut next = Sketch { closed, ..self.clone() };
         if !closed {
             let end = self.corners() - 1;
@@ -1168,9 +1205,9 @@ impl Rule {
     fn renumber(&mut self, lines: impl Fn(usize) -> usize, corners: impl Fn(usize) -> usize) {
         use Rule::*;
         match self {
-            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } => *line = lines(*line),
+            Level { line } | Upright { line } | Length { line, .. } | Radius { line, .. } | Along { line, .. } => *line = lines(*line),
             Parallel { line, to } | Square { line, to } | Equal { line, to } | Angle { line, to, .. } | Smooth { line, to } => (*line, *to) = (lines(*line), lines(*to)),
-            Place { corner, .. } => *corner = corners(*corner),
+            Place { corner, .. } | Over { corner, .. } => *corner = corners(*corner),
             Distance { corner, to, .. } | Mirror { corner, to, .. } => (*corner, *to) = (corners(*corner), corners(*to)),
             Offset { corner, line, .. } => (*corner, *line) = (corners(*corner), lines(*line)),
         }
@@ -1202,6 +1239,7 @@ pub fn of(shape: &Shape) -> Option<(Sketch, f64)> {
 /// The outline to keep in a part: plain when there is nothing to say about it.
 pub fn profile(mut s: Sketch, width: f64) -> Profile {
     s.let_go();
+    s.forget_others();
     match s {
         Sketch { points, closed, rules, rounds, bends, cutouts, holes, .. } if rules.is_empty() && rounds.is_empty() && bends.is_empty() && cutouts.is_empty() && holes.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
         sketch => Profile::Sketch { sketch, width },

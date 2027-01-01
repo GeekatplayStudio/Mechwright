@@ -458,7 +458,7 @@ impl Form {
         match &self.body {
             // A follower goes to its cam, a bar follows its points.
             // Wheels go to their shafts.
-            Body::Fields(s, v) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar", "add-gusset", crate::cables::KEY].contains(&s.key) && v.get("shafts").and_then(Value::as_array).is_none_or(Vec::is_empty),
+            Body::Fields(s, v) => s.does == Does::Adds && !["add-cam-follower", "add-path-bar", "add-gusset", "modify-follow", crate::cables::KEY].contains(&s.key) && v.get("shafts").and_then(Value::as_array).is_none_or(Vec::is_empty),
             Body::Board(d) => d.what != crate::library::What::Fit,
             Body::Strength => false,
             Body::Match(_) => false,
@@ -969,6 +969,7 @@ fn help(key: &str) -> &'static str {
         "print-heat" => return "near-something-hot",
         crate::cables::KEY => return "cables-between-boards",
         "add-path-bar" => return "bars-along-a-path",
+        "modify-follow" => return "a-lid-that-follows-its-box",
         "file-publish" => return "files-for-publishing-or-selling",
         _ => {}
     }
@@ -2442,7 +2443,7 @@ pub(crate) mod tests {
     fn what_every_form_made_can_be_changed_in_it() {
         let specs: Vec<&'static Spec> = SPECS.iter().filter(|s| s.does == Does::Adds && !needs_file(s.key)).collect();
         // Made from other parts, or from a file, or with sizes of its own.
-        const WITHOUT: [&str; 4] = ["add-cam-follower", "add-hull", "add-fit-test", "add-cable"];
+        const WITHOUT: [&str; 5] = ["modify-follow", "add-cam-follower", "add-hull", "add-fit-test", "add-cable"];
         // Another material or another bought part is all there is to choose.
         const WITHOUT_NUMBERS: [&str; 11] = ["add-bend-test", "add-join-test", "add-break-test", "add-slide-test", "add-bearing", "add-linear-bearing", "add-servo", "add-gear-motor", "add-stepper", "add-magnet", "add-fit-test"];
         let problems = std::sync::Mutex::new(Vec::new());

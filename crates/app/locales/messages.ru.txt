@@ -1093,3 +1093,27 @@ double_d ⇒ с двумя лысками
 this board has no component "{0}"; device_info lists them ⇒ у этой платы нет компонента «{0}»; их список даёт device_info
 `temperature` is 30 to 400 °C ⇒ `temperature` — от 30 до 400 °C
 `gap` is 0 to 200 mm ⇒ `gap` — от 0 до 200 мм
+
+# Outlines that follow another one
+an outline is tied to another part with `change_sketch`, once it is there ⇒ контур привязывают к другой детали командой `change_sketch`, когда деталь уже есть
+a distance is out of reach ⇒ слишком большое расстояние
+the other outline has no corner {0}; they count from 0 to {1} ⇒ у другого контура нет угла {0}; счёт от 0 до {1}
+the other outline has no line {0}; they count from 0 to {1} ⇒ у другого контура нет линии {0}; счёт от 0 до {1}
+nothing is outside or inside the middle of a hole: leave out `mm` ⇒ у середины отверстия нет стороны снаружи или внутри: уберите `mm`
+only a straight line runs along a straight one, and an arc along an arc ⇒ прямая идёт только вдоль прямой, дуга — вдоль дуги
+the other outline cannot be followed that far inside or outside ⇒ так далеко внутрь или наружу за другим контуром не пойти
+this follows the outline of another part: change it there, or let it go first ⇒ это следует за контуром другой детали: измените его там или сначала отпустите
+only a closed outline can be followed as a whole ⇒ целиком следовать можно только за замкнутым контуром
+this outline is tied to another piece of that part already ⇒ этот контур уже привязан к другой части той детали
+this outline is not tied to part {0} ⇒ этот контур не привязан к детали {0}
+this outline follows another one already: let it go first ⇒ этот контур уже следует за другим: сначала отпустите его
+"{0}" has no outline to follow: it must go straight up from one ⇒ у «{0}» нет контура, за которым можно следовать: деталь должна подниматься прямо от него
+an outline cannot follow itself ⇒ контур не может следовать за собой
+one of the parts was scaled or bent as a whole: its outline is no longer what is seen ⇒ одну из деталей растянули или изогнули целиком: её контур уже не тот, что виден
+the other outline follows this one already ⇒ другой контур уже следует за этим
+the two parts do not lie in the same direction: their outlines cannot be compared ⇒ детали лежат в разных направлениях: их контуры нельзя сравнить
+`at` is on_top, inside, below or same ⇒ `at` — это on_top, inside, below или same
+this outline follows no other one ⇒ этот контур ни за чем не следует
+say with `of` which part's outline is followed ⇒ укажите в `of`, за контуром какой детали следовать
+this rule belongs to the outline that is followed: use `follow_outline` with `on` false ⇒ это правило относится к контуру, за которым следуют: вызовите `follow_outline` с `on` false
+the outline it followed is gone, so it stays as it is ⇒ контура, за которым она следовала, больше нет, поэтому она остаётся как есть

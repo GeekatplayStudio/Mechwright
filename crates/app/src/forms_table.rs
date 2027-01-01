@@ -456,6 +456,16 @@ pub const SPECS: &[Spec] = &[
         f("cut_from", "form-channel", Ctl::Part).more().auto(),
         COLOR,
     ], fine),
+    spec("modify-follow", "add_following_plate", Does::Adds, "do-add-plate", &[
+        f("of", "form-follow-of", Ctl::Part),
+        f("height", "form-strip", Ctl::Mm(0.2, 200.0)),
+        f("offset", "outline-outside", Ctl::Mm(-200.0, 200.0)),
+        f("at", "form-follow-at", Ctl::Choice(&[("on_top", "follow-on-top"), ("inside", "follow-inside-top"), ("below", "follow-below"), ("same", "follow-same")])),
+        f("width", "form-follow-rim", Ctl::Mm(0.4, 200.0)).auto(),
+        f("gap", "form-gap", Ctl::Mm(-200.0, 200.0)).more(),
+        f("holes", "outline-with-holes", Ctl::Flag).when("width", UNSET).more(),
+        f("cutouts", "outline-with-cutouts", Ctl::Flag).when("width", UNSET).more(),
+    ], fine),
     spec("add-cable", "lay_cable", Does::Adds, "do-lay-cable", &[
         f("from", "form-cable-from", Ctl::CableEnd),
         f("to", "form-cable-to", Ctl::CableEnd),
@@ -1370,6 +1380,7 @@ pub fn usual(key: &str) -> Value {
         "add-snap-clip" => json!({"material": "petg", "bar": 10, "wall": 1.6, "mouth": 9.2, "width": 8}),
         "add-living-hinge" => json!({"material": "pp", "length": 40, "leaf": 20, "web": 0.4, "gap": 4, "angle": 90, "thickness": 2}),
         "add-cable" => json!({"from": {"point": [0, 0, 10], "way": [1, 0, 0]}, "to": {"point": [70, 40, 30], "way": [-1, 0, 0]}, "diameter": 4, "gap": 0.5}),
+        "modify-follow" => json!({"height": 2, "offset": 0, "at": "on_top", "gap": 0, "holes": true, "cutouts": false}),
         "add-path-bar" => json!({"points": [[0, 0, 5], [30, 0, 5], [30, 30, 5]], "section": "round", "diameter": 5, "width": 8, "height": 4, "bend": 0, "closed": false, "raise": 0, "corner": 0, "turn": 0}),
         "add-hull" => json!({"points": [[0, 0, 0], [30, 0, 0], [30, 20, 0], [0, 20, 0], [0, 0, 15], [0, 20, 15]]}),
         "add-rock" => json!({"width": 40, "depth": 30, "height": 20, "roughness": 0.35, "seed": 1, "facets": 40}),
@@ -1725,6 +1736,9 @@ fn limits(spec: Option<&Spec>, error: &str) -> Option<(&'static str, String)> {
 /// Refusals of the kernel that only its own work can find: a piece of the
 /// sentence, the fields it can be about, and what is said instead.
 const REFUSALS: &[(&str, &[&str], &str)] = &[
+    ("that far inside or outside", &["offset"], "outline-no-far"),
+    ("has no outline to follow", &["of"], "outline-no-other"),
+    ("scaled or bent as a whole", &["of"], "outline-no-formed"),
     ("none of these gears can be mounted", &["gears"], "err-mount-none"),
     ("each other's pivots", &["ground"], "err-bars-meet"),
     ("would make a loop", &["driven"], "err-loop"),

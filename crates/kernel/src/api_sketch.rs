@@ -11,7 +11,7 @@ use crate::shape::Shape;
 use crate::sketch::{self, Measure, Rule, Sketch};
 use crate::pieces;
 
-const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line; {\"rule\": \"radius\", \"line\": 1, \"mm\": 12} makes the line an arc, or sets the radius of one; {\"rule\": \"smooth\", \"line\": 0, \"to\": 1} neighbours run into each other without a corner, one of them bent; {\"rule\": \"mirror\", \"corner\": 0, \"to\": 1, \"across\": \"y\"} the two are mirror images left and right (\"x\": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line.";
+const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line; {\"rule\": \"radius\", \"line\": 1, \"mm\": 12} makes the line an arc, or sets the radius of one; {\"rule\": \"smooth\", \"line\": 0, \"to\": 1} neighbours run into each other without a corner, one of them bent; {\"rule\": \"mirror\", \"corner\": 0, \"to\": 1, \"across\": \"y\"} the two are mirror images left and right (\"x\": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line. Only in `change_sketch`, to go along with the outline of another part: {\"rule\": \"over\", \"corner\": 0, \"part\": 7, \"of\": 2, \"mm\": 0} keeps the corner over corner 2 of part 7, or with `mm` so far outside it that the lines run that far apart; {\"rule\": \"along\", \"line\": 0, \"part\": 7, \"of\": 1, \"mm\": 2} keeps the line 2 mm outside line 1 of part 7, less than 0 inside; of a wall its middle line counts.";
 const BENDS: &str = "Lines to bend into arcs as [[line, degrees], ...]: by how much the line turns from one end to the other, 180 for a half circle. More than 0 turns to the left, which is outward when the corners go round counter-clockwise; 0 makes it straight again.";
 
 const HOLES: &str = "Round holes as [[x, y, diameter], ...]. The middle of each counts as a corner after all corners, so that rules can hold it at a distance from lines and corners, or mirror it; `sketch_info` gives its number.";
@@ -49,7 +49,7 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("rounds", "points", "Corners to round as [[corner, radius in mm], ...]; radius 0 makes it sharp again.", false),
             ("width", "number", "For a wall: its thickness, mm.", false),
         ]), false),
-        t("sketch_info", "The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, and how many sizes are still free (0: the outline is fully set).", schema(&[("id", "integer", "Id of the part.", true), PIECE]), true),
+        t("sketch_info", "The outline of a part drawn as an outline, a wall or a sketch: its corners, its lines with length and direction, the angle at each corner, the rules with their numbers, what it follows of other parts, and how many sizes are still free (0: the outline is fully set).", schema(&[("id", "integer", "Id of the part.", true), PIECE]), true),
     ]
 }
 
@@ -78,7 +78,8 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
         }
         v
     }).collect();
-    let rules: Vec<Value> = s.rules.iter().enumerate().map(|(i, r)| {
+    // Those that only say that another outline is followed are told at once.
+    let rules: Vec<Value> = s.rules.iter().enumerate().filter(|(_, r)| !s.is_of_whole(r)).map(|(i, r)| {
         let mut v = json!(r);
         v["number"] = json!(i);
         if let Some(text) = r.number().and_then(|_| s.formula(&Measure::Rule(*r))) {
@@ -89,6 +90,9 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
     let mut out = json!({"closed": s.closed, "corners": corners, "lines": lines, "rules": rules, "sizes_still_free": s.free()});
     if width > 0.0 {
         out["width"] = json!(width);
+    }
+    if !s.others.is_empty() {
+        out["follows"] = super::outline_tools::followed(s, width);
     }
     if !s.holes.is_empty() {
         out["holes"] = s.holes.iter().enumerate().map(|(i, wide)| {
@@ -115,7 +119,7 @@ fn opened(mut s: Sketch, args: &Value) -> Result<Sketch> {
 }
 
 impl Session {
-    fn sketch(&self, id: Id, piece: &[usize]) -> Result<(Sketch, f64)> {
+    pub(super) fn sketch(&self, id: Id, piece: &[usize]) -> Result<(Sketch, f64)> {
         let part = self.part(id)?;
         let shape = if piece.is_empty() { &part.shape } else { &pieces::get(&part.shape, piece).ok_or_else(no_piece)?.shape };
         sketch::of(shape).ok_or_else(|| bad(format!("\"{}\" was not drawn as an outline or a wall", part.name)))
@@ -174,6 +178,9 @@ impl Session {
                 if i >= s.rules.len() {
                     return Err(bad(format!("there is no rule {i}")));
                 }
+                if s.is_of_whole(&s.rules[i]) {
+                    return Err(bad("this rule belongs to the outline that is followed: use `follow_outline` with `on` false"));
+                }
                 s.rules.remove(i);
             }
         }
@@ -197,7 +204,7 @@ impl Session {
             s = s.bent(line, degrees)?;
         }
         for rule in arg::<Vec<Rule>>(args, "rules")?.unwrap_or_default() {
-            s = s.with(rule)?;
+            s = self.ruled(&s, rule, id, &piece)?;
         }
         #[derive(serde::Deserialize)]
         struct Move {
@@ -216,17 +223,6 @@ impl Session {
             }
             width = crate::positive("width", w)?;
         }
-        let report = sketch_report(&s, width);
-        let mut next = self.part(id)?.clone();
-        let shape = if piece.is_empty() { &mut next.shape } else { &mut pieces::get_mut(&mut next.shape, &piece).ok_or_else(no_piece)?.shape };
-        sketch::put(shape, s, width);
-        // Refused when nothing can be built of it, as when a hollow closes.
-        next.solid(self.fonts.as_ref())?;
-        let mut out = self.summary(&next, true);
-        if let Some(part) = self.doc.part_mut(id) {
-            *part = next;
-        }
-        out["sketch"] = report;
-        Ok(out)
+        self.give_outline(id, &piece, s, width)
     }
 }

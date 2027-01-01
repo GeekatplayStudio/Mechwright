@@ -51,6 +51,8 @@ mod plugged;
 #[path = "api_cams.rs"]
 mod curved;
 pub use curved::curve_cam;
+#[path = "api_outlines.rs"]
+mod outline_tools;
 #[path = "api_sketch.rs"]
 mod drawn;
 #[path = "api_follow.rs"]
@@ -582,6 +584,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(cable_tools::tools());
     all.extend(heat::tools());
     all.extend(drawn::tools());
+    all.extend(outline_tools::tools());
     all.extend(made_of::tools());
     all.extend(again::tools());
     all.extend(traced::tools());
@@ -622,6 +625,7 @@ fn choices(tool: &str, field: &str) -> Vec<String> {
         ("list_elements", "kind") => list("vertex edge face"),
         ("check_plug_room" | "cut_plug_room" | "show_plug_room", "turned") => crate::plugs::Turn::ALL.map(|t| t.id().to_owned()).to_vec(),
         ("combine", "operation") => list("join cut intersect"),
+        ("add_following_plate", "at") => list("on_top inside below same"),
         ("add_path_bar", "section") => list("round rectangle oval outline"),
         ("add_joint", "kind") => list("hinge slider"),
         ("set_cam_curve", "between") => list("stop through straight"),
@@ -2405,6 +2409,7 @@ impl Session {
                     .or_else(|| self.dispatch_cables(other, args))
                     .or_else(|| self.dispatch_heat(other, args))
                     .or_else(|| self.dispatch_sketch(other, args))
+                    .or_else(|| self.dispatch_outlines(other, args))
                     .or_else(|| self.dispatch_pieces(other, args))
                     .or_else(|| self.dispatch_variables(other, args))
                     .or_else(|| self.dispatch_recipe(other, args))
