@@ -57,6 +57,54 @@ fn an_assembly_keeps_its_places_names_and_colours() {
 }
 
 #[test]
+fn parts_of_triangles_are_read() {
+    // Written by Open CASCADE without any true face.
+    let all = bodies(&file("triangles"));
+    let found: Vec<_> = all.iter().map(|b| (b.name.as_str(), b.color)).collect();
+    assert_eq!(found, [("Block", Some([0, 188, 255])), ("Ball", Some([255, 0, 0])), ("Ball", Some([255, 0, 0]))]);
+    let v = all[0].mesh.report().volume;
+    assert!((v / (40.0 * 30.0 * 20.0 - 36.0 * std::f64::consts::PI * 20.0) - 1.0).abs() < 0.001, "{v}");
+    assert_eq!(bounds(&all[0].mesh), [[0.0, 0.0, 30.0], [40.0, 30.0, 50.0]]);
+}
+
+#[test]
+fn a_part_that_is_there_twice_comes_in_once() {
+    // True faces, and triangles that stand for them.
+    let all = bodies(&file("both"));
+    assert_eq!(all.len(), 1);
+    assert!((all[0].mesh.report().volume / 21738.05 - 1.0).abs() < 0.001);
+}
+
+#[test]
+fn strips_and_fans_of_triangles_are_read() {
+    // A block: four sides as one strip, its ends as fans, all from one list
+    // of points, in inches.
+    let text = "ISO-10303-21;
+HEADER;
+ENDSEC;
+DATA;
+#1=COORDINATES_LIST('',9,((9.,9.,9.),(0.,0.,0.),(1.,0.,0.),(1.,1.,0.),(0.,1.,0.),(0.,0.,2.),(1.,0.,2.),(1.,1.,2.),(0.,1.,2.)));
+#2=COMPLEX_TRIANGULATED_FACE('',#1,8,(),$,(2,3,4,5,6,7,8,9),((5,1,6,2,7,3,8,4,5,1)),());
+#3=COMPLEX_TRIANGULATED_SURFACE_SET('',#1,8,(),(2,3,4,5,6,7,8,9),(),((1,4,3,2),(5,6,7,8)));
+#4=TESSELLATED_SOLID('Block',(#2,#3),$);
+#5=TESSELLATED_SHAPE_REPRESENTATION('',(#4),#6);
+#6=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#7))REPRESENTATION_CONTEXT('',''));
+#7=(CONVERSION_BASED_UNIT('INCH',#8)LENGTH_UNIT()NAMED_UNIT(#9));
+#8=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#10);
+#9=DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);
+#10=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));
+ENDSEC;
+END-ISO-10303-21;
+";
+    let all = bodies(text.as_bytes());
+    assert_eq!((all.len(), all[0].name.as_str(), all[0].mesh.positions.len()), (1, "Block", 8));
+    assert!((all[0].mesh.report().volume - 2.0 * 25.4f64.powi(3)).abs() < 1e-6);
+    // A number that points nowhere loses the face, not the program.
+    let broken = text.replace("(2,3,4,5,6,7,8,9),()", "(2,3,4,5,6,7,8,99),()");
+    assert_eq!(step_in::read(broken.as_bytes(), "file").unwrap()[0].lost, 1);
+}
+
+#[test]
 fn own_files_come_back_as_they_were() {
     let solid = |s: Shape| build(&s, &Fill::Solid, &NoFonts).unwrap();
     let block = solid(Shape::Box { size: [30.0, 20.0, 10.0] });
@@ -77,7 +125,7 @@ fn own_files_come_back_as_they_were() {
 
 #[test]
 fn a_damaged_file_is_refused_or_read_but_never_stops_the_program() {
-    for name in ["spherepart", "toruspart", "lofttip"] {
+    for name in ["spherepart", "toruspart", "lofttip", "both"] {
         let whole = file(name);
         let marks: Vec<usize> = whole.iter().enumerate().filter(|c| *c.1 == b'#').map(|c| c.0).collect();
         for k in 0..60_usize {

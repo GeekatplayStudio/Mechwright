@@ -4,10 +4,12 @@
 //! splines. Solids here are triangles, so every face is turned into triangles
 //! that lie within a few hundredths of a millimetre on it. Parts come in
 //! where the assembly puts them, in millimetres, with names and colours.
+//! Files that hold triangles instead of true faces are read as well.
 
 mod curve;
 mod face;
 mod text;
+mod triangles;
 
 use std::collections::{HashMap, HashSet};
 
@@ -27,7 +29,7 @@ pub struct Body {
     pub lost: usize,
 }
 
-const SOLIDS: [&str; 4] = ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SHELL_BASED_SURFACE_MODEL"];
+const SOLIDS: [&str; 6] = ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SHELL_BASED_SURFACE_MODEL", triangles::KINDS[0], triangles::KINDS[1]];
 /// Assemblies deeper than this, or with more parts, are not followed.
 const DEEP: usize = 60;
 const MANY: usize = 20_000;
@@ -846,6 +848,10 @@ pub fn read(bytes: &[u8], stem: &str) -> Result<Vec<Body>> {
             }
         }
     }
+    // Triangles beside the true faces are the same part once more, to show it.
+    // They may be listed once more in a representation of their own.
+    let twins: HashSet<u64> = holds.values().filter(|own| own.iter().any(|s| !triangles::is(&file, s.0))).flatten().map(|s| s.0).chain(all.iter().copied().filter(|s| triangles::stands_for(&file, *s).is_some_and(|o| all.contains(&o)))).filter(|s| triangles::is(&file, *s)).collect();
+    holds.values_mut().for_each(|own| own.retain(|s| !twins.contains(&s.0)));
     let children: HashSet<u64> = tree.inside.values().flatten().map(|c| c.0).collect();
     // The solids of a part may be listed again, under no name, to check them by.
     let twice = |g: &u64| !tree.names.contains_key(g) && !tree.inside.contains_key(g) && holds.get(g).is_some_and(|own| own.iter().all(|s| groups.iter().any(|o| o != g && tree.names.contains_key(o) && holds[o].iter().any(|t| t.0 == s.0))));
@@ -877,7 +883,7 @@ pub fn read(bytes: &[u8], stem: &str) -> Result<Vec<Body>> {
     // Solids that belong to nothing are where they are.
     if jobs.is_empty() {
         let context = file.of(&["GLOBAL_UNIT_ASSIGNED_CONTEXT"]).next();
-        jobs = file.of(&SOLIDS).map(|s| (s, units(&file, context), DMat4::IDENTITY, stem.to_owned())).collect();
+        jobs = file.of(&SOLIDS).filter(|s| !twins.contains(s)).map(|s| (s, units(&file, context), DMat4::IDENTITY, stem.to_owned())).collect();
     }
     if jobs.is_empty() {
         return Err(KernelError::Io("this STEP file holds no solids, only lines or loose surfaces".into()));
@@ -891,15 +897,17 @@ pub fn read(bytes: &[u8], stem: &str) -> Result<Vec<Body>> {
     let made = crate::clash::in_parallel(once.len(), |i| {
         let (s, units) = once[i];
         let mut reader = Reader { file: &file, units, points: Vec::new(), corners: HashMap::new(), edges: HashMap::new() };
-        let (mesh, lost) = reader.solid(s);
+        let flat = triangles::is(&file, s);
+        let (mesh, lost) = if flat { triangles::solid(&file, s, units.length) } else { reader.solid(s) };
+        let shells = if flat { Vec::new() } else { reader.shells(s) };
         // Its own colour, or what most of its faces have.
-        let faces: Vec<u64> = reader.shells(s).into_iter().flat_map(|h| reader.shell(h).0).collect();
+        let faces: Vec<u64> = if flat { triangles::faces(&file, s) } else { shells.iter().flat_map(|h| reader.shell(*h).0).collect() };
         let most = || {
             let mut count: HashMap<[u8; 3], usize> = HashMap::new();
             faces.iter().filter_map(|f| colors.get(f)).for_each(|c| *count.entry(*c).or_default() += 1);
             count.into_iter().max_by_key(|c| (c.1, c.0)).map(|c| c.0)
         };
-        let color = colors.get(&s).copied().or_else(|| reader.shells(s).iter().find_map(|h| colors.get(h).copied())).or_else(most);
+        let color = colors.get(&s).copied().or_else(|| shells.iter().find_map(|h| colors.get(h).copied())).or_else(most);
         (mesh, lost, color)
     });
     let mut out = Vec::new();

@@ -311,20 +311,21 @@ fn edge_key(a: u32, b: u32) -> (u32, u32) {
     if a < b { (a, b) } else { (b, a) }
 }
 
-/// Flip faces until neighbours across every ordinary edge agree.
-fn orient(mesh: &mut TriMesh) {
+/// Flip faces until neighbours across every ordinary edge agree. Gives for
+/// each triangle the first one of the surface it belongs to.
+pub(crate) fn orient(mesh: &mut TriMesh) -> Vec<usize> {
     let mut by_edge: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
     for (i, t) in mesh.tris.iter().enumerate() {
         for k in 0..3 {
             by_edge.entry(edge_key(t[k], t[(k + 1) % 3])).or_default().push(i);
         }
     }
-    let mut done = vec![false; mesh.tris.len()];
+    let mut done = vec![usize::MAX; mesh.tris.len()];
     for start in 0..mesh.tris.len() {
-        if done[start] {
+        if done[start] != usize::MAX {
             continue;
         }
-        done[start] = true;
+        done[start] = start;
         let mut queue = vec![start];
         while let Some(i) = queue.pop() {
             let t = mesh.tris[i];
@@ -332,7 +333,7 @@ fn orient(mesh: &mut TriMesh) {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
                 let Some(pair) = by_edge.get(&edge_key(a, b)).filter(|v| v.len() == 2) else { continue };
                 let other = if pair[0] == i { pair[1] } else { pair[0] };
-                if done[other] {
+                if done[other] != usize::MAX {
                     continue;
                 }
                 let o = mesh.tris[other];
@@ -340,11 +341,12 @@ fn orient(mesh: &mut TriMesh) {
                 if (0..3).any(|j| o[j] == a && o[(j + 1) % 3] == b) {
                     mesh.tris[other].swap(1, 2);
                 }
-                done[other] = true;
+                done[other] = start;
                 queue.push(other);
             }
         }
     }
+    done
 }
 
 /// Close every simple loop of open edges with a fan of triangles.
