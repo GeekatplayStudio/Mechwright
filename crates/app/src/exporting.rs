@@ -9,6 +9,7 @@ use egui_phosphor::regular as icon;
 use gp_kernel::TriMesh;
 use gp_kernel::blender::Written;
 use gp_kernel::export::{self, FORMATS, Format};
+use gp_kernel::scene::Plates;
 use gp_kernel::step::Exact;
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +28,7 @@ pub enum Files {
     One,
     PerPart,
     PerColour,
+    PerPlate,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -121,7 +123,7 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
     let Some((meshes, finishes, broken)) = app.export_ready(ids) else { return };
     let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
     if choice.format == BAMBU {
-        match crate::bambu::export(&refs, &finishes, target) {
+        match crate::bambu::export(&refs, &finishes, app.doc.laid_on().as_ref(), target) {
             Ok(written) => {
                 keep(app, choice, target);
                 let mut names = written.filaments.clone();
@@ -133,7 +135,7 @@ pub fn write(app: &mut App, choice: &Choice, target: &Path) {
         return;
     }
     let exacts = exacts(app, choice.selected);
-    let result = make(choice, &refs, &finishes, &exacts, &app.stem(), target);
+    let result = make(choice, &refs, &finishes, &exacts, app.doc.laid_on(), &app.stem(), target);
     match result {
         Ok(files) => {
             keep(app, choice, target);
@@ -207,13 +209,14 @@ pub fn exacts(app: &App, selected: bool) -> Vec<Option<Exact>> {
 }
 
 /// Write to `target`, a file or a folder. Returns how many files there are.
-fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finish], exacts: &[Option<Exact>], stem: &str, target: &Path) -> gp_kernel::Result<usize> {
+fn make(choice: &Choice, parts: &[(String, &TriMesh)], finishes: &[export::Finish], exacts: &[Option<Exact>], plates: Option<Plates>, stem: &str, target: &Path) -> gp_kernel::Result<usize> {
     let format = choice.format();
     let files = match choice.files() {
         Files::One => {
             export::write_atomic(target, &export::bytes_exact(format, parts, finishes, exacts)?)?;
             return Ok(1);
         }
+        Files::PerPlate => export::plate_files(format, parts, finishes, exacts, &plates.unwrap_or(Plates { count: 1, step: 1.0 }))?,
         Files::PerPart => export::part_files(format, parts, finishes, exacts)?,
         Files::PerColour => export::colour_files(format, parts, finishes, &export::colour_groups(parts, finishes), exacts)?,
     };
@@ -286,6 +289,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.add_enabled_ui(!single, |ui| {
                 ui.radio_value(&mut choice.files, files, tr(key)).on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(why.as_str());
             });
+        }
+        let plates = app.doc.laid_on().is_some();
+        ui.add_enabled_ui(!single && plates, |ui| {
+            ui.radio_value(&mut choice.files, Files::PerPlate, tr("export-per-plate")).on_hover_text(tr("export-per-plate-hint")).on_disabled_hover_text(if single { why.clone() } else { tr("why-one-plate") });
+        });
+        if choice.files == Files::PerPlate && !plates {
+            choice.files = Files::One;
         }
         if choice.files() != Files::One {
             ui.indent("export-into", |ui| {

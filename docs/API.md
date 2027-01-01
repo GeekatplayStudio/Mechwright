@@ -891,6 +891,8 @@ Prepare a model for printing piece by piece. Every part made of bodies that do n
 | `arrange` | boolean |  | Lay the parts out on the plate afterwards. Default true. With false the pieces stay where they are. |
 | `gap` | number |  | Space between parts on the plate, mm. Default 5. |
 | `ids` | [integer, …] |  | Parts to split and lay out. Default: every visible part except stand-in boards. |
+| `plate_depth` | number |  | Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed. |
+| `plate_edge` | number |  | Kept free along the edges of the plate, mm. Default 0. |
 | `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
 
 ## `list_export_formats`
@@ -998,6 +1000,8 @@ Lay parts out side by side on the print plate, each resting on Z = 0, with a gap
 |---|---|---|---|
 | `gap` | number |  | Space between parts, mm. Default 5. |
 | `ids` | [integer, …] |  | Parts to arrange. Default: every visible part except stand-in boards. |
+| `plate_depth` | number |  | Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed. |
+| `plate_edge` | number |  | Kept free along the edges of the plate, mm. Default 0. |
 | `plate_width` | number |  | Start a new row beyond this width, mm. Default 220. |
 
 ## `snapshot`

@@ -1559,6 +1559,9 @@ impl App {
         let args = if ids.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "ids": ids }) };
         if let Some(v) = self.run_command("put_together", args) {
             self.toast(tr(if v["together"] == true { "toast-together" } else { "toast-laid-out" }), ToastKind::Good);
+            if let Some(plates) = self.doc.laid_on() {
+                crate::print::say_plates(self, &serde_json::json!({ "plates": plates.count }));
+            }
         }
     }
 
@@ -1572,12 +1575,30 @@ impl App {
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join(format!("{} - {}.3mf", self.stem(), slicer.name));
         let refs: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let plates = self.doc.laid_on().filter(|p| export::plates_of(&refs, p).iter().any(|n| *n > 0));
+        // Other slicers have one plate for a file: each gets its own, and the
+        // first one is opened.
+        let (mut path, mut several) = (path, 0);
         let written = if slicer.project {
-            crate::bambu::export(&refs, &finishes, &path).map(|_| ())
+            crate::bambu::export(&refs, &finishes, plates.as_ref(), &path).map(|_| ())
+        } else if let Some(plates) = &plates {
+            export::plate_files(export::Format::ThreeMf, &refs, &finishes, &[], plates).and_then(|files| {
+                several = files.len();
+                let stem = format!("{} - {}", self.stem(), slicer.name);
+                for (i, (name, bytes)) in files.iter().enumerate().rev() {
+                    let file = dir.join(format!("{stem} - {name}"));
+                    export::write_atomic(&file, bytes)?;
+                    if i == 0 {
+                        path = file;
+                    }
+                }
+                Ok(())
+            }).map_err(|e| e.to_string())
         } else {
             export::export_colored(&path, &refs, &finishes).map_err(|e| e.to_string())
         };
         match written.and_then(|()| crate::slicers::open(&slicer, &path).map_err(|e| trf("toast-slicer-failed", &[&slicer.name, &e]))) {
+            Ok(()) if broken.is_empty() && several > 1 => self.toast(trf("toast-slicer-plates", &[&several, &slicer.name, &dir.display()]), ToastKind::Good),
             Ok(()) if broken.is_empty() => self.toast(trf("toast-slicer-opened", &[&slicer.name]), ToastKind::Good),
             Ok(()) => self.toast(trf("toast-exported-with-problems", &[&broken.join(", ")]), ToastKind::Bad),
             Err(e) => self.fail(e),
@@ -1600,7 +1621,7 @@ impl App {
     fn build_with(&mut self, check_clashes: bool) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, beside: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], check_clashes, apart: self.apart.far, beside: self.settings.beside, colors };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes, apart: self.apart.far, beside: self.settings.beside, colors };
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -1765,7 +1786,10 @@ impl App {
             self.toast(tr("why-all-locked"), ToastKind::Info);
             return;
         }
-        let args = if ids.len() == self.doc.parts.len() { serde_json::json!({}) } else { serde_json::json!({ "ids": ids }) };
+        let mut args = crate::print::plate(self);
+        if ids.len() != self.doc.parts.len() {
+            args["ids"] = serde_json::json!(ids);
+        }
         match session.call("split_parts", &args) {
             Ok(done) => {
                 self.doc = session.doc;
@@ -1773,6 +1797,7 @@ impl App {
                 self.zoom_fit();
                 let parts = done["parts"].as_u64().unwrap_or(0);
                 self.toast(trf("toast-split-done", &[&parts]), ToastKind::Good);
+                crate::print::say_plates(self, &done);
             }
             Err(e) => self.fail(e),
         }
@@ -2836,7 +2861,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], check_clashes: false, apart: 0.0, beside: Default::default(), colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes: false, apart: 0.0, beside: Default::default(), colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

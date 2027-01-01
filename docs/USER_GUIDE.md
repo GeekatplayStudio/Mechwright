@@ -393,7 +393,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Item | What it does |
 |---|---|
 | Check and print (Ctrl+P) | Opens the [Print panel](#ready-to-print) |
-| Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate. Locked parts stay where they are. |
+| Arrange on the plate | Lays the selected parts, or all of them, side by side on your printer's plate, or on [several plates](#more-than-one-plate) when one is not enough. Locked parts stay where they are. |
 | Split and lay out | See [Laying parts out for printing](#laying-parts-out-for-printing) |
 | Check strength | Whether a part holds, where it bends and where it would break. See [Strength](#strength). |
 | Does it run? | Whether a mechanism runs by its spring, its weight or a motor, how fast and for how long. See [Does it run?](#does-it-run) |
@@ -1859,7 +1859,7 @@ File → Export… opens one window for every way of writing files.
 
 1. **Format**: see the table below.
 2. **Parts**: everything shown, or only what is selected. Hidden parts and stand-in boards are left out of "everything".
-3. **Files**: one file, one for each part, or one for each colour. Several files go into a folder or into one ZIP archive.
+3. **Files**: one file, one for each part, one for each colour, or one for each [plate](#more-than-one-plate). Several files go into a folder or into one ZIP archive.
 4. Click **Export…** and choose the place.
 
 **Ctrl+E** writes the same files again to the same place, without asking. Use it after each change while the slicer has the file open. The first time in a project, it opens the window.
@@ -1923,6 +1923,19 @@ To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) i
 Print → Split and lay out for printing prepares a model that prints in pieces. A part made of pieces that do not touch becomes one part per piece, and then all the parts (or the selected ones) are placed side by side on the plate, each resting on it, with a gap between them. Locked parts stay where they are. One Undo takes it back.
 
 A part that is split becomes a plain mesh: it loses its shape settings and its joint. Save the assembled project first if you want to keep it.
+
+#### More than one plate
+
+![Gears on two plates side by side, each with its name](images/manual/plates.png)
+
+What finds no room on the plate goes onto the next one. The plates stand in a row, each with its number at the front left corner, and on each the parts lie in the middle. This happens with Print → **Arrange on the plate**, with **Split and lay out for printing**, and when the pieces of a [split part](#splitting-a-big-part) are laid out. The printer's size is the one in the [Print panel](#ready-to-print).
+
+- **Move a part to another plate** by dragging it there. It belongs to the plate its middle is over.
+- **Ready to print** looks at each plate for itself: a part that stands over the edge of any of them is named.
+- **Open in Bambu Studio**, and the Bambu Studio project in the Export window, make one project with the same plates. Other slicers take one plate a file: each plate gets its own, the first is opened, and the message says where the others are.
+- **Export** has **One file for each plate** for the other formats.
+
+Arranging all the parts again takes as many plates as they need then, so with fewer parts, or a larger printer, they come back to one. To arrange everything, have nothing selected and nothing locked. Selected parts that are arranged alone are laid beside the others and take no new plate. A project with many colours needs room for a purge tower on each plate: leave some, or spread the parts over one plate more.
 
 ### Splitting a big part
 

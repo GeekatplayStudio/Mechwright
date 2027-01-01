@@ -91,7 +91,8 @@ impl Session {
         let ids: Vec<Id> = out["parts"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_u64()).collect();
         let name = arg::<String>(args, "name")?.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| group.into());
         self.doc.group_parts(&ids, &name);
-        self.lay_to_print(&ids, &vec![None; ids.len()], printer(args)?[0], arg::<bool>(args, "assembled")?.unwrap_or(true))?;
+        let [wide, deep, _] = printer(args)?;
+        self.lay_to_print(&ids, &vec![None; ids.len()], [wide, deep], arg::<bool>(args, "assembled")?.unwrap_or(true))?;
         Ok((ids, out))
     }
 

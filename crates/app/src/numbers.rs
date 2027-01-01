@@ -21,6 +21,24 @@ pub fn any(app: &App) -> bool {
     app.doc.parts.iter().filter(|p| of(p).is_some()).count() > 1
 }
 
+/// The name of each plate at its front left corner, when there are several.
+pub fn plates(app: &App, painter: &Painter, cam: &Camera, rect: Rect) {
+    let (count, step) = crate::print::plates_used(app);
+    if count < 2 || !app.settings.show_grid {
+        return;
+    }
+    let [wide, deep, _] = app.settings.print.size;
+    for plate in 0..count {
+        let corner = DVec3::new(step * plate as f64 - wide / 2.0, -deep / 2.0, 0.0);
+        let Some(at) = cam.project(rect, corner) else { continue };
+        let galley = painter.layout_no_wrap(crate::i18n::trf("plate-number", &[&(plate + 1)]), app.skin.font(12.0), app.skin.muted);
+        let own = Rect::from_min_size(at + Vec2::new(0.0, 4.0), galley.size());
+        if rect.contains_rect(own) {
+            painter.galley(own.min, galley, app.skin.muted);
+        }
+    }
+}
+
 /// Write them, the nearest first; one that would cover another is left out.
 pub fn draw(app: &App, painter: &Painter, cam: &Camera, rect: Rect) {
     if !app.settings.show_numbers || !any(app) {

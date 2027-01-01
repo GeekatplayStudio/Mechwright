@@ -128,14 +128,29 @@ pub fn threemf_bytes(parts: &[(String, &TriMesh)]) -> Result<Vec<u8>> {
 /// Slicer go by. Parts of one colour and material share a filament; the
 /// material's name is in the base material's name ("PETG #1E88E5").
 pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Result<Vec<u8>> {
+    threemf_plates(parts, finishes, &[])
+}
+
+/// The same with an assembly for each plate, named "Plate 2". `plates` says
+/// which plate each part is on, from 0; without it there is one assembly.
+pub fn threemf_plates(parts: &[(String, &TriMesh)], finishes: &[Finish], plates: &[usize]) -> Result<Vec<u8>> {
     use std::fmt::Write as _;
     let parts: Vec<(usize, &(String, &TriMesh))> = parts.iter().enumerate().filter(|(_, p)| !p.1.tris.is_empty()).collect();
     if parts.is_empty() {
         return Err(KernelError::Empty);
     }
     let (filaments, slot_of) = slots(&parts, finishes);
-    let assembly = parts.len() + 1;
-    let materials = parts.len() + 2;
+    let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (k, (i, _)) in parts.iter().enumerate() {
+        let plate = plates.get(*i).copied().unwrap_or(0);
+        match groups.iter_mut().find(|g| g.0 == plate) {
+            Some(g) => g.1.push(k),
+            None => groups.push((plate, vec![k])),
+        }
+    }
+    groups.sort_by_key(|g| g.0);
+    let assembly = |g: usize| parts.len() + 1 + g;
+    let materials = assembly(groups.len());
 
     let mut model = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n<metadata name=\"Application\">Mechwright Studio</metadata>\n<resources>\n",
@@ -150,10 +165,7 @@ pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Re
         let _ = writeln!(model, "<base name=\"{}\" displaycolor=\"{hex}FF\"/>", xml(&name));
     }
     model.push_str("</basematerials>\n");
-    let mut settings = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n<object id=\"{assembly}\">\n<metadata key=\"extruder\" value=\"{}\"/>\n",
-        slot_of[0] + 1
-    );
+    let mut own = Vec::with_capacity(parts.len());
     for (k, (_, (name, mesh))) in parts.iter().enumerate() {
         let (id, name) = (k + 1, xml(name));
         let _ = writeln!(model, "<object id=\"{id}\" type=\"model\" name=\"{name}\" pid=\"{materials}\" pindex=\"{}\"><mesh><vertices>", slot_of[k]);
@@ -165,19 +177,29 @@ pub fn threemf_finished(parts: &[(String, &TriMesh)], finishes: &[Finish]) -> Re
             let _ = writeln!(model, "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>", t[0], t[1], t[2]);
         }
         model.push_str("</triangles></mesh></object>\n");
-        let _ = writeln!(
-            settings,
-            "<part id=\"{id}\" subtype=\"normal_part\">\n<metadata key=\"name\" value=\"{name}\"/>\n<metadata key=\"extruder\" value=\"{}\"/>\n</part>",
+        own.push(format!(
+            "<part id=\"{id}\" subtype=\"normal_part\">\n<metadata key=\"name\" value=\"{name}\"/>\n<metadata key=\"extruder\" value=\"{}\"/>\n</part>\n",
             slot_of[k] + 1
-        );
+        ));
     }
-    settings.push_str("</object>\n</config>\n");
-    // The assembly has no name of its own, so a slicer shows the file's.
-    let _ = writeln!(model, "<object id=\"{assembly}\" type=\"model\"><components>");
-    for k in 0..parts.len() {
-        let _ = writeln!(model, "<component objectid=\"{}\"/>", k + 1);
+    let mut settings = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n");
+    let mut build = String::new();
+    for (g, (plate, members)) in groups.iter().enumerate() {
+        let id = assembly(g);
+        // A single assembly has no name, so a slicer shows the file's.
+        let (name, key) = if groups.len() > 1 { (format!(" name=\"Plate {}\"", plate + 1), format!("<metadata key=\"name\" value=\"Plate {}\"/>\n", plate + 1)) } else { Default::default() };
+        let _ = writeln!(model, "<object id=\"{id}\" type=\"model\"{name}><components>");
+        let _ = write!(settings, "<object id=\"{id}\">\n{key}<metadata key=\"extruder\" value=\"{}\"/>\n", slot_of[members[0]] + 1);
+        for k in members {
+            let _ = writeln!(model, "<component objectid=\"{}\"/>", k + 1);
+            settings.push_str(&own[*k]);
+        }
+        model.push_str("</components></object>\n");
+        settings.push_str("</object>\n");
+        let _ = write!(build, "<item objectid=\"{id}\"/>");
     }
-    let _ = writeln!(model, "</components></object>\n</resources>\n<build><item objectid=\"{assembly}\"/></build>\n</model>");
+    settings.push_str("</config>\n");
+    let _ = writeln!(model, "</resources>\n<build>{build}</build>\n</model>");
 
     const TYPES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/><Default Extension=\"config\" ContentType=\"application/xml\"/></Types>\n";
     const RELS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>\n";
@@ -532,6 +554,46 @@ pub fn part_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Fini
         let exact = exacts.get(i).map(std::slice::from_ref).unwrap_or_default();
         let data = bytes_exact(format, std::slice::from_ref(part), finish, exact)?;
         files.push((format!("{:02}_{}.{}", i + 1, safe_name(&part.0), format.extension()), data));
+    }
+    Ok(files)
+}
+
+/// Which plate each part stands on, from 0.
+pub fn plates_of(parts: &[(String, &TriMesh)], plates: &crate::scene::Plates) -> Vec<usize> {
+    parts.iter().map(|(_, m)| {
+        let (lo, hi) = m.positions.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
+        plates.at((lo + hi) / 2.0)
+    }).collect()
+}
+
+/// A text file out of a ZIP archive.
+pub fn text_in_zip(file: &[u8], name: &str) -> Option<String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(file)).ok()?;
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut archive.by_name(name).ok()?, &mut text).ok()?;
+    Some(text)
+}
+
+/// One file for each plate, with the middle of that plate at the origin.
+pub fn plate_files(format: Format, parts: &[(String, &TriMesh)], finishes: &[Finish], exacts: &[Option<Exact>], plates: &crate::scene::Plates) -> Result<Vec<NamedFile>> {
+    let on = plates_of(parts, plates);
+    let mut files = Vec::new();
+    for plate in 0..plates.count as usize {
+        let members: Vec<usize> = (0..parts.len()).filter(|i| on[*i] == plate).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let back = plates.middle(plate);
+        let meshes: Vec<(String, TriMesh)> = members.iter().map(|i| {
+            let mut mesh = parts[*i].1.clone();
+            mesh.positions.iter_mut().for_each(|p| p[0] -= back);
+            (parts[*i].0.clone(), mesh)
+        }).collect();
+        let own: Vec<(String, &TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let finishes: Vec<Finish> = members.iter().filter_map(|i| finishes.get(*i).cloned()).collect();
+        let shift = glam::DMat4::from_translation(glam::DVec3::new(-back, 0.0, 0.0));
+        let exacts: Vec<Option<Exact>> = members.iter().map(|i| exacts.get(*i).copied().flatten().map(|e| Exact { pose: shift * e.pose, ..e })).collect();
+        files.push((format!("plate_{}.{}", plate + 1, format.extension()), bytes_exact(format, &own, &finishes, &exacts)?));
     }
     Ok(files)
 }

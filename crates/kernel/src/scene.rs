@@ -308,6 +308,32 @@ impl Link {
     }
 }
 
+/// The plates a design is laid out on when one is not enough: in a row to
+/// the right of the first, which has the origin in its middle.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Plates {
+    pub count: u32,
+    /// From the middle of one plate to the middle of the next, mm.
+    pub step: f64,
+}
+
+impl Plates {
+    /// Plates of this width stand a fifth of it apart.
+    pub fn of_width(width: f64) -> Self {
+        Self { count: 1, step: (width * 1.2).max(1.0) }
+    }
+
+    /// Which plate something stands on whose middle is at `x`, from 0.
+    pub fn at(&self, x: f64) -> usize {
+        (x / self.step).round().clamp(0.0, f64::from(self.count.max(1) - 1)) as usize
+    }
+
+    /// Where the middle of a plate is.
+    pub fn middle(&self, plate: usize) -> f64 {
+        self.step * plate as f64
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     pub version: u32,
@@ -320,12 +346,15 @@ pub struct Document {
     /// The groups parts are listed under. Files from before groups have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<PartGroup>,
+    /// Set when the parts are laid out on more than one plate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plates: Option<Plates>,
     pub next_id: Id,
 }
 
 impl Default for Document {
     fn default() -> Self {
-        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), next_id: 1 }
+        Self { version: FILE_VERSION, parts: Vec::new(), joints: Vec::new(), links: Vec::new(), springs: Vec::new(), groups: Vec::new(), plates: None, next_id: 1 }
     }
 }
 
@@ -354,6 +383,12 @@ pub fn to_transform(m: &DMat4) -> Transform {
 }
 
 impl Document {
+    /// The plates the parts stand on now, if there are several. Parts that
+    /// are put together stand as they belong, and not on plates.
+    pub fn laid_on(&self) -> Option<Plates> {
+        self.plates.filter(|p| p.count > 1 && !self.parts.iter().any(|p| p.home.is_some_and(|h| h.together)))
+    }
+
     pub(crate) fn fresh_id(&mut self) -> Id {
         let id = self.next_id;
         self.next_id += 1;

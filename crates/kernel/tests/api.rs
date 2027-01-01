@@ -796,3 +796,45 @@ fn a_spring_to_buy_is_not_checked_for_fusing() {
     let v = ok(&mut s, "check_clearance", json!({}));
     assert_eq!(v["pairs"].as_array().map_or(0, Vec::len), 0, "{v}");
 }
+
+/// What one plate does not hold goes onto more, each part whole on its own.
+#[test]
+fn many_parts_are_laid_out_plate_by_plate() {
+    let mut s = session();
+    let size = |i: u64| [30 + 7 * (i % 5), 40 + 11 * (i % 4)];
+    for i in 0..30u64 {
+        let [w, d] = size(i);
+        ok(&mut s, "add_box", json!({"width": w, "depth": d, "height": 10}));
+    }
+    let out = ok(&mut s, "arrange_plate", json!({"plate_width": 180, "plate_depth": 180, "plate_edge": 5}));
+    let plates = s.doc.laid_on().unwrap();
+    assert_eq!((out["plates"].as_u64(), plates.step), (Some(u64::from(plates.count)), 216.0));
+    let area: u64 = (0..30).map(|i| size(i)[0] * size(i)[1]).sum();
+    let least = (area as f64 / (170.0 * 170.0)).ceil() as u32;
+    assert!(plates.count >= least && plates.count <= least + 1, "{} plates, at least {least}", plates.count);
+    let mut seen = vec![0; plates.count as usize];
+    let ids: Vec<u64> = s.doc.parts.iter().map(|p| p.id).collect();
+    for id in ids {
+        let b = ok(&mut s, "get_part", json!({"id": id}))["bounds"].clone();
+        let side = |end: &str, i: usize| b[end][i].as_f64().unwrap();
+        let plate = plates.at((side("min", 0) + side("max", 0)) / 2.0);
+        seen[plate] += 1;
+        let middle = plates.middle(plate);
+        assert!(side("min", 0) > middle - 85.01 && side("max", 0) < middle + 85.01 && side("min", 1) > -85.01 && side("max", 1) < 85.01, "{b} on plate {plate}");
+    }
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
+    assert_eq!(ok(&mut s, "check_fit", json!({}))["collisions"], json!([]));
+    // Fewer parts, or a larger plate, and it is one again.
+    ok(&mut s, "arrange_plate", json!({"plate_width": 600, "plate_depth": 600}));
+    assert!(s.doc.plates.is_none());
+    assert!(s.call("arrange_plate", &json!({"plate_width": 100, "plate_depth": 8, "plate_edge": 5})).is_err());
+    // The pieces of a split part too; put together there are no plates.
+    let mut s = session();
+    let big = ok(&mut s, "add_box", json!({"width": 380, "depth": 380, "height": 20}))["id"].clone();
+    ok(&mut s, "split_model", json!({"part": big, "printer": [220, 220, 220]}));
+    assert!(s.doc.laid_on().is_some_and(|p| p.count >= 4), "{:?}", s.doc.plates);
+    ok(&mut s, "put_together", json!({}));
+    assert!(s.doc.laid_on().is_none());
+    ok(&mut s, "put_together", json!({}));
+    assert!(s.doc.laid_on().is_some());
+}

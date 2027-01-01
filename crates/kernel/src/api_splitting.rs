@@ -158,7 +158,7 @@ impl Session {
         let assembled = arg::<bool>(args, "assembled")?.unwrap_or(false);
         // Parts on joints are carried about, so they keep the one place.
         if !jointed && source.parent.is_none() {
-            self.lay_to_print(&ids, &turns, how.room[0], assembled)?;
+            self.lay_to_print(&ids, &turns, [how.room[0] + 2.0 * EDGE, how.room[1] + 2.0 * EDGE], assembled)?;
         }
         let rows: Vec<Value> = made
             .bits
@@ -189,25 +189,16 @@ impl Session {
 
     /// Lay parts out as they print, in the middle of the plate, and keep
     /// where they were. With `assembled` they are back there afterwards.
-    pub(super) fn lay_to_print(&mut self, ids: &[Id], turns: &[Option<DMat4>], width: f64, assembled: bool) -> Result<()> {
+    pub(super) fn lay_to_print(&mut self, ids: &[Id], turns: &[Option<DMat4>], plate: [f64; 2], assembled: bool) -> Result<()> {
         let together: Vec<_> = ids.iter().filter_map(|i| self.doc.part(*i)).map(|p| p.transform).collect();
         for (i, turn) in ids.iter().zip(turns) {
             if let (Some(part), Some(turn)) = (self.doc.part_mut(*i), turn) {
                 part.transform = to_transform(&(*turn * part.transform.matrix()));
             }
         }
-        self.arrange(ids, 5.0, width)?;
-        // In the middle of the plate, not from its corner on.
-        let mut reach = (DVec3::MAX, DVec3::MIN);
-        for i in ids {
-            let (lo, hi) = self.placed(*i)?.bounds();
-            reach = (reach.0.min(lo), reach.1.max(hi));
-        }
-        let middle = (reach.0 + reach.1) / 2.0;
+        self.arrange(ids, 5.0, plate[0], Some(plate[1]), EDGE)?;
         for (i, place) in ids.iter().zip(together) {
             if let Some(part) = self.doc.part_mut(*i) {
-                part.transform.pos[0] -= middle.x;
-                part.transform.pos[1] -= middle.y;
                 part.set_home(place, false);
                 if assembled {
                     part.go_home(&DMat4::IDENTITY);

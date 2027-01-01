@@ -90,6 +90,7 @@ pictures![
     "parts.png",
     "place-new.png",
     "planetary-gearbox.png",
+    "plates.png",
     "print-motion.png",
     "print-show.png",
     "print.png",

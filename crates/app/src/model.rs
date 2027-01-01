@@ -149,6 +149,8 @@ pub struct DrawOptions {
     pub grid_step: f64,
     /// Width and depth of the printer's plate, mm.
     pub plate: [f64; 2],
+    /// How many of them are in use, and how far apart.
+    pub plates: (usize, f64),
     pub check_clashes: bool,
     /// How far the parts are pulled apart to be looked at, 0 to 1.
     pub apart: f64,
@@ -213,7 +215,7 @@ impl Scene {
         opts.focus.hash(&mut h);
         opts.preview.as_ref().map(|p| p.number).hash(&mut h);
         opts.paint.as_ref().map(|p| p.number).hash(&mut h);
-        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.apart.to_bits(), opts.beside).hash(&mut h);
+        (opts.show_grid, opts.show_edges, opts.check_clashes, opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.plates.0, opts.plates.1.to_bits(), opts.apart.to_bits(), opts.beside).hash(&mut h);
         let c = &opts.colors;
         [c.grid, c.grid_major, c.edge, c.beside, c.selected, c.hover, c.clash, c.axis_x, c.axis_y].hash(&mut h);
         let key = h.finish();
@@ -446,13 +448,20 @@ impl Scene {
 }
 
 fn grid(lines: &mut Vec<LineVertex>, opts: &DrawOptions) {
+    // A damaged file may ask for any number of them.
+    for plate in 0..opts.plates.0.clamp(1, 200) {
+        one_plate(lines, opts, opts.plates.1 * plate as f64);
+    }
+}
+
+fn one_plate(lines: &mut Vec<LineVertex>, opts: &DrawOptions, aside: f64) {
     // The plate of the chosen printer, with 10 mm major lines.
     let half = opts.plate.map(|v| v / 2.0);
     let step = if opts.grid_step >= 2.0 { opts.grid_step } else { 10.0 };
     let mut push = |a: [f64; 2], b: [f64; 2], c: Color32| {
         // Just below the plate so parts resting on it do not flicker.
-        lines.push(LineVertex { pos: [a[0] as f32, a[1] as f32, -0.01], color: rgba(c) });
-        lines.push(LineVertex { pos: [b[0] as f32, b[1] as f32, -0.01], color: rgba(c) });
+        lines.push(LineVertex { pos: [(a[0] + aside) as f32, a[1] as f32, -0.01], color: rgba(c) });
+        lines.push(LineVertex { pos: [(b[0] + aside) as f32, b[1] as f32, -0.01], color: rgba(c) });
     };
     let [x, y] = half;
     for (axis, reach) in half.into_iter().enumerate() {

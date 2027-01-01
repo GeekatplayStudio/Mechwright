@@ -117,6 +117,7 @@ impl eframe::App for App {
             show_edges: self.settings.show_edges,
             grid_step: self.settings.grid_step,
             plate: [self.settings.print.size[0], self.settings.print.size[1]],
+            plates: print::plates_used(self),
             check_clashes: self.check_clashes,
             apart: self.apart.far,
             beside: self.settings.beside,
@@ -300,7 +301,7 @@ fn command_line(args: &[String]) -> Option<Result<(), String>> {
             let s = session(Some(after("--project").ok_or("--bambu needs --project FILE.gpb")?))?;
             let (meshes, finishes) = s.print_parts().map_err(|e| e.to_string())?;
             let refs: Vec<(String, &gp_kernel::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
-            let written = bambu::export(&refs, &finishes, &out)?;
+            let written = bambu::export(&refs, &finishes, s.doc.laid_on().as_ref(), &out)?;
             println!("{}", serde_json::json!({"path": out, "printer": written.printer, "process": written.process, "filaments": written.filaments}));
             Ok(())
         })(),

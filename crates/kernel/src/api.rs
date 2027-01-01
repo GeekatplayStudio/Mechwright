@@ -455,6 +455,8 @@ pub fn tools() -> Vec<ToolSpec> {
             ("arrange", "boolean", "Lay the parts out on the plate afterwards. Default true. With false the pieces stay where they are.", false),
             ("gap", "number", "Space between parts on the plate, mm. Default 5.", false),
             ("plate_width", "number", "Start a new row beyond this width, mm. Default 220.", false),
+            PLATE_DEPTH,
+            PLATE_EDGE,
         ]), false),
         t("list_export_formats", "The file formats `export` can write, and what each is for.", schema(&[]), true),
         t("add_hull", "Add the smallest convex solid around a set of points: wedges, crystals, facets, any shape without hollows.", with_place(&[
@@ -503,6 +505,8 @@ pub fn tools() -> Vec<ToolSpec> {
             ("ids", "ids", "Parts to arrange. Default: every visible part except stand-in boards.", false),
             ("gap", "number", "Space between parts, mm. Default 5.", false),
             ("plate_width", "number", "Start a new row beyond this width, mm. Default 220.", false),
+            PLATE_DEPTH,
+            PLATE_EDGE,
         ]), false),
         t("snapshot", "A picture of the model, to check the work by eye. Parts are drawn in their colours with parallel projection. A cut plane shows the inside. Returns the picture and, with `path`, also writes a PNG file. Changes nothing.", schema(&[
             ("view", "string", "iso (default), front, back, left, right, top or bottom.", false),
@@ -693,6 +697,19 @@ fn parse_color(s: &str) -> Result<[u8; 3]> {
     Ok([r, g, b])
 }
 
+const PLATE_DEPTH: Field = ("plate_depth", "number", "Depth of the plate, mm. With it, parts that find no room go onto more plates, in a row to the right of the first and a fifth of a plate apart, and stand in the middle of each. Without it there is one plate, as deep as needed.", false);
+const PLATE_EDGE: Field = ("plate_edge", "number", "Kept free along the edges of the plate, mm. Default 0.", false);
+
+/// Width of the plate, and what stays free at its edges.
+fn plate(args: &Value) -> Result<[f64; 2]> {
+    let (width, edge) = (arg::<f64>(args, "plate_width")?.unwrap_or(220.0), arg::<f64>(args, "plate_edge")?.unwrap_or(0.0));
+    let least = arg::<f64>(args, "plate_depth")?.unwrap_or(width).min(width);
+    if !(least > 0.0 && edge >= 0.0 && 2.0 * edge < least) {
+        return Err(bad("the plate needs a width and a depth above 0, and more than its free edges"));
+    }
+    Ok([width, edge])
+}
+
 fn round(v: f64) -> f64 {
     (v * 1e4).round() / 1e4
 }
@@ -835,8 +852,10 @@ impl Session {
     }
 
     /// Lay parts out in rows on the plate, each resting on Z = 0. Returns
-    /// the width and depth used.
-    fn arrange(&mut self, ids: &[Id], gap: f64, width: f64) -> Result<[f64; 2]> {
+    /// the width and depth used. With a depth, what finds no room goes onto
+    /// more plates, and on each the parts stand in the middle.
+    fn arrange(&mut self, ids: &[Id], gap: f64, width: f64, depth: Option<f64>, edge: f64) -> Result<[f64; 2]> {
+        let (wide, deep) = (width - 2.0 * edge, depth.map_or(f64::MAX, |d| d - 2.0 * edge));
         let mut boxes = Vec::new();
         for id in ids {
             let part = self.part(*id)?;
@@ -856,14 +875,41 @@ impl Session {
         }
         // Deepest first, so rows are filled with parts of similar depth.
         boxes.sort_by(|a, b| (b.2.y - b.1.y).total_cmp(&(a.2.y - a.1.y)));
-        let (mut x, mut y, mut row, mut widest) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        for (id, lo, hi, carry) in boxes {
-            let size = hi - lo;
-            if x > 0.0 && x + size.x > width {
-                x = 0.0;
-                y += row + gap;
-                row = 0.0;
-            }
+        struct Row {
+            plate: usize,
+            x: f64,
+            y: f64,
+        }
+        let (mut rows, mut used): (Vec<Row>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
+        let mut places = Vec::new();
+        for (_, lo, hi, _) in &boxes {
+            let size = *hi - *lo;
+            // No part is deeper than the row it joins, for they come sorted.
+            let row = rows.iter().position(|r| r.x + size.x <= wide + 1e-6).unwrap_or_else(|| {
+                let below = |u: &[f64; 2]| if u[1] > 0.0 { u[1] + gap } else { 0.0 };
+                let plate = used.iter().position(|u| below(u) + size.y <= deep + 1e-6).unwrap_or_else(|| {
+                    used.push([0.0; 2]);
+                    used.len() - 1
+                });
+                let y = below(&used[plate]);
+                used[plate][1] = y + size.y;
+                rows.push(Row { plate, x: 0.0, y });
+                rows.len() - 1
+            });
+            let row = &mut rows[row];
+            places.push((row.plate, row.x, row.y));
+            used[row.plate][0] = used[row.plate][0].max(row.x + size.x);
+            row.x += size.x + gap;
+        }
+        let whole = self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).all(|p| ids.contains(&p.id));
+        let mut plates = self.doc.plates.filter(|_| !whole).unwrap_or_else(|| crate::scene::Plates::of_width(width));
+        if depth.is_some() {
+            plates.count = plates.count.max(used.len() as u32);
+            self.doc.plates = (plates.count > 1).then_some(plates);
+        }
+        for ((id, lo, _, carry), (plate, x, y)) in boxes.into_iter().zip(places) {
+            let middle = |i: usize| if depth.is_some() { -used[plate][i] / 2.0 } else { 0.0 };
+            let (x, y) = (x + middle(0) + plates.middle(plate), y + middle(1));
             // The move wanted on the plate, turned back into the part's own
             // numbers; its own joint moves along by the same amount.
             let delta = carry.inverse().transform_vector3(glam::DVec3::new(x - lo.x, y - lo.y, -lo.z));
@@ -873,11 +919,9 @@ impl Session {
             for j in self.doc.joints.iter_mut().filter(|j| j.part == id) {
                 j.origin = (glam::DVec3::from_array(j.origin) + delta).to_array();
             }
-            x += size.x + gap;
-            widest = widest.max(x - gap);
-            row = row.max(size.y);
         }
-        Ok([round(widest), round(y + row)])
+        let most = |i: usize| round(used.iter().fold(0.0, |m, u| u[i].max(m)));
+        Ok([most(0), most(1)])
     }
 
     /// Every visible part that can be printed, as it is written to a file
@@ -1939,9 +1983,9 @@ impl Session {
                     None => self.doc.parts.iter().filter(|p| p.visible && !p.shape.is_bought()).map(|p| p.id).collect(),
                 };
                 let gap = arg::<f64>(args, "gap")?.unwrap_or(5.0).max(0.0);
-                let width = arg::<f64>(args, "plate_width")?.unwrap_or(220.0);
-                let used = self.arrange(&ids, gap, width)?;
-                Ok(json!({"parts": ids.len(), "plate_used": used}))
+                let [width, edge] = plate(args)?;
+                let used = self.arrange(&ids, gap, width, arg(args, "plate_depth")?, edge)?;
+                Ok(json!({"parts": ids.len(), "plate_used": used, "plates": self.doc.plates.map_or(1, |p| p.count)}))
             }
             "snapshot" => {
                 use crate::snapshot::{View, base64, png, render};
@@ -2263,7 +2307,7 @@ impl Session {
                     return Err(KernelError::Empty);
                 }
                 let gap = arg::<f64>(args, "gap")?.unwrap_or(5.0).max(0.0);
-                let width = arg::<f64>(args, "plate_width")?.unwrap_or(220.0);
+                let [width, edge] = plate(args)?;
                 let (mut out, mut split) = (Vec::new(), 0usize);
                 for id in ids {
                     let part = self.part(id)?.clone();
@@ -2291,7 +2335,8 @@ impl Session {
                 }
                 let mut result = json!({"ids": out, "parts": out.len(), "parts_split": split});
                 if arg::<bool>(args, "arrange")?.unwrap_or(true) {
-                    result["plate_used"] = json!(self.arrange(&out, gap, width)?);
+                    result["plate_used"] = json!(self.arrange(&out, gap, width, arg(args, "plate_depth")?, edge)?);
+                    result["plates"] = json!(self.doc.plates.map_or(1, |p| p.count));
                 }
                 Ok(result)
             }

@@ -445,7 +445,17 @@ fn quick_checks(app: &App) -> Vec<Problem> {
             boxes.push((part.id, lo, hi));
         }
     }
-    out.extend(fits(&boxes, app.settings.print.size));
+    match app.doc.laid_on() {
+        // Each plate for itself, as if it were the first.
+        Some(plates) => {
+            for plate in 0..plates.count as usize {
+                let back = DVec3::X * plates.middle(plate);
+                let own: Vec<(Id, DVec3, DVec3)> = boxes.iter().filter(|b| plates.at((b.1.x + b.2.x) / 2.0) == plate).map(|b| (b.0, b.1 - back, b.2 - back)).collect();
+                out.extend(fits(&own, app.settings.print.size));
+            }
+        }
+        None => out.extend(fits(&boxes, app.settings.print.size)),
+    }
     out
 }
 
@@ -727,10 +737,9 @@ fn act(app: &mut App, what: Do) {
         }
         Do::Centre => centre(app),
         Do::LayOut => {
-            // A finger's width free at the edges.
-            let width = (app.settings.print.size[0] - 10.0).max(10.0);
-            if app.run_command("arrange_plate", json!({ "plate_width": width })).is_some() {
-                centre(app);
+            if let Some(done) = app.run_command("arrange_plate", plate(app)) {
+                say_plates(app, &done);
+                app.zoom_fit();
             }
         }
         Do::Cut(id) => crate::forms::open_with(app, "modify-split", &json!({ "part": id })),
@@ -767,6 +776,29 @@ fn put_down(app: &mut App, ids: &[Id]) {
     }
 }
 
+/// The printer's plate, for the commands that lay parts out on it. A
+/// finger's width stays free at the edges, if there is room for one.
+pub fn plate(app: &App) -> Value {
+    let [width, depth, _] = app.settings.print.size;
+    json!({ "plate_width": width, "plate_depth": depth, "plate_edge": (width.min(depth) / 10.0).min(5.0) })
+}
+
+/// Say on how many plates the parts are, if one was not enough.
+pub fn say_plates(app: &mut App, done: &Value) {
+    let count = done["plates"].as_u64().unwrap_or(1);
+    if count > 1 {
+        app.toast(trf("toast-plates", &[&count]), crate::app::ToastKind::Info);
+    }
+}
+
+/// How many plates have something on them, counted from the first, and how
+/// far apart they are.
+pub fn plates_used(app: &App) -> (usize, f64) {
+    let Some(plates) = app.doc.laid_on() else { return (1, 0.0) };
+    let last = app.doc.parts.iter().filter(|p| is_printed(p)).filter_map(|p| app.scene.bounds(&app.doc, Some(&[p.id]))).map(|(lo, hi)| plates.at((lo.x + hi.x) / 2.0)).max();
+    (last.unwrap_or(0) + 1, plates.step)
+}
+
 /// Lay what is selected, or everything that is printed and not locked,
 /// side by side: in the middle of the plate, or beside the parts that stay.
 pub fn arrange(app: &mut App) {
@@ -775,12 +807,22 @@ pub fn arrange(app: &mut App) {
         app.toast(tr("why-all-locked"), crate::app::ToastKind::Info);
         return;
     }
-    let width = (app.settings.print.size[0] - 10.0).max(10.0);
-    if app.run_command("arrange_plate", json!({ "ids": ids, "plate_width": width })).is_none() {
+    let others: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && !ids.contains(&p.id)).map(|p| p.id).collect();
+    let mut args = plate(app);
+    args["ids"] = json!(ids);
+    if others.is_empty() {
+        // All of them: on as many plates as it takes.
+        if let Some(done) = app.run_command("arrange_plate", args) {
+            say_plates(app, &done);
+            app.zoom_fit();
+        }
         return;
     }
-    let others: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && !ids.contains(&p.id)).map(|p| p.id).collect();
-    let stay = if others.is_empty() { None } else { app.scene.bounds(&app.doc, Some(&others)) };
+    args.as_object_mut().into_iter().for_each(|a| drop(a.remove("plate_depth")));
+    if app.run_command("arrange_plate", args).is_none() {
+        return;
+    }
+    let stay = app.scene.bounds(&app.doc, Some(&others));
     if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&ids)) {
         let x = match stay {
             Some((_, end)) => end.x + 5.0 - lo.x,
@@ -794,6 +836,16 @@ pub fn arrange(app: &mut App) {
 /// Move the whole design so that what is printed stands in the middle.
 fn centre(app: &mut App) {
     let printed: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p)).map(|p| p.id).collect();
+    if let Some(plates) = app.doc.laid_on() {
+        for plate in 0..plates.count as usize {
+            let own: Vec<Id> = printed.iter().copied().filter(|id| app.scene.bounds(&app.doc, Some(&[*id])).is_some_and(|(lo, hi)| plates.at((lo.x + hi.x) / 2.0) == plate)).collect();
+            if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&own)).filter(|_| !own.is_empty()) {
+                let middle = (lo + hi) / 2.0;
+                shift(&mut app.doc, |id| own.contains(&id), DVec3::new(plates.middle(plate) - middle.x, -middle.y, 0.0));
+            }
+        }
+        return;
+    }
     if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&printed)) {
         let middle = (lo + hi) / 2.0;
         shift(&mut app.doc, |_| true, DVec3::new(-middle.x, -middle.y, 0.0));
@@ -1624,5 +1676,46 @@ mod tests {
         assert_eq!(duration(0.0), "10 min");
         assert_eq!(duration(3.3), "3 h 20 min");
         assert_eq!(duration(2.0), "2 h");
+    }
+
+    /// Nothing is wrong with parts that stand on several plates, as long as
+    /// each is whole on its own; and each plate has its own file.
+    #[test]
+    fn many_parts_take_several_plates() {
+        let (mut app, _ctx) = crate::command::tests::app("plates");
+        app.settings.print.size = [180.0, 180.0, 180.0];
+        for _ in 0..9 {
+            app.run_command("add_box", json!({"width": 80, "depth": 80, "height": 10})).unwrap();
+        }
+        app.build_parts();
+        app.selection.clear();
+        arrange(&mut app);
+        app.build_parts();
+        assert_eq!(app.doc.laid_on().map(|p| p.count), Some(3));
+        assert_eq!(plates_used(&app), (3, 216.0));
+        assert!(quick_checks(&app).iter().all(|p| p.check != Check::Fits), "{:?}", quick_checks(&app).len());
+        let id = app.doc.parts[8].id;
+        let on = app.doc.plates.unwrap().at(app.scene.bounds(&app.doc, Some(&[id])).map(|(lo, hi)| (lo.x + hi.x) / 2.0).unwrap());
+        shift(&mut app.doc, |p| p == id, DVec3::new(0.0, 60.0, 0.0));
+        let wrong: Vec<Problem> = quick_checks(&app).into_iter().filter(|p| p.check == Check::Fits).collect();
+        assert!(wrong.len() == 1 && wrong[0].parts == [id], "one over the edge of plate {on}");
+        // Only what is on that plate is moved to its middle.
+        let still = app.doc.parts[0].transform;
+        centre(&mut app);
+        assert!((app.doc.parts[0].transform.pos[0] - still.pos[0]).abs() < 1e-6);
+        arrange(&mut app);
+        app.build_parts();
+        let (meshes, finishes, _) = app.export_ready(None).unwrap();
+        let refs: Vec<(String, &gp_kernel::TriMesh)> = meshes.iter().map(|(n, m)| (n.clone(), m)).collect();
+        let files = gp_kernel::export::plate_files(gp_kernel::export::Format::ThreeMf, &refs, &finishes, &[], &app.doc.laid_on().unwrap()).unwrap();
+        assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["plate_1.3mf", "plate_2.3mf", "plate_3.3mf"]);
+        for (name, bytes) in &files {
+            let back = gp_kernel::import::read_bytes("3mf", bytes, name.clone()).unwrap();
+            assert!(!back.is_empty() && back.len() <= 4);
+        }
+        // With more room they are on one again.
+        app.settings.print.size = [300.0, 300.0, 180.0];
+        arrange(&mut app);
+        assert!(app.doc.plates.is_none());
     }
 }
