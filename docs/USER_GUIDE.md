@@ -664,11 +664,13 @@ Rules say what must stay as it is. Draw roughly, then say "this line is level", 
 
 | Choose | You can set |
 |---|---|
+| Nothing, or anything | **Round hole** and **Cutout** put an opening where there is room |
 | A line | Its length. By how much it is **bent**, and then its radius. **Level** (along X) or **Upright** (along Y). **New corner** puts a corner in its middle. |
 | Two lines | The angle between them. **Parallel**, **Square** (90°) or **Equal length**. **Smooth**, for neighbours of which one is bent. |
+| A round hole | Its place and its diameter. **Hold here**, **Upright middle** and **Level middle** as for a corner. **Remove hole** fills it again. |
 | A corner | Its place, the radius it is rounded with, the angle of its two lines. **Hold here** keeps it where it is. **Remove corner** makes one line of two. **Upright middle** and **Level middle** keep it on the middle line of what is mirrored. |
-| Two corners | The distance between them. **Mirror left–right** or **Mirror up–down**. |
-| A corner and a line | The distance from the corner to the line, straight across |
+| Two corners or holes | The distance between them. For two holes, one diameter for both. **Mirror left–right** or **Mirror up–down**. |
+| A corner or hole and a line | The distance to the line, straight across |
 
 - Click chooses; Ctrl or Shift with a click adds a second line or corner. The numbers of all lines and corners stand beside the drawing and can be chosen there too, also with the keys.
 - **Keep** makes a rule of a size. Typing a number turns it on by itself; without it the size may change when something else does.
@@ -682,6 +684,10 @@ Rules say what must stay as it is. Draw roughly, then say "this line is level", 
 **Arcs.** Click a line and drag the ring in its middle: the line becomes an arc that follows the pointer. It goes by steps of 5°, so that a half circle and a straight line are easy to meet; hold Ctrl for any angle. By number: type into **Bent by**, where 0° is straight, 180° half a circle and less than 0 bends inward, or type the radius once the line is bent. What the window says about the length, direction or angle of an arc is about the straight way between its two ends. A corner beside an arc cannot be rounded.
 
 **Smooth.** Choose an arc and the line next to it and press **Smooth**: they run into each other without a corner. A slot is a rectangle whose two short sides are bent and smooth at all four corners. Two arcs can run into each other too.
+
+**Holes and cutouts.** **Round hole** puts a hole where there is room. Drag it to its place, pull the ring at its side for another diameter, or type both. Alt-drag pulls off a copy. The middle of a hole takes the same rules as a corner: choose a hole and Ctrl-click an edge, and type how far it is to stay from it. When the plate grows later, the hole goes along with its edge. **Cutout** puts a right-angled opening; its lines and corners are changed, rounded and bent like those outside, and their numbers count on. A hole may reach over an edge and make a notch; a cutout has to be inside. Walls have no holes here: cut a second part out of them instead, see [Combining parts](#combining-parts).
+
+![A front plate with a window and four screw holes: hole 1 is chosen, and its middle stays 7 mm from two edges](images/manual/outline-holes.png)
 
 **Mirror.** Choose two corners and press **Mirror left–right**: from now on one does what the other does, on the other side of a middle line that is drawn dashed. All corners that mirror the same way share that line; the first two say where it is. For arcs on both sides add **Equal radius**.
 

@@ -14,6 +14,9 @@ use crate::pieces;
 const RULES: &str = "Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {\"rule\": \"level\", \"line\": 0} along X; {\"rule\": \"upright\", \"line\": 1} along Y; {\"rule\": \"parallel\" | \"square\" | \"equal\", \"line\": 0, \"to\": 2}; {\"rule\": \"length\", \"line\": 0, \"mm\": 40}; {\"rule\": \"angle\", \"line\": 0, \"to\": 1, \"degrees\": 60}, for neighbours the corner they make; {\"rule\": \"place\", \"corner\": 0, \"at\": [0, 0]} keeps a corner there; {\"rule\": \"distance\", \"corner\": 0, \"to\": 2, \"mm\": 50}; {\"rule\": \"offset\", \"corner\": 2, \"line\": 0, \"mm\": 30} from a corner to a line; {\"rule\": \"radius\", \"line\": 1, \"mm\": 12} makes the line an arc, or sets the radius of one; {\"rule\": \"smooth\", \"line\": 0, \"to\": 1} neighbours run into each other without a corner, one of them bent; {\"rule\": \"mirror\", \"corner\": 0, \"to\": 1, \"across\": \"y\"} the two are mirror images left and right (\"x\": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line.";
 const BENDS: &str = "Lines to bend into arcs as [[line, degrees], ...]: by how much the line turns from one end to the other, 180 for a half circle. More than 0 turns to the left, which is outward when the corners go round counter-clockwise; 0 makes it straight again.";
 
+const HOLES: &str = "Round holes as [[x, y, diameter], ...]. The middle of each counts as a corner after all corners, so that rules can hold it at a distance from lines and corners, or mirror it; `sketch_info` gives its number.";
+const CUTOUTS: &str = "Openings of any shape, each a list of corners [[x, y], ...]. Their corners and lines count on after those of the outline and take the same rules, bends and rounding.";
+
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
@@ -23,6 +26,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("bends", "points", BENDS, false),
             ("rules", "array", RULES, false),
             ("rounds", "points", "Rounded corners as [[corner, radius in mm], ...].", false),
+            ("holes", "points3", HOLES, false),
+            ("cutouts", "loops", CUTOUTS, false),
             ("closed", "boolean", "Whether the last corner is joined to the first. Default true. An open line needs `width`.", false),
             ("width", "number", "Makes a wall of this thickness along the line instead of a filled outline, mm.", false),
             ("segments", "integer", "Pieces of a full circle for rounded corners. Default 48.", false),
@@ -33,6 +38,11 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("remove_rules", "ids", "Rules to take away, by their number in `sketch_info`.", false),
             ("split_line", "integer", "Put a new corner in the middle of this line. Lines and corners after it count one more.", false),
             ("remove_corner", "integer", "Take this corner away, with the rules about it and its two lines.", false),
+            ("remove_hole", "integer", "Close this round hole. Holes count from 0.", false),
+            ("remove_cutout", "integer", "Close this cutout. Cutouts count from 0.", false),
+            ("cutouts", "loops", CUTOUTS, false),
+            ("holes", "points3", HOLES, false),
+            ("bores", "points", "Other diameters for round holes as [[hole, diameter], ...], mm.", false),
             ("bends", "points", BENDS, false),
             ("rules", "array", RULES, false),
             ("move", "array", "Corners to move: [{\"corner\": 2, \"to\": [40, 30]}, ...], in mm. They go as far as the rules let them.", false),
@@ -45,14 +55,16 @@ pub(super) fn tools() -> Vec<ToolSpec> {
 
 /// What can be said about an outline.
 pub fn sketch_report(s: &Sketch, width: f64) -> Value {
-    let n = s.points.len();
-    let corners: Vec<Value> = (0..n).map(|c| {
+    let corners: Vec<Value> = (0..s.corners()).map(|c| {
         let mut v = json!({"corner": c, "at": [round(s.points[c][0]), round(s.points[c][1])]});
-        if s.closed || c > 0 && c + 1 < n {
-            v["angle"] = json!(round(s.angle((c + n - 1) % n, c)));
+        if s.closed || c > 0 && c + 1 < s.corners() {
+            v["angle"] = json!(round(s.angle(s.before(c), c)));
         }
         if s.radius(c) > 0.0 {
             v["radius"] = json!(round(s.radius(c)));
+        }
+        if let Some(i) = s.cutout(c) {
+            v["cutout"] = json!(i);
         }
         v
     }).collect();
@@ -72,7 +84,24 @@ pub fn sketch_report(s: &Sketch, width: f64) -> Value {
     if width > 0.0 {
         out["width"] = json!(width);
     }
+    if !s.holes.is_empty() {
+        out["holes"] = s.holes.iter().enumerate().map(|(i, wide)| {
+            let c = s.corners() + i;
+            json!({"hole": i, "corner": c, "at": s.points[c].map(round), "diameter": round(*wide)})
+        }).collect();
+    }
     out
+}
+
+/// With the holes and cutouts that are asked for.
+fn opened(mut s: Sketch, args: &Value) -> Result<Sketch> {
+    for points in arg::<Vec<Vec<Pt>>>(args, "cutouts")?.unwrap_or_default() {
+        s = s.with_cutout(&points)?;
+    }
+    for [x, y, wide] in arg::<Vec<[f64; 3]>>(args, "holes")?.unwrap_or_default() {
+        s = s.with_hole([x, y], wide)?;
+    }
+    Ok(s)
 }
 
 impl Session {
@@ -100,7 +129,7 @@ impl Session {
         if !closed && width <= 0.0 {
             return Err(bad("an open line needs a `width`"));
         }
-        let mut s = Sketch { points: need(args, "points")?, closed, ..Sketch::default() };
+        let mut s = opened(Sketch { points: need(args, "points")?, closed, ..Sketch::default() }, args)?;
         for (line, degrees) in arg::<Vec<(usize, f64)>>(args, "bends")?.unwrap_or_default() {
             s = s.bent(line, degrees)?;
         }
@@ -143,6 +172,16 @@ impl Session {
         }
         if let Some(corner) = arg(args, "remove_corner")? {
             s = s.without(corner)?;
+        }
+        if let Some(hole) = arg(args, "remove_hole")? {
+            s = s.without_hole(hole)?;
+        }
+        if let Some(cutout) = arg(args, "remove_cutout")? {
+            s = s.without_cutout(cutout)?;
+        }
+        s = opened(s, args)?;
+        for (hole, wide) in arg::<Vec<(usize, f64)>>(args, "bores")?.unwrap_or_default() {
+            s = s.bored(hole, wide)?;
         }
         for (line, degrees) in arg::<Vec<(usize, f64)>>(args, "bends")?.unwrap_or_default() {
             s = s.bent(line, degrees)?;

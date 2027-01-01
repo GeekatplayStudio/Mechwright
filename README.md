@@ -81,7 +81,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Groups of parts that fold, hide, lock and move as one; things added together, such as a gear set, are a group from the start.
 - Lock parts so they cannot be selected or moved by accident, and make parts see-through, one by one or all at once.
 - An illustrated manual built into the program, with question marks that open it at the right section.
-- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. Lines can be bent into arcs. Sums and inches work in every number field: `40/2`, `1in`.
+- Draw a rectangle, circle, outline or wall and pull it up into a solid; type exact sizes at the pointer while you draw. Change corners and lines later, with rules that hold: level, square, parallel, equal, smooth, mirrored, lengths, angles, radii and distances. Lines can be bent into arcs, and holes keep their distance to the edges. Sums and inches work in every number field: `40/2`, `1in`.
 - Variables: give a wall thickness or a shaft diameter a name, let sizes in any number of parts follow it, also as sums such as `wall*2`, and change them all in one place.
 - Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.

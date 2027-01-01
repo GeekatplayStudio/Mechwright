@@ -6,6 +6,9 @@ use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
+use manifold_rust::cross_section::CrossSection;
+use manifold_rust::linalg::Vec2;
+
 use crate::profile::{Profile, Pt};
 use crate::shape::Shape;
 use crate::{KernelError, Result};
@@ -63,6 +66,8 @@ pub const MOST_BENT: f64 = 340.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Sketch {
+    /// The corners of the outline, then those of the cutouts, then the
+    /// middles of the round holes. Rules speak of all of them as corners.
     pub points: Vec<Pt>,
     /// The last corner is joined to the first.
     pub closed: bool,
@@ -79,6 +84,13 @@ pub struct Sketch {
     /// upright one, Y of the level one.
     #[serde(default, skip_serializing_if = "at_zero")]
     pub middle: Pt,
+    /// The first corner of each cutout: an outline of its own that is left
+    /// out of the filled one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cutouts: Vec<usize>,
+    /// How wide the round holes are, mm.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<f64>,
 }
 
 fn at_zero(p: &Pt) -> bool {
@@ -155,14 +167,52 @@ impl Rule {
 }
 
 impl Sketch {
+    /// The corners between lines. What follows them are middles of holes.
+    pub fn corners(&self) -> usize {
+        self.points.len().saturating_sub(self.holes.len())
+    }
+
     pub fn lines(&self) -> usize {
-        let n = self.points.len();
+        let n = self.corners();
         if self.closed { n } else { n.saturating_sub(1) }
+    }
+
+    /// The corners of the outline, then those of each cutout.
+    pub fn rings(&self) -> Vec<std::ops::Range<usize>> {
+        let ends = self.cutouts.iter().copied().chain([self.corners()]);
+        [0].into_iter().chain(self.cutouts.iter().copied()).zip(ends).map(|(a, b)| a..b).collect()
+    }
+
+    /// The corners that a corner or line goes round with.
+    fn ring(&self, c: usize) -> std::ops::Range<usize> {
+        let start = self.cutouts.iter().copied().rfind(|s| *s <= c).unwrap_or(0);
+        start..self.cutouts.iter().copied().find(|s| *s > c).unwrap_or(self.corners())
+    }
+
+    /// The cutout that a corner or line belongs to.
+    pub fn cutout(&self, c: usize) -> Option<usize> {
+        if c < self.corners() { self.cutouts.iter().rposition(|s| *s <= c) } else { None }
+    }
+
+    /// The hole that a corner is the middle of.
+    pub fn hole(&self, c: usize) -> Option<usize> {
+        c.checked_sub(self.corners()).filter(|h| *h < self.holes.len())
+    }
+
+    fn next(&self, c: usize) -> usize {
+        let ring = self.ring(c);
+        if c + 1 >= ring.end { ring.start } else { c + 1 }
+    }
+
+    /// The corner before this one, and the line that ends here.
+    pub fn before(&self, c: usize) -> usize {
+        let ring = self.ring(c);
+        if c == ring.start { ring.end - 1 } else { c - 1 }
     }
 
     /// The two corners of a line.
     pub fn ends(&self, line: usize) -> [usize; 2] {
-        [line, (line + 1) % self.points.len().max(1)]
+        [line, self.next(line)]
     }
 
     fn way(&self, line: usize) -> Pt {
@@ -446,8 +496,17 @@ impl Sketch {
 
     fn check(&self) -> Result<()> {
         let n = self.points.len();
-        if n < if self.closed { 3 } else { 2 } {
+        if self.holes.len() > n || self.cutouts.windows(2).any(|w| w[0] >= w[1]) || self.cutouts.iter().any(|s| *s > self.corners()) {
+            return Err(bad("the cutouts do not fit the corners"));
+        }
+        if self.rings().iter().any(|r| r.len() < if self.closed { 3 } else { 2 }) {
             return Err(bad(if self.closed { "an outline needs at least 3 points" } else { "a wall needs at least 2 points" }));
+        }
+        if !self.closed && !(self.holes.is_empty() && self.cutouts.is_empty()) {
+            return Err(bad("only a closed outline can have holes"));
+        }
+        if !self.holes.iter().all(|d| *d >= 0.01 && *d < 1e5) {
+            return Err(bad("a hole must be at least 0.01 mm wide"));
         }
         if n > MOST {
             return Err(bad(format!("rules work for outlines of up to {MOST} corners; this one has {n}")));
@@ -501,16 +560,19 @@ impl Sketch {
         }
         self.trimmed()?;
         if self.closed {
-            let seen = if self.bends.is_empty() { self.points.clone() } else { self.drawn(48)? };
-            let n = seen.len();
-            let ends = |i: usize| [seen[i], seen[(i + 1) % n]];
-            let crossing = (0..n).any(|i| (i + 2..n).filter(|j| (j + 1) % n != i).any(|j| {
-                let ([a, b], [c, d]) = (ends(i), ends(j));
-                let side = |a: Pt, b: Pt, c: Pt| cross(sub(b, a), sub(c, a));
-                side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+            let seen: Vec<Vec<Pt>> = if self.bends.is_empty() { self.rings().into_iter().map(|r| self.points[r].to_vec()).collect() } else { self.loops(48)? };
+            // Neighbours meet in a point and so never lie on both sides of
+            // each other.
+            let all: Vec<[Pt; 2]> = seen.iter().flat_map(|r| (0..r.len()).map(|i| [r[i], r[(i + 1) % r.len()]])).collect();
+            let side = |a: Pt, b: Pt, c: Pt| cross(sub(b, a), sub(c, a));
+            let crossing = all.iter().enumerate().any(|(i, [a, b])| all[i + 1..].iter().any(|[c, d]| {
+                a != c && a != d && b != c && b != d && side(*a, *b, *c) * side(*a, *b, *d) < 0.0 && side(*c, *d, *a) * side(*c, *d, *b) < 0.0
             }));
             if crossing {
                 return Err(bad("the outline would cross itself"));
+            }
+            if seen[1..].iter().any(|r| !inside(&seen[0], r[0])) {
+                return Err(bad("a cutout would be outside the outline"));
             }
         }
         Ok(())
@@ -524,7 +586,7 @@ impl Sketch {
             // A straight line that gets a radius is bent, to the outside.
             Rule::Radius { line, mm } if line < self.lines() && self.bend(line) == 0.0 && mm > 0.0 => {
                 let turn = 2.0 * (self.length(line) / (2.0 * mm)).min(1.0).asin().to_degrees();
-                next.bends.push((line, if self.area() < 0.0 { -turn } else { turn }));
+                next.bends.push((line, if self.area(line) < 0.0 { -turn } else { turn }));
             }
             // The first pair says where the middle is.
             Rule::Mirror { corner, to, across } if corner < self.points.len() && to < self.points.len() => {
@@ -586,11 +648,67 @@ impl Sketch {
         Ok(next)
     }
 
-    /// Twice what the corners go round, more than 0 when they go round to
-    /// the left.
-    pub fn area(&self) -> f64 {
-        let n = self.points.len();
-        (0..n).map(|i| cross(self.points[i], self.points[(i + 1) % n])).sum()
+    /// Twice what the corners go round that a line belongs to, more than 0
+    /// when they go round to the left.
+    pub fn area(&self, line: usize) -> f64 {
+        self.ring(line).map(|i| cross(self.points[i], self.points[self.next(i)])).sum()
+    }
+
+    /// With a round hole more; the last one in the list.
+    pub fn with_hole(&self, at: Pt, wide: f64) -> Result<Sketch> {
+        let mut next = self.clone();
+        next.points.push(at);
+        next.holes.push(wide);
+        next.solved()
+    }
+
+    /// With another width of a round hole.
+    pub fn bored(&self, hole: usize, wide: f64) -> Result<Sketch> {
+        let mut next = self.clone();
+        *next.holes.get_mut(hole).ok_or_else(|| bad(format!("there is no hole {hole}")))? = wide;
+        next.solved()
+    }
+
+    pub fn without_hole(&self, hole: usize) -> Result<Sketch> {
+        if hole >= self.holes.len() {
+            return Err(bad(format!("there is no hole {hole}")));
+        }
+        let at = self.corners() + hole;
+        let mut next = self.clone();
+        next.points.remove(at);
+        next.holes.remove(hole);
+        next.rules.retain(|r| !r.about().1.contains(&at));
+        next.rules.iter_mut().for_each(|r| r.renumber(|l| l, |c| c - usize::from(c > at)));
+        next.solved()
+    }
+
+    /// With an outline inside that is left out; the last one in the list.
+    pub fn with_cutout(&self, points: &[Pt]) -> Result<Sketch> {
+        let (at, more) = (self.corners(), points.len());
+        let mut next = self.clone();
+        next.points.splice(at..at, points.iter().copied());
+        next.cutouts.push(at);
+        next.rules.iter_mut().for_each(|r| r.renumber(|l| l, |c| if c >= at { c + more } else { c }));
+        next.solved()
+    }
+
+    pub fn without_cutout(&self, cutout: usize) -> Result<Sketch> {
+        let Some(gone) = self.cutouts.get(cutout).map(|s| self.ring(*s)) else { return Err(bad(format!("there is no cutout {cutout}"))) };
+        let mut next = self.clone();
+        next.points.drain(gone.clone());
+        next.cutouts.remove(cutout);
+        let down = |i: usize| if i >= gone.end { i - gone.len() } else { i };
+        next.cutouts.iter_mut().for_each(|s| *s = down(*s));
+        next.rules.retain(|r| {
+            let (lines, corners) = r.about();
+            !lines.iter().chain(&corners).any(|i| gone.contains(i))
+        });
+        next.rules.iter_mut().for_each(|r| r.renumber(down, down));
+        for list in [&mut next.rounds, &mut next.bends] {
+            list.retain(|r| !gone.contains(&r.0));
+            list.iter_mut().for_each(|r| r.0 = down(r.0));
+        }
+        next.solved()
     }
 
     /// With a line bent into an arc that turns by so many degrees from one
@@ -641,7 +759,7 @@ impl Sketch {
 
     /// With a corner rounded, or sharp again with 0.
     pub fn rounded(&self, corner: usize, radius: f64) -> Result<Sketch> {
-        if corner >= self.points.len() || !self.closed && (corner == 0 || corner + 1 == self.points.len()) {
+        if corner >= self.corners() || !self.closed && (corner == 0 || corner + 1 == self.corners()) {
             return Err(bad("only a corner between two lines can be rounded"));
         }
         if !(radius >= 0.0 && radius < 1e5) {
@@ -664,6 +782,7 @@ impl Sketch {
         }
         let mut next = self.clone();
         next.points.insert(line + 1, self.half(line));
+        next.cutouts.iter_mut().for_each(|s| *s += usize::from(*s > line));
         let l = |i: usize| i + usize::from(i > line);
         // What was said about the length of the line is no longer meant.
         next.rules.retain(|r| !matches!(r, Rule::Length { line: a, .. } if *a == line) && !matches!(r, Rule::Equal { line: a, to: b } if *a == line || *b == line));
@@ -673,11 +792,12 @@ impl Sketch {
             next.rules.retain(|r| !r.about().0.contains(&line) || matches!(r, Rule::Radius { .. } | Rule::Smooth { .. }));
         }
         // The second half is the one that runs on into the next line.
-        let (n, after) = (self.points.len(), |r: &Rule| matches!(r, Rule::Smooth { line: a, to: b } if (*a == line || *b == line) && self.shared(*a, *b) == Some(self.ends(line)[1])));
+        let after = |r: &Rule| matches!(r, Rule::Smooth { line: a, to: b } if (*a == line || *b == line) && self.shared(*a, *b) == Some(self.ends(line)[1]));
         let runs: Vec<Rule> = self.rules.iter().filter(|r| after(r)).copied().collect();
         next.rules.retain(|r| !after(r));
         next.rules.iter_mut().for_each(|r| r.renumber(l, |c| c + usize::from(c > line)));
-        next.rules.extend(runs.iter().map(|_| Rule::Smooth { line: line + 1, to: (line + 2) % (n + 1) }));
+        let following = next.next(line + 1);
+        next.rules.extend(runs.iter().map(|_| Rule::Smooth { line: line + 1, to: following }));
         next.bends.iter_mut().for_each(|b| b.0 = l(b.0));
         if turn != 0.0 {
             next.bends.retain(|b| b.0 != line);
@@ -699,11 +819,10 @@ impl Sketch {
 
     /// Without a corner. Rules about it and the lines it ended go with it.
     pub fn without(&self, corner: usize) -> Result<Sketch> {
-        let n = self.points.len();
-        if corner >= n {
+        if corner >= self.corners() {
             return Err(bad(format!("there is no corner {corner}")));
         }
-        let before = if corner == 0 { n - 1 } else { corner - 1 };
+        let before = self.before(corner);
         let mut next = self.clone();
         next.points.remove(corner);
         next.rules.retain(|r| {
@@ -711,6 +830,7 @@ impl Sketch {
             !corners.contains(&corner) && !lines.contains(&corner) && !lines.contains(&before)
         });
         let down = |i: usize| i - usize::from(i > corner);
+        next.cutouts.iter_mut().for_each(|s| *s = down(*s));
         next.rules.iter_mut().for_each(|r| r.renumber(down, down));
         next.rounds.retain(|r| r.0 != corner);
         next.rounds.iter_mut().for_each(|r| r.0 = down(r.0));
@@ -723,7 +843,7 @@ impl Sketch {
     pub fn joined(&self, closed: bool) -> Result<Sketch> {
         let mut next = Sketch { closed, ..self.clone() };
         if !closed {
-            let end = self.points.len() - 1;
+            let end = self.corners() - 1;
             next.rules.retain(|r| !r.about().0.contains(&end));
             next.rounds.retain(|r| r.0 != 0 && r.0 != end);
             next.bends.retain(|b| b.0 != end);
@@ -759,16 +879,16 @@ impl Sketch {
 
     /// For each corner how much of both its lines the rounding takes.
     fn trimmed(&self) -> Result<Vec<f64>> {
-        let n = self.points.len();
+        let n = self.corners();
         let mut trim = vec![0.0; n];
         for &(c, r) in &self.rounds {
             if c >= n || !self.closed && (c == 0 || c + 1 == n) {
                 return Err(bad("only a corner between two lines can be rounded"));
             }
-            if self.bend((c + n - 1) % n) != 0.0 || self.bend(c) != 0.0 {
+            if self.bend(self.before(c)) != 0.0 || self.bend(c) != 0.0 {
                 return Err(bad(format!("corner {c} is at a bent line and cannot be rounded: let the lines run into each other instead")));
             }
-            let (p, q) = (self.way((c + n - 1) % n), self.way(c));
+            let (p, q) = (self.way(self.before(c)), self.way(c));
             let turn = cross(p, q).atan2(dot(p, q)).abs();
             trim[c] = r * (turn / 2.0).tan();
         }
@@ -812,10 +932,19 @@ impl Sketch {
     /// The outline with its corners rounded. `segs` is the number of pieces
     /// of a full circle.
     pub fn drawn(&self, segs: u32) -> Result<Vec<Pt>> {
+        Ok(self.loops(segs)?.swap_remove(0))
+    }
+
+    /// The same for the outline and each cutout.
+    pub fn loops(&self, segs: u32) -> Result<Vec<Vec<Pt>>> {
         let trim = self.trimmed()?;
-        let n = self.points.len();
+        Ok(self.rings().into_iter().map(|ring| self.rounded_off(ring, &trim, segs)).collect())
+    }
+
+    fn rounded_off(&self, ring: std::ops::Range<usize>, trim: &[f64], segs: u32) -> Vec<Pt> {
         let mut out = Vec::new();
-        for (c, p) in self.points.iter().enumerate() {
+        for c in ring {
+            let p = &self.points[c];
             let r = self.radius(c);
             if r <= 0.0 || trim[c] < 1e-9 {
                 out.push(*p);
@@ -824,7 +953,7 @@ impl Sketch {
                 }
                 continue;
             }
-            let (a, b) = (self.way((c + n - 1) % n), self.way(c));
+            let (a, b) = (self.way(self.before(c)), self.way(c));
             let (a, b) = ([a[0] / long(a), a[1] / long(a)], [b[0] / long(b), b[1] / long(b)]);
             let turn = cross(a, b).atan2(dot(a, b));
             let side = turn.signum();
@@ -838,10 +967,49 @@ impl Sketch {
                 out.push([mid[0] + v[0] * k - v[1] * s, mid[1] + v[0] * s + v[1] * k]);
             }
         }
+        out
+    }
+
+    /// What it encloses, or a wall along it when it has a width.
+    pub(crate) fn section(&self, width: f64, segs: u32) -> Result<CrossSection> {
+        let mut out = self.profile(width, segs)?.section(segs)?;
+        if self.holes.is_empty() && self.cutouts.is_empty() {
+            return Ok(out);
+        }
+        if width > 0.0 {
+            return Err(bad("only a filled outline can have holes"));
+        }
+        for points in self.loops(segs)?.into_iter().skip(1) {
+            out = out.difference(&Profile::Polygon { points }.section(segs)?);
+        }
+        for (at, wide) in self.points[self.corners()..].iter().zip(&self.holes) {
+            let hole = Profile::circle(wide / 2.0).section(segs)?;
+            out = out.difference(&hole.translate(Vec2::new(at[0], at[1])));
+        }
+        if out.is_empty() || out.area() <= 1e-12 {
+            return Err(bad("the holes leave nothing of the outline"));
+        }
         Ok(out)
     }
 
-    /// The plain outline it stands for: filled, or a wall when it has a width.
+    /// Where a rectangle of this size finds room in what is filled, as near
+    /// to the middle as one of a few places is.
+    pub fn room(&self, size: [f64; 2]) -> Option<Pt> {
+        let filled = self.section(0.0, 32).ok()?;
+        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in self.loops(32).ok()?.first()? {
+            (lo, hi) = ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]);
+        }
+        const PARTS: i32 = 12;
+        let mut places: Vec<(i32, i32)> = (1..PARTS).flat_map(|i| (1..PARTS).map(move |j| (i, j))).collect();
+        places.sort_by_key(|(i, j)| (i - PARTS / 2).pow(2) + (j - PARTS / 2).pow(2));
+        let at = |(i, j): (i32, i32)| [lo[0] + (hi[0] - lo[0]) * f64::from(i) / f64::from(PARTS), lo[1] + (hi[1] - lo[1]) * f64::from(j) / f64::from(PARTS)];
+        let whole = CrossSection::square_vec2(Vec2::new(size[0], size[1]), true);
+        places.into_iter().map(at).find(|p| whole.translate(Vec2::new(p[0], p[1])).difference(&filled).area() < 1e-9)
+    }
+
+    /// The plain outline it stands for, without its holes: filled, or a wall
+    /// when it has a width.
     pub fn profile(&self, width: f64, segs: u32) -> Result<Profile> {
         let points = self.drawn(segs)?;
         Ok(if width > 0.0 { Profile::Path { points, width, closed: self.closed } } else { Profile::Polygon { points } })
@@ -886,7 +1054,7 @@ pub fn of(shape: &Shape) -> Option<(Sketch, f64)> {
 /// The outline to keep in a part: plain when there is nothing to say about it.
 pub fn profile(s: Sketch, width: f64) -> Profile {
     match s {
-        Sketch { points, closed, rules, rounds, bends, .. } if rules.is_empty() && rounds.is_empty() && bends.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
+        Sketch { points, closed, rules, rounds, bends, cutouts, holes, .. } if rules.is_empty() && rounds.is_empty() && bends.is_empty() && cutouts.is_empty() && holes.is_empty() => if width > 0.0 { Profile::Path { points, width, closed } } else { Profile::Polygon { points } },
         sketch => Profile::Sketch { sketch, width },
     }
 }
@@ -896,6 +1064,14 @@ pub fn put(shape: &mut Shape, s: Sketch, width: f64) {
     if let Shape::Extrude { profile: old, .. } = shape {
         *old = profile(s, width);
     }
+}
+
+/// Whether a point is inside a closed line.
+fn inside(ring: &[Pt], p: Pt) -> bool {
+    (0..ring.len()).filter(|i| {
+        let (a, b) = (ring[*i], ring[(i + 1) % ring.len()]);
+        (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])
+    }).count() % 2 == 1
 }
 
 /// Gauss with the largest pivot; the last column is the right side.
@@ -1121,6 +1297,48 @@ mod tests {
         let open = s.joined(false).unwrap();
         assert_eq!((open.lines(), open.rules.len(), open.rounds.len()), (3, 2, 0));
         assert!(open.joined(true).is_ok_and(|c| c.lines() == 4));
+    }
+
+    #[test]
+    fn holes_and_cutouts_take_rules_and_keep_their_place_when_corners_come_and_go() {
+        let s = plate().with_hole([8.0, 7.0], 4.0).unwrap().with_hole([33.0, 12.0], 4.0).unwrap();
+        assert_eq!((s.lines(), s.corners(), s.hole(4), s.hole(5), s.hole(3)), (4, 4, Some(0), Some(1), None));
+        let s = all(s, &[Offset { corner: 4, line: 3, mm: 6.0 }, Offset { corner: 4, line: 0, mm: 5.0 }, Mirror { corner: 0, to: 1, across: Axis::Y }, Mirror { corner: 4, to: 5, across: Axis::Y }]);
+        assert!(long(sub(s.points[4], [6.0, 5.0])) < 1e-4 && long(sub(s.points[5], [s.points[1][0] - 6.0, 5.0])) < 1e-4, "{:?}", s.points);
+        let area = |s: &Sketch| s.section(0.0, 360).unwrap().area();
+        assert!((area(&s) - 20.0 * s.length(0) + 2.0 * PI * 4.0).abs() < 0.05, "{}", area(&s));
+        // The plate gets longer, the right hole goes along.
+        let s = s.with(Length { line: 0, mm: 60.0 }).unwrap();
+        assert!(long(sub(s.points[5], [54.0, 5.0])) < 1e-3, "{:?}", s.points);
+        // A cutout between them, held level and 10 high.
+        let t = s.with_cutout(&[[20.0, 6.0], [41.0, 6.5], [40.0, 15.0], [20.0, 15.0]]).unwrap();
+        assert_eq!((t.lines(), t.corners(), t.cutout(4), t.cutout(3), t.hole(8), t.ends(7)), (8, 8, Some(0), None, Some(0), [7, 4]));
+        assert!(t.rules.contains(&Offset { corner: 8, line: 3, mm: 6.0 }));
+        let t = all(t, &[Level { line: 4 }, Upright { line: 5 }, Level { line: 6 }, Upright { line: 7 }, Length { line: 5, mm: 10.0 }, Length { line: 4, mm: 20.0 }, Mirror { corner: 4, to: 5, across: Axis::Y }]);
+        assert!((area(&t) - 1200.0 + 200.0 + 8.0 * PI).abs() < 0.05, "{}", area(&t));
+        // Its corners are rounded and its lines bent as those outside.
+        let r = t.rounded(4, 2.0).unwrap().bent(6, 60.0).unwrap();
+        let (round, half) = (4.0 - PI, 200.0 * (PI / 3.0 - (PI / 3.0).sin()));
+        assert!((area(&r) - area(&t) - round + half).abs() < 0.05, "{} {}", area(&r), area(&t));
+        // Corners outside and inside come and go.
+        let more = r.split(0).unwrap().split(8).unwrap();
+        assert_eq!((more.cutouts.clone(), more.corners(), more.radius(5), more.bend(7)), (vec![5], 10, 2.0, 60.0));
+        assert!((area(&more) - area(&r)).abs() < 1e-3 && more.rules.contains(&Offset { corner: 10, line: 4, mm: 6.0 }), "{:?}", more.rules);
+        let back = more.without(9).unwrap().without(1).unwrap();
+        assert_eq!((back.cutouts.clone(), back.corners(), back.holes.len()), (vec![4], 8, 2));
+        let less = back.without_cutout(0).unwrap();
+        assert!(less.cutouts.is_empty() && less.bends.is_empty() && less.rounds.is_empty() && less.corners() == 4 && less.rules.contains(&Offset { corner: 4, line: 3, mm: 6.0 }), "{less:?}");
+        let less = less.without_hole(0).unwrap();
+        assert!((less.holes.len(), less.points.len()) == (1, 5) && !less.rules.iter().any(|r| matches!(r, Offset { .. })));
+        // Room for more is found beside what is there.
+        let p = t.room([6.0, 6.0]).unwrap();
+        assert!((area(&t.with_hole(p, 6.0).unwrap()) - area(&t) + 9.0 * PI).abs() < 0.01 && t.room([30.0, 30.0]).is_none());
+        // What cannot be.
+        assert!(s.with_cutout(&[[-9.0, 2.0], [10.0, 2.0], [10.0, 9.0]]).is_err());
+        assert!(s.with_cutout(&[[100.0, 2.0], [110.0, 2.0], [110.0, 9.0]]).unwrap_err().to_string().contains("outside"));
+        assert!(s.bored(0, 0.0).is_err() && s.bored(0, 300.0).unwrap().section(0.0, 48).is_err() && s.joined(false).is_err() && s.section(2.0, 48).is_err());
+        let text = serde_json::to_string(&r).unwrap();
+        assert_eq!(serde_json::from_str::<Sketch>(&text).unwrap(), r);
     }
 
     #[test]

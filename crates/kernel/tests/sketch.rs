@@ -77,3 +77,27 @@ fn arcs_run_smoothly_into_lines_and_sides_mirror_each_other() {
     let why = s.call("change_sketch", &json!({"id": shield["id"], "rules": [{"rule": "smooth", "line": 0, "to": 1}]})).unwrap_err().to_string();
     assert!(why.contains("bend one of them first"), "{why}");
 }
+
+#[test]
+fn a_mounting_plate_keeps_its_holes_at_the_edges_when_it_grows() {
+    let mut s = Session::new(Box::new(NoFonts), Vec::new());
+    let plate = ok(&mut s, "add_sketch", json!({"points": [[0, 0], [60, 0], [60, 40], [0, 40]], "height": 4, "cutouts": [[[20, 12], [40, 12], [40, 28], [20, 28]]],
+        "holes": [[6, 5, 3.4], [52, 7, 3.4]], "rounds": [[0, 4], [4, 2]],
+        "rules": [{"rule": "place", "corner": 0, "at": [0, 0]}, {"rule": "level", "line": 0}, {"rule": "upright", "line": 1}, {"rule": "level", "line": 2}, {"rule": "upright", "line": 3}, {"rule": "length", "line": 0, "mm": 60}, {"rule": "length", "line": 1, "mm": 40},
+            {"rule": "offset", "corner": 8, "line": 3, "mm": 5}, {"rule": "offset", "corner": 8, "line": 0, "mm": 5}, {"rule": "offset", "corner": 9, "line": 1, "mm": 5}, {"rule": "offset", "corner": 9, "line": 0, "mm": 5}]}));
+    let id = plate["id"].clone();
+    assert_eq!((&plate["sketch"]["holes"][1], &plate["print_ready"], &plate["sketch"]["corners"][4]["cutout"]), (&json!({"hole": 1, "corner": 9, "at": [55.0, 5.0], "diameter": 3.4}), &json!(true), &json!(0)));
+    let volume = |v: &Value| v["volume_mm3"].as_f64().unwrap();
+    let pi = std::f64::consts::PI;
+    let want = 4.0 * (2400.0 - 320.0 - 2.0 * pi * 1.7 * 1.7 - (4.0 - pi) * 4.0 + (4.0 - pi));
+    assert!((volume(&plate) - want).abs() < 2.0, "{} {want}", volume(&plate));
+    let wide = ok(&mut s, "change_sketch", json!({"id": id, "rules": [{"rule": "length", "line": 0, "mm": 90}], "bores": [[0, 5]]}));
+    assert_eq!((&wide["size"], &wide["sketch"]["holes"][1]["at"], &wide["sketch"]["holes"][0]["diameter"]), (&json!([90.0, 40.0, 4.0]), &json!([85.0, 5.0]), &json!(5.0)));
+    let text = serde_json::to_string(&s.doc).unwrap();
+    let back: gp_kernel::scene::Document = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.parts[0].shape, s.doc.parts[0].shape);
+    let closed = ok(&mut s, "change_sketch", json!({"id": id, "remove_cutout": 0, "remove_hole": 0, "holes": [[45, 20, 10]]}));
+    assert_eq!((closed["sketch"]["holes"].as_array().unwrap().len(), &closed["sketch"]["holes"][0]["at"], closed["sketch"]["corners"].as_array().unwrap().len()), (2, &json!([85.0, 5.0]), 4));
+    // A wall is not filled, and so has nothing to make a hole in.
+    assert!(s.call("add_sketch", &json!({"points": [[0, 0], [60, 0], [60, 40]], "height": 4, "width": 2, "holes": [[9, 9, 3]]})).is_err());
+}

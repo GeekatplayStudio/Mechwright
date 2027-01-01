@@ -95,6 +95,7 @@ pictures![
     "numbers.png",
     "opening.png",
     "outline-arcs.png",
+    "outline-holes.png",
     "outline.png",
     "parts.png",
     "pieces.png",

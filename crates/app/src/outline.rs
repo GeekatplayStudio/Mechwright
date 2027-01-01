@@ -42,10 +42,17 @@ impl Map {
     }
 }
 
+/// What pulling does to what is held.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    Move,
+    Bend,
+    Bore,
+}
+
 struct Drag {
     what: Thing,
-    /// The line is bent and not moved.
-    bend: bool,
+    how: How,
     from: Pt,
     start: Sketch,
     map: (Pt, f32),
@@ -126,6 +133,10 @@ fn said(error: &str) -> String {
         ("at a bent line", "outline-why-round"),
         ("run into each other", "outline-why-smooth"),
         ("a radius must be", "outline-no-radius"),
+        ("hole must be", "outline-no-hole"),
+        ("outside the outline", "outline-no-outside"),
+        ("leave nothing", "outline-no-nothing"),
+        ("outline can have holes", "outline-why-filled"),
         ("a length must be", "outline-no-length"),
         ("up to", "outline-no-many"),
         ("at least", "outline-no-few"),
@@ -143,13 +154,14 @@ fn short(v: f64) -> String {
 fn in_words(s: &Sketch, rule: &Rule) -> String {
     let n = |i: usize| i + 1;
     let arc = |l: usize| s.bend(l) != 0.0;
-    match *rule {
+    let c = |c: usize| plain_name(s, Corner(c));
+    let words = match *rule {
         Rule::Equal { line, to } if arc(line) && arc(to) => trf("outline-is-alike", &[&n(line), &n(to)]),
         Rule::Length { line, mm } if arc(line) => trf("outline-is-span", &[&n(line), &short(mm)]),
         Rule::Radius { line, mm } => trf("outline-is-radius", &[&n(line), &short(mm)]),
         Rule::Smooth { line, to } => trf("outline-is-smooth", &[&n(line), &n(to)]),
-        Rule::Mirror { corner, to, across } if corner == to => trf(if across == Axis::Y { "outline-is-centred-y" } else { "outline-is-centred-x" }, &[&n(corner)]),
-        Rule::Mirror { corner, to, across } => trf(if across == Axis::Y { "outline-is-mirror-y" } else { "outline-is-mirror-x" }, &[&n(corner), &n(to)]),
+        Rule::Mirror { corner, to, across } if corner == to => trf(if across == Axis::Y { "outline-is-centred-y" } else { "outline-is-centred-x" }, &[&c(corner)]),
+        Rule::Mirror { corner, to, across } => trf(if across == Axis::Y { "outline-is-mirror-y" } else { "outline-is-mirror-x" }, &[&c(corner), &c(to)]),
         Rule::Level { line } => trf("outline-is-level", &[&n(line)]),
         Rule::Upright { line } => trf("outline-is-upright", &[&n(line)]),
         Rule::Parallel { line, to } => trf("outline-is-parallel", &[&n(line), &n(to)]),
@@ -157,9 +169,23 @@ fn in_words(s: &Sketch, rule: &Rule) -> String {
         Rule::Equal { line, to } => trf("outline-is-equal", &[&n(line), &n(to)]),
         Rule::Length { line, mm } => trf("outline-is-long", &[&n(line), &short(mm)]),
         Rule::Angle { line, to, degrees } => trf("outline-is-angle", &[&n(line), &n(to), &short(degrees)]),
-        Rule::Place { corner, .. } => trf("outline-is-kept", &[&n(corner)]),
-        Rule::Distance { corner, to, mm } => trf("outline-is-apart", &[&n(corner), &n(to), &short(mm)]),
-        Rule::Offset { corner, line, mm } => trf("outline-is-off", &[&n(corner), &n(line), &short(mm)]),
+        Rule::Place { corner, .. } => trf("outline-is-kept", &[&c(corner)]),
+        Rule::Distance { corner, to, mm } => trf("outline-is-apart", &[&c(corner), &c(to), &short(mm)]),
+        Rule::Offset { corner, line, mm } => trf("outline-is-off", &[&c(corner), &n(line), &short(mm)]),
+    };
+    capital(&words)
+}
+
+fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+/// Only what it is and its number, as a word within a sentence.
+fn plain_name(s: &Sketch, thing: Thing) -> String {
+    match thing {
+        Line(l) => trf("outline-the-line", &[&(l + 1)]),
+        Corner(c) => s.hole(c).map_or_else(|| trf("outline-the-corner", &[&(c + 1)]), |h| trf("outline-the-hole", &[&(h + 1)])),
     }
 }
 
@@ -188,14 +214,43 @@ fn name(s: &Sketch, thing: Thing) -> String {
     match thing {
         Line(l) if let Some(r) = s.bow(l) => trf("outline-arc", &[&(l + 1), &short(r)]),
         Line(l) => trf("outline-line", &[&(l + 1), &short(s.length(l))]),
+        Corner(c) if let Some(h) = s.hole(c) => trf("outline-hole", &[&(h + 1), &short(s.holes[h]), &short(s.points[c][0]), &short(s.points[c][1])]),
         Corner(c) => trf("outline-corner", &[&(c + 1), &short(s.points[c][0]), &short(s.points[c][1])]),
     }
 }
 
-/// Whether an arc of this outline that turns to the left goes outward, as 1
-/// or -1. A wall with two ends has no outside: to the left it is then.
-fn outward(s: &Sketch) -> f64 {
-    if s.closed && s.area() < 0.0 { -1.0 } else { 1.0 }
+/// Whether this line goes outward when it turns to the left, as 1 or -1. A
+/// wall with two ends has no outside: to the left it is then.
+fn outward(s: &Sketch, line: usize) -> f64 {
+    if s.closed && s.area(line) < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// The hole that has a handle for its width.
+fn borable(s: &Sketch, chosen: &[Thing]) -> Option<(usize, usize)> {
+    if let [Corner(c)] = *chosen { s.hole(c).map(|h| (c, h)) } else { None }
+}
+
+/// A round hole more, as wide as the last one, where there is room for it.
+fn hole_more(s: &Sketch) -> gp_kernel::Result<Sketch> {
+    let wide = s.holes.last().copied().unwrap_or(5.0);
+    let wide = [1.0, 0.5, 0.2, 0.05].into_iter().map(|k| k * wide).find_map(|d| Some((s.room([1.5 * d; 2])?, d)));
+    let (at, wide) = wide.unwrap_or((s.half(0), 1.0));
+    // The room is half as wide again, enough to go to a whole millimetre.
+    s.with_hole(if wide >= 2.0 { at.map(f64::round) } else { at }, wide)
+}
+
+/// A right-angled cutout more.
+fn cutout_more(s: &Sketch) -> gp_kernel::Result<Sketch> {
+    let reach = |k: usize| {
+        let all = s.points[..s.corners()].iter().map(|p| p[k]);
+        all.clone().fold(f64::MIN, f64::max) - all.fold(f64::MAX, f64::min)
+    };
+    let (w, h) = (reach(0), reach(1));
+    let room = [0.4, 0.25, 0.15, 0.08, 0.04].into_iter().map(|k| [k * w, k * h]).find_map(|size| Some((s.room(size)?, size)));
+    let (at, [w, h]) = room.ok_or_else(|| gp_kernel::KernelError::InvalidDimension("a cutout would be outside the outline".into()))?;
+    let first = s.corners();
+    let next = s.with_cutout(&[[-w, -h], [w, -h], [w, h], [-w, h]].map(|p| [at[0] + p[0] / 2.0, at[1] + p[1] / 2.0]))?;
+    [Rule::Level { line: first }, Rule::Upright { line: first + 1 }, Rule::Level { line: first + 2 }, Rule::Upright { line: first + 3 }].into_iter().try_fold(next, |s, r| s.with(r))
 }
 
 /// The line that has a handle to bend it.
@@ -225,6 +280,8 @@ fn pick(chosen: &mut Vec<Thing>, thing: Option<Thing>, more: bool) {
 /// What the user asked for in this frame.
 enum Ask {
     Change(gp_kernel::Result<Sketch>),
+    /// The same, and what came is chosen.
+    Add(gp_kernel::Result<Sketch>, fn(&Sketch) -> Thing),
     Drop(usize),
 }
 
@@ -247,19 +304,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let window = egui::Window::new(format!("{}  {}: {title}", icon::BEZIER_CURVE, tr("modify-outline").trim_end_matches('…'))).id(egui::Id::unique("outline-window"));
     window.default_pos(app.dialog_pos()).frame(skin.window()).collapsible(false).resizable(false).open(&mut open).show(ui.ctx(), |ui| crate::access::kept(ui, "outline", |ui| {
         let room = ui.ctx().content_rect();
-        let wide = 704.0f32.min(room.width() - 60.0);
+        let wide = 780.0f32.min(room.width() - 60.0);
         ui.set_width(wide);
         let foot = ui.spacing().interact_size.y + 2.0 * ui.spacing().item_spacing.y + 8.0;
         crate::access::tall_over(ui, foot, |ui| {
             let beside = wide > 560.0;
             let side = 314.0;
-            let size = if beside { Vec2::new(wide - side - 12.0, 444.0f32.min(room.height() - 170.0).max(200.0)) } else { Vec2::new(wide, 220.0) };
+            let size = if beside { Vec2::new(wide - side - 12.0, 484.0f32.min(room.height() - 170.0).max(200.0)) } else { Vec2::new(wide, 220.0) };
             let layout = if beside { Layout::left_to_right(Align::Min) } else { Layout::top_down(Align::Min) };
             ui.with_layout(layout, |ui| {
                 let dragged = drawing(app, ui, &skin, &s, width, size, locked);
                 ui.allocate_ui_with_layout(Vec2::new(if beside { side } else { wide }, size.y), Layout::top_down(Align::Min), |ui| {
                     ui.set_width(if beside { side } else { wide });
-                    ask = controls(app, ui, &skin, &s, locked);
+                    ask = controls(app, ui, &skin, &s, width, locked);
                 });
                 ask = dragged.map(Ask::Change).or(ask.take());
             });
@@ -281,7 +338,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
     }));
     match ask {
-        Some(Ask::Change(next)) => drop(change(app, next)),
+        Some(Ask::Change(next)) => {
+            change(app, next);
+            // A copy that is pulled off stays in hand.
+            if let Some(d) = &app.outline.drag {
+                app.outline.chosen = vec![d.what];
+            }
+        }
+        Some(Ask::Add(next, what)) => {
+            let what = next.as_ref().ok().map(what);
+            if change(app, next) {
+                app.outline.chosen = what.into_iter().collect();
+            }
+        }
         Some(Ask::Drop(i)) => {
             let mut next = s;
             next.rules.remove(i);
@@ -301,6 +370,11 @@ fn fitted(s: &Sketch, width: f64, rect: Rect) -> Map {
         for k in 0..2 {
             lo[k] = lo[k].min(p[k] - width / 2.0);
             hi[k] = hi[k].max(p[k] + width / 2.0);
+        }
+    }
+    for (p, wide) in s.points[s.corners()..].iter().zip(&s.holes) {
+        for k in 0..2 {
+            (lo[k], hi[k]) = (lo[k].min(p[k] - wide / 2.0), hi[k].max(p[k] + wide / 2.0));
         }
     }
     // Room at the sides for the sizes beside the lines.
@@ -326,16 +400,27 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     }
     let (free, more) = ui.input(|i| (i.modifiers.command, i.modifiers.command || i.modifiers.shift));
     let hit = |p: Pos2| {
-        let corner = (0..s.points.len()).map(|c| (map.to(s.points[c]).distance(p), Corner(c))).filter(|c| c.0 < 10.0).min_by(|a, b| a.0.total_cmp(&b.0));
+        let corner = (0..s.corners()).map(|c| (map.to(s.points[c]).distance(p), Corner(c))).filter(|c| c.0 < 10.0).min_by(|a, b| a.0.total_cmp(&b.0));
         let line = (0..s.lines()).map(|l| {
             let near = s.course(l, 48).windows(2).map(|w| near_line(p, map.to(w[0]), map.to(w[1]))).fold(f32::MAX, f32::min);
             (near, Line(l))
         }).filter(|l| l.0 < 8.0).min_by(|a, b| a.0.total_cmp(&b.0));
-        corner.or(line).map(|h| h.1)
+        // A hole anywhere in it, when nothing is nearer.
+        let hole = s.holes.iter().enumerate().map(|(h, wide)| {
+            let c = s.corners() + h;
+            (map.to(s.points[c]).distance(p) - (wide / 2.0) as f32 * map.scale, Corner(c))
+        }).filter(|h| h.0 < 8.0).min_by(|a, b| a.0.total_cmp(&b.0));
+        corner.or(line).or(hole).map(|h| h.1)
     };
     // Above all else the handle in the middle of the line that is chosen.
     let handle = bendable(&app.outline.chosen).filter(|_| !locked);
     let on_handle = |p: Pos2| handle.filter(|l| map.to(s.half(*l)).distance(p) < 9.0);
+    let rim = borable(s, &app.outline.chosen).filter(|_| !locked).map(|(c, h)| {
+        // Beside a small hole, which can then still be taken hold of.
+        map.to(s.points[c]) + Vec2::new(((s.holes[h] / 2.0) as f32 * map.scale).max(20.0), 0.0)
+    });
+    let on_rim = |p: Pos2| rim.is_some_and(|r| r.distance(p) < 9.0);
+    let over_rim = response.hover_pos().is_some_and(on_rim);
     let over_handle = response.hover_pos().and_then(on_handle).is_some();
     let over = response.hover_pos().and_then(hit);
     if response.clicked() {
@@ -344,18 +429,35 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     let mut made = None;
     if response.drag_started() && !locked {
         let from = ui.input(|i| i.pointer.press_origin());
-        if let Some((what, bend, from)) = from.and_then(|p| Some((on_handle(p).map(Line).or_else(|| hit(p))?, on_handle(p).is_some(), map.from(p)))) {
+        let held = from.and_then(|p| match on_handle(p) {
+            Some(l) => Some((Line(l), How::Bend, p)),
+            None if on_rim(p) => Some((app.outline.chosen[0], How::Bore, p)),
+            None => Some((hit(p)?, How::Move, p)),
+        });
+        if let Some((mut what, how, from)) = held {
+            let mut start = s.clone();
             app.outline.chosen = vec![what];
-            app.outline.drag = Some(Drag { what, bend, from, start: s.clone(), map: (map.middle, map.scale) });
+            // Alt pulls off a copy of a hole. It is chosen once it is there.
+            if let Corner(c) = what && let Some(h) = s.hole(c) && how == How::Move && ui.input(|i| i.modifiers.alt) && let Ok(more) = s.with_hole(s.points[c], s.holes[h]) {
+                (what, start) = (Corner(more.points.len() - 1), more);
+            }
+            app.outline.drag = Some(Drag { what, how, from: map.from(from), start, map: (map.middle, map.scale) });
         }
     }
-    if let (Some(Drag { what: Line(l), bend: true, start, .. }), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
+    if let (Some(Drag { what: Line(l), how: How::Bend, start, .. }), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
         // By whole steps of 5 degrees, so that straight and half a circle are
         // easy to meet.
         let turn = start.bend_through(*l, map.from(p));
         let turn = if free { turn } else { (turn / 5.0).round() * 5.0 }.clamp(-MOST_BENT, MOST_BENT);
         if turn != start.bend(*l) || s != start {
             made = Some(start.bent(*l, turn));
+        }
+    } else if let (Some(Drag { what: Corner(c), how: How::Bore, start, from, .. }), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
+        let far = |p: Pt| (p[0] - start.points[*c][0]).hypot(p[1] - start.points[*c][1]);
+        let more = 2.0 * (far(map.from(p)) - far(*from));
+        let wide = start.hole(*c).map_or(0.0, |h| app.snap(start.holes[h] + more, free));
+        if let Some(h) = start.hole(*c).filter(|h| wide > 0.0 && (wide != start.holes[*h] || s != start)) {
+            made = Some(start.bored(h, wide));
         }
     } else if let (Some(d), Some(p)) = (&app.outline.drag, response.interact_pointer_pos()) && response.dragged() {
         let now = map.from(p);
@@ -381,7 +483,7 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     if response.drag_stopped() {
         app.outline.drag = None;
     }
-    if over.is_some() || over_handle {
+    if over.is_some() || over_handle || over_rim {
         ui.ctx().set_cursor_icon(if locked { egui::CursorIcon::Default } else { egui::CursorIcon::Grab });
     }
 
@@ -424,19 +526,20 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
     for l in (0..s.lines()).filter(|l| !lit(*l)) {
         line(l, if round { Stroke::new(1.0, skin.lit(skin.input, 0.25)) } else { Stroke::new(2.0, skin.text) });
     }
-    if round && let Ok(points) = s.drawn(48) {
-        let points: Vec<Pos2> = points.into_iter().map(|p| map.to(p)).collect();
-        let stroke = Stroke::new(2.0, skin.text);
-        paint.add(if s.closed { egui::Shape::closed_line(points, stroke) } else { egui::Shape::line(points, stroke) });
+    if round && let Ok(loops) = s.loops(48) {
+        for points in loops {
+            let points: Vec<Pos2> = points.into_iter().map(|p| map.to(p)).collect();
+            let stroke = Stroke::new(2.0, skin.text);
+            paint.add(if s.closed { egui::Shape::closed_line(points, stroke) } else { egui::Shape::line(points, stroke) });
+        }
     }
     for l in (0..s.lines()).filter(|l| lit(*l)) {
         line(l, Stroke::new(3.0, if chosen(Line(l)) { skin.accent_2 } else { skin.text }));
     }
     // The sizes stand outside. An open line has no outside: away from its
     // middle.
-    let n = s.points.len();
-    let area: f64 = (0..n).map(|i| s.points[i][0] * s.points[(i + 1) % n][1] - s.points[(i + 1) % n][0] * s.points[i][1]).sum();
     let middle = map.to(s.points.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / s.points.len() as f64, a[1] + p[1] / s.points.len() as f64]));
+    let inside = |r: Rect| Vec2::new((rect.left() + 2.0 - r.left()).max(0.0) - (r.right() - rect.right() + 2.0).max(0.0), (rect.top() + 2.0 - r.top()).max(0.0) - (r.bottom() - rect.bottom() + 2.0).max(0.0));
     // With very many lines only those that matter carry their size.
     let many = s.lines() > 14;
     for l in 0..s.lines() {
@@ -447,7 +550,7 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
         let [a, b] = s.ends(l).map(|c| map.to(s.points[c]));
         let mid = map.to(s.half(l));
         let mut out = (b - a).rot90().normalized();
-        if if s.closed { out.dot((b - a).rot90()) * area as f32 > 0.0 } else { out.dot(mid - middle) < 0.0 } {
+        if if s.closed { out.dot((b - a).rot90()) * s.area(l) as f32 > 0.0 } else { out.dot(mid - middle) < 0.0 } {
             out = -out;
         }
         let set = s.rules.iter().any(|r| if s.bend(l) == 0.0 { matches!(r, Rule::Length { line, .. } if *line == l) } else { matches!(r, Rule::Radius { line, .. } if *line == l) });
@@ -458,26 +561,54 @@ fn drawing(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, size
         // Beside the line whichever way it runs.
         let away = 7.0 + out.x.abs() * text.size().x / 2.0 + out.y.abs() * text.size().y / 2.0;
         let place = Rect::from_center_size(mid + out * away, text.size());
-        let shift = Vec2::new((rect.left() + 2.0 - place.left()).max(0.0) - (place.right() - rect.right() + 2.0).max(0.0), (rect.top() + 2.0 - place.top()).max(0.0) - (place.bottom() - rect.bottom() + 2.0).max(0.0));
-        paint.galley(place.min + shift, text, color);
+        let place = place.translate(inside(place));
+        // Not struck through by a middle line.
+        paint.rect_filled(place, 0.0, skin.input);
+        paint.galley(place.min, text, color);
     }
-    for c in 0..s.points.len() {
+    for (h, wide) in s.holes.iter().enumerate() {
+        let c = s.corners() + h;
+        let (at, r) = (map.to(s.points[c]), (wide / 2.0) as f32 * map.scale);
+        let (held, near) = (chosen(Corner(c)), over == Some(Corner(c)));
+        let color = if held { skin.accent_2 } else { skin.text };
+        paint.circle_stroke(at, r, Stroke::new(if held || near { 3.0 } else { 2.0 }, color));
+        for d in [Vec2::new(3.0, 0.0), Vec2::new(0.0, 3.0)] {
+            paint.line_segment([at - d, at + d], Stroke::new(1.0, color));
+        }
+        // The signs of its rules only when they matter: there is little room.
+        let marks: String = s.rules.iter().filter(|r| (held || near) && r.about().1.contains(&c)).map(glyph).collect::<Vec<_>>().concat();
+        if s.holes.len() <= 14 || held || near {
+            let text = paint.layout_no_wrap(format!("{} · ⌀{} {marks}", h + 1, short(*wide)).trim_end().to_owned(), skin.font(11.0), if held { skin.accent_2 } else { skin.muted });
+            // To the middle, away from the lines outside.
+            let side = if at.y > middle.y { -1.0 } else { 1.0 };
+            let place = Rect::from_center_size(at + Vec2::new(0.0, side * (r + 5.0 + text.size().y / 2.0)), text.size());
+            paint.galley(place.min + inside(place), text, if held { skin.accent_2 } else { skin.muted });
+        }
+    }
+    for c in 0..s.corners() {
         let at = map.to(s.points[c]);
         let (r, color) = if chosen(Corner(c)) { (6.0, skin.accent_2) } else if over == Some(Corner(c)) { (6.0, skin.text) } else { (4.0, skin.text) };
         paint.circle(at, r, color, Stroke::new(1.0, skin.input));
+    }
+    for c in 0..s.points.len() {
+        let at = map.to(s.points[c]);
         if s.rules.iter().any(|r| matches!(r, Rule::Place { corner, .. } if *corner == c)) {
             paint.text(at + Vec2::new(8.0, -8.0), egui::Align2::LEFT_BOTTOM, icon::PUSH_PIN, skin.font(13.0), skin.accent_2);
         }
     }
     if let Some(l) = handle {
-        let big = over_handle || app.outline.drag.as_ref().is_some_and(|d| d.bend);
+        let big = over_handle || app.outline.drag.as_ref().is_some_and(|d| d.how == How::Bend);
         paint.circle(map.to(s.half(l)), if big { 6.5 } else { 5.0 }, skin.input, Stroke::new(2.0, skin.accent_2));
+    }
+    if let Some(at) = rim {
+        let big = over_rim || app.outline.drag.as_ref().is_some_and(|d| d.how == How::Bore);
+        paint.circle(at, if big { 6.5 } else { 5.0 }, skin.input, Stroke::new(2.0, skin.accent_2));
     }
     if response.has_focus() {
         paint.rect_stroke(rect, skin.corner(), skin.focus_ring(), egui::StrokeKind::Inside);
     }
-    if over_handle && app.outline.drag.is_none() {
-        response.on_hover_text_at_pointer(tr("outline-handle"));
+    if (over_handle || over_rim) && app.outline.drag.is_none() {
+        response.on_hover_text_at_pointer(tr(if over_rim { "outline-rim" } else { "outline-handle" }));
     } else if let Some(t) = over.filter(|_| app.outline.drag.is_none()) {
         response.on_hover_text_at_pointer(name(s, t));
     }
@@ -526,14 +657,14 @@ fn switch(ui: &mut Ui, s: &Sketch, rule: Rule, label: &str, why: Option<&str>) -
 }
 
 /// The numbers and rules for what is chosen, and the list of all rules.
-fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -> Option<Ask> {
+fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, width: f64, locked: bool) -> Option<Ask> {
     let mut ask = None;
     let quiet = |ui: &mut Ui, text: String| drop(ui.add(egui::Label::new(RichText::new(text).color(skin.muted).small()).wrap()));
     let chosen = app.outline.chosen.clone();
     let title = match chosen[..] {
         [] => tr("outline-nothing"),
         [t] => name(s, t),
-        [a, b, ..] => format!("{} + {}", name(s, a), name(s, b)),
+        [a, b, ..] => capital(&format!("{} + {}", plain_name(s, a), plain_name(s, b))),
     };
     ui.horizontal(|ui| {
         ui.add(egui::Label::new(RichText::new(title).strong()).truncate());
@@ -544,8 +675,11 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
     // Every line and corner by key and by number.
     let more = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-    egui::ScrollArea::vertical().id_salt("outline-things").max_height(64.0).show(ui, |ui| {
-        for (key, count, thing) in [("outline-lines", s.lines(), Line as fn(usize) -> Thing), ("outline-corners", s.points.len(), Corner as fn(usize) -> Thing)] {
+    egui::ScrollArea::vertical().id_salt("outline-things").max_height(100.0).show(ui, |ui| {
+        for (key, count, thing) in [("outline-lines", s.lines(), &Line as &dyn Fn(usize) -> Thing), ("outline-corners", s.corners(), &Corner), ("outline-holes", s.holes.len(), &|h| Corner(s.corners() + h))] {
+            if count == 0 {
+                continue;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 ui.label(RichText::new(tr(key)).color(skin.muted));
@@ -563,17 +697,34 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
     if locked {
         quiet(ui, tr("why-locked"));
     }
+    let solid = width <= 0.0;
+    ui.horizontal_wrapped(|ui| {
+        for (key, more, what) in [
+            ("outline-add-hole", hole_more as fn(&Sketch) -> gp_kernel::Result<Sketch>, (|s| Corner(s.points.len() - 1)) as fn(&Sketch) -> Thing),
+            ("outline-add-cutout", cutout_more, |s| Line(s.corners() - 4)),
+        ] {
+            let button = ui.add_enabled(solid && !locked, egui::Button::new(format!("{}  {}", if key == "outline-add-hole" { icon::CIRCLE } else { icon::SELECTION }, tr(key))));
+            if button.on_hover_text(tr(&format!("{key}-hint"))).on_disabled_hover_text(tr(if locked { "why-locked" } else { "outline-why-filled" })).clicked() {
+                ask = Some(Ask::Add(more(s), what));
+            }
+        }
+    });
+    let close_cutout = |ui: &mut Ui, c: usize| -> Option<Ask> {
+        let cutout = s.cutout(c)?;
+        ui.button(format!("{}  {}", icon::TRASH, tr("outline-close-cutout"))).on_hover_text(tr("outline-close-hint")).clicked().then(|| Ask::Change(s.without_cutout(cutout)))
+    };
     ui.add_enabled_ui(!locked, |ui| {
         let at = |f: &dyn Fn(&Rule) -> bool| s.rules.iter().position(f);
         match chosen[..] {
             [] => quiet(ui, tr("outline-how")),
             [Line(l)] => {
                 let bend = s.bend(l);
-                ask = sized(ui, if bend == 0.0 { "label-length" } else { "outline-span" }, s.length(l), " mm", at(&|r| matches!(r, Rule::Length { line, .. } if *line == l)), |mm| Rule::Length { line: l, mm }, s);
+                let out = outward(s, l);
+                ask = sized(ui, if bend == 0.0 { "label-length" } else { "outline-span" }, s.length(l), " mm", at(&|r| matches!(r, Rule::Length { line, .. } if *line == l)), |mm| Rule::Length { line: l, mm }, s).or(ask.take());
                 crate::forms::row(ui, &tr("outline-bend"), Some(&tr(if s.closed { "outline-bend-hint" } else { "outline-bend-hint-open" })), |ui| {
-                    let mut v = outward(s) * bend + 0.0;
+                    let mut v = out * bend + 0.0;
                     if ui.add(crate::number::plain(&mut v).speed(1.0).range(-MOST_BENT..=MOST_BENT).max_decimals(2).suffix("°")).changed() {
-                        ask = Some(Ask::Change(s.bent(l, outward(s) * v)));
+                        ask = Some(Ask::Change(s.bent(l, out * v)));
                     }
                 });
                 if let Some(r) = s.bow(l) {
@@ -586,6 +737,7 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                     if ui.button(format!("{}  {}", icon::PLUS, tr("outline-split"))).on_hover_text(tr("outline-split-hint")).clicked() {
                         ask = Some(Ask::Change(s.split(l)));
                     }
+                    ask = close_cutout(ui, l).or(ask.take());
                 });
                 quiet(ui, tr("outline-second-line"));
             }
@@ -603,10 +755,18 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                         }
                     }
                 });
-                let inner = s.closed || c > 0 && c + 1 < s.points.len();
+                let hole = s.hole(c);
+                if let Some(h) = hole {
+                    crate::forms::row(ui, &tr("outline-wide"), None, |ui| {
+                        let mut wide = s.holes[h];
+                        if ui.add(crate::number::mm(&mut wide).speed(0.1).range(0.01..=10_000.0).max_decimals(3).suffix(" mm")).changed() {
+                            ask = Some(Ask::Change(s.bored(h, wide)));
+                        }
+                    });
+                }
+                let inner = hole.is_none() && (s.closed || c > 0 && c + 1 < s.corners());
                 if inner {
-                    let n = s.points.len();
-                    let (a, b) = ((c + n - 1) % n, c);
+                    let (a, b) = (s.before(c), c);
                     let bent = s.bend(a) != 0.0 || s.bend(b) != 0.0;
                     crate::forms::row(ui, &tr("outline-round"), None, |ui| {
                         let mut r = s.radius(c);
@@ -618,12 +778,17 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                 }
                 ui.horizontal_wrapped(|ui| {
                     ask = switch(ui, s, Rule::Place { corner: c, at: p }, "outline-hold", None).or(ask.take());
-                    let few = s.points.len() <= if s.closed { 3 } else { 2 };
-                    ui.add_enabled_ui(!few, |ui| {
-                        if ui.button(format!("{}  {}", icon::TRASH, tr("outline-remove"))).on_hover_text(tr("outline-remove-hint")).on_disabled_hover_text(tr("outline-no-few")).clicked() {
-                            ask = Some(Ask::Change(s.without(c)));
+                    let few = hole.is_none() && s.rings().iter().any(|r| r.contains(&c) && r.len() <= if s.closed { 3 } else { 2 });
+                    if let Some(h) = hole {
+                        if ui.button(format!("{}  {}", icon::TRASH, tr("outline-close-hole"))).on_hover_text(tr("outline-close-hint")).clicked() {
+                            ask = Some(Ask::Change(s.without_hole(h)));
                         }
-                    });
+                    } else {
+                        ui.add_enabled_ui(!few, |ui| if ui.button(format!("{}  {}", icon::TRASH, tr("outline-remove"))).on_hover_text(tr("outline-remove-hint")).on_disabled_hover_text(tr("outline-no-few")).clicked() {
+                            ask = Some(Ask::Change(s.without(c)));
+                        });
+                        ask = close_cutout(ui, c).or(ask.take());
+                    }
                     for (across, label) in [(Axis::Y, "outline-centred-y"), (Axis::X, "outline-centred-x")] {
                         let none = !s.rules.iter().any(|r| matches!(r, Rule::Mirror { across: a, .. } if *a == across));
                         ask = switch(ui, s, Rule::Mirror { corner: c, to: c, across }, label, none.then_some("outline-why-centred")).or(ask.take());
@@ -632,7 +797,7 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                 quiet(ui, tr("outline-second-corner"));
             }
             [Line(a), Line(b), ..] => {
-                ask = sized(ui, "outline-angle", s.angle(a, b), "°", at(&|r| matches!(r, Rule::Angle { line, to, .. } if (*line, *to) == (a, b) || (*line, *to) == (b, a))), |degrees| Rule::Angle { line: a, to: b, degrees }, s);
+                ask = sized(ui, "outline-angle", s.angle(a, b), "°", at(&|r| matches!(r, Rule::Angle { line, to, .. } if (*line, *to) == (a, b) || (*line, *to) == (b, a))), |degrees| Rule::Angle { line: a, to: b, degrees }, s).or(ask.take());
                 ui.horizontal_wrapped(|ui| {
                     let arcs = (s.bend(a) != 0.0, s.bend(b) != 0.0);
                     let apart = s.shared(a, b).is_none() || !arcs.0 && !arcs.1;
@@ -648,7 +813,15 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
             }
             [Corner(a), Corner(b), ..] => {
                 let d = (s.points[a][0] - s.points[b][0]).hypot(s.points[a][1] - s.points[b][1]);
-                ask = sized(ui, "outline-distance", d, " mm", at(&|r| matches!(r, Rule::Distance { corner, to, .. } if (*corner, *to) == (a, b) || (*corner, *to) == (b, a))), |mm| Rule::Distance { corner: a, to: b, mm }, s);
+                ask = sized(ui, "outline-distance", d, " mm", at(&|r| matches!(r, Rule::Distance { corner, to, .. } if (*corner, *to) == (a, b) || (*corner, *to) == (b, a))), |mm| Rule::Distance { corner: a, to: b, mm }, s).or(ask.take());
+                if let (Some(g), Some(h)) = (s.hole(a), s.hole(b)) {
+                    crate::forms::row(ui, &tr("outline-wide-both"), None, |ui| {
+                        let mut wide = s.holes[h];
+                        if ui.add(crate::number::mm(&mut wide).speed(0.1).range(0.01..=10_000.0).max_decimals(3).suffix(" mm")).changed() {
+                            ask = Some(Ask::Change(s.bored(g, wide).and_then(|s| s.bored(h, wide))));
+                        }
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (across, label) in [(Axis::Y, "outline-mirror-y"), (Axis::X, "outline-mirror-x")] {
                         ask = switch(ui, s, Rule::Mirror { corner: a, to: b, across }, label, None).or(ask.take());
@@ -659,7 +832,7 @@ fn controls(app: &mut App, ui: &mut Ui, skin: &Skin, s: &Sketch, locked: bool) -
                 if s.ends(l).contains(&c) {
                     quiet(ui, tr("outline-on-line"));
                 } else {
-                    ask = sized(ui, "outline-distance", s.offset(c, l), " mm", at(&|r| matches!(r, Rule::Offset { corner, line, .. } if (*corner, *line) == (c, l))), |mm| Rule::Offset { corner: c, line: l, mm }, s);
+                    ask = sized(ui, "outline-distance", s.offset(c, l), " mm", at(&|r| matches!(r, Rule::Offset { corner, line, .. } if (*corner, *line) == (c, l))), |mm| Rule::Offset { corner: c, line: l, mm }, s).or(ask.take());
                 }
             }
         }
@@ -704,7 +877,7 @@ mod tests {
 
     /// Where a point of the outline is on the screen.
     fn seen(b: &mut Bench, p: Pt) -> Pos2 {
-        let label = trf("outline-drawing", &[&4]);
+        let label = trf("outline-drawing", &[&outline_of(b).lines()]);
         let nodes = b.settle();
         let at = nodes.iter().find(|n| n.1.label() == Some(label.as_str())).and_then(|n| n.1.bounds()).expect("no drawing");
         let rect = Rect::from_min_max(pos2(at.x0 as f32, at.y0 as f32), pos2(at.x1 as f32, at.y1 as f32));
@@ -712,13 +885,17 @@ mod tests {
     }
 
     fn drag(b: &mut Bench, from: Pos2, by: Vec2) {
-        let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-        b.frame(vec![Event::PointerMoved(from)]);
+        drag_with(b, from, by, Modifiers::NONE);
+    }
+
+    fn drag_with(b: &mut Bench, from: Pos2, by: Vec2, modifiers: Modifiers) {
+        let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers };
+        b.frame(vec![Event::ModifiersChanged(modifiers), Event::PointerMoved(from)]);
         b.frame(vec![press(from, true)]);
         for i in 1..=4 {
             b.frame(vec![Event::PointerMoved(from + by * i as f32 / 4.0)]);
         }
-        b.frame(vec![press(from + by, false)]);
+        b.frame(vec![press(from + by, false), Event::ModifiersChanged(Modifiers::NONE)]);
         b.settle();
     }
 
@@ -748,6 +925,38 @@ mod tests {
         b.app.outline.chosen = vec![Line(1)];
         drag(&mut b, from, to - from);
         assert!(outline_of(&b).bends.is_empty(), "{:?}", outline_of(&b).bends);
+    }
+
+    #[test]
+    fn holes_are_put_where_there_is_room_and_pulled_wider_moved_and_copied() {
+        let mut b = Bench::new("outline-holes");
+        let made = b.app.run_command("add_extrusion", json!({"rect": [60, 40], "height": 5})).unwrap();
+        b.app.selection = vec![made["id"].as_u64().unwrap()];
+        open(&mut b.app);
+        let s = outline_of(&b);
+        assert!(change(&mut b.app, hole_more(&s)));
+        let s = outline_of(&b);
+        assert_eq!((s.holes.clone(), s.points[4]), (vec![5.0], [0.0, 0.0]));
+        b.app.outline.chosen = vec![Corner(4)];
+        let steps = { b.settle(); b.app.undo_steps() };
+        // Wider by the ring at its side.
+        let (from, to) = (seen(&mut b, [2.5, 0.0]), seen(&mut b, [5.0, 0.0]));
+        drag(&mut b, from, to - from);
+        assert_eq!((outline_of(&b).holes.clone(), b.app.undo_steps()), (vec![10.0], steps + 1));
+        // Alt leaves it where it is and takes a copy along.
+        let (from, to) = (seen(&mut b, [-2.0, 0.0]), seen(&mut b, [-20.0, 9.0]));
+        drag_with(&mut b, from, to - from, Modifiers::ALT);
+        let s = outline_of(&b);
+        assert_eq!((s.holes.len(), s.points[4], s.points[5], b.app.undo_steps()), (2, [0.0, 0.0], [-18.0, 9.0], steps + 2));
+        assert_eq!(b.app.outline.chosen, [Corner(5)]);
+        // A cutout keeps clear of both, and its lines follow its corners.
+        let t = cutout_more(&s).unwrap();
+        assert!((t.lines(), t.rules.len()) == (8, 8) && t.cutout(4) == Some(0));
+        assert!(change(&mut b.app, Ok(t)));
+        let all = outline_of(&b).bored(0, 200.0);
+        assert!(!change(&mut b.app, all) && b.app.outline.refused == Some(tr("outline-no-nothing")));
+        // In a wall there is nothing to make a hole in.
+        assert!(said(&Sketch { closed: false, ..s }.solved().unwrap_err().to_string()) == tr("outline-why-filled"));
     }
 
     #[test]

@@ -110,6 +110,7 @@ fn schema(fields: &[Field]) -> Value {
             "calls" => json!({"type": "array", "items": {"type": "object", "properties": {"tool": {"type": "string"}, "args": {"type": "object"}}, "required": ["tool"]}, "description": desc}),
             "array" => json!({"type": "array", "items": {"type": "object"}, "description": desc}),
             "rects" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "description": desc}),
+            "loops" => json!({"type": "array", "items": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}, "description": desc}),
             "points" => json!({"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": desc}),
             t => json!({"type": t, "description": desc}),
         };

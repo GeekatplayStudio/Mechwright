@@ -174,7 +174,7 @@ impl Profile {
                     CrossSection::new(vec![thicken_open(&pts, width)])
                 }
             }
-            Profile::Sketch { sketch, width } => return sketch.profile(*width, segs)?.section(segs),
+            Profile::Sketch { sketch, width } => return sketch.section(*width, segs),
         };
         if cs.is_empty() || cs.area() <= 1e-12 {
             return Err(KernelError::InvalidDimension("the outline encloses no area".into()));

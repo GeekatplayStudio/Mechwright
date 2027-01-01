@@ -2243,8 +2243,10 @@ Pull a drawn outline up into a solid whose corners keep to rules: lines that are
 | `center` | [number, …] |  | Instead of `position`: where the middle of the part goes, [x, y, z] in mm. |
 | `closed` | boolean |  | Whether the last corner is joined to the first. Default true. An open line needs `width`. |
 | `color` | string |  | Display colour as #rrggbb. |
+| `cutouts` | [[x, y], …] |  | Openings of any shape, each a list of corners [[x, y], ...]. Their corners and lines count on after those of the outline and take the same rules, bends and rounding. |
 | `direction` | [number, …] |  | Instead of `rotation`: the way the part's own up (its Z axis) points, as a vector. [1, 0, 0] lays a cylinder along X. |
 | `height` | number | yes | Height, mm. |
+| `holes` | [[x, y], …] |  | Round holes as [[x, y, diameter], ...]. The middle of each counts as a corner after all corners, so that rules can hold it at a distance from lines and corners, or mirror it; `sketch_info` gives its number. |
 | `infill` | number |  | With `wall`: percent (0-100) of the hollow filled with a rib grid. Default 0; slicers normally add infill. |
 | `name` | string |  | Name shown in the parts list. |
 | `open_top` | boolean |  | With `wall`: leave the top open (a container). Default true. |
@@ -2264,10 +2266,15 @@ Change the outline of a part made with `add_sketch`, or of any part drawn as an 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `bends` | [[x, y], …] |  | Lines to bend into arcs as [[line, degrees], ...]: by how much the line turns from one end to the other, 180 for a half circle. More than 0 turns to the left, which is outward when the corners go round counter-clockwise; 0 makes it straight again. |
+| `bores` | [[x, y], …] |  | Other diameters for round holes as [[hole, diameter], ...], mm. |
+| `cutouts` | [[x, y], …] |  | Openings of any shape, each a list of corners [[x, y], ...]. Their corners and lines count on after those of the outline and take the same rules, bends and rounding. |
+| `holes` | [[x, y], …] |  | Round holes as [[x, y, diameter], ...]. The middle of each counts as a corner after all corners, so that rules can hold it at a distance from lines and corners, or mirror it; `sketch_info` gives its number. |
 | `id` | integer | yes | Id of the part. |
 | `move` | array |  | Corners to move: [{"corner": 2, "to": [40, 30]}, ...], in mm. They go as far as the rules let them. |
 | `piece` | [integer, …] |  | For a combined part: the piece that is meant, by its path from `list_pieces`, such as [1]. Leave it out for the part itself. |
 | `remove_corner` | integer |  | Take this corner away, with the rules about it and its two lines. |
+| `remove_cutout` | integer |  | Close this cutout. Cutouts count from 0. |
+| `remove_hole` | integer |  | Close this round hole. Holes count from 0. |
 | `remove_rules` | [integer, …] |  | Rules to take away, by their number in `sketch_info`. |
 | `rounds` | [[x, y], …] |  | Corners to round as [[corner, radius in mm], ...]; radius 0 makes it sharp again. |
 | `rules` | array |  | Rules, each an object with `rule` and what it is about; lines and corners count from 0, and line i goes from corner i to the next. {"rule": "level", "line": 0} along X; {"rule": "upright", "line": 1} along Y; {"rule": "parallel" | "square" | "equal", "line": 0, "to": 2}; {"rule": "length", "line": 0, "mm": 40}; {"rule": "angle", "line": 0, "to": 1, "degrees": 60}, for neighbours the corner they make; {"rule": "place", "corner": 0, "at": [0, 0]} keeps a corner there; {"rule": "distance", "corner": 0, "to": 2, "mm": 50}; {"rule": "offset", "corner": 2, "line": 0, "mm": 30} from a corner to a line; {"rule": "radius", "line": 1, "mm": 12} makes the line an arc, or sets the radius of one; {"rule": "smooth", "line": 0, "to": 1} neighbours run into each other without a corner, one of them bent; {"rule": "mirror", "corner": 0, "to": 1, "across": "y"} the two are mirror images left and right ("x": above and below), all pairs at the same middle line; with `to` the same corner it stands on that line. |
