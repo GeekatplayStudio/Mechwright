@@ -26,8 +26,8 @@ use crate::i18n::{tr, trf};
 /// `product_id`, which the page of its contents shows beside the licence
 /// key. Neither is secret. While they are empty nothing is on sale, and the
 /// window says so.
-const SHOP: &str = "";
-const PRODUCT: &str = "";
+const SHOP: &str = "https://geekatplay.gumroad.com/l/mechwright";
+const PRODUCT: &str = "kRM9wTsY1KtMvH--_2u-jw==";
 
 const ASK: &str = "https://api.gumroad.com/v2/licenses/verify";
 /// A key may be added this many times for each person it was bought for: a

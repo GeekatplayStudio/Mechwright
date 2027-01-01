@@ -2,7 +2,7 @@
 
 Copyright © 2026 Geekatplay Studio
 
-Mechwright Studio is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). For everything else you need the licence on this page. You get it by buying a licence key for Mechwright Studio from Geekatplay Studio on Gumroad.
+Mechwright Studio is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). For everything else you need the licence on this page. You get it by buying a licence key for Mechwright Studio from Geekatplay Studio [on Gumroad](https://geekatplay.gumroad.com/l/mechwright).
 
 ## Do you need it?
 
