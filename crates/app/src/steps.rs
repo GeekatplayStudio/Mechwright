@@ -125,4 +125,56 @@ mod tests {
         app.undo();
         assert_eq!(app.doc.parts[0].transform.pos, [30.0, 0.0, 0.0]);
     }
+
+    /// Closed and opened again, also under another name: the steps are there.
+    #[test]
+    fn steps_outlive_the_window() {
+        let (mut app, ctx) = crate::command::tests::app("steps-kept");
+        let folder = app.data_dir.clone();
+        let box_of = |app: &mut App, width: f64| {
+            app.run_command("add_box", json!({"width": width, "depth": 10, "height": 10})).unwrap();
+            app.build_parts();
+            app.end_frame(&ctx);
+        };
+        (1..=4).for_each(|i| box_of(&mut app, f64::from(i) + 0.1));
+        app.go_to_step(3);
+        let (file, moved) = (folder.join("first.gpb"), folder.join("moved.gpb"));
+        let steps = app.steps();
+        assert!(app.save_tab(0, file.clone()));
+        app.close_tab(0);
+        assert_eq!(app.steps(), (Vec::new(), 0));
+        std::fs::rename(&file, &moved).unwrap();
+        app.load(&moved);
+        assert_eq!((app.steps(), app.dirty), (steps.clone(), false));
+        app.go_to_step(1);
+        assert_eq!(app.doc.parts.len(), 1);
+        app.go_to_step(4);
+        assert_eq!((app.doc.parts.len(), app.steps()), (4, (steps.0, 4)));
+        // Changed by another program: they do not belong to it.
+        assert!(app.save_tab(0, moved.clone()));
+        app.close_tab(0);
+        let text = std::fs::read_to_string(&moved).unwrap();
+        std::fs::write(&moved, format!("{text}\n")).unwrap();
+        app.load(&moved);
+        assert_eq!(app.steps(), (Vec::new(), 0));
+        // Ended without saving: one step for what came after.
+        std::fs::write(&moved, text).unwrap();
+        app.close_tab(0);
+        app.load(&moved);
+        box_of(&mut app, 7.0);
+        box_of(&mut app, 8.0);
+        app.write_session();
+        let again = App::build(&ctx, false, folder.clone(), app.settings.clone());
+        assert_eq!((again.doc.parts.len(), again.dirty, again.steps().0.len(), again.steps().1), (6, true, 5, 5));
+        let mut again = again;
+        again.undo();
+        assert_eq!(again.doc.parts.len(), 4);
+        // Not wanted: nothing is left.
+        again.set_keep_steps(false);
+        assert!(again.save_tab(0, moved.clone()));
+        again.close_tab(0);
+        again.load(&moved);
+        assert_eq!(again.steps().0.len(), 0);
+        assert!(std::fs::read_dir(folder.join("steps")).unwrap().next().is_none());
+    }
 }

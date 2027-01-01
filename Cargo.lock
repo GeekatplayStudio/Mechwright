@@ -1726,6 +1726,7 @@ dependencies = [
  "bytemuck",
  "eframe",
  "egui-phosphor",
+ "flate2",
  "getrandom",
  "gp_kernel",
  "gp_theme",

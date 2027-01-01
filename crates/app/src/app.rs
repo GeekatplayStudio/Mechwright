@@ -17,17 +17,12 @@ use crate::camera::{Camera, ViewKind};
 use crate::fonts::SystemFonts;
 use crate::i18n::{self, tr, trf};
 use crate::model::Scene;
+use crate::past::{self, Past, Step};
 use crate::skin::Skin;
 use crate::terminal::Level;
 
 pub const FILE_EXT: &str = "gpb";
 const UNDO_LIMIT: usize = 200;
-
-/// The project on the other side of a step, and what the step did.
-struct Step {
-    doc: Document,
-    said: String,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
@@ -243,6 +238,8 @@ pub struct Settings {
     pub guests: bool,
     /// Save a project that has a file a few seconds after each change.
     pub autosave: bool,
+    /// Keep the steps of each project for the next time it is opened.
+    pub keep_steps: bool,
     /// Projects opened lately, newest first.
     pub recent: Vec<String>,
     /// Commands run lately from the command search, newest first.
@@ -306,6 +303,7 @@ impl Default for Settings {
             accept_files: true,
             guests: true,
             autosave: true,
+            keep_steps: true,
             check_updates: true,
             updates_asked: 0,
             skip_version: String::new(),
@@ -414,6 +412,7 @@ pub struct Tab {
     committed: Document,
     undo: Vec<Step>,
     redo: Vec<Step>,
+    kept: Option<u128>,
     pub path: Option<PathBuf>,
     pub dirty: bool,
     selection: Vec<Id>,
@@ -475,6 +474,8 @@ pub struct App {
     committed: Document,
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// The file as it was when its steps were kept last.
+    kept: Option<u128>,
     changes: u64,
     pub path: Option<PathBuf>,
     pub dirty: bool,
@@ -817,6 +818,7 @@ impl App {
             committed: Document::default(),
             undo: Vec::new(),
             redo: Vec::new(),
+            kept: None,
             path: None,
             dirty: false,
             tabs: vec![None],
@@ -1094,8 +1096,10 @@ impl App {
         // A project that has a file is saved to it once the work has rested.
         if self.settings.autosave && self.dirty && !busy && now - self.last_change > 5.0 {
             if let Some(path) = self.path.clone() {
-                match licence::project_text(&self.doc).and_then(|j| licence::write(&path, j.as_bytes())) {
-                    Ok(()) => {
+                let text = licence::project_text(&self.doc);
+                match text.and_then(|j| licence::write(&path, j.as_bytes()).map(|()| j)) {
+                    Ok(text) => {
+                        self.keep_steps(self.active_tab, &text, true);
                         self.dirty = false;
                         self.write_session();
                         self.log(Level::Detail, "log-files", trf("log-autosaved", &[&path.display()]));
@@ -1170,7 +1174,7 @@ impl App {
         for line in said {
             self.log(Level::Info, "log-design", line);
         }
-        self.undo.push(Step { doc: std::mem::replace(&mut self.committed, next), said: words });
+        self.undo.push(Step::of(std::mem::replace(&mut self.committed, next), words));
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
@@ -1179,7 +1183,9 @@ impl App {
 
     pub fn undo(&mut self) {
         if let Some(at) = self.undo.len().checked_sub(1) {
-            self.stepped("edit-undo", &self.undo[at].doc.clone());
+            if let Some(to) = self.undo[at].past.doc().cloned() {
+                self.stepped("edit-undo", &to);
+            }
             self.go_to_step(at);
         }
     }
@@ -1191,14 +1197,25 @@ impl App {
 
     /// The project as it was when so many steps stood.
     pub fn go_to_step(&mut self, at: usize) {
+        let (before, all) = (self.undo.len(), self.undo.len() + self.redo.len());
+        let at = at.min(all);
+        if at == before {
+            return;
+        }
         self.marks.clear();
-        let before = self.undo.len();
-        while self.undo.len() > at && let Some(Step { doc, said }) = self.undo.pop() {
-            self.redo.push(Step { doc: std::mem::replace(&mut self.committed, doc), said });
-        }
-        while self.undo.len() < at && let Some(Step { doc, said }) = self.redo.pop() {
-            self.undo.push(Step { doc: std::mem::replace(&mut self.committed, doc), said });
-        }
+        // The project before each step and after the last one, in order.
+        let (past, mut said): (Vec<_>, Vec<_>) = self.undo.iter().cloned().map(|s| (s.past, s.said)).unzip();
+        let (later, then): (Vec<_>, Vec<_>) = self.redo.iter().rev().cloned().map(|s| (s.past, s.said)).unzip();
+        let states: Vec<_> = past.into_iter().chain([Past::of(self.committed.clone())]).chain(later).collect();
+        said.extend(then);
+        let Some(doc) = states[at].doc().cloned() else {
+            self.fail(tr("steps-lost"));
+            return;
+        };
+        let step = |past: &std::sync::Arc<Past>, said: &String| Step { past: past.clone(), said: said.clone() };
+        self.undo = states[..at].iter().zip(&said).map(|(p, s)| step(p, s)).collect();
+        self.redo = states[at + 1..].iter().zip(&said[at..]).rev().map(|(p, s)| step(p, s)).collect();
+        self.committed = doc;
         if self.undo.len() != before {
             self.doc = self.committed.clone();
             self.dirty = true;
@@ -1210,8 +1227,12 @@ impl App {
     /// Take back one step alone. That is a new step itself.
     pub fn take_back(&mut self, at: usize) -> Result<(), gp_kernel::history::Why> {
         let Some(step) = self.undo.get(at) else { return Ok(()) };
-        let after = self.undo.get(at + 1).map_or(&self.committed, |s| &s.doc);
-        self.doc = gp_kernel::history::without(&step.doc, after, &self.committed, &self.fonts)?;
+        let after = self.undo.get(at + 1).map_or(Some(&self.committed), |s| s.past.doc());
+        let (Some(before), Some(after)) = (step.past.doc(), after) else {
+            self.fail(tr("steps-lost"));
+            return Ok(());
+        };
+        self.doc = gp_kernel::history::without(before, after, &self.committed, &self.fonts)?;
         self.marks.clear();
         Ok(())
     }
@@ -1240,7 +1261,9 @@ impl App {
 
     pub fn redo(&mut self) {
         if let Some(next) = self.redo.last() {
-            self.stepped("edit-redo", &next.doc.clone());
+            if let Some(to) = next.past.doc().cloned() {
+                self.stepped("edit-redo", &to);
+            }
             self.go_to_step(self.undo.len() + 1);
         }
     }
@@ -1257,6 +1280,7 @@ impl App {
         self.committed = doc;
         self.undo.clear();
         self.redo.clear();
+        self.kept = None;
         self.path = path;
         self.dirty = false;
         self.selection.clear();
@@ -1375,9 +1399,9 @@ impl App {
     pub fn load(&mut self, path: &Path) {
         let loaded = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
-            .and_then(|s| Document::from_json(&s).map_err(|e| e.to_string()));
+            .and_then(|s| Document::from_json(&s).map(|d| (d, s)).map_err(|e| e.to_string()));
         match loaded {
-            Ok(doc) => {
+            Ok((doc, text)) => {
                 // Already open: go to it.
                 if let Some(i) = (0..self.tabs.len()).find(|i| self.tab_path(*i).is_some_and(|p| p == path)) {
                     self.switch_tab(i);
@@ -1389,6 +1413,7 @@ impl App {
                 } else {
                     self.new_tab(doc, Some(path.to_owned()));
                 }
+                (self.undo, self.redo, self.kept) = self.steps_of(&text);
                 self.note_recent(path);
                 self.zoom_fit();
                 let d = &self.doc;
@@ -1396,6 +1421,42 @@ impl App {
                 self.log(Level::Info, "log-files", text);
             }
             Err(e) => self.fail(trf("toast-open-failed", &[&e])),
+        }
+    }
+
+    fn steps_folder(&self) -> PathBuf {
+        self.data_dir.join("steps")
+    }
+
+    /// The steps that were kept for a project file with this text.
+    fn steps_of(&self, text: &str) -> (Vec<Step>, Vec<Step>, Option<u128>) {
+        if !self.settings.keep_steps {
+            return Default::default();
+        }
+        let number = past::number(text);
+        past::read(&self.steps_folder(), number).map_or_else(Default::default, |(undo, redo)| (undo, redo, Some(number)))
+    }
+
+    /// Keep the steps of a project whose file was just written with this
+    /// text. `same` says that it is the file it had before.
+    fn keep_steps(&mut self, index: usize, text: &str, same: bool) {
+        if !self.settings.keep_steps {
+            return;
+        }
+        let (folder, number) = (self.steps_folder(), past::number(text));
+        let (undo, redo, kept) = match &mut self.tabs[index] {
+            Some(t) => (&t.undo, &t.redo, &mut t.kept),
+            None => (&self.undo, &self.redo, &mut self.kept),
+        };
+        let before = kept.replace(number).filter(|_| same);
+        past::keep(folder, number, before, undo.clone(), redo.clone());
+    }
+
+    /// Keep steps from now on, or not, and then delete what was kept.
+    pub fn set_keep_steps(&mut self, on: bool) {
+        self.settings.keep_steps = on;
+        if !on {
+            past::forget(&self.steps_folder());
         }
     }
 
@@ -1419,8 +1480,9 @@ impl App {
 
     /// Write one project, in front or not, to `path`.
     pub(crate) fn save_tab(&mut self, index: usize, path: PathBuf) -> bool {
-        match licence::project_text(self.tab_doc(index)).and_then(|j| licence::write(&path, j.as_bytes())) {
-            Ok(()) => {
+        match licence::project_text(self.tab_doc(index)).and_then(|j| licence::write(&path, j.as_bytes()).map(|()| j)) {
+            Ok(text) => {
+                self.keep_steps(index, &text, self.tab_path(index) == Some(path.as_path()));
                 self.note_recent(&path);
                 let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
                 self.log(Level::Info, "log-files", trf("log-saved", &[&path.display(), &size_of_file(bytes)]));
@@ -1928,6 +1990,7 @@ impl App {
             committed: std::mem::take(&mut self.committed),
             undo: std::mem::take(&mut self.undo),
             redo: std::mem::take(&mut self.redo),
+            kept: self.kept.take(),
             path: self.path.take(),
             dirty: self.dirty,
             selection: std::mem::take(&mut self.selection),
@@ -1945,6 +2008,7 @@ impl App {
         self.committed = tab.committed;
         self.undo = tab.undo;
         self.redo = tab.redo;
+        self.kept = tab.kept;
         self.path = tab.path;
         self.dirty = tab.dirty;
         self.selection = tab.selection;
@@ -2109,30 +2173,39 @@ impl App {
 
     fn restore_session(&mut self) {
         let session: Session = std::fs::read_to_string(self.data_dir.join("session.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| Document::from_json(&s).ok());
+        let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| Some((Document::from_json(&s).ok()?, s)));
         let mut restored = Vec::new();
         let mut recovered = false;
         for t in &session.tabs {
             // Unsaved work comes from its session copy; the rest from its file.
             let unsaved = if t.dirty { read(&self.session_file(t.uid)) } else { None };
             let doc = match (unsaved, &t.path) {
-                (Some(doc), _) => {
+                (Some((doc, _)), path) => {
                     recovered = true;
-                    Some((doc, true))
+                    // The steps are those up to the last time it was saved,
+                    // and then one for all that came after.
+                    let steps = path.as_ref().and_then(|p| read(p)).map_or_else(Default::default, |(saved, text)| {
+                        let (mut undo, _, kept) = self.steps_of(&text);
+                        if kept.is_some() && !same_design(&saved, &doc) {
+                            undo.push(Step::of(saved, tr("steps-recovered")));
+                        }
+                        (undo, Vec::new(), kept)
+                    });
+                    Some((doc, true, steps))
                 }
-                (None, Some(path)) => read(path).map(|d| (d, false)),
+                (None, Some(path)) => read(path).map(|(d, text)| (d, false, self.steps_of(&text))),
                 (None, None) => None,
             };
-            if let Some((doc, dirty)) = doc {
-                restored.push((t.uid, doc, t.path.clone(), dirty));
+            if let Some((doc, dirty, steps)) = doc {
+                restored.push((t.uid, doc, t.path.clone(), dirty, steps));
             }
         }
         // A copy left by a version before tabs existed.
         let old = recovery_path(&self.data_dir);
         // It is renamed, not deleted, in case an older copy of the program
         // is still running and relies on it.
-        if let Some(doc) = read(&old).filter(|d| !d.parts.is_empty()) {
-            restored.push((0, doc, None, true));
+        if let Some((doc, _)) = read(&old).filter(|d| !d.0.parts.is_empty()) {
+            restored.push((0, doc, None, true, Default::default()));
             recovered = true;
             let _ = std::fs::rename(&old, old.with_extension("gpb.old"));
         }
@@ -2141,7 +2214,7 @@ impl App {
         }
         self.next_uid = restored.iter().map(|r| r.0).max().unwrap_or(0) + 1;
         self.tabs.clear();
-        for (uid, doc, path, dirty) in restored {
+        for (uid, doc, path, dirty, (undo, redo, kept)) in restored {
             let uid = if uid == 0 {
                 self.next_uid += 1;
                 self.next_uid - 1
@@ -2152,8 +2225,9 @@ impl App {
                 uid,
                 committed: doc.clone(),
                 doc,
-                undo: Vec::new(),
-                redo: Vec::new(),
+                undo,
+                redo,
+                kept,
                 path,
                 dirty,
                 selection: Vec::new(),

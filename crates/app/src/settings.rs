@@ -414,6 +414,8 @@ fn keys(app: &mut App, ui: &mut Ui) {
 fn files(app: &mut App, ui: &mut Ui) {
     tick(app, ui, "file-autosave");
     ui.label(RichText::new(tr("file-autosave-hint")).small().color(app.skin.muted));
+    tick(app, ui, "file-keep-steps");
+    ui.label(RichText::new(tr("file-keep-steps-hint")).small().color(app.skin.muted));
     ui.add_space(10.0);
     folder(ui, "settings-folder", Some("settings-folder-hint"), &crate::app::data_dir());
     folder(ui, "settings-plugin-folder", None, &crate::plugins::dir());

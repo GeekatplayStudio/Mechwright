@@ -86,7 +86,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Variants: one design in several sizes, such as small, medium and large. Switch between them, or export all of them at once.
 - Change what a form made, later and in the same form: a box gets another compartment, a hinge more room. The parts stay where they are and keep their names, colours and joints, and the numbers can follow variables.
 - Linked copies: parts that share one shape, so that a change of one is a change of all.
-- Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after.
+- Change your mind later: every hole and piece of a combined part keeps its sizes and place, and can be changed, left out or taken out again. A list of steps goes back to any of them, or takes back a single one and keeps what came after. It is still there when the project is opened again.
 - Boxes, cylinders, cones, spheres, ovals, pyramids and prisms drawn straight in a view: base, then height, then Alt for a hollow wall. Optional modelled infill.
 - Join, cut out and keep-overlap between parts, always reversible.
 - Edit shape for points, edges and faces: move, turn and stretch them with handles, chamfer and round edges, push and pull faces.

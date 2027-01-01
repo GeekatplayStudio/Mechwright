@@ -49,6 +49,7 @@ mod steps;
 mod variables;
 mod number;
 mod panels;
+mod past;
 mod menus;
 mod messages;
 mod pie;
@@ -424,5 +425,7 @@ fn main() -> eframe::Result<()> {
         }
     }
     let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
-    eframe::run_native("Mechwright Studio", options, Box::new(|cc| Ok(Box::new(App::new(cc, open)))))
+    let ended = eframe::run_native("Mechwright Studio", options, Box::new(|cc| Ok(Box::new(App::new(cc, open)))));
+    past::finish();
+    ended
 }

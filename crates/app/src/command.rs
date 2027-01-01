@@ -115,6 +115,7 @@ const ACTIONS: &[Action] = &[
         a.save(true);
     }),
     toggle_of("file-autosave", |a| a.settings.autosave, |a, _| a.settings.autosave ^= true),
+    toggle_of("file-keep-steps", |a| a.settings.keep_steps, |a, _| a.set_keep_steps(!a.settings.keep_steps)),
     act(icon::LIST_CHECKS, "file-print", Some((CMD, Key::P)), |a, _| crate::print::open(a)),
     act(icon::EXPORT, "file-export", None, |a, _| crate::exporting::open(a)),
     act(icon::REPEAT, "file-export-again", Some((CMD, Key::E)), |a, _| crate::exporting::again(a)),

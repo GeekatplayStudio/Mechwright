@@ -478,7 +478,7 @@ File → Settings, or Ctrl+comma. Each change works at once.
 | Drawing | Grid step, the usual wall of new parts, how many pieces a circle has |
 | Printer | The plate, the nozzle, the material and the layer height, the thinnest wall and smallest gap the Print checks accept, [your own correction of the fits](#the-fit-test-piece), and [what you measured on test prints](#test-prints) |
 | Mouse and keys | How the mouse moves the view, and the key of every command |
-| Files | Saving automatically, and where settings and plugins are kept |
+| Files | Saving automatically, whether [the steps of a project](#the-list-of-steps) are kept, and where settings and plugins are kept |
 | Other apps | Whether other programs may send files here, whether [assistants may work in the open project](#working-together-with-an-assistant), and where Blender and Meshwright are |
 
 The language goes for everything in the window: menus, forms, units, reasons why something cannot be done, and the names new parts get. Parts that are there already keep their names. Scripts, the API and assistants always speak English, so that a script works in every language.
@@ -911,13 +911,15 @@ The piece the others were cut out of cannot be left out, copied or taken out: wi
 
 ![The window Steps with what was done so far; the later steps are grey](images/manual/steps.png)
 
-Edit → **Steps…** lists everything done since the project was opened, in words: what was added, moved, resized, cut. The step you are at is lit.
+Edit → **Steps…** lists everything done in the project, in words: what was added, moved, resized, cut. The step you are at is lit.
 
 - **Click a step** to go back to how things were after it. The later steps turn grey and stay in the list, and clicking one of them goes forward again. They are dropped when you change something, as with Undo.
 - **The arrow beside a step** takes back only that one and keeps everything after it: the move you regret five steps later, say, without losing the five steps. That is a new step itself, so Undo brings it back.
 - A step cannot be taken back alone when later steps changed the same thing, or need what it made. A message says so, and nothing changes.
 
-The last 200 steps are kept while the project is open. They are not saved in the file; the pieces of combined parts are.
+The last 200 steps are kept, and they are still there when you save a project, close it and open it again, also after the file was moved or renamed. They lie in the program's own folder on this computer and not in the project file, so nobody you give the file to sees what you tried and gave up. On another computer, or after another program changed the file, the list starts anew. Steps are kept for the 60 projects you used last. To keep none, clear **Keep the steps of projects** under Settings → Files; that deletes those kept so far.
+
+If the program was ended without saving, the steps up to the last time it was saved come back, and everything after that is one step.
 
 ### Whole parts and Edit shape
 
