@@ -187,7 +187,9 @@ impl Reader {
     /// Returns the volume, with round faces as round as they are said to be.
     fn check(&self) -> f64 {
         let mut volume = 0.0;
+        let hollows: Vec<usize> = self.of("ORIENTED_CLOSED_SHELL").into_iter().filter(|o| *self.arg(*o, 3) == Item::Name(".F.".into())).map(|o| self.to(o, 2)).collect();
         for shell in self.of("CLOSED_SHELL") {
+            let side = if hollows.contains(&shell) { -1.0 } else { 1.0 };
             let mut used: HashMap<usize, [u32; 2]> = HashMap::new();
             for face in self.all(shell, 1) {
                 assert_eq!(self.0[&face].0, "ADVANCED_FACE");
@@ -221,7 +223,7 @@ impl Reader {
                     Item::Name(n) if n == ".F." => -1.0,
                     other => panic!("{other:?}"),
                 };
-                volume += self.inside(surface, out, &rings);
+                volume += side * self.inside(surface, out, &rings);
             }
             assert!(used.values().all(|u| *u == [1, 1]), "an edge is not used once each way");
             // Corners, edges and faces of a closed surface (Euler).

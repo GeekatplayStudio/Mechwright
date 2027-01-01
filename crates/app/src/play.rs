@@ -118,6 +118,8 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
         "quit" => app.guarded(crate::app::Pending::Quit, ctx),
         "answer" => app.answer_unsaved(words.get(1) == Some(&"save"), ctx, |_, _| None),
         "print" => crate::print::open(app),
+        // A file, as if it had been dropped on the window.
+        "open" => app.open_any(words[1..].join(" ").into(), ctx),
         "language" => app.set_language(words.get(1).copied().unwrap_or("en")),
         "theme" => app.set_theme(ctx, words.get(1).copied().unwrap_or("")),
         // Any command by its name: do library-open

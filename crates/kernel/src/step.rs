@@ -452,7 +452,7 @@ fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
             if find(&mut root, patch.face) != r {
                 continue;
             }
-            let loops: Vec<Vec<(usize, bool)>> = patch.loops.iter().map(|ring| ring.iter().map(|(e, with)| {
+            let mut loops: Vec<Vec<(usize, bool)>> = patch.loops.iter().map(|ring| ring.iter().map(|(e, with)| {
                 let id = *edges.entry(*e).or_insert_with(|| {
                     let Edge { ends, curve } = &solid.edges[*e];
                     let [a, b] = ends.map(|v| (now(v), *corners.entry(v).or_insert_with(|| l.vertex(now(v)))));
@@ -460,7 +460,16 @@ fn mesh_solids(l: &mut Lines, m: &TriMesh) -> Option<Vec<usize>> {
                 });
                 (id, *with)
             }).collect()).collect();
-            let (surface, out) = l.surface(&patch.surface);
+            let (surface, mut out) = l.surface(&patch.surface);
+            // A hollow is written as the solid that would fill it, and then
+            // as turned inside out.
+            if volume <= 0.0 {
+                out = !out;
+                for ring in &mut loops {
+                    ring.reverse();
+                    ring.iter_mut().for_each(|e| e.1 = !e.1);
+                }
+            }
             faces.push(l.face(&loops, surface, out));
         }
         let shell = l.shell(&faces);

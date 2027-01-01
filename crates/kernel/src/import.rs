@@ -1,4 +1,5 @@
-//! Reading meshes made elsewhere (STL, OBJ, 3MF), and mending the ones
+//! Reading models made elsewhere: meshes (STL, OBJ, 3MF) and, by way of
+//! [`crate::step_in`], solids of CAD programs (STEP). Also mending meshes
 //! that are not closed solids.
 
 use std::collections::HashMap;
@@ -7,6 +8,7 @@ use std::path::Path;
 
 use glam::{DMat4, DVec3, DVec4};
 
+use crate::step_in::Body;
 use crate::{KernelError, Result, TriMesh};
 
 fn io(e: impl std::fmt::Display) -> KernelError {
@@ -14,24 +16,33 @@ fn io(e: impl std::fmt::Display) -> KernelError {
 }
 
 /// The file types [`read`] understands.
-pub const EXTENSIONS: [&str; 3] = ["stl", "obj", "3mf"];
+pub const EXTENSIONS: [&str; 5] = ["step", "stp", "stl", "obj", "3mf"];
 
-/// Read every object in a mesh file, in millimetres, each with its name.
-pub fn read(path: &Path) -> Result<Vec<(String, TriMesh)>> {
+/// Read every object in a file, in millimetres, each with its name. Only
+/// STEP files say which colour a part has.
+pub fn read(path: &Path) -> Result<Vec<Body>> {
     let bytes = std::fs::read(path).map_err(|e| KernelError::Io(format!("{}: {e}", path.display())))?;
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "mesh".into());
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    read_bytes(&ext, &bytes, stem)
+    if is_step(&ext) {
+        return crate::step_in::read(&bytes, &stem);
+    }
+    Ok(read_bytes(&ext, &bytes, stem)?.into_iter().map(|(name, mesh)| Body { name, mesh, ..Body::default() }).collect())
 }
 
-/// The same for a file that is still in memory. `stem` names what has no
-/// name of its own.
+/// Whether a file with this ending holds solids of a CAD program.
+pub fn is_step(ext: &str) -> bool {
+    ext == "step" || ext == "stp"
+}
+
+/// The same for a mesh file that is still in memory. `stem` names what has
+/// no name of its own.
 pub fn read_bytes(ext: &str, bytes: &[u8], stem: String) -> Result<Vec<(String, TriMesh)>> {
     let mut parts = match ext {
         "stl" => vec![(stem, stl(bytes)?)],
         "obj" => obj(&String::from_utf8_lossy(bytes), &stem),
         "3mf" => threemf(bytes, &stem)?,
-        _ => return Err(KernelError::Io("a mesh file must end in .stl, .obj or .3mf".into())),
+        _ => return Err(KernelError::Io("a model to import must end in .step, .stp, .stl, .obj or .3mf".into())),
     };
     parts.retain(|p| !p.1.tris.is_empty());
     if parts.is_empty() {

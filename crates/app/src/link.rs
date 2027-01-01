@@ -69,7 +69,7 @@ pub fn card(inbox: Option<(u16, &str)>) -> Value {
         "exe": std::env::current_exe().unwrap_or_default(),
         "mcp": ["--mcp"],
         "opens": ["gpb"],
-        "accepts": ["stl", "obj", "3mf", "mws", "kicad_pcb"],
+        "accepts": ["step", "stp", "stl", "obj", "3mf", "mws", "kicad_pcb"],
         "exports": ["3mf", "stl", "obj", "glb", "ply", "step"],
     });
     if let Some((port, token)) = inbox {
@@ -298,14 +298,14 @@ pub fn answer(request: &Request, port: u16, token: &str, recent: &mut Vec<Instan
             if export {
                 let known = path.extension().and_then(|e| e.to_str()).and_then(gp_kernel::export::Format::from_extension).is_some();
                 if !known {
-                    return no(400, "Mechwright Studio writes .3mf, .stl, .obj, .glb and .ply files.");
+                    return no(400, "Mechwright Studio writes .3mf, .stl, .obj, .glb, .ply and .step files.");
                 }
                 if !path.parent().is_some_and(Path::is_dir) {
                     return no(400, "The folder of `path` does not exist.");
                 }
             } else {
                 if !accepted(&path) {
-                    return no(400, "Mechwright Studio opens .gpb projects and takes in .stl, .obj, .3mf, .mws and .kicad_pcb files.");
+                    return no(400, "Mechwright Studio opens .gpb projects and takes in .step, .stp, .stl, .obj, .3mf, .mws and .kicad_pcb files.");
                 }
                 if !path.is_file() {
                     return no(400, "There is no file at `path`.");

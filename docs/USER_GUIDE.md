@@ -326,7 +326,7 @@ Each command has one place. Everything can also be found by name with [Ctrl+K](#
 
 ![The File menu](images/manual/menu-file.png)
 
-New, Open, Save and Import mesh; Export, and Export again (Ctrl+E); a folder of files for publishing or selling a model; sending to Blender or Meshwright; running a build script; and [Settings](#settings) (Ctrl+,). See [Saving and exporting](#saving-and-exporting).
+New, Open, Save and [Import model](#bringing-in-a-model-from-another-program); Export, and Export again (Ctrl+E); a folder of files for publishing or selling a model; sending to Blender or Meshwright; running a build script; and [Settings](#settings) (Ctrl+,). See [Saving and exporting](#saving-and-exporting).
 
 ### Edit menu
 
@@ -407,7 +407,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 | Gap between two parts | The smallest distance between the two selected parts |
 | Open in slicer | Every slicer found on this computer |
 | Assembly sheet | A page to print that shows [how the pieces go together](#the-assembly-sheet) |
-| Drawing sheet, Record turntable | See [Pictures, drawings and imports](#pictures-drawings-and-imports) |
+| Drawing sheet, Record turntable | See [Pictures and drawings](#pictures-and-drawings) |
 
 ### Plugins and Help
 
@@ -2047,12 +2047,33 @@ The settings are at the top of the file, each with a line that explains it. Set 
 
 To only look at the design in Blender, [Send to Blender](#blender-and-comfyui) is quicker.
 
-### Pictures, drawings and imports
+### Pictures and drawings
 
 - **Record turntable GIF** and **Record turntable video (MP4)**: the model turning all the way round, for a listing or a message. The video needs ffmpeg installed.
 - **Drawing sheet (SVG)**: an A4 drawing of the selection, or of everything: front, top and right views, a pictorial view, the overall sizes and a title block, at a standard scale. Hidden edges are dashed on simple models and left out on busy ones. The file opens in a browser or Inkscape and prints to scale.
 
-**Import mesh** (File menu) brings in an STL, OBJ or 3MF made elsewhere, including Bambu Studio and Orca projects, as parts in the place the file gives them. A mesh that is not a closed solid is mended first: doubled points are merged, faces turned the same way and holes closed with flat patches. Imported parts are plain meshes: they can be moved, cut, joined and edited point by point, but have no sizes to type.
+### Bringing in a model from another program
+
+![A model from a STEP file: a base, a knob and four screws, with their names and colours in the parts list](images/manual/import-step.png)
+
+File → **Import model** brings a file in as parts, in the place the file gives them. You can also drop the file on the window.
+
+| File | From | What you get |
+|---|---|---|
+| STEP (.step, .stp) | Fusion, SolidWorks, FreeCAD, Inventor and other CAD programs, and the download pages of many makers of parts | Every solid of the assembly as a part, with its name and colour, all in one group. The unit is read from the file |
+| STL | Any 3D program, download sites | One part. STL has no unit: millimetres are assumed |
+| OBJ | 3D programs | One part for each object |
+| 3MF | Slicers, including Bambu Studio and Orca projects | One part for each object |
+
+If you can choose, take STEP. Its round surfaces are described exactly, and they are drawn here with flat pieces no further than 0.02 mm from the true surface. An STL is as coarse as the other program made it.
+
+Good to know:
+
+- **Imported parts have no sizes to type.** They can be moved, scaled, cut, joined and edited point by point. To change a hole, fill it and cut a new one.
+- **A mesh with faults is mended.** Doubled points are merged, faces turned the same way, and holes closed with flat patches. The message says how many parts that was.
+- **What is no solid is left out.** Some STEP files hold loose surfaces without thickness. The message names them. Join them into a solid in the program they come from.
+- **A face that cannot be read is closed flat.** The message says so when it happens. Look the part over before you print it.
+- **Parts that fit exactly seem to overlap a little.** In a CAD file a bolt often has just the size of its hole. Printed like that it will not go in: give the hole [the gap your printer needs](#fits).
 
 ### Laying parts out for printing
 

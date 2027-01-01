@@ -76,7 +76,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`batch`](#batch) | yes | Run many tool calls as one step: either all of them happen or none |
 | [`run_script`](#run_script) | yes | Run a build script: a text file of tool calls with names and arithmetic, one statement a line (`wall = 2`, `tray = add_box width=60 depth=40 height=wall*10`, `set_material ids=[tray.id] material="petg"`) |
 | [`save_script`](#save_script) | no | Write down every change made to the project since it was new or opened, as a build script that rebuilds it |
-| [`import_mesh`](#import_mesh) | yes | Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them |
+| [`import_mesh`](#import_mesh) | yes | Bring in a model made elsewhere as parts, in millimetres, where the file puts them: a mesh (.stl, .obj or .3mf, also Bambu Studio and Orca projects) or the solids of a CAD program (.step, .stp; any unit, assemblies with names and colours) |
 | [`check_overhangs`](#check_overhangs) | no | What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air ("floating cantilever"), and the area of overhangs steeper than the limit |
 | [`check_clearance`](#check_clearance) | no | For a model printed in one go with moving parts: every pair of parts closer together than the printer can keep apart, so that they would fuse |
 | [`cut_with_clearance`](#cut_with_clearance) | yes | Cut pockets for other parts into a body, with space left around them so the printed parts fit: the body loses the shape of each tool part made larger by `clearance` all round |
@@ -1085,13 +1085,13 @@ Write down every change made to the project since it was new or opened, as a bui
 
 ## `import_mesh`
 
-Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them. A 3MF or OBJ with several objects gives one part each. Meshes that are not closed solids are mended first: doubled points merged, faces turned the same way, holes closed with flat patches.
+Bring in a model made elsewhere as parts, in millimetres, where the file puts them: a mesh (.stl, .obj or .3mf, also Bambu Studio and Orca projects) or the solids of a CAD program (.step, .stp; any unit, assemblies with names and colours). A file with several objects gives one part each; those of a STEP file are put in one group. The round and free faces of a STEP file become triangles within 0.02 mm of them. Meshes that are not closed solids are mended first: doubled points merged, faces turned the same way, holes closed with flat patches. `faces_lost` counts faces of a STEP part that could not be read and were closed flat.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `path` | string | yes | Absolute path of the file. |
 | `repair` | boolean |  | Mend meshes that are not closed solids. Default true. With false such meshes are refused. |
-| `scale` | number |  | Multiply every size by this, for files not in millimetres (25.4 for inches). Default 1. |
+| `scale` | number |  | Multiply every size by this, for meshes not in millimetres (25.4 for inches). A STEP file says its unit itself. Default 1. |
 
 ## `check_overhangs`
 

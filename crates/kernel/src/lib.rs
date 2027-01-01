@@ -52,6 +52,7 @@ pub mod script;
 pub mod snapshot;
 pub mod stack;
 pub mod step;
+pub mod step_in;
 mod step_round;
 pub mod shaft_bore;
 pub mod structure;

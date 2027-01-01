@@ -49,7 +49,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - A terminal under the views with every message, warning and detail of what the program does, to search, filter, pause and copy. The panels stay still.
 - ComfyUI nodes: build a design from a script, turn a generated mesh into a printable solid, export it, or get a picture of it for image models.
 - Plugins: a folder with a `plugin.json` adds commands made of build scripts or programs in any language.
-- Drop a project, a mesh (STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
+- Drop a project, a model (STEP, STL, OBJ, 3MF), a build script or a KiCad board onto the window to open it.
 - Hold Alt while dragging a part or a handle to pull a copy off it; in Edit shape, Alt on a face grows a new section. Rows of copies from typed step, turn and count.
 - Every change can be typed: position, rotation and sizes in Properties, and move, turn and stretch for the selected points, edges and faces.
 - A right-click ring of eight named commands that keep their directions, so they can be picked without looking.
@@ -71,7 +71,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 - Enclosure helpers: openings for USB, HDMI and other connectors, fan mounts, cable channels, board outlines from KiCad.
 - Splitting a part that is too large for the printer into numbered pieces, with pins, pegs, snap clips, dovetails or magnets across the cuts, a small test piece of the joint, and an assembly sheet to print.
 - Drawing sheets as SVG, MP4 recordings.
-- Import STL, OBJ and 3MF meshes, mended into closed solids where needed.
+- Import STEP files from other CAD programs, with the names, colours and places of an assembly, and STL, OBJ and 3MF meshes, mended into closed solids where needed.
 - Numbers on the bins of a drawer and on the pieces of a split part, the same in the view and in the list.
 - A coin, a battery or a bank card beside the parts to show how large they are.
 - Looking inside: the parts pulled apart in the view with a slider, and lids and latches that open with one button.
@@ -123,7 +123,7 @@ Every toolbar and panel can be docked to any side, floated, folded, hidden or mo
 ## Good to know
 
 - Gaps, spring forces and strengths are calculated estimates that have not yet been compared with printed parts. Print the fit test plate first, and do not rely on the strength check where a failure could hurt someone.
-- STEP files have true cylinders, cones, balls and rounded edges; threads, the sides of gear teeth and free shapes are many small flat faces there.
+- STEP files have true cylinders, cones, balls and rounded edges; threads, the sides of gear teeth and free shapes are many small flat faces there. Parts imported from STEP become finely faceted parts without sizes to type.
 
 ## Develop
 

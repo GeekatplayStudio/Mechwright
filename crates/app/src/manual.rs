@@ -74,6 +74,7 @@ pictures![
     "gusset.png",
     "holders.png",
     "hoses.png",
+    "import-step.png",
     "keys.png",
     "layout.png",
     "library.png",

@@ -28,10 +28,10 @@ fn placed(own: &[Field]) -> Value {
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
-        t("import_mesh", "Bring in a mesh made elsewhere (.stl, .obj or .3mf, also Bambu Studio and Orca projects) as parts, in millimetres, where the file puts them. A 3MF or OBJ with several objects gives one part each. Meshes that are not closed solids are mended first: doubled points merged, faces turned the same way, holes closed with flat patches.", schema(&[
+        t("import_mesh", "Bring in a model made elsewhere as parts, in millimetres, where the file puts them: a mesh (.stl, .obj or .3mf, also Bambu Studio and Orca projects) or the solids of a CAD program (.step, .stp; any unit, assemblies with names and colours). A file with several objects gives one part each; those of a STEP file are put in one group. The round and free faces of a STEP file become triangles within 0.02 mm of them. Meshes that are not closed solids are mended first: doubled points merged, faces turned the same way, holes closed with flat patches. `faces_lost` counts faces of a STEP part that could not be read and were closed flat.", schema(&[
             ("path", "string", "Absolute path of the file.", true),
             ("repair", "boolean", "Mend meshes that are not closed solids. Default true. With false such meshes are refused.", false),
-            ("scale", "number", "Multiply every size by this, for files not in millimetres (25.4 for inches). Default 1.", false),
+            ("scale", "number", "Multiply every size by this, for meshes not in millimetres (25.4 for inches). A STEP file says its unit itself. Default 1.", false),
         ]), false),
         t("check_overhangs", "What a slicer would warn about when the model is printed as it stands, Z up: places that start in mid-air (\"floating cantilever\"), and the area of overhangs steeper than the limit. A start that rests on another part is named as such; `hangs_mm` is how far it reaches up before it joins the rest of its part, and bumps that join within two layers are only counted (`shallow_bumps`). Changes nothing.", schema(&[
             ("ids", "ids", "Parts to check. Default: every visible part except stand-in boards.", false),
@@ -428,35 +428,53 @@ impl Session {
         if !(scale.is_finite() && scale > 0.0) {
             return Err(bad("`scale` must be greater than 0"));
         }
-        let (mut added, mut skipped) = (Vec::new(), Vec::new());
-        for (name, mut mesh) in crate::import::read(&path)? {
+        let (mut added, mut skipped, mut ids) = (Vec::new(), Vec::new(), Vec::new());
+        let found = crate::import::read(&path)?;
+        let tidied = super::in_parallel(found.len(), |i| {
+            let mut mesh = found[i].mesh.clone();
             if scale != 1.0 {
                 for p in &mut mesh.positions {
                     *p = p.map(|c| c * scale);
                 }
             }
-            let mut mended = false;
-            let mut tidy = mesh.welded(Solid::PRINT_TOLERANCE).without_films().separated();
-            if Solid::from_mesh(&tidy).is_err() {
-                if mend {
-                    tidy = crate::import::repair(&mesh);
-                    mended = true;
-                }
-                if let Err(e) = Solid::from_mesh(&tidy) {
-                    skipped.push(json!({"name": name, "why": if mend { format!("could not be mended into a closed solid: {e}") } else { e.to_string() }}));
+            let tidy = mesh.welded(Solid::PRINT_TOLERANCE).without_films().separated();
+            let Err(e) = Solid::from_mesh(&tidy) else { return Ok((tidy, false)) };
+            if !mend {
+                return Err(e.to_string());
+            }
+            let tidy = crate::import::repair(&mesh);
+            Solid::from_mesh(&tidy).map_err(|e| format!("could not be mended into a closed solid: {e}"))?;
+            Ok((tidy, true))
+        });
+        for (body, tidy) in found.into_iter().zip(tidied) {
+            let name = body.name;
+            let (tidy, mended) = match tidy {
+                Ok(t) => t,
+                Err(why) => {
+                    skipped.push(json!({"name": name, "why": why}));
                     continue;
                 }
-            }
+            };
             let triangles = tidy.tris.len();
             let id = self.doc.add(Shape::Fixed(tidy), Fill::Solid, Transform::default());
             if let Some(part) = self.doc.part_mut(id) {
                 part.name = name.clone();
+                part.color = body.color.unwrap_or(part.color);
             }
-            added.push(json!({"id": id, "name": name, "triangles": triangles, "repaired": mended}));
+            let mut entry = json!({"id": id, "name": name, "triangles": triangles, "repaired": mended});
+            if body.lost > 0 {
+                entry["faces_lost"] = json!(body.lost);
+            }
+            added.push(entry);
+            ids.push(id);
         }
         if added.is_empty() {
             let why = skipped.first().and_then(|s| s["why"].as_str()).unwrap_or("it holds no solids").to_string();
             return Err(bad(format!("nothing could be imported from {}: {why}", path.display())));
+        }
+        let ending = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if ids.len() > 1 && crate::import::is_step(&ending) {
+            self.doc.group_parts(&ids, &path.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned()));
         }
         Ok(json!({"parts": added, "skipped": skipped}))
     }

@@ -1494,7 +1494,7 @@ impl App {
         }
     }
 
-    /// Bring in a mesh made elsewhere.
+    /// Bring in a model made elsewhere.
     pub fn import_mesh(&mut self) {
         let Some(path) = rfd::FileDialog::new().add_filter(tr("file-import-filter"), &gp_kernel::import::EXTENSIONS).pick_file() else {
             return;
@@ -1506,8 +1506,16 @@ impl App {
         if let Some(done) = self.api("import_mesh", serde_json::json!({ "path": path })) {
             self.selection = Self::added(&done);
             let mended = done["parts"].as_array().map_or(0, |a| a.iter().filter(|p| p["repaired"] == true).count());
+            let lost: u64 = done["parts"].as_array().into_iter().flatten().filter_map(|p| p["faces_lost"].as_u64()).sum();
+            let left_out: Vec<&str> = done["skipped"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str()).collect();
             self.zoom_fit();
-            self.toast(trf("toast-imported", &[&self.selection.len(), &mended]), ToastKind::Good);
+            self.toast(trf(if mended > 0 { "toast-imported-mended" } else { "toast-imported" }, &[&self.selection.len(), &mended]), ToastKind::Good);
+            if lost > 0 {
+                self.toast(trf("toast-import-lost", &[&lost]), ToastKind::Bad);
+            }
+            if !left_out.is_empty() {
+                self.toast(trf("toast-import-left-out", &[&left_out.len(), &left_out.iter().take(3).copied().collect::<Vec<_>>().join(", ")]), ToastKind::Bad);
+            }
         }
     }
 
@@ -2641,7 +2649,8 @@ impl App {
     }
 
     pub fn zoom_fit(&mut self) {
-        // Solids are built during the frame; frame what exists so far.
+        // What has just come in is not built yet.
+        self.scene.build(&self.doc, &self.fonts);
         let ids = (!self.selection.is_empty()).then_some(self.selection.as_slice());
         // What an open form will make is what one wants to see.
         let coming = crate::forms::preview(self).and_then(|p| p.bounds());
