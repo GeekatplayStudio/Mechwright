@@ -264,3 +264,79 @@ fn a_seat_stays_when_it_should() {
     assert_eq!(s.doc.part(plate).unwrap().shape, shape);
     assert!(s.call("set_following", &json!({"part": plate, "on": false})).is_err());
 }
+
+/// Turn the first wheel of a drive and everything with it.
+fn turn(s: &mut Session, wheel: Id, degrees: f64) {
+    let joint = s.doc.joint_of(wheel).unwrap().id;
+    s.doc.drive(joint, degrees);
+}
+
+#[test]
+fn belts_and_chains_run_with_their_wheels() {
+    for (tool, args) in [("add_belt_drive", json!({})), ("add_belt_drive", json!({"kind": "round"})), ("add_chain_drive", json!({})), ("add_chain_drive", json!({"idler": true, "center_distance": 160})), ("add_chain_drive", json!({"chain": "35", "driver_teeth": 11, "center_distance": 150}))] {
+        let mut s = session();
+        let all = ids(&call(&mut s, tool, args.clone()));
+        let belt = *all.last().unwrap();
+        let (laid, rest) = (strand(&s, belt), s.doc.clone());
+        for degrees in [7.0, 100.0, -33.0, 411.0] {
+            turn(&mut s, all[0], degrees);
+            let now = strand(&s, belt);
+            let off = (now.moved - laid.run_by(0, degrees)) / laid.repeats().unwrap();
+            assert!((off - off.round()).abs() < 1e-4, "{tool} {args} at {degrees}: {} mm", now.moved);
+            // It sits in the gaps of every wheel, wherever they are.
+            for wheel in &all[..all.len() - 1] {
+                let solid = |id| {
+                    let p = s.doc.part(id).unwrap();
+                    p.solid(&NoFonts).unwrap().transformed(&s.doc.pose(p))
+                };
+                let common = solid(belt).intersection_opt(&solid(*wheel)).map_or(0.0, |x| x.volume());
+                assert!(common < 1e-3, "{tool} {args} at {degrees}: {common} mm3");
+            }
+            // It is the same belt: nothing to undo, and nothing else to buy.
+            assert!(s.doc.parts.iter().zip(&rest.parts).all(|(a, b)| a.same_made(b)));
+        }
+        turn(&mut s, all[0], 0.0);
+        assert_eq!(strand(&s, belt), laid);
+        let v = call(&mut s, "check_motion", json!({}));
+        assert!(v["collisions"].as_array().unwrap().is_empty(), "{tool} {args}: {v}");
+    }
+}
+
+#[test]
+fn a_running_chain_hits_what_stands_in_its_way_but_not_its_wheels() {
+    let mut s = session();
+    let all = ids(&call(&mut s, "add_chain_drive", json!({"center_distance": 120})));
+    let p = s.doc.part(all[1]).unwrap().transform.pos;
+    call(&mut s, "add_box", json!({"width": 4, "depth": 60, "height": 20, "position": [p[0] / 2.0, 0, p[2]]}));
+    let v = call(&mut s, "check_motion", json!({"steps": 12}));
+    let rows = v["collisions"].as_array().unwrap();
+    assert!(rows.len() == 1 && rows[0]["a"] == json!(all[2]) || rows.len() == 1 && rows[0]["b"] == json!(all[2]), "{v}");
+}
+
+#[test]
+fn a_chain_that_does_not_know_its_wheels_runs_with_what_turns_in_them() {
+    let mut s = session();
+    let all = ids(&call(&mut s, "add_chain_drive", json!({})));
+    // As in projects from before chains knew their wheels.
+    s.doc.part_mut(all[2]).unwrap().belt = None;
+    turn(&mut s, all[0], 20.0);
+    assert!((strand(&s, all[2]).moved - 20.0 / 360.0 * 13.0 * 6.35).abs() < 1e-5);
+    assert!(call(&mut s, "check_motion", json!({"steps": 8}))["collisions"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn a_chain_runs_on_shafts_that_turn_the_other_way_round() {
+    let mut s = session();
+    let shaft = |s: &mut Session, x: f64| call(s, "add_cylinder", json!({"diameter": 8, "height": 30, "position": [x, 0, 0]}))["id"].as_u64().unwrap();
+    let (a, b) = (shaft(&mut s, 0.0), shaft(&mut s, 90.0));
+    // Its axis looks down.
+    s.doc.add_joint(a, gp_kernel::scene::JointKind::Hinge, [0.0; 3], [0.0, 0.0, -1.0]);
+    let all = ids(&call(&mut s, "add_chain_drive", json!({"shafts": [a, b], "move_second": true})));
+    let chain = *all.last().unwrap();
+    let up = s.doc.part(chain).unwrap().transform.matrix().transform_vector3(DVec3::Z).z;
+    turn(&mut s, a, 30.0);
+    let (now, laid) = (strand(&s, chain), 30.0 / 360.0 * 13.0 * 6.35);
+    let wanted = (-up * laid).rem_euclid(2.0 * 6.35);
+    assert!((now.moved - wanted).abs() < 1e-5, "{} and not {wanted}", now.moved);
+    assert!(call(&mut s, "check_motion", json!({"steps": 8}))["collisions"].as_array().unwrap().is_empty());
+}

@@ -6,6 +6,7 @@
 //! first wheel drives and turns anticlockwise.
 
 use std::f64::consts::{PI, TAU};
+use std::sync::{Arc, Mutex};
 
 use glam::DVec2;
 use manifold_rust::cross_section::CrossSection;
@@ -479,6 +480,27 @@ impl Route {
         out
     }
 
+    /// Where the teeth or pins are, `pitch` apart and a multiple of `by` of
+    /// them, `moved` mm on from where the belt was laid. On the wheels they
+    /// are exactly in the gaps (see `phase`); what the way is longer or
+    /// shorter than the belt goes into the free run after wheel 0.
+    fn places(&self, pitch: f64, by: usize, moved: f64, most: usize) -> Vec<f64> {
+        let count = (((self.length / (pitch * by as f64)).round().max(1.0) as usize) * by).min(most);
+        let whole = count as f64 * pitch;
+        let (long, over) = (self.runs[0].2, self.length - whole);
+        let free = long - over;
+        if free < 0.5 * long {
+            // Far too long or too short: the same everywhere.
+            return (0..count).map(|k| (k as f64 * pitch + moved).rem_euclid(whole) / whole * self.length).collect();
+        }
+        (0..count)
+            .map(|k| {
+                let u = (k as f64 * pitch + moved - over).rem_euclid(whole);
+                if u < free { u * long / free } else { u + over }
+            })
+            .collect()
+    }
+
     /// The loop moved sideways: towards the inside when positive.
     fn beside(&self, inwards: f64) -> CrossSection {
         section(self.stops().into_iter().map(|s| {
@@ -800,6 +822,7 @@ pub fn drive(s: &Setup) -> Result<Drive> {
         width: if let Kind::Round(cord) = s.kind { cord } else { s.width },
         length,
         wheels: all.iter().zip(&reach).map(|(t, r)| [t.at.x, t.at.y, t.radius, t.around, r.1]).collect(),
+        moved: 0.0,
     };
     let run = strand.solid()?;
     let distance = placed[0].at.distance(placed[if extra.is_some() { 2 } else { 1 }].at);
@@ -819,6 +842,14 @@ pub struct Strand {
     /// Each wheel: middle x and y, radius the cord runs at (negative on the
     /// outside of the loop), length of belt once round it, outer radius.
     pub wheels: Vec<[f64; 5]>,
+    /// How far it has run from where it was laid, mm, the way it leaves the
+    /// first wheel. Less than what it takes to look the same again.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub moved: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// What the id of a stand-in begins with when it is a belt or chain.
@@ -885,6 +916,30 @@ impl Strand {
         Ok(self.route()?.length)
     }
 
+    /// After how many mm it looks the same again.
+    pub fn repeats(&self) -> Result<f64> {
+        Ok(match self.kind()? {
+            Kind::Toothed(b) => b.pitch,
+            // Every second link is another one.
+            Kind::Chain(c) => 2.0 * c.pitch,
+            Kind::Round(_) => self.way()?,
+        })
+    }
+
+    /// How far it runs when a wheel turns by so many degrees, mm. A wheel
+    /// on the outside of the loop turns the other way.
+    pub fn run_by(&self, wheel: usize, degrees: f64) -> f64 {
+        self.wheels.get(wheel).map_or(0.0, |w| degrees / 360.0 * w[3] * w[2].signum())
+    }
+
+    /// The same belt, so many mm on from where it was laid.
+    pub fn moved_to(&self, mm: f64) -> Result<Strand> {
+        let round = self.repeats()?;
+        // Whole turns leave no dust behind.
+        let moved = (mm.rem_euclid(round) * 1e6).round() / 1e6;
+        Ok(Strand { moved: if moved.is_finite() && moved < round - 1e-6 { moved } else { 0.0 }, ..self.clone() })
+    }
+
     /// How each wheel has to be turned so that its gaps meet the teeth.
     pub(crate) fn phases(&self) -> Result<Vec<f64>> {
         let r = self.route()?;
@@ -897,48 +952,51 @@ impl Strand {
         if self.wheels.iter().any(|w| w.iter().any(|v| !v.is_finite()) || w[2] == 0.0 || w[3] <= 0.0) {
             return bad("a wheel of this belt has a size that cannot be: its radius and the length around it must be more than 0");
         }
-        let reach: Vec<(DVec2, f64)> = self.wheels.iter().map(|w| (DVec2::new(w[0], w[1]), w[4])).collect();
+        if !self.moved.is_finite() {
+            return bad("this belt cannot have moved that far");
+        }
         let r = self.route()?;
         if !(r.length > 0.0 && r.length <= LONGEST) {
             return bad(format!("this belt would be {:.0} mm long: at most {LONGEST:.0} mm here", r.length));
         }
         match self.kind()? {
-            Kind::Toothed(b) => belt_run(b, &r, &reach, self.width),
-            Kind::Round(cord) => cord_run(&r, cord),
-            Kind::Chain(c) => chain_run(c, &r, &reach),
+            Kind::Toothed(b) => belt_run(b, &r, self.width, self.moved),
+            Kind::Round(cord) => cord_run(&r, cord, self.moved),
+            Kind::Chain(c) => chain_run(c, &r, self.moved),
         }
     }
 }
 
 // ---- what the belt looks like ---------------------------------------------------
 
-/// The belt as a smooth band just clear of the pulleys, with teeth only
-/// where it runs free: so the wheels can turn without touching it.
-fn belt_run(b: &ToothedBelt, r: &Route, wheels: &[(DVec2, f64)], width: f64) -> Result<Solid> {
+/// The belt as a band just clear of the pulleys, its teeth a little smaller
+/// than the grooves they lie in.
+fn belt_run(b: &ToothedBelt, r: &Route, width: f64, moved: f64) -> Result<Solid> {
     let back = b.height - b.tooth_depth - b.cord;
-    let band = r.beside(-(back - 0.05)).difference(&r.beside(b.cord * 0.6));
-    let mut parts = vec![band];
-    // Never more than the longest belt has, whatever the length says.
-    let teeth = ((r.length / b.pitch).floor() as usize).min(60_000);
-    for k in 0..teeth {
-        let (p, way) = r.at(k as f64 * b.pitch);
-        if wheels.iter().any(|w| w.0.distance(p) < w.1 + b.height + 0.3) {
-            continue;
-        }
-        let q = |x: f64, y: f64| p + way * x + way.perp() * y;
-        let deep = b.cord + b.tooth_depth;
-        parts.push(section(vec![q(-0.3 * b.pitch, b.cord * 0.5), q(0.3 * b.pitch, b.cord * 0.5), q(0.15 * b.pitch, deep), q(-0.15 * b.pitch, deep)]));
-    }
-    Solid::checked(pull(&CrossSection::batch_boolean(&parts, OpType::Add), -width / 2.0, width / 2.0))
+    let land = 0.6 * b.cord;
+    // Every second point is enough to look at, and quicker while it runs.
+    let form: Vec<DVec2> = belt_tooth(b).into_iter().step_by(2).collect();
+    let deep = (b.cord + b.tooth_depth - 0.06 - land) / b.tooth_depth;
+    let inside = r.places(b.pitch, 1, moved, 60_000).into_iter().flat_map(|s| {
+        let (p, way) = r.at(s);
+        form.iter().rev().map(move |q| p + way * (q.x * 0.9) + way.perp() * (land + q.y * deep))
+    });
+    let band = r.beside(-(back - 0.05)).difference(&section(inside.collect()));
+    Solid::checked(pull(&band, -width / 2.0, width / 2.0))
 }
 
-/// A tube along the way.
-fn cord_run(r: &Route, cord: f64) -> Result<Solid> {
+/// A tube along the way. Where its ends are welded together it is a little
+/// thicker, so that one sees it run.
+fn cord_run(r: &Route, cord: f64, moved: f64) -> Result<Solid> {
     const SIDES: usize = 12;
-    let radius = cord / 2.0 * 0.96;
-    let stops = r.stops();
+    let (thin, thick) = (cord / 2.0 * 0.93, cord / 2.0 * 0.98);
+    let (seam, half) = (moved.rem_euclid(r.length), 0.4 * cord);
+    let from_seam = |s: f64| (s - seam + r.length / 2.0).rem_euclid(r.length) - r.length / 2.0;
+    let mut stops: Vec<(f64, f64)> = r.stops().into_iter().filter(|s| from_seam(*s).abs() > half + 0.05).map(|s| (s, thin)).collect();
+    stops.extend([(-half, thin), (0.02 - half, thick), (half - 0.02, thick), (half, thin)].map(|(s, radius)| ((seam + s).rem_euclid(r.length), radius)));
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut mesh = TriMesh::default();
-    for s in &stops {
+    for (s, radius) in &stops {
         let (p, way) = r.at(*s);
         for k in 0..SIDES {
             let (sin, cos) = (TAU * k as f64 / SIDES as f64).sin_cos();
@@ -963,34 +1021,50 @@ fn cord_run(r: &Route, cord: f64) -> Result<Solid> {
     })
 }
 
-/// Plates on both sides of the sprockets, with the rollers drawn only
-/// where the chain runs free: so the wheels can turn without touching it.
-fn chain_run(c: &RollerChain, r: &Route, wheels: &[(DVec2, f64)]) -> Result<Solid> {
-    let links = ((r.length / c.pitch).round().max(2.0) as usize).min(20_000);
-    let step = r.length / links as f64;
-    let pins: Vec<DVec2> = (0..links).map(|k| r.at(k as f64 * step).0).collect();
-    let round = |p: DVec2, radius: f64, n: i32| CrossSection::circle(radius, n).translate(v(p));
-    let plate = |a: DVec2, b: DVec2| {
-        let side = (b - a).normalize_or(DVec2::X).perp() * (c.plate_height * 0.3);
-        let bar = section(vec![a - side, b - side, b + side, a + side]);
-        CrossSection::batch_boolean(&[bar, round(a, c.plate_height / 2.0, 14), round(b, c.plate_height / 2.0, 14)], OpType::Add)
-    };
-    let (mut inner, mut outer) = (Vec::new(), Vec::new());
-    for k in 0..links {
-        let list = if k % 2 == 0 { &mut inner } else { &mut outer };
-        list.push(plate(pins[k], pins[(k + 1) % links]));
-    }
-    let all = |list: &[CrossSection]| CrossSection::batch_boolean(list, OpType::Add);
-    let (inner, outer) = (all(&inner), all(&outer));
-    let stubs = all(&pins.iter().map(|p| round(*p, c.pin / 2.0, 10)).collect::<Vec<_>>());
+/// The two links a chain is made of, each lying along X with its middle at
+/// the origin: one with the rollers between its plates, and the one outside
+/// it with the ends of the pins.
+fn link_pair(c: &RollerChain) -> Result<[TriMesh; 2]> {
+    let ends = [DVec2::new(-c.pitch / 2.0, 0.0), DVec2::new(c.pitch / 2.0, 0.0)];
+    let rounds = |radius: f64, n: i32| CrossSection::batch_boolean(&ends.map(|p| CrossSection::circle(radius, n).translate(v(p))), OpType::Add);
+    let side = DVec2::new(0.0, 0.3 * c.plate_height);
+    let plate = section(vec![ends[0] - side, ends[1] - side, ends[1] + side, ends[0] + side]).union(&rounds(c.plate_height / 2.0, 12));
     let (w, t) = (c.inner_width / 2.0, c.plate);
-    let mut side = pull(&inner, w, w + t).union(&pull(&outer, w + t - 0.02, w + 2.0 * t)).union(&pull(&stubs, w + 0.05, w + 2.0 * t + 0.4));
-    side = side.union(&side.mirror(Vec3::new(0.0, 0.0, 1.0)));
-    let free: Vec<CrossSection> = pins.iter().filter(|p| wheels.iter().all(|w| w.0.distance(**p) > w.1 + c.roller / 2.0 + 0.3)).map(|p| round(*p, c.roller / 2.0, 14)).collect();
-    if !free.is_empty() {
-        side = side.union(&pull(&all(&free), -w - 0.05, w + 0.05));
+    let both = |m: Manifold| m.union(&m.mirror(Vec3::new(0.0, 0.0, 1.0)));
+    let inner = both(pull(&plate, w, w + t)).union(&pull(&rounds(c.roller / 2.0, 10), -w - 0.05, w + 0.05));
+    // A hair of air, so that no two links are one.
+    let low = w + t + 0.03;
+    let outer = both(pull(&plate, low, low + t).union(&pull(&rounds(c.pin / 2.0, 8), low + 0.05, low + t + 0.4)));
+    Ok([Solid::checked(inner)?.mesh(), Solid::checked(outer)?.mesh()])
+}
+
+/// Link after link, every one of them, on the wheels too.
+fn chain_run(c: &RollerChain, r: &Route, moved: f64) -> Result<Solid> {
+    // A chain that runs is drawn many times a second with the same links.
+    static KEPT: Mutex<Vec<(u64, Arc<[TriMesh; 2]>)>> = Mutex::new(Vec::new());
+    let key = c.pitch.to_bits();
+    let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|k| k.0 == key).map(|k| k.1.clone());
+    let pair = match kept {
+        Some(pair) => pair,
+        None => {
+            let pair = Arc::new(link_pair(c)?);
+            KEPT.lock().unwrap_or_else(|e| e.into_inner()).push((key, pair.clone()));
+            pair
+        }
+    };
+    let pins: Vec<DVec2> = r.places(c.pitch, 2, moved, 20_000).into_iter().map(|s| r.at(s).0).collect();
+    let mut mesh = TriMesh::default();
+    for (k, a) in pins.iter().enumerate() {
+        let b = pins[(k + 1) % pins.len()];
+        let (middle, way) = ((*a + b) / 2.0, (b - *a).normalize_or(DVec2::X));
+        let (link, first) = (&pair[k % 2], mesh.positions.len() as u32);
+        mesh.positions.extend(link.positions.iter().map(|p| {
+            let q = middle + way * p[0] + way.perp() * p[1];
+            [q.x, q.y, p[2]]
+        }));
+        mesh.tris.extend(link.tris.iter().map(|t| t.map(|i| i + first)));
     }
-    Solid::checked(side)
+    Solid::from_mesh(&mesh)
 }
 
 /// A closed toothed belt to print in a flexible material, on its side.
@@ -1032,7 +1106,7 @@ mod tests {
     #[test]
     fn a_belt_with_senseless_wheels_is_refused_before_it_is_drawn() {
         let wheel = |x: f64| [x, 0.0, 10.0, TAU * 10.0, 12.0];
-        let good = Strand { belt: "round".into(), width: 3.0, length: 0.0, wheels: vec![wheel(0.0), wheel(60.0)] };
+        let good = Strand { belt: "round".into(), width: 3.0, length: 0.0, wheels: vec![wheel(0.0), wheel(60.0)], moved: 0.0 };
         assert!(good.solid().is_ok());
         for (number, value) in [(0, 1e12), (0, f64::NAN), (2, 0.0), (2, f64::INFINITY), (3, 0.0), (3, -5.0)] {
             for belt in ["gt2", "25", "round"] {

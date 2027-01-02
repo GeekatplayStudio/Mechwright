@@ -220,6 +220,28 @@ impl Solid {
 }
 
 /// Indexed triangle mesh, counter-clockwise when seen from outside.
+/// Something for each edge, by the numbers of its two points.
+type Edges<T> = HashMap<(u32, u32), T, std::hash::BuildHasherDefault<PointHasher>>;
+
+/// Mixes the numbers of two points. The usual hasher guards against keys
+/// chosen to be slow, and takes several times as long for that.
+#[derive(Default)]
+struct PointHasher(u64);
+
+impl std::hash::Hasher for PointHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u32(u32::from(*b)));
+    }
+
+    fn write_u32(&mut self, n: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(n)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TriMesh {
     pub positions: Vec<[f64; 3]>,
@@ -271,7 +293,7 @@ impl TriMesh {
     /// Independent check that does not trust the boolean library: every
     /// directed edge must be matched by exactly one opposite edge.
     pub fn report(&self) -> MeshReport {
-        let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut edges: Edges<u32> = HashMap::with_capacity_and_hasher(self.tris.len() * 3, Default::default());
         let mut degenerate = 0;
         let mut volume = 0.0;
         let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
@@ -700,7 +722,7 @@ impl TriMesh {
 
         pub fn feature_edges(&self, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
         let cos_limit = angle_deg.to_radians().cos();
-        let mut first: HashMap<(u32, u32), DVec3> = HashMap::new();
+        let mut first: Edges<DVec3> = Edges::default();
         let mut out = Vec::new();
         for t in &self.tris {
             let n = self.face_normal(*t);

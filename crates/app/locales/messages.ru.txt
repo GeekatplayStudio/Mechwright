@@ -401,6 +401,7 @@ this wheel bends the belt too sharply: make it at least {0} mm ⇒ это кол
 a belt needs at least two wheels ⇒ ремню нужно хотя бы два колеса
 two wheels stand too close together ⇒ два колеса стоят слишком близко друг к другу
 the belt does not touch every wheel: one of them stands inside the loop ⇒ ремень касается не всех колёс: одно из них стоит внутри петли
+this belt cannot have moved that far ⇒ этот ремень не мог пройти так далеко
 this belt is too short for the two wheels ⇒ этот ремень слишком короткий для двух колёс
 there is no room for an idler between the wheels: put the shafts further apart or use smaller wheels ⇒ между колёсами нет места для натяжного ролика: раздвиньте валы или возьмите колёса поменьше
 a drive needs at least two wheels ⇒ передаче нужно хотя бы два колеса

@@ -1094,8 +1094,9 @@ impl Session {
     /// meant to touch).
     fn clashes_except(&self, ignore: &[[Id; 2]], attached: bool) -> Value {
         let name = |id| self.doc.part(id).map_or(String::new(), |p| p.name.clone());
+        let running = self.doc.on_wheels();
         let related = |a: Id, b: Id| attached && (self.doc.descendants(a).contains(&b) || self.doc.descendants(b).contains(&a));
-        let skip = |a: Id, b: Id| ignore.iter().any(|p| (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) || related(a, b);
+        let skip = |a: Id, b: Id| ignore.iter().any(|p| (p[0] == a && p[1] == b) || (p[0] == b && p[1] == a)) || running.iter().any(|p| *p == [a, b] || *p == [b, a]) || related(a, b);
         let mut finder = self.clashes.lock().unwrap_or_else(|e| e.into_inner());
         finder.keep(|id| self.doc.part(id).is_some());
         finder

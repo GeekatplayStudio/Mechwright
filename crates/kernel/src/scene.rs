@@ -143,6 +143,12 @@ impl Part {
                 s.moved = 0.0;
             }
         }
+        // And a belt as it was laid.
+        if let Shape::Device(id) = &self.shape {
+            if let Some(s) = crate::drives::Strand::from_id(id).filter(|s| s.moved != 0.0) {
+                out.to_mut().shape = Shape::Device(crate::drives::Strand { moved: 0.0, ..s }.id());
+            }
+        }
         out
     }
 
@@ -155,7 +161,7 @@ impl Part {
             }
             p
         };
-        self == other || matches!((&self.shape, &other.shape), (Shape::Spring(_), Shape::Spring(_)) | (Shape::FlexCup(_), Shape::FlexCup(_))) && straight(self) == straight(other)
+        self == other || matches!((&self.shape, &other.shape), (Shape::Spring(_), Shape::Spring(_)) | (Shape::FlexCup(_), Shape::FlexCup(_)) | (Shape::Device(_), Shape::Device(_))) && straight(self) == straight(other)
     }
 
     /// The same as one shape and its fill, to put into a group or a cut.
@@ -1148,6 +1154,7 @@ impl Document {
         }
         self.bend_cups();
         self.bend_springs();
+        self.run_belts();
     }
 
     /// The cup of a strain-wave drive is bent where its plug points: as far

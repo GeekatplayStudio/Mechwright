@@ -279,7 +279,8 @@ impl Scene {
                 })
                 .collect();
             self.finder.keep(|id| doc.part(id).is_some());
-            self.finder.find(&bodies, 0.01, &|_, _| false)
+            let running = doc.on_wheels();
+            self.finder.find(&bodies, 0.01, &|a, b| running.iter().any(|p| *p == [a, b] || *p == [b, a]))
         } else {
             Vec::new()
         };

@@ -232,7 +232,7 @@ pub fn refit(doc: &mut Document, belt: Id) -> Option<Did> {
     if same_strand(&old, &laid.strand) && near(&part.transform.matrix(), &laid.place) {
         return None;
     }
-    let solid = match laid.strand.solid() {
+    let solid = match (Strand { moved: 0.0, ..laid.strand.clone() }).solid() {
         Ok(s) => s,
         Err(e) => return not(Why::Failed(e.to_string())),
     };
@@ -252,6 +252,7 @@ pub fn refit(doc: &mut Document, belt: Id) -> Option<Did> {
     part.transform = to_transform(&laid.place);
     part.belt = Some(on);
     part.made.iter_mut().for_each(|m| m.was = measure(&solid));
+    doc.run_belts();
     Some(Did::Belt { off: laid.way - laid.strand.length, strand: laid.strand })
 }
 
@@ -408,6 +409,77 @@ pub fn belt_of(doc: &Document, id: Id) -> Option<(Id, Option<usize>)> {
         return Some((p.id, None));
     }
     doc.parts.iter().find_map(|p| p.belt.as_ref()?.wheels.iter().position(|w| w.part == id).map(|i| (p.id, Some(i))))
+}
+
+/// How far a part is turned about `z` by the hinges it hangs on, degrees.
+fn turned(doc: &Document, part: Id, z: DVec3) -> f64 {
+    let (mut sum, mut at) = (0.0, Some(part));
+    for _ in 0..64 {
+        let Some(id) = at else { break };
+        for j in doc.joints_of(id).filter(|j| j.kind == JointKind::Hinge) {
+            let along = DVec3::from_array(j.axis).normalize_or_zero().dot(z);
+            if along.abs() > 0.99 {
+                sum += j.value * along.signum();
+            }
+        }
+        at = doc.part(id).and_then(|p| p.parent);
+    }
+    sum
+}
+
+/// The belt or chain that a part is.
+fn strand_of(part: &Part) -> Option<Strand> {
+    let Shape::Device(id) = &part.shape else { return None };
+    Strand::from_id(id)
+}
+
+/// The wheels of a belt: which of its turns, and the part. One that does not
+/// know them, from an older version or after a wheel was deleted, has the
+/// turning parts that stand in the middle of its turns.
+fn wheels_of(doc: &Document, belt: &Part, strand: &Strand) -> Vec<(usize, Id)> {
+    if let Some(on) = belt.belt.as_ref().filter(|b| b.wheels.len() == strand.wheels.len()) {
+        return on.wheels.iter().map(|w| w.part).enumerate().collect();
+    }
+    let seen = belt.transform.matrix().inverse();
+    let near = |w: &[f64; 5], p: &Part| {
+        let at = seen.transform_point3(DVec3::from_array(p.transform.pos));
+        at.truncate().distance(DVec2::new(w[0], w[1])) < 0.5 && at.z.abs() < 50.0
+    };
+    strand.wheels.iter().enumerate().flat_map(|(i, w)| doc.parts.iter().filter(move |p| p.id != belt.id && near(w, p) && hinge(doc, p.id).is_some()).map(move |p| (i, p.id))).collect()
+}
+
+impl Document {
+    /// Let every belt and chain run as far as its wheels have turned.
+    pub(crate) fn run_belts(&mut self) {
+        let mut moved = Vec::new();
+        for part in &self.parts {
+            let Some(strand) = strand_of(part) else { continue };
+            let z = part.transform.matrix().transform_vector3(DVec3::Z).normalize_or(DVec3::Z);
+            let own = turned(self, part.id, z);
+            let far = wheels_of(self, part, &strand).into_iter().map(|(i, id)| (i, turned(self, id, z) - own)).find(|w| w.1.abs() > 1e-9).map_or(0.0, |(i, by)| strand.run_by(i, by));
+            if let Some(now) = strand.moved_to(far).ok().filter(|s| s.moved != strand.moved) {
+                moved.push((part.id, now));
+            }
+        }
+        for (id, strand) in moved {
+            if let Some(part) = self.part_mut(id) {
+                part.shape = Shape::Device(strand.id());
+            }
+        }
+    }
+
+    /// Belts and chains with the wheels they run on. They reach into each
+    /// other, and that is no collision.
+    pub fn on_wheels(&self) -> Vec<[Id; 2]> {
+        self.parts.iter().filter_map(|p| Some((p, strand_of(p)?))).flat_map(|(p, s)| wheels_of(self, p, &s).into_iter().map(|w| [p.id, w.1])).collect()
+    }
+
+    /// For the hinge of each wheel: how many times its belt or chain looks
+    /// the same again while the wheel turns once.
+    pub fn belt_repeats(&self) -> Vec<(Id, f64)> {
+        let times = |s: &Strand, i: usize| Some(s.run_by(i, 360.0) / s.repeats().ok()?);
+        self.parts.iter().filter_map(|p| Some((p, strand_of(p)?))).flat_map(|(p, s)| wheels_of(self, p, &s).into_iter().filter_map(|(i, id)| Some((hinge(self, id)?, times(&s, i)?))).collect::<Vec<_>>()).collect()
+    }
 }
 
 /// The hinge a wheel turns on: its own, or that of its shaft.

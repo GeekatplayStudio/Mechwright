@@ -152,9 +152,11 @@ fn a_full_turn_touches_nothing() {
                 assert_eq!(d.wheels.len(), if idler { 3 } else { 2 });
                 for step in 0..24 {
                     let turn = f64::from(step) * 15.0;
+                    // The belt runs along with the wheels.
+                    let run = d.strand.moved_to(d.strand.run_by(0, turn)).unwrap().solid().unwrap();
                     let solids: Vec<Solid> = d.wheels.iter().map(|w| standing(w, turn * w.ratio)).collect();
                     for (i, w) in solids.iter().enumerate() {
-                        let common = overlap(w, &d.run);
+                        let common = overlap(w, &run);
                         assert!(common < 1e-6, "{a} {b}: the belt is {common} mm3 inside wheel {i} at {turn}");
                         assert!(solids[i + 1..].iter().all(|o| overlap(w, o) < 1e-9));
                     }
@@ -221,4 +223,38 @@ fn more_than_two_shafts_and_what_cannot_be_done() {
     let inside = Setup { sizes: vec![20.0; 4], shafts: vec![DVec2::ZERO, DVec2::new(200.0, 0.0), DVec2::new(100.0, 40.0), DVec2::new(100.0, 180.0)], fixed: true, ..setup(GT, 20.0, 20.0, 100.0) };
     assert!(drive(&inside).is_err());
     assert!(drive(&setup(GT, 20.0, 60.0, 20.0)).is_err());
+}
+
+#[test]
+fn a_chain_has_every_link_and_roller_also_on_the_wheels() {
+    for (kind, c, a, b, distance) in [(C25, &ANSI25, 9.0, 31.0, 90.0), (C35, &ANSI35, 12.0, 20.0, 130.0)] {
+        let d = drive(&setup(kind, a, b, distance)).unwrap();
+        let links = d.count.unwrap() as usize;
+        for mm in [0.0, 0.3 * c.pitch, 1.9 * c.pitch] {
+            let run = d.strand.moved_to(mm).unwrap().solid().unwrap();
+            assert!(run.mesh().report().is_printable());
+            // Cut through the middle there is nothing but rollers.
+            let thin = gp_kernel::shape::build(&gp_kernel::shape::Shape::Box { size: [1000.0, 1000.0, 0.1] }, &gp_kernel::shape::Fill::Solid, &gp_kernel::text::NoFonts).unwrap();
+            let rollers = run.intersection_opt(&thin).unwrap();
+            let one = 10.0 / 2.0 * (c.roller / 2.0).powi(2) * (std::f64::consts::TAU / 10.0).sin() * 0.1;
+            assert!((rollers.volume() / one - links as f64).abs() < 0.01, "{} rollers of {links}", rollers.volume() / one);
+        }
+    }
+}
+
+#[test]
+fn a_belt_that_has_run_one_tooth_looks_the_same() {
+    for (kind, by) in [(GT, 1.0), (HTD, 1.0), (C25, 2.0)] {
+        let d = drive(&setup(kind, 16.0, 30.0, 120.0)).unwrap();
+        let pitch = match kind {
+            Kind::Toothed(b) => b.pitch,
+            Kind::Chain(c) => c.pitch,
+            Kind::Round(_) => unreachable!(),
+        };
+        assert_eq!(d.strand.moved_to(7.0 * by * pitch).unwrap(), d.strand);
+        assert_ne!(d.strand.moved_to(7.0 * by * pitch + 0.5).unwrap().solid().unwrap().mesh(), d.run.mesh());
+    }
+    // A full turn of a wheel of 16 teeth is 16 teeth of belt.
+    let d = drive(&setup(GT, 16.0, 30.0, 120.0)).unwrap();
+    assert!((d.strand.run_by(0, 360.0) - 32.0).abs() < 1e-9 && (d.strand.run_by(1, 360.0) - 60.0).abs() < 1e-9);
 }

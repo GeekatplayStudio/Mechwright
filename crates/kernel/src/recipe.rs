@@ -97,6 +97,11 @@ fn free(shape: &Shape) -> Shape {
     match &mut s {
         Shape::Spring(s) => s.moved = 0.0,
         Shape::FlexCup(c) => c.wave_deg = 0.0,
+        Shape::Device(id) => {
+            if let Some(belt) = crate::drives::Strand::from_id(id) {
+                *id = crate::drives::Strand { moved: 0.0, ..belt }.id();
+            }
+        }
         _ => {}
     }
     s

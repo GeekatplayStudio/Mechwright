@@ -2875,7 +2875,10 @@ fn turns_to_repeat(doc: &Document, joint: Id) -> f64 {
     }
     let whole = |v: f64| (v - v.round()).abs() < 1e-4;
     let mut turns = 1.0f64;
-    for (id, ratio) in ratios {
+    // Belts and chains too: an odd sprocket has another link in front of it
+    // after one turn.
+    let belts: Vec<(Id, f64)> = doc.belt_repeats().into_iter().filter_map(|(id, times)| ratios.iter().find(|r| r.0 == id).map(|r| (id, r.1 * times))).collect();
+    for (id, ratio) in ratios.into_iter().chain(belts) {
         if !doc.joints.iter().any(|j| j.id == id && j.kind == JointKind::Hinge) || whole(ratio * turns) {
             continue;
         }
@@ -2909,6 +2912,25 @@ mod tests {
         assert_eq!(turns_to_repeat(&doc, a), 9.0);
         doc.links.push(Link::plain(a, c, 1.0));
         assert_eq!(turns_to_repeat(&doc, b), 2.0);
+    }
+
+    #[test]
+    fn a_chain_plays_on_without_a_jump() {
+        let (mut app, _, dir) = app("chain");
+        // After one turn of 13 teeth a wide link is where a narrow one was.
+        app.api("add_chain_drive", serde_json::json!({"driver_teeth": 13, "driven_teeth": 13})).unwrap();
+        let lead = app.doc.joints[0].id;
+        assert_eq!(turns_to_repeat(&app.doc, lead), 2.0);
+        let chain = |app: &App| app.doc.parts.last().unwrap().shape.clone();
+        let laid = chain(&app);
+        (app.playing, app.play_joint, app.play_speed) = (true, Some(lead), 90.0);
+        app.tick(0.5);
+        assert!(chain(&app) != laid);
+        for _ in 0..15 {
+            app.tick(0.5);
+        }
+        assert!(chain(&app) == laid, "two turns later it looks the same");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
 

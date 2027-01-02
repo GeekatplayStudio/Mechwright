@@ -98,12 +98,17 @@ impl Session {
             }
             None => self.doc.joints.iter().filter(|j| !self.doc.links.iter().any(|l| l.driven == j.id) && self.doc.part(j.part).is_some_and(|p| p.visible)).map(|j| j.id).collect(),
         };
-        let owner: HashMap<Id, (Id, bool)> = self.doc.parts.iter().map(|p| (p.id, self.doc.body_of(p.id))).collect();
+        let running = self.doc.on_wheels();
+        let owner: HashMap<Id, (Id, bool)> = self.doc.parts.iter().map(|p| {
+            let (body, moves) = self.doc.body_of(p.id);
+            // A belt or chain has no joint of its own, but runs all the same.
+            (p.id, (body, moves || running.iter().any(|r| r[0] == p.id)))
+        }).collect();
         let skip = |a: Id, b: Id| {
             let ((ba, ma), (bb, mb)) = (owner[&a], owner[&b]);
             // Two pieces of one body are joined on purpose, and so are two
             // that never move.
-            ba == bb || !(ma || mb) || ignore.iter().any(|p| *p == [a, b] || *p == [b, a])
+            ba == bb || !(ma || mb) || running.iter().any(|p| *p == [a, b] || *p == [b, a]) || ignore.iter().any(|p| *p == [a, b] || *p == [b, a])
         };
         struct Hit {
             worst: f64,

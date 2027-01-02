@@ -590,7 +590,7 @@ fn belt_answer(a: &mut Answer, chain: bool, asked: &Values, v: &Value) {
         belt: text(if chain { "chain" } else { "kind" }).unwrap_or("gt2").to_owned(),
         width: num(asked, if round { "cord" } else { "width" }),
         length: n(v, "length_mm"),
-        wheels: Vec::new(),
+        wheels: Vec::new(), moved: 0.0,
     };
     a.judge(Tone::Plain, belt_to_buy(&belt));
     let holds = n(v, "holds");

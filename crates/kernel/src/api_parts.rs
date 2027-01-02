@@ -657,7 +657,7 @@ impl Session {
             }
             // Belts too, wherever they run.
             let belt = Strand::from_id(&key);
-            let key = belt.as_ref().map_or(key, |b| Strand { wheels: Vec::new(), ..b.clone() }.id());
+            let key = belt.as_ref().map_or(key, |b| Strand { wheels: Vec::new(), moved: 0.0, ..b.clone() }.id());
             if let Some(row) = rows.iter_mut().find(|r| r.0 == key) {
                 row.3.push(part.id);
                 continue;
