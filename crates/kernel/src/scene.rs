@@ -953,7 +953,7 @@ impl Document {
     pub fn set_mesh(&mut self, id: Id, mesh: crate::edit::EditMesh) -> Result<()> {
         let part = self.part_mut(id).ok_or_else(|| KernelError::InvalidDimension("there is no such part".into()))?;
         part.needs = part.bought();
-        part.shape = Shape::Mesh(mesh);
+        part.shape = Shape::Mesh(mesh.into());
         part.fill = Fill::Solid;
         part.form = crate::form::Form::default();
         Ok(())

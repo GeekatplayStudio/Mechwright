@@ -18,11 +18,14 @@ use crate::fonts::SystemFonts;
 use crate::i18n::{self, tr, trf};
 use crate::model::Scene;
 use crate::past::{self, Past, Step};
+use crate::saving;
 use crate::skin::Skin;
 use crate::terminal::Level;
 
 pub const FILE_EXT: &str = "gpb";
 const UNDO_LIMIT: usize = 200;
+/// The window goes on being drawn for so long after something happened, s.
+const AWAKE: f64 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
@@ -616,6 +619,12 @@ pub struct App {
     pub plugin_running: Option<crate::plugins::Running>,
     pub(crate) wake: egui::Context,
     last_autosave: f64,
+    /// The title the window was given last.
+    said_title: String,
+    /// The project as it was last drawn, and until when it is drawn without a
+    /// pause.
+    seen_design: u64,
+    awake_until: f64,
     autosave_due: bool,
     last_change: f64,
 }
@@ -928,6 +937,9 @@ impl App {
             plugin_running: None,
             wake: ctx.clone(),
             last_autosave: 0.0,
+            said_title: String::new(),
+            seen_design: 0,
+            awake_until: 0.0,
             autosave_due: false,
             last_change: 0.0,
             data_dir,
@@ -1115,10 +1127,15 @@ impl App {
             self.last_change = ctx.input(|i| i.time);
         }
         let now = ctx.input(|i| i.time);
-        if self.autosave_due && now - self.last_autosave > 2.0 {
-            self.autosave_due = false;
-            self.last_autosave = now;
-            self.write_session();
+        if self.autosave_due {
+            let rest = self.last_autosave + 2.0 - now;
+            if rest < 0.0 {
+                self.autosave_due = false;
+                self.last_autosave = now;
+                self.write_session();
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(rest + 0.01));
+            }
         }
         // A project that has a file is saved to it once the work has rested.
         if self.settings.autosave && self.dirty && !busy && now - self.last_change > 5.0 {
@@ -1166,7 +1183,31 @@ impl App {
             }
         }
         self.let_go_of_locked();
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title()));
+        // A word to the window draws it again, so only say what is new.
+        let title = self.title();
+        if title != self.said_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.said_title = title;
+        }
+        self.stay_awake(ctx);
+    }
+
+    /// The window is drawn while something happens and a moment longer, so
+    /// that everything comes to rest: what one frame changes, the next one
+    /// may have to answer. After that once a second is enough for what
+    /// nobody announced, and the computer can rest too.
+    fn stay_awake(&mut self, ctx: &egui::Context) {
+        let design = self.scene.doc_key();
+        let (now, busy) = ctx.input(|i| (i.time, !i.events.is_empty() || i.pointer.any_down()));
+        if busy || design != self.seen_design {
+            self.seen_design = design;
+            self.awake_until = now + AWAKE;
+        }
+        if now < self.awake_until {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
     }
 
     /// Save the recovery copy now: time stands still while the window is
@@ -1395,7 +1436,7 @@ impl App {
             if let Some(i) = self.tab_index(project.uid) {
                 self.set_dirty(i, false);
                 // Given up: its copy must not come back as recovered work.
-                let _ = std::fs::remove_file(self.session_file(project.uid));
+                saving::remove(self.session_file(project.uid));
             }
         }
         self.confirm_discard = None;
@@ -1547,7 +1588,7 @@ impl App {
             if part.shape.is_line() {
                 continue;
             }
-            let Ok(solid) = &built.solid else {
+            let Ok(solid) = built.solid() else {
                 broken.push(part.name.clone());
                 continue;
             };
@@ -1831,7 +1872,8 @@ impl App {
     fn build_with(&mut self, check_clashes: bool) {
         let c = self.skin.text;
         let colors = crate::model::ViewColors { grid: c, grid_major: c, edge: c, beside: c, selected: c, hover: c, clash: c, axis_x: c, axis_y: c };
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes, apart: self.apart.far, beside: self.settings.beside, colors };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: None, show_grid: true, show_edges: false, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes, held: false, apart: self.apart.far, beside: self.settings.beside, colors };
+        self.scene.show_project(self.tab_uid);
         self.scene.refresh(&self.doc, &self.fonts, &options);
     }
 
@@ -2097,7 +2139,8 @@ impl App {
             return;
         }
         let uid = self.tabs[index].as_ref().map_or(self.tab_uid, |t| t.uid);
-        let _ = std::fs::remove_file(self.session_file(uid));
+        saving::remove(self.session_file(uid));
+        self.scene.forget_project(uid);
         if self.tabs.len() == 1 {
             // The last tab becomes an empty project.
             self.tab_uid = self.next_uid;
@@ -2182,15 +2225,12 @@ impl App {
     /// Record which projects are open, and keep a copy of unsaved work, so
     /// the next start (or a start after a crash) continues where this left off.
     pub fn write_session(&self) {
-        let dir = self.data_dir.join("session");
-        let _ = std::fs::create_dir_all(&dir);
         let file = self.session_file(self.tab_uid);
         if self.dirty {
-            if let Ok(json) = self.doc.to_json() {
-                let _ = export::write_atomic(&file, json.as_bytes());
-            }
+            let doc = self.doc.clone();
+            saving::write(file, move || doc.to_json().ok().map(String::into_bytes));
         } else {
-            let _ = std::fs::remove_file(&file);
+            saving::remove(file);
         }
         let tabs = self
             .tabs
@@ -2201,11 +2241,12 @@ impl App {
             })
             .collect();
         if let Ok(json) = serde_json::to_string_pretty(&Session { active: self.active_tab, tabs }) {
-            let _ = export::write_atomic(&self.data_dir.join("session.json"), json.as_bytes());
+            saving::write(self.data_dir.join("session.json"), move || Some(json.into_bytes()));
         }
     }
 
     fn restore_session(&mut self) {
+        saving::finish(&self.data_dir);
         let session: Session = std::fs::read_to_string(self.data_dir.join("session.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| Some((Document::from_json(&s).ok()?, s)));
         let mut restored = Vec::new();
@@ -3126,7 +3167,7 @@ mod tests {
         fill(&mut app, 2);
         let ids: Vec<Id> = app.doc.parts.iter().map(|p| p.id).collect();
         let colors = crate::mix_grid(&app.skin);
-        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes: false, apart: 0.0, beside: Default::default(), colors });
+        app.scene.refresh(&app.doc, &app.fonts, &crate::model::DrawOptions { preview: None, paint: None, selection: vec![], hover: None, lit: Vec::new(), focus: None, show_grid: false, show_edges: true, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes: false, held: false, apart: 0.0, beside: Default::default(), colors });
         // Both boxes are under a ray straight down.
         let down = |app: &App, locked| app.scene.pick(&app.doc, DVec3::new(2.5, 0.0, 50.0), -DVec3::Z, locked).map(|p| p.0);
         assert!(down(&app, false).is_some());

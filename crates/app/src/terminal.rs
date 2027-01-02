@@ -483,7 +483,8 @@ fn shapes(app: &mut App) {
     let total: f64 = parts.values().sum();
     let triangles: usize = parts.keys().filter_map(|id| app.scene.built(*id)).map(|b| b.report.triangles).sum();
     let slowest = parts.iter().max_by(|a, b| a.1.total_cmp(b.1)).map(|(id, ms)| (*id, *ms));
-    if let Some((id, ms)) = slowest {
+    // Shapes that were there already took no time, and are not worth a line.
+    if let Some((id, ms)) = slowest.filter(|s| s.1 > 0.0) {
         let text = if parts.len() == 1 {
             trf("log-built-one", &[&name(app, id), &number(ms.round()), &triangles])
         } else {
@@ -493,7 +494,7 @@ fn shapes(app: &mut App) {
     }
     for id in parts.into_keys() {
         let Some(b) = app.scene.built(id) else { continue };
-        let wrong = match &b.solid {
+        let wrong = match b.solid() {
             Err(e) => Some((Level::Error, trf("log-unbuilt", &[&name(app, id), &crate::panels::form_refusal(e)]))),
             Ok(_) if !b.report.is_printable() => Some((Level::Warning, format!("{}: {}", name(app, id), trf("info-not-printable", &[&b.report.open_edges, &b.report.non_manifold_edges])))),
             Ok(_) => None,

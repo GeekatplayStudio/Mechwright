@@ -789,7 +789,7 @@ pub fn cut_fastener_holes(app: &mut App, thread: bool) {
     if targets.is_empty() {
         let world = |id: Id| {
             let part = app.doc.part(id)?;
-            let solid = app.scene.built(id)?.solid.as_ref().ok()?;
+            let solid = app.scene.built(id)?.solid().ok()?;
             Some(solid.transformed(&app.doc.pose(part)))
         };
         if let Some(b) = world(bolt) {
@@ -866,7 +866,7 @@ pub fn quick(app: &mut App, ui: &mut Ui, id: Id, material: &'static Material) {
             2 => LoadCase::Cantilever { force_n: s.force_n, along: axis, load_dir: dir, fixed_end: if s.fixed_max { FixedEnd::Max } else { FixedEnd::Min } },
             _ => LoadCase::SimplySupported { force_n: s.force_n, along: axis, load_dir: dir },
         };
-        let result = match app.scene.built(id).map(|b| &b.solid) {
+        let result = match app.scene.built(id).map(|b| b.solid()) {
             Some(Ok(solid)) => materials::analyse(solid, material, &settings, &load, None).map_err(|e| e.to_string()),
             Some(Err(e)) => Err(e.clone()),
             None => Err(tr("strength-not-built")),

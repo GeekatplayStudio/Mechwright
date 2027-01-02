@@ -54,7 +54,7 @@ pub fn beam(section: &str, height: f64, width: f64, wall: f64, length: f64) -> R
                 disc(w).difference(&disc(w - 2.0 * t)).translate(Vec2::new(0.0, w / 2.0))
             };
             let solid = guarded(|| Solid::checked(pull(&face, 0.0, l)))?;
-            return Ok(Shape::Fixed(solid.mesh()));
+            return Ok(Shape::Fixed(solid.mesh().into()));
         }
         other => return bad(format!("`{other}` is not a beam section; use {}", SECTIONS.join(", "))),
     };

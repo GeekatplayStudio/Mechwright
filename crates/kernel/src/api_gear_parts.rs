@@ -225,7 +225,7 @@ impl Session {
 
     fn add_printed_shaft(&mut self, args: &Value) -> Result<Value> {
         let s = printed_shaft(args)?;
-        let mut out = self.add_single(Shape::Fixed(s.build()?.mesh()), "Shaft", args)?;
+        let mut out = self.add_single(Shape::Fixed(s.build()?.mesh().into()), "Shaft", args)?;
         let hole = Shaft { shape: s.shape, flat: s.flat, clearance: fits::gap(Fit::Snug, &self.printer) };
         out["hole_clearance_mm"] = json!(round(hole.clearance));
         out["notes"] = json!([format!("Give the hole the same size and shape, with {} mm of room on each side.", round(hole.clearance))]);

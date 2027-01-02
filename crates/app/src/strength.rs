@@ -290,7 +290,7 @@ fn asked(app: &App) -> Result<Asked, (&'static str, String)> {
     let s = &app.stress;
     let part = s.part.and_then(|id| app.doc.part(id)).ok_or_else(|| ("part", tr("stress-choose-part")))?;
     let built = app.scene.built(part.id).ok_or_else(|| ("part", tr("strength-not-built")))?;
-    if let Err(e) = &built.solid {
+    if let Err(e) = built.solid() {
         return Err(("part", e.clone()));
     }
     if s.held.is_empty() {

@@ -107,6 +107,79 @@ impl Skin {
     }
 }
 
+impl Skin {
+    /// Where the way from one point to another first meets the surface, from
+    /// either side, and the way the surface faces there.
+    pub fn hit(&self, from: DVec3, to: DVec3) -> Option<(DVec3, DVec3)> {
+        let reach = (to - from).length();
+        if self.nodes.is_empty() || !(reach > 0.0 && reach.is_finite()) {
+            return None;
+        }
+        let way = (to - from) / reach;
+        let per = way.recip();
+        // How far off a box is met; none when it is passed by.
+        let enters = |n: &Node, best: f64| {
+            let (lo, hi) = (n.mid - n.half - NEAR - from, n.mid + n.half + NEAR - from);
+            let (mut near, mut far) = (0.0f64, best);
+            for i in 0..3 {
+                if way[i] == 0.0 {
+                    if lo[i] > 0.0 || hi[i] < 0.0 {
+                        return None;
+                    }
+                } else {
+                    let (a, b) = (lo[i] * per[i], hi[i] * per[i]);
+                    near = near.max(a.min(b));
+                    far = far.min(a.max(b));
+                }
+            }
+            (near <= far).then_some(near)
+        };
+        let mut best: Option<(f64, DVec3)> = None;
+        let mut open = Vec::with_capacity(64);
+        open.extend(enters(&self.nodes[0], reach).map(|d| (d, 0u32)));
+        while let Some((near, i)) = open.pop() {
+            let limit = best.map_or(reach, |b| b.0);
+            if near > limit {
+                continue;
+            }
+            let n = &self.nodes[i as usize];
+            if n.count > 0 {
+                for t in &self.tris[n.at as usize..(n.at + n.count) as usize] {
+                    if let Some((d, normal)) = pierced(t, from, way).filter(|h| h.0 <= best.map_or(reach, |b| b.0)) {
+                        best = Some((d, normal));
+                    }
+                }
+                continue;
+            }
+            // The nearer branch first: what it finds rules out most of the other.
+            let (a, b) = (enters(&self.nodes[i as usize + 1], limit).map(|d| (d, i + 1)), enters(&self.nodes[n.at as usize], limit).map(|d| (d, n.at)));
+            match (a, b) {
+                (Some(a), Some(b)) => open.extend(if a.0 <= b.0 { [b, a] } else { [a, b] }),
+                (one, other) => open.extend(one.or(other)),
+            }
+        }
+        best.map(|(d, normal)| (from + way * d, normal))
+    }
+}
+
+/// How far along a way a triangle is pierced, and the way it faces. A hit on
+/// an edge counts for both sides, so nothing slips through between them.
+fn pierced(t: &[DVec3; 3], from: DVec3, way: DVec3) -> Option<(f64, DVec3)> {
+    let (ab, ac) = (t[1] - t[0], t[2] - t[0]);
+    let normal = ab.cross(ac);
+    let size = normal.length();
+    let slant = normal.dot(way);
+    if size < 1e-14 || slant.abs() < 1e-12 * size {
+        return None;
+    }
+    let to = t[0] - from;
+    let side = to.cross(way);
+    let (u, v) = (ac.dot(side) / slant, -ab.dot(side) / slant);
+    const EDGE: f64 = 1e-9;
+    let d = to.dot(normal) / slant;
+    (u >= -EDGE && v >= -EDGE && u + v <= 1.0 + EDGE && d >= 0.0).then(|| (d, normal / size))
+}
+
 /// One point of each connected piece of a mesh.
 fn pieces(mesh: &TriMesh) -> Vec<DVec3> {
     let mut root: Vec<u32> = (0..mesh.positions.len() as u32).collect();
@@ -218,7 +291,7 @@ fn common(a: &Body, b: &Body, seen: &DMat4) -> Option<(f64, Arc<TriMesh>)> {
 
 /// Do a job for each number below `n`, on several cores, and give the
 /// results in order.
-pub(crate) fn in_parallel<T: Send>(n: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub fn in_parallel<T: Send>(n: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let cores = std::thread::available_parallelism().map_or(1, |c| c.get()).div_ceil(2).min(12).min(n);
     if cores < 2 {
         return (0..n).map(job).collect();
@@ -289,6 +362,11 @@ impl Finder {
         out
     }
 
+    /// Whether nothing is known yet.
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+
     /// Forget pairs with a part that is gone.
     pub fn keep(&mut self, exists: impl Fn(Id) -> bool) {
         self.known.retain(|(a, b), _| exists(*a) && exists(*b));
@@ -346,6 +424,39 @@ mod tests {
             if exact > 0.0 { hits += 1 } else { misses += 1 }
         }
         assert!(hits > 20 && misses > 20, "{hits} hits, {misses} misses");
+    }
+
+    #[test]
+    fn a_way_meets_the_surface_where_the_solid_says() {
+        let shapes = [
+            Shape::Box { size: [10.0, 20.0, 5.0] },
+            Shape::Sphere { radius: 9.0, segments: 48 },
+            Shape::Gear(crate::gears::GearSpec::default()),
+        ];
+        let (mut hits, mut misses) = (0, 0);
+        for shape in shapes {
+            let b = body(1, shape, DMat4::IDENTITY);
+            for i in 0..400 {
+                let t = f64::from(i) + 0.5;
+                let from = DVec3::new((t * 0.71).sin(), (t * 1.37).cos(), (t * 0.39).sin()).normalize() * 90.0;
+                let aim = DVec3::new((t * 0.13).sin() * 12.0, (t * 0.29).cos() * 12.0, (t * 0.53).sin() * 6.0);
+                let to = from + (aim - from) * 3.0;
+                match (b.solid.ray_cast(from, to), b.skin.hit(from, to)) {
+                    (Some(a), Some(b)) => {
+                        assert!((a.0 - b.0).length() < 1e-6 && (a.1 - b.1).length() < 1e-4, "{i}: {a:?} {b:?}");
+                        hits += 1;
+                    }
+                    (None, None) => misses += 1,
+                    other => panic!("{i}: {other:?}"),
+                }
+            }
+        }
+        assert!(hits > 300 && misses > 100, "{hits} hits, {misses} misses");
+        // From inside, and along a face's diagonal where two triangles meet.
+        let b = cube(1, 10.0, [0.0; 3]);
+        assert!((b.skin.hit(DVec3::new(0.0, 0.0, 5.0), DVec3::new(0.0, 0.0, 50.0)).unwrap().0.z - 10.0).abs() < 1e-9);
+        assert!((b.skin.hit(DVec3::new(1.0, 1.0, 50.0), DVec3::new(1.0, 1.0, -50.0)).unwrap().0.z - 10.0).abs() < 1e-9);
+        assert!(b.skin.hit(DVec3::new(0.0, 0.0, 50.0), DVec3::new(0.0, 0.0, 20.0)).is_none(), "the way ends before");
     }
 
     #[test]

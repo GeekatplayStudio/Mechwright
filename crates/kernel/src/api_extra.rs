@@ -165,7 +165,7 @@ impl Session {
     }
 
     pub(super) fn add_fixed(&mut self, solid: &Solid, pos: [f64; 3], name: Option<String>, color: Option<[u8; 3]>) -> Id {
-        let id = self.doc.add(Shape::Fixed(solid.mesh()), Fill::Solid, Transform::at(pos));
+        let id = self.doc.add(Shape::Fixed(solid.mesh().into()), Fill::Solid, Transform::at(pos));
         if let Some(part) = self.doc.part_mut(id) {
             if let Some(n) = name {
                 part.name = n;

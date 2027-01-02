@@ -1,7 +1,8 @@
 //! Built solids for the document's parts, kept until a part changes, and the
 //! geometry the viewport draws from them.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
@@ -12,38 +13,147 @@ use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::shape::Shape;
 use gp_kernel::clash::{Body, Finder, Skin};
 use gp_kernel::scene::{Clash, Document, Id, Part};
+use gp_kernel::shared::key_of;
 use gp_kernel::text::FontProvider;
 use gp_kernel::{MeshReport, Solid, TriMesh};
 
 use crate::beside::Beside;
-use crate::render::{Geometry, LineVertex, Vertex};
+use crate::render::{Drawn, Geometry, LineVertex, Look, Own, Vertex};
 
-pub struct Built {
+/// Lines are drawn where two faces meet at more than this, in degrees.
+const SHARP: f64 = 28.0;
+/// Triangles of shapes that are kept although nothing on screen has them: the
+/// other projects that are open, and what an undo may bring back.
+const ASIDE: usize = 1_500_000;
+/// Looking for overlaps in every frame is felt when it takes longer than this.
+const SLOW_CLASH: std::time::Duration = std::time::Duration::from_millis(4);
+/// A shape that was there for fewer frames than this was a step of a movement,
+/// and nobody comes back to it.
+const STOOD: u32 = 5;
+
+/// A shape and all that is worked out from it. Parts of the same shape have
+/// it together, in this project or in another one.
+pub struct Made {
     key: u64,
     /// Milliseconds it took to build.
     pub took: f64,
-    pub solid: Result<Arc<Solid>, String>,
-    /// Its surface, prepared for collision checks when first needed.
+    solid: Result<Arc<Solid>, String>,
+    /// Its surface, prepared for collisions and the mouse when first needed.
     skin: OnceLock<Arc<Skin>>,
     pub mesh: TriMesh,
     edges: Vec<[[f64; 3]; 2]>,
     pub report: MeshReport,
     /// The middle of its box, in the part's own axes.
     pub centre: DVec3,
-    /// The triangles of each surface with a filament of its own, and for
-    /// which surfaces they were looked up.
-    painted: (u64, Vec<Option<Vec<usize>>>),
+    bounds: (DVec3, DVec3),
+    /// How it is drawn in one colour.
+    look: OnceLock<Arc<Look>>,
 }
 
-impl Built {
+impl Made {
+    fn of(part: &Part, key: u64, fonts: &dyn FontProvider) -> Made {
+        let began = std::time::Instant::now();
+        let solid = part.solid(fonts).map(Arc::new).map_err(|e| e.to_string());
+        let mesh = solid.as_ref().map(|s| s.mesh()).unwrap_or_default();
+        let edges = mesh.feature_edges(SHARP);
+        let report = mesh.report();
+        let bounds = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+        let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (bounds.0 + bounds.1) / 2.0 };
+        Made { key, took: began.elapsed().as_secs_f64() * 1000.0, solid, skin: OnceLock::new(), mesh, edges, report, centre, bounds, look: OnceLock::new() }
+    }
+
     /// Changes whenever the part's shape or fill does.
     pub fn key(&self) -> u64 {
         self.key
     }
 
+    /// The solid, or why there is none.
+    pub fn solid(&self) -> Result<&Arc<Solid>, &String> {
+        self.solid.as_ref()
+    }
+
+    fn skin(&self) -> &Arc<Skin> {
+        self.skin.get_or_init(|| Arc::new(Skin::new(&self.mesh)))
+    }
+
+    fn look(&self) -> &Arc<Look> {
+        self.look.get_or_init(|| Arc::new(Look::new(faces(&self.mesh, |_| Own::None), lines(&self.edges, Own::None))))
+    }
+}
+
+/// The triangles of a mesh as they are drawn, each with the colour of its own
+/// that `own` gives it.
+fn faces(mesh: &TriMesh, own: impl Fn(usize) -> Own) -> Vec<Vertex> {
+    let mut out = Vec::with_capacity(mesh.tris.len() * 3);
+    for (i, t) in mesh.tris.iter().enumerate() {
+        let p = t.map(|i| mesh.p(i));
+        let (normal, color) = (flat(p), own(i).code());
+        out.extend(p.map(|v| Vertex { pos: f3(v), normal, color }));
+    }
+    out
+}
+
+fn lines(edges: &[[[f64; 3]; 2]], own: Own) -> Vec<LineVertex> {
+    edges.iter().flatten().map(|v| LineVertex { pos: v.map(|c| c as f32), color: own.code() }).collect()
+}
+
+/// The way a triangle faces.
+fn flat(p: [DVec3; 3]) -> [f32; 3] {
+    f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero())
+}
+
+/// The shape of a part of this project, and what is special about the part.
+pub struct Built {
+    made: Arc<Made>,
+    /// The triangles of each surface with a filament of its own, and for
+    /// which surfaces they were looked up.
+    painted: (u64, Vec<Option<Vec<usize>>>),
+    /// How it is drawn when not in one colour, and what that was made for.
+    look: Option<(u64, Arc<Look>)>,
+    /// For how many frames it was there.
+    frames: u32,
+}
+
+impl std::ops::Deref for Built {
+    type Target = Made;
+    fn deref(&self) -> &Made {
+        &self.made
+    }
+}
+
+impl Built {
     /// The triangles of each painted surface; none for one that is gone.
     pub fn painted(&self) -> &[Option<Vec<usize>>] {
         &self.painted.1
+    }
+
+    /// What is drawn for it, with its painted surfaces and with what is
+    /// painted on it for now.
+    fn drawn(&mut self, part: &Part, paint: Option<&Paint>) -> Arc<Look> {
+        if part.surfaces.is_empty() && paint.is_none() {
+            self.look = None;
+            return self.made.look().clone();
+        }
+        let key = key_of(&(self.made.key, self.painted.0, paint.map(|p| p.number)));
+        if let Some((_, look)) = self.look.as_ref().filter(|l| l.0 == key) {
+            return look.clone();
+        }
+        let tris = if let Some(all) = paint.and_then(|p| p.all.as_ref()) {
+            all.iter().flat_map(|t| {
+                let normal = flat(t.map(|c| c.0));
+                t.map(|(at, color)| Vertex { pos: f3(at), normal, color: Own::Plain(color).code() })
+            }).collect()
+        } else {
+            let painted = paints(part, &self.painted.1);
+            faces(&self.made.mesh, |i| match (paint.and_then(|p| p.faces.get(&i)), painted.get(&i)) {
+                (Some(c), _) => Own::Plain(*c),
+                (None, Some(c)) => Own::Shaded(*c),
+                (None, None) => Own::None,
+            })
+        };
+        let look = Arc::new(Look::new(tris, lines(&self.made.edges, Own::None)));
+        self.look = Some((key, look.clone()));
+        look
     }
 }
 
@@ -54,12 +164,6 @@ fn paints(part: &Part, painted: &[Option<Vec<usize>>]) -> HashMap<usize, Color32
         tris.iter().flatten().map(move |t| (*t, Color32::from_rgb(r, g, b))).collect::<Vec<_>>()
     };
     part.surfaces.iter().zip(painted).flat_map(on).collect()
-}
-
-fn hash_of(value: &impl serde::Serialize) -> u64 {
-    let mut h = DefaultHasher::new();
-    serde_json::to_string(value).unwrap_or_default().hash(&mut h);
-    h.finish()
 }
 
 /// Colours the viewport needs from the theme.
@@ -83,8 +187,7 @@ pub struct Preview {
     /// Changes with every new one.
     number: u64,
     replaced: Arc<Vec<Id>>,
-    tris: Arc<Vec<Vertex>>,
-    edges: Arc<Vec<[f32; 3]>>,
+    look: Arc<Look>,
     bounds: Option<(DVec3, DVec3)>,
 }
 
@@ -105,31 +208,26 @@ impl Preview {
         for part in after.parts.iter().filter(|p| p.visible && !same(p)) {
             let mesh = part.solid(fonts).map_err(|e| e.to_string())?.mesh();
             let pose = after.pose(part);
-            let mut color = rgba(Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
-            color[3] = 0.5;
+            let color = Color32::from_rgb(part.color[0], part.color[1], part.color[2]);
             let painted = paints(part, &gp_kernel::surfaces::found(part, &mesh));
             for (i, t) in mesh.tris.iter().enumerate() {
-                let color = painted.get(&i).map_or(color, |c| {
-                    let c = rgba(*c);
-                    [c[0], c[1], c[2], color[3]]
-                });
+                let color = Own::Plain(painted.get(&i).copied().unwrap_or(color)).code();
                 let p = t.map(|i| pose.transform_point3(mesh.p(i)));
-                let normal = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
+                let normal = flat(p);
                 for v in p {
                     lo = lo.min(v);
                     hi = hi.max(v);
                     tris.push(Vertex { pos: f3(v), normal, color });
                 }
             }
-            edges.extend(mesh.feature_edges(28.0).into_iter().flatten().map(|v| f3(pose.transform_point3(DVec3::from_array(v)))));
+            edges.extend(mesh.feature_edges(SHARP).into_iter().flatten().map(|v| LineVertex { pos: f3(pose.transform_point3(DVec3::from_array(v))), color: Own::None.code() }));
         }
         let replaced = before.parts.iter().filter(|p| after.part(p.id).is_none_or(|now| !same(now))).map(|p| p.id).collect();
         Ok(Preview {
             number: NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             replaced: Arc::new(replaced),
             bounds: (!tris.is_empty()).then_some((lo, hi)),
-            tris: Arc::new(tris),
-            edges: Arc::new(edges),
+            look: Arc::new(Look::new(tris, edges)),
         })
     }
 
@@ -176,6 +274,8 @@ pub struct DrawOptions {
     /// How many of them are in use, and how far apart.
     pub plates: (usize, f64),
     pub check_clashes: bool,
+    /// Something is dragged, and the picture must keep up with the hand.
+    pub held: bool,
     /// How far the parts are pulled apart to be looked at, 0 to 1.
     pub apart: f64,
     /// What stands beside the parts to show how large they are.
@@ -183,14 +283,40 @@ pub struct DrawOptions {
     pub colors: ViewColors,
 }
 
+/// A box in the world, for the shape and the place it was worked out for.
+struct Boxed {
+    key: u64,
+    pose: DMat4,
+    lo: DVec3,
+    hi: DVec3,
+}
+
 #[derive(Default)]
 pub struct Scene {
     built: HashMap<Id, Built>,
+    /// Shapes no part has now, and when each was last there.
+    aside: HashMap<u64, (Arc<Made>, u64)>,
+    /// The number of the project the shapes were last built for.
+    built_for: Option<u64>,
+    /// Boxes that were asked for, and where the part stood.
+    boxes: RefCell<HashMap<Id, Boxed>>,
     pub geometry: Arc<Geometry>,
     pub clashes: Vec<Clash>,
-    /// Parts built since this was last emptied, with the milliseconds each took.
+    /// Parts built since this was last emptied, with the milliseconds each
+    /// took; nothing for one whose shape was there already.
     pub news: Vec<(Id, f64)>,
     finder: Finder,
+    /// Which of the open projects is shown, and what is known about overlaps
+    /// in the others.
+    project: u64,
+    finders: HashMap<u64, Finder>,
+    /// For what the overlaps were looked up last.
+    clash_key: Option<(u64, bool)>,
+    /// When that was done, and how long it took.
+    clash_took: Option<(std::time::Instant, std::time::Duration)>,
+    /// The plate with its lines, and what stands beside the parts.
+    grid: Option<(u64, Arc<Look>)>,
+    standing: Option<(Beside, Arc<Look>)>,
     /// How far each part is drawn from its place, when they are pulled apart.
     apart: HashMap<Id, DVec3>,
     /// The box of what stands beside the parts.
@@ -198,10 +324,6 @@ pub struct Scene {
     last_key: u64,
     doc_key: u64,
     version: u64,
-}
-
-fn rgba(c: Color32) -> [f32; 4] {
-    [f32::from(c.r()) / 255.0, f32::from(c.g()) / 255.0, f32::from(c.b()) / 255.0, 1.0]
 }
 
 fn f3(v: DVec3) -> [f32; 3] {
@@ -218,38 +340,88 @@ impl Scene {
         self.built.get(&id)
     }
 
+    /// Another of the open projects is shown from now on.
+    pub fn show_project(&mut self, project: u64) {
+        if project != self.project {
+            let now = self.finders.remove(&project).unwrap_or_default();
+            let before = std::mem::replace(&mut self.finder, now);
+            if !before.is_empty() {
+                self.finders.insert(self.project, before);
+            }
+            self.project = project;
+            self.clash_key = None;
+        }
+    }
+
+    /// A project was closed.
+    pub fn forget_project(&mut self, project: u64) {
+        self.finders.remove(&project);
+        if project == self.project {
+            (self.finder, self.clash_key) = (Finder::default(), None);
+        }
+    }
+
     /// Build every part that is new or has changed, and forget what is gone.
-    pub fn build(&mut self, doc: &Document, fonts: &dyn FontProvider) {
-        self.built.retain(|id, _| doc.part(*id).is_some());
-        for part in &doc.parts {
-            let key = hash_of(&(&part.shape, &part.fill, &part.form));
-            let surfaces = if part.surfaces.is_empty() { 0 } else { hash_of(&part.surfaces) };
-            if let Some(b) = self.built.get_mut(&part.id).filter(|b| b.key == key) {
+    pub fn build(&mut self, doc: &Document, fonts: &(dyn FontProvider + Sync)) {
+        self.build_all(doc, key_of(doc), fonts);
+    }
+
+    fn build_all(&mut self, doc: &Document, doc_key: u64, fonts: &(dyn FontProvider + Sync)) {
+        for b in self.built.values_mut() {
+            b.frames = b.frames.saturating_add(1);
+        }
+        if self.built_for == Some(doc_key) {
+            return;
+        }
+        self.built_for = Some(doc_key);
+        let keys: Vec<(u64, u64)> = doc.parts.iter().map(|p| (key_of(&(&p.shape, &p.fill, &p.form)), if p.surfaces.is_empty() { 0 } else { key_of(&p.surfaces) })).collect();
+        // What is no longer needed in its place may be needed in another.
+        let stays: HashMap<Id, u64> = doc.parts.iter().zip(&keys).map(|(p, k)| (p.id, k.0)).collect();
+        let mut there: HashMap<u64, Arc<Made>> = self.built.values().map(|b| (b.key, b.made.clone())).collect();
+        let gone: Vec<Id> = self.built.iter().filter(|(id, b)| stays.get(id) != Some(&b.key)).map(|(id, _)| *id).collect();
+        for id in gone {
+            if let Some(b) = self.built.remove(&id) && b.frames >= STOOD && b.solid.is_ok() {
+                self.aside.insert(b.key, (b.made, self.version));
+            }
+        }
+        // Each missing shape once, several at a time.
+        let mut asked = HashSet::new();
+        let missing: Vec<(&Part, u64)> = doc.parts.iter().zip(&keys).filter(|(p, k)| !self.built.contains_key(&p.id) && !there.contains_key(&k.0) && !self.aside.contains_key(&k.0) && asked.insert(k.0)).map(|(p, k)| (p, k.0)).collect();
+        let made = gp_kernel::clash::in_parallel(missing.len(), |i| Arc::new(Made::of(missing[i].0, missing[i].1, fonts)));
+        let mut took: HashMap<u64, f64> = made.iter().map(|m| (m.key, m.took)).collect();
+        there.extend(made.into_iter().map(|m| (m.key, m)));
+        for (part, (key, surfaces)) in doc.parts.iter().zip(keys) {
+            if let Some(b) = self.built.get_mut(&part.id) {
                 if b.painted.0 != surfaces {
-                    b.painted = (surfaces, gp_kernel::surfaces::found(part, &b.mesh));
+                    b.painted = (surfaces, gp_kernel::surfaces::found(part, &b.made.mesh));
                 }
                 continue;
             }
-            let began = std::time::Instant::now();
-            let solid = part.solid(fonts).map(Arc::new).map_err(|e| e.to_string());
-            let mesh = solid.as_ref().map(|s| s.mesh()).unwrap_or_default();
-            let edges = mesh.feature_edges(28.0);
-            let report = mesh.report();
-            let (lo, hi) = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
-            let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (lo + hi) / 2.0 };
-            let took = began.elapsed().as_secs_f64() * 1000.0;
-            self.news.push((part.id, took));
-            let painted = (surfaces, gp_kernel::surfaces::found(part, &mesh));
-            self.built.insert(part.id, Built { key, took, solid, skin: OnceLock::new(), mesh, edges, report, centre, painted });
+            let Some(made) = there.get(&key).cloned().or_else(|| self.aside.remove(&key).map(|a| a.0)) else { continue };
+            there.entry(key).or_insert_with(|| made.clone());
+            self.news.push((part.id, took.remove(&key).unwrap_or(0.0)));
+            let painted = (surfaces, gp_kernel::surfaces::found(part, &made.mesh));
+            self.built.insert(part.id, Built { made, painted, look: None, frames: 0 });
+        }
+        self.boxes.borrow_mut().retain(|id, _| stays.contains_key(id));
+        self.make_room();
+    }
+
+    /// Let go of the shapes that were not needed for longest.
+    fn make_room(&mut self) {
+        let mut left: usize = self.aside.values().map(|a| a.0.mesh.tris.len()).sum();
+        while left > ASIDE {
+            let Some(oldest) = self.aside.iter().min_by_key(|(_, a)| a.1).map(|(k, _)| *k) else { return };
+            left -= self.aside.remove(&oldest).map_or(0, |a| a.0.mesh.tris.len());
         }
     }
 
     /// Bring the cache and the drawn geometry up to date with the document.
-    pub fn refresh(&mut self, doc: &Document, fonts: &dyn FontProvider, opts: &DrawOptions) {
-        self.build(doc, fonts);
+    pub fn refresh(&mut self, doc: &Document, fonts: &(dyn FontProvider + Sync), opts: &DrawOptions) {
+        self.doc_key = key_of(doc);
+        self.build_all(doc, self.doc_key, fonts);
         let mut h = DefaultHasher::new();
-        self.doc_key = hash_of(doc);
-        self.doc_key.hash(&mut h);
+        (self.project, self.doc_key).hash(&mut h);
         opts.selection.hash(&mut h);
         opts.hover.hash(&mut h);
         opts.lit.hash(&mut h);
@@ -265,115 +437,116 @@ impl Scene {
         }
         self.last_key = key;
         self.apart = self.pulled(doc, opts.apart);
-
-        self.clashes = if opts.check_clashes {
-            let bodies: Vec<Body> = doc
-                .parts
-                .iter()
-                .filter(|p| p.visible && !p.shape.is_line())
-                .filter_map(|p| {
-                    let b = self.built.get(&p.id)?;
-                    let solid = b.solid.as_ref().ok()?.clone();
-                    let skin = b.skin.get_or_init(|| Arc::new(Skin::new(&b.mesh))).clone();
-                    Some(Body { id: p.id, solid, skin, pose: doc.pose(p) })
-                })
-                .collect();
-            self.finder.keep(|id| doc.part(id).is_some());
-            let running = doc.on_wheels();
-            self.finder.find(&bodies, 0.01, &|a, b| running.iter().any(|p| *p == [a, b] || *p == [b, a]))
-        } else {
-            Vec::new()
-        };
+        // The mouse over a part or another selection moves nothing.
+        // While something is held it may come a little later, when it takes
+        // long: the hand must not feel it. Let go, it is exact again.
+        let wait = opts.held && opts.check_clashes && self.clash_took.is_some_and(|(at, took)| took > SLOW_CLASH && at.elapsed() < took * 4);
+        if self.clash_key != Some((self.doc_key, opts.check_clashes)) && wait {
+            self.last_key = 0;
+        } else if self.clash_key != Some((self.doc_key, opts.check_clashes)) {
+            let began = std::time::Instant::now();
+            self.clash_key = Some((self.doc_key, opts.check_clashes));
+            self.clashes = if opts.check_clashes { self.overlaps(doc) } else { Vec::new() };
+            self.clash_took = Some((std::time::Instant::now(), began.elapsed()));
+        }
 
         self.version += 1;
-        let mut g = Geometry { version: self.version, ..Default::default() };
+        let mut g = Geometry { version: self.version, drawn: Vec::with_capacity(doc.parts.len() + 3) };
         if opts.show_grid {
-            grid(&mut g.lines, opts);
+            g.drawn.push(Drawn { lines: Some(Color32::default()), ..Drawn::of(self.plates(opts), DMat4::IDENTITY) });
         }
         if let Some(preview) = &opts.preview {
-            g.ghosts.extend_from_slice(&preview.tris);
-            let color = rgba(opts.colors.selected);
-            g.lines.extend(preview.edges.iter().map(|pos| LineVertex { pos: *pos, color }));
+            g.drawn.push(Drawn { faces: Some(crate::render::Faces { alpha: 0.5, ghost: true, ..Default::default() }), lines: Some(opts.colors.selected), ..Drawn::of(preview.look.clone(), DMat4::IDENTITY) });
         }
         self.beside = self.stand_beside(doc, opts, &mut g);
         let replaced = |id: Id| opts.preview.as_ref().is_some_and(|p| p.replaced.contains(&id));
+        let clashing: HashSet<Id> = self.clashes.iter().flat_map(|c| [c.a, c.b]).collect();
         for part in doc.parts.iter().filter(|p| p.visible && !replaced(p.id)) {
-            let Some(b) = self.built.get(&part.id) else { continue };
             let pose = self.pose(doc, part);
+            let Some(b) = self.built.get_mut(&part.id) else { continue };
             let ghost = opts.focus.is_some_and(|f| f != part.id);
             let selected = !ghost && opts.selection.contains(&part.id);
             let lit = !ghost && opts.lit.contains(&part.id);
             // The first part selected is the one operations act on.
             let main = opts.selection.first() == Some(&part.id) && opts.selection.len() > 1;
-            let clashing = self.clashes.iter().any(|c| c.a == part.id || c.b == part.id);
+            let clashing = clashing.contains(&part.id);
             let base = Color32::from_rgb(part.color[0], part.color[1], part.color[2]);
-            let shade = |base: Color32| {
-                let face = if main {
-                    crate::skin::mix(base, opts.colors.selected, 0.5)
-                } else if selected {
-                    crate::skin::mix(base, opts.colors.selected, 0.28)
-                } else if lit {
-                    crate::skin::mix(base, opts.colors.hover, 0.3)
-                } else if opts.hover == Some(part.id) {
-                    crate::skin::mix(base, opts.colors.hover, 0.12)
-                } else {
-                    base
-                };
-                let mut color = rgba(face);
-                if ghost {
-                    // Washed out toward the grid colour and mostly transparent.
-                    color = rgba(crate::skin::mix(base, opts.colors.grid_major, 0.7));
-                    color[3] = 0.16;
-                } else if part.see_through {
-                    color[3] = if selected { 0.45 } else { 0.28 };
-                }
-                color
-            };
-            let color = shade(base);
-            let painted = paints(part, &b.painted.1);
-            let out = if ghost || part.see_through { &mut g.ghosts } else { &mut g.tris };
-            let paint = opts.paint.as_ref().filter(|p| p.part == part.id && !ghost);
-            if let Some(all) = paint.and_then(|p| p.all.as_ref()) {
-                for t in all.iter() {
-                    let p = t.map(|c| pose.transform_point3(c.0));
-                    let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-                    g.tris.extend([0, 1, 2].map(|k| Vertex { pos: f3(p[k]), normal: n, color: rgba(t[k].1) }));
-                }
+            let tint = if ghost {
+                // Washed out toward the grid colour.
+                (opts.colors.grid_major, 0.7)
+            } else if main {
+                (opts.colors.selected, 0.5)
+            } else if selected {
+                (opts.colors.selected, 0.28)
+            } else if lit {
+                (opts.colors.hover, 0.3)
+            } else if opts.hover == Some(part.id) {
+                (opts.colors.hover, 0.12)
             } else {
-                for (i, t) in b.mesh.tris.iter().enumerate() {
-                    let p = t.map(|i| pose.transform_point3(b.mesh.p(i)));
-                    let n = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-                    let own = || painted.get(&i).map_or(color, |c| shade(*c));
-                    let color = paint.and_then(|p| p.faces.get(&i)).map_or_else(own, |c| rgba(*c));
-                    out.extend(p.map(|v| Vertex { pos: f3(v), normal: n, color }));
-                }
-            }
-            if ghost {
-                continue;
-            }
-            // In edit mode it is points and faces that are selected.
-            if selected && opts.focus.is_none() {
-                let color = rgba(opts.colors.selected);
-                g.marked.extend(b.mesh.tris.iter().flat_map(|t| t.map(|i| Vertex { pos: f3(pose.transform_point3(b.mesh.p(i))), normal: [0.0; 3], color })));
-            }
-            if opts.show_edges || selected || clashing || lit {
-                let edge = rgba(if clashing {
-                    opts.colors.clash
-                } else if selected {
-                    opts.colors.selected
-                } else if lit {
-                    opts.colors.hover
-                } else {
-                    opts.colors.edge
-                });
-                for e in &b.edges {
-                    for v in e {
-                        g.lines.push(LineVertex { pos: f3(pose.transform_point3(DVec3::from_array(*v))), color: edge });
-                    }
-                }
-            }
+                (base, 0.0)
+            };
+            let alpha = match (ghost, part.see_through, selected) {
+                (true, ..) => 0.16,
+                (_, true, true) => 0.45,
+                (_, true, false) => 0.28,
+                _ => 1.0,
+            };
+            let paint = opts.paint.as_ref().filter(|p| p.part == part.id && !ghost);
+            // A result over the whole part hides what is behind it.
+            let result = paint.is_some_and(|p| p.all.is_some());
+            let edge = if clashing {
+                opts.colors.clash
+            } else if selected {
+                opts.colors.selected
+            } else if lit {
+                opts.colors.hover
+            } else {
+                opts.colors.edge
+            };
+            g.drawn.push(Drawn {
+                faces: Some(crate::render::Faces { color: crate::skin::mix(base, tint.0, tint.1), tint, alpha, ghost: (ghost || part.see_through) && !result }),
+                lines: (!ghost && (opts.show_edges || selected || clashing || lit)).then_some(edge),
+                // In edit mode it is points and faces that are selected.
+                mark: (selected && opts.focus.is_none()).then_some(opts.colors.selected),
+                ..Drawn::of(b.drawn(part, paint), pose)
+            });
         }
         self.geometry = Arc::new(g);
+    }
+
+    /// The parts that share space where they really stand.
+    fn overlaps(&mut self, doc: &Document) -> Vec<Clash> {
+        let bodies: Vec<Body> = doc
+            .parts
+            .iter()
+            .filter(|p| p.visible && !p.shape.is_line())
+            .filter_map(|p| {
+                let b = self.built.get(&p.id)?;
+                let solid = b.solid.as_ref().ok()?.clone();
+                let skin = b.skin().clone();
+                Some(Body { id: p.id, solid, skin, pose: doc.pose(p) })
+            })
+            .collect();
+        self.finder.keep(|id| doc.part(id).is_some());
+        let running = doc.on_wheels();
+        self.finder.find(&bodies, 0.01, &|a, b| running.iter().any(|p| *p == [a, b] || *p == [b, a]))
+    }
+
+    /// The plates of the printer with their lines.
+    fn plates(&mut self, opts: &DrawOptions) -> Arc<Look> {
+        let mut h = DefaultHasher::new();
+        (opts.grid_step.to_bits(), opts.plate.map(f64::to_bits), opts.plates.0, opts.plates.1.to_bits()).hash(&mut h);
+        let c = &opts.colors;
+        [c.grid, c.grid_major, c.axis_x, c.axis_y].hash(&mut h);
+        let key = h.finish();
+        if let Some((_, look)) = self.grid.as_ref().filter(|g| g.0 == key) {
+            return look.clone();
+        }
+        let mut lines = Vec::new();
+        grid(&mut lines, opts);
+        let look = Arc::new(Look::new(Vec::new(), lines));
+        self.grid = Some((key, look.clone()));
+        look
     }
 
     /// The nearest part under a ray, with the world point that was hit. A
@@ -391,11 +564,15 @@ impl Scene {
     fn nearest(&self, doc: &Document, origin: DVec3, dir: DVec3, take: impl Fn(&Part) -> bool) -> Option<(Id, DVec3, DVec3)> {
         let mut best: Option<(Id, DVec3, DVec3, f64)> = None;
         for part in doc.parts.iter().filter(|p| p.visible && take(p)) {
-            let Some(Ok(solid)) = self.built.get(&part.id).map(|b| b.solid.as_ref()) else { continue };
+            let Some(b) = self.built.get(&part.id) else { continue };
             let pose = self.pose(doc, part);
             let inv = pose.inverse();
             let (lo, lf) = (inv.transform_point3(origin), inv.transform_point3(origin + dir * 200_000.0));
-            if let Some((hit, normal)) = solid.ray_cast(lo, lf) {
+            // Most parts are passed by, and need not be prepared for it.
+            if !passes(b.bounds, lo, lf) {
+                continue;
+            }
+            if let Some((hit, normal)) = b.skin().hit(lo, lf) {
                 let world = pose.transform_point3(hit);
                 let dist = (world - origin).dot(dir);
                 if best.is_none_or(|b| dist < b.3) {
@@ -417,7 +594,7 @@ impl Scene {
         self.beside
     }
 
-    fn stand_beside(&self, doc: &Document, opts: &DrawOptions, g: &mut Geometry) -> Option<(DVec3, DVec3)> {
+    fn stand_beside(&mut self, doc: &Document, opts: &DrawOptions, g: &mut Geometry) -> Option<(DVec3, DVec3)> {
         if opts.beside == Beside::Nothing {
             return None;
         }
@@ -428,14 +605,17 @@ impl Scene {
             (one, other) => one.or(other),
         };
         let at = opts.beside.place(there);
-        let mesh = opts.beside.mesh();
-        let (color, edge) = (rgba(opts.colors.beside), rgba(opts.colors.edge));
-        for t in &mesh.tris {
-            let p = t.map(|i| mesh.p(i) + at);
-            let normal = f3((p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero());
-            g.tris.extend(p.map(|v| Vertex { pos: f3(v), normal, color }));
+        if self.standing.as_ref().is_none_or(|s| s.0 != opts.beside) {
+            let mesh = opts.beside.mesh();
+            self.standing = Some((opts.beside, Arc::new(Look::new(faces(&mesh, |_| Own::None), lines(&mesh.feature_edges(SHARP), Own::None)))));
         }
-        g.lines.extend(mesh.feature_edges(28.0).into_iter().flatten().map(|v| LineVertex { pos: f3(DVec3::from_array(v) + at), color: edge }));
+        if let Some((_, look)) = &self.standing {
+            g.drawn.push(Drawn {
+                faces: Some(crate::render::Faces { color: opts.colors.beside, ..Default::default() }),
+                lines: Some(opts.colors.edge),
+                ..Drawn::of(look.clone(), DMat4::from_translation(at))
+            });
+        }
         let half = (opts.beside.size() / 2.0).with_z(0.0);
         Some((at - half, at + half + DVec3::Z * opts.beside.size().z))
     }
@@ -478,21 +658,51 @@ impl Scene {
     }
 
     fn reach(&self, doc: &Document, ids: Option<&[Id]>, pose: impl Fn(&Part) -> DMat4) -> Option<(DVec3, DVec3)> {
-        let mut any = false;
-        let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
+        let mut all: Option<(DVec3, DVec3)> = None;
         for part in doc.parts.iter().filter(|p| p.visible && ids.is_none_or(|l| l.contains(&p.id))) {
-            for v in self.corners(part, pose(part)) {
-                lo = lo.min(v);
-                hi = hi.max(v);
-                any = true;
+            if let Some((lo, hi)) = self.boxed(part, pose(part)) {
+                all = Some(all.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
             }
         }
-        any.then_some((lo, hi))
+        all
+    }
+
+    /// The box of a part that stands at `pose`. It is asked for many times
+    /// in a frame, and goes over every corner of the part.
+    fn boxed(&self, part: &Part, pose: DMat4) -> Option<(DVec3, DVec3)> {
+        let key = self.built.get(&part.id).filter(|b| !b.mesh.positions.is_empty())?.key;
+        if let Some(b) = self.boxes.borrow().get(&part.id).filter(|b| b.key == key && b.pose == pose) {
+            return Some((b.lo, b.hi));
+        }
+        let (lo, hi) = self.corners(part, pose).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        self.boxes.borrow_mut().insert(part.id, Boxed { key, pose, lo, hi });
+        Some((lo, hi))
     }
 
     pub fn triangle_count(&self) -> usize {
         self.built.values().map(|b| b.mesh.tris.len()).sum()
     }
+}
+
+/// Does the way from one point to the other go through a box?
+fn passes((lo, hi): (DVec3, DVec3), from: DVec3, to: DVec3) -> bool {
+    let way = to - from;
+    // A little wider, so that nothing is missed by rounding.
+    let wide = DVec3::splat(1e-6 * (1.0 + (hi - lo).max_element()));
+    let (lo, hi) = (lo - wide, hi + wide);
+    let (mut enter, mut leave) = (0.0f64, 1.0f64);
+    for i in 0..3 {
+        if way[i].abs() < 1e-12 {
+            if from[i] < lo[i] || from[i] > hi[i] {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((lo[i] - from[i]) / way[i], (hi[i] - from[i]) / way[i]);
+        enter = enter.max(a.min(b));
+        leave = leave.min(a.max(b));
+    }
+    enter <= leave
 }
 
 fn grid(lines: &mut Vec<LineVertex>, opts: &DrawOptions) {
@@ -508,8 +718,8 @@ fn one_plate(lines: &mut Vec<LineVertex>, opts: &DrawOptions, aside: f64) {
     let step = if opts.grid_step >= 2.0 { opts.grid_step } else { 10.0 };
     let mut push = |a: [f64; 2], b: [f64; 2], c: Color32| {
         // Just below the plate so parts resting on it do not flicker.
-        lines.push(LineVertex { pos: [(a[0] + aside) as f32, a[1] as f32, -0.01], color: rgba(c) });
-        lines.push(LineVertex { pos: [(b[0] + aside) as f32, b[1] as f32, -0.01], color: rgba(c) });
+        lines.push(LineVertex { pos: [(a[0] + aside) as f32, a[1] as f32, -0.01], color: Own::Plain(c).code() });
+        lines.push(LineVertex { pos: [(b[0] + aside) as f32, b[1] as f32, -0.01], color: Own::Plain(c).code() });
     };
     let [x, y] = half;
     for (axis, reach) in half.into_iter().enumerate() {
@@ -529,5 +739,89 @@ fn one_plate(lines: &mut Vec<LineVertex>, opts: &DrawOptions, aside: f64) {
     // The edge, which need not fall on a line of the grid.
     for (a, b) in [([-x, -y], [x, -y]), ([x, -y], [x, y]), ([x, y], [-x, y]), ([-x, y], [-x, -y])] {
         push(a, b, opts.colors.grid_major);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::access::tests::Bench;
+    use gp_kernel::shape::Fill;
+    use serde_json::json;
+
+    fn made(b: &Bench, at: usize) -> Arc<Made> {
+        b.app.scene.built(b.app.doc.parts[at].id).unwrap().made.clone()
+    }
+
+    #[test]
+    fn a_shape_is_built_once_for_all_who_have_it() {
+        let mut b = Bench::new("model-once");
+        b.boxes(2);
+        for _ in 0..8 {
+            b.settle();
+        }
+        assert!(Arc::ptr_eq(&made(&b, 0), &made(&b, 1)), "two parts alike");
+        let first = made(&b, 0);
+        // Another project has other parts under the same numbers.
+        b.app.new_tab(Document::default(), None);
+        b.app.run_command("add_cylinder", json!({"diameter": 8, "height": 10})).unwrap();
+        b.settle();
+        assert!(!Arc::ptr_eq(&first, &made(&b, 0)));
+        b.app.switch_tab(0);
+        b.settle();
+        assert!(Arc::ptr_eq(&first, &made(&b, 0)), "back in the first one");
+        // Changed, and taken back.
+        b.app.doc.parts[0].shape = Shape::Box { size: [3.0, 4.0, 5.0] };
+        b.settle();
+        assert!(!Arc::ptr_eq(&first, &made(&b, 0)) && Arc::ptr_eq(&first, &made(&b, 1)));
+        assert!((b.app.scene.built(b.app.doc.parts[0].id).unwrap().report.volume - 60.0).abs() < 1e-6);
+        b.app.undo();
+        b.settle();
+        assert!(Arc::ptr_eq(&first, &made(&b, 0)), "after undo");
+    }
+
+    #[test]
+    fn steps_of_a_movement_are_not_kept_and_what_is_kept_has_an_end() {
+        let mut doc = Document::default();
+        let id = doc.add(Shape::Box { size: [1.0; 3] }, Fill::Solid, Default::default());
+        let fonts = gp_kernel::text::NoFonts;
+        let mut scene = Scene::default();
+        for i in 1..50 {
+            doc.part_mut(id).unwrap().shape = Shape::Box { size: [f64::from(i); 3] };
+            scene.build(&doc, &fonts);
+        }
+        assert!(scene.aside.is_empty());
+        (0..STOOD).for_each(|_| scene.build(&doc, &fonts));
+        doc.part_mut(id).unwrap().shape = Shape::Box { size: [99.0; 3] };
+        scene.build(&doc, &fonts);
+        assert_eq!(scene.aside.len(), 1);
+    }
+
+    #[test]
+    fn a_painted_surface_has_its_own_colour_in_what_is_drawn() {
+        let mut b = Bench::new("model-paint");
+        b.boxes(1);
+        b.settle();
+        let id = b.app.doc.parts[0].id;
+        let plain = b.app.scene.geometry.drawn.iter().map(|d| d.look.clone()).find(|l| l.tris.len() == 36).unwrap();
+        assert!(plain.tris.iter().all(|v| v.color[3] == 0));
+        let faces = Arc::new(HashMap::from([(3usize, Color32::RED)]));
+        let paint = Paint { number: 7, part: id, all: None, faces };
+        let part = b.app.doc.parts[0].clone();
+        let built = b.app.scene.built.get_mut(&id).unwrap();
+        let look = built.drawn(&part, Some(&paint));
+        let red: Vec<usize> = (0..36).filter(|i| look.tris[*i].color == [255, 0, 0, 255]).collect();
+        assert_eq!(red, [9, 10, 11]);
+        assert!(Arc::ptr_eq(&look, &built.drawn(&part, Some(&paint))) && Arc::ptr_eq(&plain, &built.drawn(&part, None)));
+    }
+
+    #[test]
+    fn a_box_is_passed_by_or_not() {
+        let b = (DVec3::ZERO, DVec3::splat(10.0));
+        assert!(passes(b, DVec3::new(5.0, 5.0, 50.0), DVec3::new(5.0, 5.0, -50.0)));
+        assert!(passes(b, DVec3::new(10.0, 5.0, 50.0), DVec3::new(10.0, 5.0, -50.0)), "along a side");
+        assert!(!passes(b, DVec3::new(11.0, 5.0, 50.0), DVec3::new(11.0, 5.0, -50.0)));
+        assert!(!passes(b, DVec3::new(5.0, 5.0, 50.0), DVec3::new(5.0, 5.0, 20.0)), "it ends before");
+        assert!(passes(b, DVec3::splat(5.0), DVec3::splat(6.0)), "inside");
     }
 }

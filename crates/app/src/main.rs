@@ -37,6 +37,7 @@ mod cables;
 mod plugs;
 mod print;
 mod proven;
+mod saving;
 mod remake;
 mod library;
 mod library_pictures;
@@ -66,6 +67,8 @@ mod skin;
 mod house_rules;
 mod slicers;
 mod slicing;
+#[cfg(test)]
+mod speed;
 mod springs;
 mod start;
 mod running;
@@ -154,10 +157,12 @@ impl eframe::App for App {
             plate: [self.settings.print.size[0], self.settings.print.size[1]],
             plates: print::plates_used(self),
             check_clashes: self.check_clashes,
+            held: self.drag.is_some() || self.handle_drag.is_some(),
             apart: self.apart.far,
             beside: self.settings.beside,
             colors: grid,
         };
+        self.scene.show_project(self.tab_uid());
         self.scene.refresh(&self.doc, &self.fonts, &options);
         apart::seen(self);
         print::tick(self, &ctx);
@@ -436,5 +441,6 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
     let ended = eframe::run_native("Mechwright Studio", options, Box::new(|cc| Ok(Box::new(App::new(cc, open)))));
     past::finish();
+    saving::finish(&app::data_dir());
     ended
 }

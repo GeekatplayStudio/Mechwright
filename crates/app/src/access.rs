@@ -904,6 +904,8 @@ pub mod tests {
         pub ctx: egui::Context,
         pub size: Vec2,
         time: f64,
+        /// When the window wants to be drawn again.
+        pub rests: std::time::Duration,
     }
 
     impl Bench {
@@ -913,7 +915,7 @@ pub mod tests {
             app.settings.accept_files = false;
             app.gpu_ok = true;
             ctx.enable_accesskit();
-            Bench { app, ctx, size: Vec2::new(1440.0, 900.0), time: 0.0 }
+            Bench { app, ctx, size: Vec2::new(1440.0, 900.0), time: 0.0, rests: std::time::Duration::ZERO }
         }
 
         /// One frame; what a screen reader is told about it.
@@ -925,6 +927,7 @@ pub mod tests {
             let app = &mut self.app;
             let mut out = self.ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut frame));
             out.textures_delta.clear();
+            self.rests = out.viewport_output.get(&egui::ViewportId::ROOT).map_or(std::time::Duration::MAX, |v| v.repaint_delay);
             out.platform_output.accesskit_update.take().map(|u| u.nodes).unwrap_or_default()
         }
 

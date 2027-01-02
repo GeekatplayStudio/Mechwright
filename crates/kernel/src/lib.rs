@@ -69,6 +69,7 @@ mod step_round;
 pub mod shaft_bore;
 pub mod structure;
 pub mod shape;
+pub mod shared;
 pub mod sizes;
 pub mod sketch;
 pub mod snaps;

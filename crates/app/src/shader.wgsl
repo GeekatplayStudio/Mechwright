@@ -8,18 +8,42 @@ struct View {
 
 @group(0) @binding(0) var<uniform> view: View;
 
+// Where a part stands, and its colours.
+struct Place {
+    @location(3) m0: vec4<f32>,
+    @location(4) m1: vec4<f32>,
+    @location(5) m2: vec4<f32>,
+    @location(6) m3: vec4<f32>,
+    @location(7) color: vec4<f32>,
+    // What the shaded colours of its corners are mixed with, and how much.
+    @location(8) tint: vec4<f32>,
+};
+
+// The place of a corner in the picture. Faces and the lines on them go
+// through the same sums, or the lines would sink in here and there.
+fn seen(place: Place, pos: vec3<f32>) -> vec4<f32> {
+    let world = place.m0 * pos.x + place.m1 * pos.y + place.m2 * pos.z + place.m3;
+    return view.view_proj * vec4<f32>(world.xyz, 1.0);
+}
+
 struct MeshOut {
-    @builtin(position) pos: vec4<f32>,
+    @builtin(position) @invariant pos: vec4<f32>,
     @location(0) normal: vec3<f32>,
     @location(1) color: vec4<f32>,
 };
 
 @vertex
-fn vs_mesh(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) color: vec4<f32>) -> MeshOut {
+fn vs_mesh(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) own: vec4<f32>, place: Place) -> MeshOut {
     var out: MeshOut;
-    out.pos = view.view_proj * vec4<f32>(pos, 1.0);
-    out.normal = normal;
-    out.color = color;
+    out.pos = seen(place, pos);
+    out.normal = normal.x * cross(place.m1.xyz, place.m2.xyz) + normal.y * cross(place.m2.xyz, place.m0.xyz) + normal.z * cross(place.m0.xyz, place.m1.xyz);
+    var color = place.color.rgb;
+    if (own.a > 0.75) {
+        color = own.rgb;
+    } else if (own.a > 0.25) {
+        color = mix(own.rgb, place.tint.rgb, place.tint.a);
+    }
+    out.color = vec4<f32>(color, place.color.a);
     return out;
 }
 
@@ -46,15 +70,15 @@ fn fs_ghost(in: MeshOut) -> @location(0) vec4<f32> {
 }
 
 struct LineOut {
-    @builtin(position) pos: vec4<f32>,
+    @builtin(position) @invariant pos: vec4<f32>,
     @location(0) color: vec4<f32>,
 };
 
 @vertex
-fn vs_line(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>) -> LineOut {
+fn vs_line(@location(0) pos: vec3<f32>, @location(1) own: vec4<f32>, place: Place) -> LineOut {
     var out: LineOut;
-    out.pos = view.view_proj * vec4<f32>(pos, 1.0);
-    out.color = color;
+    out.pos = seen(place, pos);
+    out.color = vec4<f32>(select(place.color.rgb, own.rgb, own.a > 0.75), 1.0);
     return out;
 }
 

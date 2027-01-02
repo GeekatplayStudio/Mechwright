@@ -78,7 +78,7 @@ impl Session {
         let color = arg::<String>(args, "color")?.as_deref().map(parse_color).transpose()?;
         let mut ids = Vec::new();
         for (name, solid) in trials::pieces(test, m)? {
-            let id = self.doc.add(Shape::Fixed(solid.mesh()), Fill::Solid, Transform::at(at));
+            let id = self.doc.add(Shape::Fixed(solid.mesh().into()), Fill::Solid, Transform::at(at));
             if let Some(p) = self.doc.part_mut(id) {
                 p.name = name.into();
                 p.material = Some(m.id.clone());

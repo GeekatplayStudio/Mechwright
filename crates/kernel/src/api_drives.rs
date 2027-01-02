@@ -338,7 +338,7 @@ impl Session {
             on.push(if w.idler || shafts.is_empty() { None } else { order.get(i - usize::from(has)).copied() });
             list.push(New {
                 name,
-                shape: Shape::Fixed(w.wheel.solid.mesh()),
+                shape: Shape::Fixed(w.wheel.solid.mesh().into()),
                 place: turned(w.at.extend(middle - w.wheel.middle), w.turn_deg),
                 ratio: shafts.is_empty().then_some(w.ratio),
                 parent: None,
@@ -354,7 +354,7 @@ impl Session {
             let (lo, _) = belt.bounds();
             let front = d.wheels.iter().map(|w| w.at.y - w.wheel.reach).fold(f64::MAX, f64::min);
             let (_, hi) = belt.bounds();
-            list.push(New { name: format!("{name} to print"), shape: Shape::Fixed(belt.mesh()), place: DMat4::from_translation(DVec3::new(-lo.x, front - 8.0 - hi.y, 0.0)), ratio: None, parent: None });
+            list.push(New { name: format!("{name} to print"), shape: Shape::Fixed(belt.mesh().into()), place: DMat4::from_translation(DVec3::new(-lo.x, front - 8.0 - hi.y, 0.0)), ratio: None, parent: None });
         }
         let joints_before = self.doc.clone();
         let (ids, mut rows) = self.add_moving(list, frame, args)?;
@@ -498,7 +498,7 @@ impl Session {
         let flip: Vec<bool> = parts.iter().map(|p| p.flip).collect();
         let mut list: Vec<New> = parts
             .into_iter()
-            .map(|p| New { name: p.name.into(), shape: Shape::Fixed(p.solid.mesh()), place: turned(DVec3::from_array(p.at), p.turn_deg), ratio: p.ratio, parent: p.parent })
+            .map(|p| New { name: p.name.into(), shape: Shape::Fixed(p.solid.mesh().into()), place: turned(DVec3::from_array(p.at), p.turn_deg), ratio: p.ratio, parent: p.parent })
             .collect();
         let assembled = arg(args, "assembled")?.unwrap_or(true);
         if !assembled {
@@ -537,9 +537,9 @@ impl Session {
         let cup = FlexCup { bent: assembled, ..s.cup };
         s.cup.build()?;
         let mut list = vec![
-            New { name: "Oval plug".into(), shape: Shape::Fixed(s.plug.mesh()), place: up, ratio: Some(1.0), parent: None },
+            New { name: "Oval plug".into(), shape: Shape::Fixed(s.plug.mesh().into()), place: up, ratio: Some(1.0), parent: None },
             New { name: "Toothed cup".into(), shape: Shape::FlexCup(cup), place: DMat4::IDENTITY, ratio: Some(-1.0 / f64::from(s.ratio)), parent: None },
-            New { name: "Toothed ring".into(), shape: Shape::Fixed(s.ring.mesh()), place: up, ratio: None, parent: None },
+            New { name: "Toothed ring".into(), shape: Shape::Fixed(s.ring.mesh().into()), place: up, ratio: None, parent: None },
         ];
         if !assembled {
             list = Self::lay_out(list, &[false; 3])?;

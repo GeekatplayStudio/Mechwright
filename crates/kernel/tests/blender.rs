@@ -97,7 +97,7 @@ fn shapes() -> Document {
     let bent = add("bent", Shape::Box { size: [10.0, 10.0, 40.0] }, Fill::Solid);
     let solid = gp_kernel::shape::build(&Shape::Sphere { radius: 5.0, segments: 24 }, &Fill::Solid, &fonts()).unwrap();
     add("editable", Shape::from_solid(&solid), Fill::Solid);
-    add("fixed", Shape::Fixed(solid.mesh()), Fill::Solid);
+    add("fixed", Shape::Fixed(solid.mesh().into()), Fill::Solid);
     add("device", Shape::Device(gp_kernel::devices::library()[0].id.clone()), Fill::Solid);
     if fonts().0.is_some() {
         for (name, style) in [("letters", TextStyle::default()), ("letters shaped", serde_json::from_value(json!({"bevel": 0.4})).unwrap_or_default())] {

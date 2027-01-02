@@ -111,10 +111,10 @@ mod tests {
         let (mut app, _) = crate::command::tests::app("beside");
         app.run_command("add_box", serde_json::json!({"width": 20, "depth": 20, "height": 20})).unwrap();
         app.build_parts();
-        let before = app.scene.geometry.tris.len();
+        let before = app.scene.geometry.drawn.len();
         app.settings.beside = Beside::Euro;
         app.build_parts();
-        assert!(app.scene.geometry.tris.len() > before && app.doc.parts.len() == 1);
+        assert!(app.scene.geometry.drawn.len() > before && app.doc.parts.len() == 1);
         let (lo, hi) = app.scene.beside().unwrap();
         assert!(lo.x > 10.0 && (hi.x - lo.x - 23.25).abs() < 1e-6);
         let above = ((lo + hi) / 2.0).with_z(200.0);

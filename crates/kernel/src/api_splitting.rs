@@ -151,7 +151,7 @@ impl Session {
         }
         let mut turns: Vec<Option<DMat4>> = vec![None; ids.len()];
         for l in &made.loose {
-            let new = self.doc.add(Shape::Fixed(l.solid.transformed(&back).mesh()), Fill::Solid, source.transform);
+            let new = self.doc.add(Shape::Fixed(l.solid.transformed(&back).mesh().into()), Fill::Solid, source.transform);
             if let Some(part) = self.doc.part_mut(new) {
                 part.name = l.name.to_owned();
                 part.color = source.color;

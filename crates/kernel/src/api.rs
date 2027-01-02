@@ -973,7 +973,7 @@ impl Session {
     fn edit_mesh(&self, id: Id) -> Result<crate::edit::EditMesh> {
         let part = self.part(id)?;
         match &part.shape {
-            Shape::Mesh(mesh) => Ok(mesh.clone()),
+            Shape::Mesh(mesh) => Ok(crate::edit::EditMesh::clone(mesh)),
             _ => crate::edit::EditMesh::open(&self.solid(part)?),
         }
     }

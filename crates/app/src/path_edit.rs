@@ -328,7 +328,7 @@ pub fn along(app: &mut App) {
 /// Points, edges and faces in place of the path.
 pub fn free(app: &mut App) {
     let Some(id) = chosen(app) else { return };
-    let mesh = app.scene.built(id).and_then(|b| b.solid.as_ref().ok()).ok_or(gp_kernel::KernelError::Empty).and_then(|s| gp_kernel::edit::EditMesh::open(s));
+    let mesh = app.scene.built(id).and_then(|b| b.solid().ok()).ok_or(gp_kernel::KernelError::Empty).and_then(|s| gp_kernel::edit::EditMesh::open(s));
     match mesh.and_then(|m| app.doc.set_mesh(id, m)) {
         Ok(()) => app.toast(tr("path-free-done"), ToastKind::Info),
         Err(e) => app.fail(e),

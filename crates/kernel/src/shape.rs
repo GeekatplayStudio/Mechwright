@@ -14,6 +14,7 @@ use crate::fasteners::{FastenerSpec, HoleSpec};
 use crate::gears::GearSpec;
 use crate::mesh::{BoolOp, Solid};
 use crate::profile::{self, Profile};
+use crate::shared::Shared;
 use crate::text::{FontProvider, text_section};
 use crate::{KernelError, Result, positive};
 
@@ -132,7 +133,7 @@ pub enum Shape {
     Hull { points: Vec<[f64; 3]> },
     /// A finished solid kept as plain triangles, for generated parts too
     /// intricate to be edited point by point.
-    Fixed(crate::mesh::TriMesh),
+    Fixed(Shared<crate::mesh::TriMesh>),
     /// Something bought, by id: a stand-in to design around, not something to
     /// print. A board from the device library, a part from the component
     /// library (see `components`), or a belt or chain, whose id says how it
@@ -143,7 +144,7 @@ pub enum Shape {
     FlexCup(crate::reducers::FlexCup),
     /// A free-form mesh whose points, edges and faces are edited directly.
     /// Any other part becomes one the first time it is edited that way.
-    Mesh(crate::edit::EditMesh),
+    Mesh(Shared<crate::edit::EditMesh>),
     /// Another shape scaled, twisted or bent. Only inside a group: a part
     /// keeps its own form beside its shape (see `form`).
     Formed { base: Box<Shape>, fill: Fill, form: crate::form::Form },
@@ -172,8 +173,8 @@ impl Shape {
     /// mesh allows it, as plain triangles otherwise.
     pub fn from_solid(solid: &Solid) -> Shape {
         match crate::edit::EditMesh::from_solid(solid) {
-            Ok(mesh) => Shape::Mesh(mesh),
-            Err(_) => Shape::Fixed(solid.mesh()),
+            Ok(mesh) => Shape::Mesh(mesh.into()),
+            Err(_) => Shape::Fixed(solid.mesh().into()),
         }
     }
 

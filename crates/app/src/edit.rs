@@ -172,8 +172,8 @@ pub fn sync(app: &mut App) {
     }
     let same_part = app.edit.mesh.as_ref().is_some_and(|m| m.0 == id);
     let mesh = match app.doc.part(id).map(|p| &p.shape) {
-        Some(Shape::Mesh(mesh)) => Some(mesh.clone()),
-        Some(_) => built.solid.as_ref().ok().and_then(|s| EditMesh::open(s).ok()),
+        Some(Shape::Mesh(mesh)) => Some(EditMesh::clone(mesh)),
+        Some(_) => built.solid().ok().and_then(|s| EditMesh::open(s).ok()),
         None => None,
     };
     // A rebuilt part may number its elements differently, unless it is the
@@ -1357,7 +1357,7 @@ mod tests {
 
     /// Build the parts and read the one in focus as a mesh, as a frame does.
     fn settle(app: &mut App, ctx: &egui::Context) {
-        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: app.focus, show_grid: false, show_edges: false, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes: false, apart: 0.0, beside: Default::default(), colors: crate::mix_grid(&app.skin) };
+        let options = crate::model::DrawOptions { preview: None, paint: None, selection: Vec::new(), hover: None, lit: Vec::new(), focus: app.focus, show_grid: false, show_edges: false, grid_step: 1.0, plate: [256.0; 2], plates: (1, 0.0), check_clashes: false, held: false, apart: 0.0, beside: Default::default(), colors: crate::mix_grid(&app.skin) };
         app.scene.refresh(&app.doc, &app.fonts, &options);
         sync(app);
         ctx.run_ui(egui::RawInput::default(), |ui| keys(app, ui)).textures_delta.clear();

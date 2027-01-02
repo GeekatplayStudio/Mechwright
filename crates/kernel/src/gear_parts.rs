@@ -83,7 +83,7 @@ pub struct Item {
 }
 
 fn item(name: impl Into<String>, solid: &Solid, place: DMat4) -> Item {
-    Item { name: name.into(), shape: Shape::Fixed(solid.mesh()), place, ratio: None, on: None, free: false }
+    Item { name: name.into(), shape: Shape::Fixed(solid.mesh().into()), place, ratio: None, on: None, free: false }
 }
 
 fn up(z: f64) -> DMat4 {

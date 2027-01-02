@@ -253,7 +253,7 @@ impl Session {
         let mut driver: Option<Id> = None;
         for piece in pieces {
             let pos = (at + DVec3::from_array(piece.pos)).to_array();
-            let id = self.doc.add(Shape::Fixed(piece.solid.mesh()), Fill::Solid, Transform { pos, rot_deg: [0.0, 0.0, piece.turn_deg] });
+            let id = self.doc.add(Shape::Fixed(piece.solid.mesh().into()), Fill::Solid, Transform { pos, rot_deg: [0.0, 0.0, piece.turn_deg] });
             if let Some(part) = self.doc.part_mut(id) {
                 part.name = piece.name.clone();
                 if let Some(c) = color {
@@ -470,7 +470,7 @@ impl Session {
                 }
             };
             let triangles = tidy.tris.len();
-            let id = self.doc.add(Shape::Fixed(tidy), Fill::Solid, Transform::default());
+            let id = self.doc.add(Shape::Fixed(tidy.into()), Fill::Solid, Transform::default());
             if let Some(part) = self.doc.part_mut(id) {
                 part.name = name.clone();
                 part.color = body.color.unwrap_or(part.color);

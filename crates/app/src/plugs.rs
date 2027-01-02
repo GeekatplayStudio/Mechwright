@@ -50,7 +50,7 @@ fn look(app: &App, id: Id, dev: &Device, turn: Turn) -> Result<Vec<Found>, Strin
         .iter()
         .filter(|p| p.id != id && p.visible && plugs::shown(&p.shape).is_none())
         .filter(|p| !matches!(&p.shape, Shape::Device(k) if Strand::from_id(k).is_some()) && gp_kernel::cables::Cable::of(&p.shape).is_none())
-        .filter_map(|p| Some((p.id, app.scene.built(p.id)?.solid.as_ref().ok()?.transformed(&app.doc.pose(p)), plugs::is_metal(&p.shape))))
+        .filter_map(|p| Some((p.id, app.scene.built(p.id)?.solid().ok()?.transformed(&app.doc.pose(p)), plugs::is_metal(&p.shape))))
         .collect();
     let others: Vec<Other> = solids.iter().map(|(id, solid, metal)| Other { id: *id, solid, metal: *metal }).collect();
     plugs::look(dev, turn, &pose(app, id).unwrap_or_default(), &others).map_err(|e| e.to_string())
