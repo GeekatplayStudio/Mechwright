@@ -140,11 +140,12 @@ fn path_in(doc: &gp_kernel::scene::Document) -> Option<&gp_kernel::paths::PathSh
 }
 
 /// The groups in the order of the list.
-pub const GROUPS: [&str; 6] = ["lessons-start", "lessons-modeling", "lessons-text", "lessons-parts", "lessons-mechanisms", "lessons-testing"];
+pub const GROUPS: [&str; 7] = ["lessons-start", "lessons-modeling", "lessons-text", "lessons-parts", "lessons-mechanisms", "lessons-testing", "lessons-printing"];
 
 mod mechanisms;
 mod modeling;
 mod parts;
+mod printing;
 mod testing;
 mod text;
 
@@ -153,5 +154,5 @@ pub fn by_key(key: &str) -> Option<&'static Lesson> {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Lesson> {
-    modeling::LESSONS.iter().chain(&text::LESSONS).chain(&parts::LESSONS).chain(&mechanisms::LESSONS).chain(&testing::LESSONS)
+    modeling::LESSONS.iter().chain(&text::LESSONS).chain(&parts::LESSONS).chain(&mechanisms::LESSONS).chain(&testing::LESSONS).chain(&printing::LESSONS)
 }

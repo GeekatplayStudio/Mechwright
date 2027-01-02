@@ -276,7 +276,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 })
                 .inner;
             crate::access::start(ui);
-            egui::ComboBox::from_id_salt("export-format")
+            let list = egui::ComboBox::from_id_salt("export-format")
                 .width(ui.available_width() - 8.0)
                 .selected_text(format_name(&choice.format).0)
                 .show_ui(ui, |ui| {
@@ -288,6 +288,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 })
                 .response
                 .labelled_by(label);
+            crate::start::seen(list, "file-formats");
             ui.add(egui::Label::new(RichText::new(format_name(&choice.format).1).color(skin.muted).small()).wrap());
             if matches!(choice.format.as_str(), "stl" | "obj" | "ply" | "step") && app.doc.parts.iter().any(|p| !p.surfaces.is_empty()) {
                 ui.add(egui::Label::new(RichText::new(format!("{}  {}", icon::WARNING, tr("surfaces-not-in-file"))).color(skin.warning)).wrap());

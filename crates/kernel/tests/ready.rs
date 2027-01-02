@@ -206,3 +206,17 @@ fn a_chamfer_is_no_thin_wall_and_a_fin_is() {
     assert_eq!(v["parts"].as_array().unwrap().len(), 1, "{v}");
     assert!((v["parts"][0]["thinnest_mm"].as_f64().unwrap() - 0.5).abs() < 0.01);
 }
+
+/// Away from the middle the corners of a mesh are a little beside their
+/// place: a wall as thick as was asked for is no thin one.
+#[test]
+fn a_wall_of_just_the_least_thickness_is_thick_enough() {
+    let mut s = session();
+    for x in [25.0, -47.3, 101.7] {
+        let id = ok(&mut s, "add_box", json!({"width": 40, "depth": 30, "height": 25, "position": [x, 0, 0], "wall": 0.8}))["id"].clone();
+        let v = ok(&mut s, "check_thin_walls", json!({"ids": [id], "min_wall": 0.8}));
+        assert_eq!(v["parts"], json!([]), "at {x}");
+        let v = ok(&mut s, "check_thin_walls", json!({"ids": [id], "min_wall": 0.81}));
+        assert_eq!(v["thin_parts"], 1, "at {x}");
+    }
+}

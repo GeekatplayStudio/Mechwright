@@ -1059,12 +1059,13 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
     let p = &mut app.settings.print;
     egui::Grid::new("print-printer").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label(RichText::new(tr("print-printer")).color(muted)).on_hover_text(tr("print-printer-hint"));
-        egui::ComboBox::from_id_salt("print-size").width(ui.available_width().min(210.0)).selected_text(size_text(p.size)).show_ui(ui, |ui| {
+        let list = egui::ComboBox::from_id_salt("print-size").width(ui.available_width().min(210.0)).selected_text(size_text(p.size)).show_ui(ui, |ui| {
             for (size, whose) in PRINTERS {
                 let name = if whose.is_empty() { size_text(size) } else { format!("{}   {whose}", size_text(size)) };
                 ui.selectable_value(&mut p.size, size, name);
             }
         });
+        crate::start::seen(list.response, "printer-size");
         ui.end_row();
         ui.label(RichText::new(tr("print-other-size")).color(muted));
         ui.horizontal(|ui| {
@@ -1075,12 +1076,13 @@ pub fn printer_fields(app: &mut App, ui: &mut Ui) {
         });
         ui.end_row();
         ui.label(RichText::new(tr("print-nozzle")).color(muted)).on_hover_text(tr("print-nozzle-hint"));
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for n in NOZZLES {
                 ui.selectable_value(&mut p.nozzle, n, n.to_string());
             }
         });
+        crate::start::seen(row.response, "printer-nozzle");
         ui.end_row();
         ui.label(RichText::new(tr("form-material")).color(muted)).on_hover_text(tr("print-material-hint"));
         let name = gp_kernel::materials::find(&p.material).map_or(p.material.as_str(), |m| m.name.as_str()).to_owned();
@@ -1319,7 +1321,16 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
                     let locked = moves && app.doc.parts.iter().any(|q| q.locked && (everything || p.parts.contains(&q.id)));
                     let whose = crate::access::of(&said, &name);
                     let button = ui.add_enabled(!locked, egui::Button::new(name)).accessible_name(whose).on_disabled_hover_text(tr("why-locked"));
-                    let button = if matches!(what, Do::Accept(_)) { crate::start::seen(button, "print-accept") } else { button };
+                    let spot = match what {
+                        Do::Accept(_) => "print-accept",
+                        Do::Show(_) if check == Check::Air => "fix-show-air",
+                        Do::Drop(_) => "fix-put-down",
+                        Do::Thicken(_) => "fix-thicken",
+                        Do::Centre => "fix-centre",
+                        Do::Cut(_) => "fix-split",
+                        _ => "fix-other",
+                    };
+                    let button = crate::start::seen(button, spot);
                     if button.clicked() {
                         todo.push(what);
                     }
@@ -1390,7 +1401,8 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         match slicer(app) {
             Some(index) => {
-                if crate::ui::primary_button(ui, &skin, &trf("print-open-in", &[&app.slicers[index].name])).on_hover_text(tr("file-slicer-hint")).clicked() {
+                let button = crate::start::seen(crate::ui::primary_button(ui, &skin, &trf("print-open-in", &[&app.slicers[index].name])), "slicer-open");
+                if button.on_hover_text(tr("file-slicer-hint")).clicked() {
                     chosen = Some(index);
                 }
                 if app.slicers.len() > 1 {
@@ -1408,7 +1420,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
                 }
             }
             None => {
-                ui.add_enabled(false, egui::Button::new(tr("file-open-in-slicer"))).on_disabled_hover_text(tr("file-slicer-none"));
+                crate::start::seen(ui.add_enabled(false, egui::Button::new(tr("file-open-in-slicer"))), "slicer-open").on_disabled_hover_text(tr("file-slicer-none"));
             }
         }
         if ui.button(tr("file-export")).clicked() {

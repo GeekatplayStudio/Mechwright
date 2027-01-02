@@ -467,7 +467,8 @@ impl Session {
         }
         let (mut parts, mut spots, mut thin) = (Vec::new(), Vec::new(), 0);
         let ids = self.printable(args)?;
-        let found = in_parallel(ids.len(), |i| self.placed(ids[i]).map(|s| extras::walls(&s, limit)));
+        // The corners of a mesh are rounded: a wall of just the limit is none.
+        let found = in_parallel(ids.len(), |i| self.placed(ids[i]).map(|s| extras::walls(&s, limit - 1e-3)));
         let mut skins = 0.0;
         for (id, found) in ids.into_iter().zip(found) {
             let found = found?;

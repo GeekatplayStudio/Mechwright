@@ -134,7 +134,7 @@ fn moves(acts: &[Do]) -> Vec<Move> {
 pub struct Then {
     pub doc: Document,
     selection: Vec<u64>,
-    views: [Camera; 4],
+    pub views: [Camera; 4],
     tool: Tool,
     /// A shape that was being drawn.
     draft: Draft,
@@ -152,6 +152,7 @@ pub struct Then {
     pub copies: ([f64; 3], [f64; 3], u32, bool),
     stress: crate::strength::State,
     filaments: crate::filaments::State,
+    export: Option<crate::exporting::Choice>,
 }
 
 impl Then {
@@ -175,6 +176,7 @@ impl Then {
             copies: (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked),
             stress: app.stress.kept(),
             filaments: app.filaments.kept(),
+            export: app.export_form.clone(),
         }
     }
 
@@ -208,6 +210,7 @@ impl Then {
         crate::pieces::choose(app, self.piece.clone());
         (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked) = self.copies;
         (app.stress, app.filaments) = (self.stress.kept(), self.filaments.kept());
+        app.export_form.clone_from(&self.export);
     }
 }
 
@@ -348,6 +351,7 @@ pub fn begin(app: &mut App, lesson: &'static Lesson) {
     app.family_last.insert("solid", Tool::Box);
     app.family_last.insert("draw", Tool::Pen);
     (app.edit, app.path_edit, app.stress, app.filaments) = Default::default();
+    app.export_form = None;
     (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked) = ([20.0, 0.0, 0.0], [0.0; 3], 1, false);
     flow::go(app, flow::Step::Build);
     (lesson.begin)(app);
@@ -691,6 +695,11 @@ fn act(app: &App, ctx: &egui::Context, raw: &mut egui::RawInput, run: &mut Run, 
             None => {
                 // Scrolled away meanwhile: it is scrolled to again.
                 run.scrolled.retain(|s| *s != spot);
+                if app.flow.step == flow::Step::Print && app.print.verdict() == crate::print::Verdict::Checking {
+                    // What the checks find is not listed yet.
+                    run.moved = now;
+                    run.hand.from = run.hand.at;
+                }
                 run.lost = passed > 4.0;
                 false
             }
@@ -891,7 +900,9 @@ mod tests {
             }
             b.frame(Vec::new());
             // What is worked out beside needs real time.
-            if b.app.tutor.run.as_ref().is_some_and(|r| r.phase == Phase::Check) {
+            if b.app.flow.step == flow::Step::Print && b.app.print.verdict() == crate::print::Verdict::Checking {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            } else if b.app.tutor.run.as_ref().is_some_and(|r| r.phase == Phase::Check) {
                 std::thread::sleep(std::time::Duration::from_millis(if b.app.stress.busy() { 60 } else { 5 }));
             }
         }

@@ -96,6 +96,9 @@ Each step can go two ways:
 | Will it hold? | The [strength test](#strength): a shelf that breaks under 15 kg, made thicker until it holds |
 | Will the teeth hold? | A motor on two gears, and what a stronger material or a smaller motor changes |
 | How exact is your printer? | The [fit test piece](#the-fit-test-piece), and where its result is set |
+| Will it print? | Three parts with a mistake each, found and put right in the [Print panel](#the-print-panel) |
+| Too big for the printer | A long beam [split](#splitting-a-big-part) into pieces that slide together |
+| To the slicer | Setting your printer, opening the slicer, and [files](#exporting) for other programs |
 
 ### The first hint of a tool
 
