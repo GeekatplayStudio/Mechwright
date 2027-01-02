@@ -7,6 +7,10 @@
 //! are pressed in; either way pin and hole are sized together, for the
 //! printer and its material.
 //!
+//! Gears are not the only thing that turns: belt pulleys, chain wheels,
+//! double gears and every other printed part on a hinge get their pins in the
+//! same way, once their hole has been measured (see `turners`).
+//!
 //! What has no shaft is held by its outside, by round posts: three about a
 //! ring, two behind the back of a rack. Each has a shelf it lies on and a
 //! cap that reaches over its rim. Two more stand at the ends of the way of a
@@ -18,7 +22,6 @@
 use std::f64::consts::TAU;
 
 use glam::{DMat4, DQuat, DVec2, DVec3};
-use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::{Vec2, Vec3};
 use manifold_rust::manifold::Manifold;
 use serde::Serialize;
@@ -27,12 +30,14 @@ use crate::components::{Component, Geometry, library};
 use crate::extras::frame;
 use crate::fits::{By, Conditions, Fit, FitNote, gap, gap_around_bought, hole_extra};
 use crate::gear_train::{Gear, Note, above, mover, put, say, train_of};
-use crate::gears::{GearKind, GearSpec};
+use crate::gears::GearKind;
 use crate::mesh::Solid;
 use crate::scene::{Document, Id, JointKind, find_clashes, to_transform};
 use crate::shaft_bore::BoreShape;
 use crate::shape::{Fill, Shape, build};
 use crate::text::FontProvider;
+use crate::turners::{NoWheel, Runner, bands, belts, company_of, round};
+pub use crate::turners::{company_of as runs_with, turns};
 use crate::{KernelError, Result};
 
 /// Between the turning gears and the frame, mm.
@@ -45,23 +50,27 @@ const STURDY: f64 = 4.0;
 /// Roof of a cap, and how far a cap or a shoulder stands out past the pin.
 const ROOF: f64 = 1.2;
 const LEDGE: f64 = 2.0;
+/// What the frame is called in the list of parts.
+const FRAME: &str = "Support frame";
 
-const NOTES: [(&str, &str); 23] = [
-    ("not-gear", "This is not a gear."),
-    ("combined", "This gear has been joined with other shapes. Separate it first, then its hole can be matched to a pin."),
-    ("locked", "This gear is locked. Unlock it to let its hole be changed."),
+const NOTES: [(&str, &str); 25] = [
+    ("not-gear", "This is no gear, and it has no hinge to turn on all the way round."),
+    ("beside", "The line of its hinge does not go through it."),
+    ("shaft", "This is a shaft itself: a pin has no room in it."),
+    ("combined", "This gear has been joined with other shapes. Give it a hinge on its axis, or separate it first."),
+    ("locked", "It is locked. Unlock it to let its hole be changed."),
     ("no-partner", "Match this rack with its gear first: that gear is what keeps it against its posts."),
     ("leans", "A ring or a rack is held only when it lies flat on the frame or the board."),
     ("travel", "Its posts hold it while it slides up to {0} mm one way and {1} mm the other."),
     ("stops", "It slides {0} mm one way and {1} mm the other, and a post stops it at each end."),
     ("no-stop", "There is no room for a post at the end of its way: nothing stops it there."),
     ("no-clip", "There is no room for caps on its posts: nothing keeps it from lifting."),
-    ("carried", "Another part carries this gear round. Choose that part as the board, and the pin stands on it."),
-    ("board-moves", "The board turns and does not take this gear along, so its pin belongs on something else."),
+    ("carried", "Another part carries it round. Choose that part as the board, and the pin stands on it."),
+    ("board-moves", "The board turns and does not take this part along, so its pin belongs on something else."),
     ("fixed-shaft", "Its hole is made for a shaft that turns with it, such as a motor's. Give it a plain round hole without a set screw to let it turn on a pin."),
     ("too-small", "It is too small for a pin of this kind: a hole of {0} mm is the most it has room for."),
-    ("no-board", "The board does not reach behind this gear."),
-    ("tilted", "This gear does not lie flat against the board."),
+    ("no-board", "The board does not reach behind it."),
+    ("tilted", "It does not lie flat against the board."),
     ("hole", "Its hole is now {0} mm; it was {1} mm."),
     ("thin-pin", "The pin is only {0} mm thick: for light loads. A steel pin is stronger."),
     ("long-pin", "The pin is long and thin and will bend. Steel or a thicker pin is better."),
@@ -69,7 +78,7 @@ const NOTES: [(&str, &str); 23] = [
     ("no-shoulder", "There is no room for a shoulder under it, so it can slide down the pin."),
     ("no-cap", "There is no room for a cap: nothing keeps it on the pin."),
     ("short-hold", "The board holds the pin over {0} mm only. A thicker board holds it better."),
-    ("rubs", "It touches the board. Move the gears a little away from it."),
+    ("rubs", "It touches the board. Move the parts a little away from it."),
 ];
 
 /// The names of all notes, for the languages of the window.
@@ -184,7 +193,7 @@ impl Shaft {
 
 /// A ring or a rack, and the posts that hold it by its outside.
 struct Outer {
-    gear: Gear,
+    gear: Runner,
     /// How far it reaches along its axis.
     low: f64,
     high: f64,
@@ -204,7 +213,7 @@ struct Outer {
 }
 
 impl Outer {
-    fn new(doc: &Document, gear: Gear, o: &MountOptions, c: &Conditions, fonts: &dyn FontProvider) -> Result<Outer> {
+    fn new(doc: &Document, gear: Runner, o: &MountOptions, c: &Conditions, fonts: &dyn FontProvider) -> Result<Outer> {
         let (lo, hi) = build(&Shape::Gear(gear.spec.clone()), &Fill::Solid, fonts)?.bounds();
         // Solid all round behind the teeth; of a rack, behind their feet.
         let solid = if let GearKind::Ring { rim, .. } = gear.spec.kind { rim } else { -1.25 * gear.spec.transverse_module() - lo.y };
@@ -304,21 +313,16 @@ struct Turning {
     space: Solid,
 }
 
-fn segments(r: f64) -> i32 {
-    ((TAU * r / 0.5).ceil() as i32).clamp(24, 96)
-}
-
-/// A round bar, or a cone, from one height to another.
-fn round(r: f64, top: f64, from: f64, to: f64) -> Manifold {
-    let s = top / r;
-    Manifold::extrude(&CrossSection::circle(r, segments(r)).to_polygons(), to - from, 0, 0.0, Vec2::new(s, s)).translate(Vec3::new(0.0, 0.0, from))
-}
-
 fn placed(m: &Manifold, at: &DMat4) -> Manifold {
     Solid(m.clone()).transformed(at).0
 }
 
-fn turning(g: &Gear, to_frame: &DMat4, fonts: &dyn FontProvider) -> Result<Turning> {
+fn turning(g: &Runner, to_frame: &DMat4, fonts: &dyn FontProvider) -> Result<Turning> {
+    if let Some(swept) = g.swept() {
+        let ((space, radius), at) = (swept?, *to_frame * g.at);
+        let (lo, hi) = space.bounds();
+        return Ok(Turning { at, low: lo.z, high: hi.z, radius, space: space.transformed(&at) });
+    }
     let solid = build(&Shape::Gear(g.spec.clone()), &Fill::Solid, fonts)?;
     let at = *to_frame * g.at;
     let mesh = solid.mesh();
@@ -471,13 +475,18 @@ impl Moving {
     }
 }
 
-/// Why a gear cannot be put on a pin, or held by posts.
-fn refuse(doc: &Document, id: Id, board: Option<Id>, moving: Option<&Moving>) -> std::result::Result<Gear, Note> {
+/// Why something cannot be put on a pin, or held by posts.
+fn refuse(doc: &Document, id: Id, board: Option<Id>, moving: Option<&Moving>, fonts: &dyn FontProvider) -> std::result::Result<Runner, Note> {
     let holds = |s: &Shape| matches!(s, Shape::Group { children, .. } if children.iter().any(|c| matches!(c.shape, Shape::Gear(_))));
     let part = doc.part(id);
-    let Some(g) = Gear::of(doc, id) else {
-        return Err(note(if part.is_some_and(|p| holds(&p.shape)) { "combined" } else { "not-gear" }, &[]));
-    };
+    let g = Runner::of(doc, id, fonts).map_err(|why| {
+        let code = match why {
+            NoWheel::Beside => "beside",
+            NoWheel::Still if part.is_some_and(|p| holds(&p.shape)) => "combined",
+            NoWheel::Still => "not-gear",
+        };
+        note(code, &[])
+    })?;
     let outside = g.is_ring() || g.is_rack();
     // Nothing is changed about what is held by its outside.
     if !outside && part.is_some_and(|p| p.locked) {
@@ -486,7 +495,10 @@ fn refuse(doc: &Document, id: Id, board: Option<Id>, moving: Option<&Moving>) ->
     if g.is_rack() && partner(doc, &g).is_none() {
         return Err(note("no-partner", &[]));
     }
-    if !outside && (g.spec.shaft.shape != BoreShape::Round || g.spec.hub.is_some_and(|h| h.screw > 0.0)) {
+    if g.wheel.as_ref().is_some_and(|w| w.shaft) {
+        return Err(note("shaft", &[]));
+    }
+    if g.wheel.as_ref().is_some_and(|w| !w.round) || !outside && (g.spec.shaft.shape != BoreShape::Round || g.spec.hub.is_some_and(|h| h.screw > 0.0)) {
         return Err(note("fixed-shaft", &[]));
     }
     // Only its own joint may move it, and the board it stands on.
@@ -503,16 +515,6 @@ fn refuse(doc: &Document, id: Id, board: Option<Id>, moving: Option<&Moving>) ->
         return Err(note("board-moves", &[]));
     }
     Ok(g)
-}
-
-/// A gear with another hole, if it can be built with it.
-fn with_hole(spec: &GearSpec, hole: f64, fonts: &dyn FontProvider) -> Option<GearSpec> {
-    let mut new = spec.clone();
-    new.bore = hole;
-    new.shaft.clearance = 0.0;
-    new.check_hole().ok()?;
-    build(&Shape::Gear(new.clone()), &Fill::Solid, fonts).ok()?;
-    Some(new)
 }
 
 /// The straight bars between the pads: every two pads with no third one
@@ -1025,8 +1027,8 @@ fn face(board: &Solid, at: DVec3, way: DVec3, all: &[(f64, f64)]) -> std::result
 }
 
 impl Document {
-    /// Put gears on pins, and hold the pins with a frame or a board. One
-    /// gear stands for its whole train. Holes and pins are matched to each
+    /// Put gears, and whatever else turns on a hinge, on pins, and hold the
+    /// pins with a frame or a board. One stands for all that run with it. Holes and pins are matched to each
     /// other; the gears keep their places, unless the frame would lie under
     /// the plate or the gears lie against the board: then all of them, with
     /// everything they run with, are moved by the same distance.
@@ -1037,7 +1039,7 @@ impl Document {
             }
         }
         let mut list: Vec<Id> = Vec::new();
-        for id in if let [one] = ids { train_of(self, *one) } else { ids.to_vec() } {
+        for id in if let [one] = ids { company_of(self, *one) } else { ids.to_vec() } {
             if self.part(id).is_none() {
                 return Err(bad(format!("there is no part {id}")));
             }
@@ -1057,27 +1059,27 @@ impl Document {
         let moving = o.board.and_then(|b| Moving::of(self, b));
         // Who can be mounted.
         let mut held: Vec<Held> = Vec::new();
-        let mut gears: Vec<Gear> = Vec::new();
+        let mut gears: Vec<Runner> = Vec::new();
         let mut outer: Vec<Outer> = Vec::new();
-        let mut around: Vec<Gear> = Vec::new();
+        let mut around: Vec<Runner> = Vec::new();
         for id in list {
             let name = self.part(id).map_or(String::new(), |p| p.name.clone());
             let mut h = Held { id, name, mounted: false, pin_mm: 0.0, hole_mm: 0.0, posts: 0, notes: Vec::new() };
-            match refuse(self, id, o.board, moving.as_ref()) {
+            match refuse(self, id, o.board, moving.as_ref(), fonts) {
                 Ok(g) if g.is_ring() || g.is_rack() => outer.push(Outer::new(self, g, o, c, fonts)?),
                 Ok(g) => gears.push(g),
                 Err(n) => {
                     h.notes.push(n);
-                    around.extend(Gear::of(self, id));
+                    around.extend(Runner::of(self, id, fonts).ok().filter(|_| Some(id) != o.board));
                 }
             }
             held.push(h);
         }
-        // Gears that run with these turn in the same space.
+        // What runs with these turns in the same space.
         for id in gears.iter().chain(outer.iter().map(|x| &x.gear)).map(|g| g.id).collect::<Vec<_>>() {
-            for id in train_of(self, id) {
-                if !gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).any(|x| x.id == id) {
-                    around.extend(Gear::of(self, id));
+            for id in company_of(self, id) {
+                if Some(id) != o.board && !gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).any(|x| x.id == id) {
+                    around.extend(Runner::of(self, id, fonts).ok());
                 }
             }
         }
@@ -1104,9 +1106,9 @@ impl Document {
         for s in groups {
             let bores = s.iter().map(|i| gears[*i].spec.bore + 2.0 * gears[*i].spec.shaft.clearance).filter(|b| *b > 0.0);
             let have = bores.fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.min(b))));
-            let most = s.iter().map(|i| gears[*i].spec.widest_hole()).fold(f64::INFINITY, f64::min);
+            let most = s.iter().map(|i| gears[*i].widest_hole()).fold(f64::INFINITY, f64::min);
             let found = size(have, most, o, c).and_then(|(pin, hole, rod)| {
-                let new: Option<Vec<GearSpec>> = s.iter().map(|i| with_hole(&gears[*i].spec, hole, fonts)).collect();
+                let new: Option<Vec<Runner>> = s.iter().map(|i| gears[*i].with_hole(hole, fonts)).collect();
                 Some((pin, hole, rod, new?))
             });
             let Some((pin, hole, rod, new)) = found else {
@@ -1117,13 +1119,15 @@ impl Document {
                 }
                 continue;
             };
-            for (i, spec) in s.iter().zip(new) {
+            for (i, new) in s.iter().zip(new) {
                 let g = &mut gears[*i];
                 let was = g.spec.bore + 2.0 * g.spec.shaft.clearance;
+                *g = new;
+                // The hole of a wheel may stay a little wider.
+                let hole = g.spec.bore;
                 if (was - hole).abs() > 0.005 {
                     tell(&mut held, g.id, note("hole", &[&short(hole), &short(was)]));
                 }
-                g.spec = spec;
                 if let Some(h) = held.iter_mut().find(|h| h.id == g.id) {
                     (h.pin_mm, h.hole_mm) = (pin, hole);
                 }
@@ -1144,6 +1148,14 @@ impl Document {
             }
             None => None,
         };
+        // Belts and chains can be wider than their wheels.
+        let wheels: Vec<Id> = gears.iter().filter(|g| g.wheel.is_some()).map(|g| g.id).collect();
+        let strands = bands(self, &wheels);
+        let strand_along = |id: Id, at: DVec3, way: DVec3| -> Result<Vec<(f64, f64)>> {
+            let back = frame(at, way)?.inverse();
+            let on = belts(self, &[id]);
+            Ok(strands.iter().filter(|s| on.contains(&s.0)).map(|s| s.1.transformed(&back).bounds()).map(|(lo, hi)| (lo.z, hi.z)).collect())
+        };
         let mut moved = DVec3::ZERO;
         // Where each shaft stands on the board.
         let mut faces: Vec<Face> = Vec::new();
@@ -1161,7 +1173,10 @@ impl Document {
             let mut kept = Vec::new();
             for s in sized {
                 let (at, way) = (gears[s.0[0]].base(), gears[s.0[0]].axis());
-                let spans: Vec<(f64, f64)> = s.0.iter().map(|i| span(&gears[*i], at, way, fonts)).collect::<Result<_>>()?;
+                let mut spans: Vec<(f64, f64)> = s.0.iter().map(|i| span(&gears[*i], at, way, fonts)).collect::<Result<_>>()?;
+                for i in &s.0 {
+                    spans.extend(strand_along(gears[*i].id, at, way)?);
+                }
                 match face(board, at, way, &spans) {
                     Ok(f) => {
                         let sign = f.out.dot(way);
@@ -1225,17 +1240,15 @@ impl Document {
         }
         if sized.is_empty() && outer.is_empty() {
             let why = held.iter().flat_map(|h| h.notes.first().map(|n| format!("{}: {}", h.name, n.text))).collect::<Vec<_>>().join(" ");
-            return Err(bad(format!("none of these gears can be mounted. {why}")));
+            return Err(bad(format!("none of these parts can be mounted. {why}")));
         }
         let on: Vec<usize> = sized.iter().flat_map(|s| s.0.clone()).collect();
         let who: Vec<Id> = on.iter().map(|i| gears[*i].id).chain(outer.iter().map(|x| x.gear.id)).collect();
         if moved != DVec3::ZERO {
-            let all = company(self, &who, o.board);
+            let all = with_belts(self, company(self, &who, o.board));
             shift(self, &all, moved);
             for g in gears.iter_mut().chain(outer.iter_mut().map(|x| &mut x.gear)).chain(&mut around) {
-                if let Some(now) = Gear::of(self, g.id) {
-                    g.at = now.at;
-                }
+                g.place(self);
             }
             for f in faces.iter_mut().chain(outer.iter_mut().filter_map(|x| x.face.as_mut())) {
                 f.height -= moved.dot(f.out);
@@ -1243,14 +1256,16 @@ impl Document {
         }
         let axes = match way {
             Some((id, up)) => {
-                let at = gears.iter().chain(outer.iter().map(|x| &x.gear)).find(|g| g.id == id).map_or(DVec3::ZERO, Gear::base);
+                let at = gears.iter().chain(outer.iter().map(|x| &x.gear)).find(|g| g.id == id).map_or(DVec3::ZERO, |g| g.base());
                 frame(at, if o.other_side { -up } else { up })?
             }
             None => DMat4::IDENTITY,
         };
         let to_frame = axes.inverse();
         // Every gear that is mounted, then those that only turn nearby.
-        let all: Vec<Turning> = gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).map(|g| turning(g, &to_frame, fonts)).collect::<Result<_>>()?;
+        let mut all: Vec<Turning> = gears.iter().chain(outer.iter().map(|x| &x.gear)).chain(&around).map(|g| turning(g, &to_frame, fonts)).collect::<Result<_>>()?;
+        let strands = bands(self, &wheels);
+        all.extend(strands.iter().map(|s| Turning { at: to_frame, low: 0.0, high: 0.0, radius: 0.0, space: s.1.transformed(&to_frame) }));
         let shafts: Vec<Shaft> = sized
             .iter()
             .map(|(s, pin, hole, rod)| {
@@ -1299,8 +1314,8 @@ impl Document {
         // Into the project.
         for i in &on {
             let g = &gears[*i];
+            g.keep(self, fonts);
             if let Some(p) = self.part_mut(g.id) {
-                p.shape = Shape::Gear(g.spec.clone());
                 p.fits.retain(|n| n.place != "bore");
                 if let Some(h) = held.iter_mut().find(|h| h.id == g.id) {
                     h.mounted = true;
@@ -1340,7 +1355,7 @@ impl Document {
                 let solid = Solid::checked(base)?;
                 let id = self.add(Shape::from_solid(&solid), Fill::Solid, to_transform(&axes));
                 if let Some(p) = self.part_mut(id) {
-                    p.name = "Gear frame".into();
+                    p.name = FRAME.into();
                 }
                 parts.push(id);
                 id
@@ -1363,7 +1378,7 @@ impl Document {
             parts.push(id);
         }
         if parts.len() > 1 {
-            self.group_parts(&parts, "Gear frame");
+            self.group_parts(&parts, FRAME);
         }
         // Up from under the plate, with all that runs together.
         if board.is_none() {
@@ -1373,7 +1388,7 @@ impl Document {
             let (under, stood) = (low(self, &parts), low(self, &who));
             if under < -1e-6 && stood > -1e-3 {
                 moved = DVec3::Z * -under;
-                let mut tops = company(self, &who, None);
+                let mut tops = with_belts(self, company(self, &who, None));
                 tops.extend(parts.iter().copied());
                 shift(self, &tops, moved);
             }
@@ -1396,7 +1411,8 @@ impl Document {
         let mut others: Vec<(Id, Solid)> = Vec::new();
         for p in self.parts.iter().filter(|p| p.visible && !own.iter().any(|o| o.0 == p.id)) {
             // What a mounted gear carries turns with it, and was there before.
-            match Gear::of(self, p.id) {
+            let turner = Gear::of(self, p.id).map(Runner::from).or_else(|| mounted.contains(&p.id).then(|| Runner::of(self, p.id, fonts).ok()).flatten());
+            match turner {
                 Some(g) => others.push((p.id, turning(&g, &DMat4::IDENTITY, fonts)?.space)),
                 None => others.extend(world(p.id)),
             }
@@ -1418,9 +1434,16 @@ impl Document {
     }
 }
 
+/// The same parts, and the belts that run on them.
+fn with_belts(doc: &Document, mut tops: Vec<Id>) -> Vec<Id> {
+    let more: Vec<Id> = belts(doc, &tops).into_iter().filter(|b| !tops.contains(b)).collect();
+    tops.extend(more);
+    tops
+}
+
 /// How far a gear reaches along a line, from a point on it.
-fn span(g: &Gear, at: DVec3, way: DVec3, fonts: &dyn FontProvider) -> Result<(f64, f64)> {
-    let (lo, hi) = build(&Shape::Gear(g.spec.clone()), &Fill::Solid, fonts)?.bounds();
+fn span(g: &Runner, at: DVec3, way: DVec3, fonts: &dyn FontProvider) -> Result<(f64, f64)> {
+    let (lo, hi) = g.solid(fonts)?.bounds();
     let ends = [lo.z, hi.z].map(|z| (g.at.transform_point3(DVec3::Z * z) - at).dot(way));
     Ok((ends[0].min(ends[1]), ends[0].max(ends[1])))
 }

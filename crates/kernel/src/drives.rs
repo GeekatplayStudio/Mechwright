@@ -971,6 +971,20 @@ impl Strand {
         }
     }
 
+    /// The room it takes up while it runs: a smooth ring round all wheels.
+    pub(crate) fn band(&self) -> Result<Solid> {
+        let (r, kind) = (self.route()?, self.kind()?);
+        let high = match kind {
+            Kind::Toothed(_) => self.width / 2.0,
+            Kind::Round(cord) => cord / 2.0,
+            Kind::Chain(c) => c.inner_width / 2.0 + 2.0 * c.plate + 0.43,
+        };
+        let thick = half_height(kind);
+        // To the left of its way is the inside of the loop.
+        let side = |off: f64| r.stops().into_iter().map(|s| { let (p, way) = r.at(s); p + way.perp() * off }).collect::<Vec<_>>();
+        Solid::checked(pull(&section(side(-thick)), -high, high).difference(&pull(&section(side(thick)), -high - 1.0, high + 1.0)))
+    }
+
     /// The same as a solid, made of the very surface that is drawn, so that
     /// the picture, the collision check and what is written to a file agree.
     pub fn solid(&self) -> Result<Solid> {

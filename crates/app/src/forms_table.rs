@@ -1739,7 +1739,7 @@ const REFUSALS: &[(&str, &[&str], &str)] = &[
     ("that far inside or outside", &["offset"], "outline-no-far"),
     ("has no outline to follow", &["of"], "outline-no-other"),
     ("scaled or bent as a whole", &["of"], "outline-no-formed"),
-    ("none of these gears can be mounted", &["gears"], "err-mount-none"),
+    ("none of these parts can be mounted", &["gears"], "err-mount-none"),
     ("each other's pivots", &["ground"], "err-bars-meet"),
     ("would make a loop", &["driven"], "err-loop"),
     ("does not lie along the axis", &["part"], "err-spring-axis"),
@@ -1917,10 +1917,10 @@ fn planetary_box(doc: &Document, v: &Values) -> Wrong {
 }
 
 /// The motor sits on a gear that turns others.
-/// At least one gear, and a board that is none.
+/// At least one part that turns, and a board that is no gear.
 fn mount(doc: &Document, v: &Values) -> Wrong {
     let gear = |id: Id| doc.part(id).is_some_and(|p| matches!(p.shape, Shape::Gear(_)));
-    if !v.get("gears")?.as_array()?.iter().filter_map(Value::as_u64).any(gear) {
+    if !v.get("gears")?.as_array()?.iter().filter_map(Value::as_u64).any(|id| gp_kernel::gear_mount::turns(doc, id)) {
         return Some(("gears", tr("err-mount-gears")));
     }
     let board = v.get("board").and_then(Value::as_u64)?;

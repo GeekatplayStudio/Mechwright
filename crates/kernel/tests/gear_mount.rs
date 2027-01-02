@@ -94,7 +94,7 @@ fn flat_gears_get_a_frame_with_pins_and_still_run() {
         assert!(g["pin_diameter"].as_f64().unwrap() >= 4.0, "{g}");
     }
     let walls = call(&mut s, "check_thin_walls", json!({}));
-    assert!(walls["parts"].as_array().unwrap().iter().all(|p| p["name"] != "Gear frame" && p["name"] != "Cap"), "{walls:#}");
+    assert!(walls["parts"].as_array().unwrap().iter().all(|p| p["name"] != "Support frame" && p["name"] != "Cap"), "{walls:#}");
 }
 
 #[test]
@@ -379,5 +379,137 @@ fn planets_get_their_pins_on_the_carrier() {
     // A gear beside the carrier does not go round with it.
     let far = gear(&mut s, json!({"teeth": 12, "module": 1.5, "position": [25, 0, 20]}));
     let e = s.call("mount_gears", &json!({"gears": [far], "board": carrier})).unwrap_err().to_string();
-    assert!(e.contains("does not take this gear along"), "{e}");
+    assert!(e.contains("does not take this part along"), "{e}");
+}
+
+/// The ids of what a tool made, belts left out.
+fn made(out: &Value) -> Vec<Id> {
+    out["parts"].as_array().unwrap().iter().filter(|p| !p["joint"].is_null()).map(|p| p["id"].as_u64().unwrap()).collect()
+}
+
+/// Mount things that are no gears, and look at them in many positions: a pin
+/// stands in every hole with room round it, and nothing meets the new parts.
+fn hold(s: &mut Session, args: Value) -> Value {
+    use gp_kernel::glam::DVec3;
+    let out = call(s, "mount_gears", args);
+    assert_eq!(out["touching"], json!([]), "{out:#}");
+    let base = out["base"].as_u64().unwrap();
+    let new: Vec<Id> = out["parts"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).chain([base]).collect();
+    assert_eq!(solid(s, base).pieces().len(), 1, "the frame is in pieces");
+    assert!(solid(s, base).print_mesh().report().is_printable());
+    let mounted: Vec<&Value> = out["gears"].as_array().unwrap().iter().filter(|g| g["mounted"] == true).collect();
+    let first = s.doc.joint_of(mounted[0]["id"].as_u64().unwrap()).unwrap().id;
+    for step in 0..6 {
+        s.doc.drive(first, 17.3 * f64::from(step));
+        let all: Vec<(Id, Solid)> = s.doc.parts.iter().map(|p| (p.id, solid(s, p.id))).collect();
+        for c in find_clashes(&all, 0.05) {
+            assert!(!new.contains(&c.a) && !new.contains(&c.b), "{} is in {} by {} mm3 at {step}", c.a, c.b, c.volume);
+        }
+        for g in &mounted {
+            let id = g["id"].as_u64().unwrap();
+            let j = s.doc.joint_of(id).unwrap();
+            let (at, way) = (DVec3::from_array(j.origin), DVec3::from_array(j.axis).normalize());
+            let (hole, pin) = (g["hole_diameter"].as_f64().unwrap() / 2.0, g["pin_diameter"].as_f64().unwrap() / 2.0);
+            let (lo, hi) = all.iter().find(|a| a.0 == id).unwrap().1.bounds();
+            let probe = at + way * ((lo + hi) / 2.0 - at).dot(way);
+            let side = way.any_orthonormal_vector();
+            let outwards = all.iter().find(|a| a.0 == id).unwrap().1.ray_cast(probe, probe + side * 200.0).unwrap();
+            assert!(((outwards.0 - probe).length() - hole).abs() < 0.1, "{g}: {}", (outwards.0 - probe).length());
+            let inwards = all.iter().filter(|a| new.contains(&a.0)).filter_map(|a| a.1.ray_cast(probe + side * (hole - 0.01), probe)).map(|h| (h.0 - probe).length()).fold(0.0, f64::max);
+            assert!((inwards - pin).abs() < 0.1 && hole > pin + 0.05, "no pin in {g}: {inwards}");
+        }
+    }
+    s.doc.drive(first, 0.0);
+    out
+}
+
+#[test]
+fn belts_and_chains_run_on_a_frame_of_their_own() {
+    for (tool, args) in [("add_belt_drive", json!({})), ("add_belt_drive", json!({"kind": "round"})), ("add_chain_drive", json!({})), ("add_chain_drive", json!({"chain": "35", "center_distance": 120}))] {
+        for pins in ["printed", "metal"] {
+            let mut s = session();
+            let wheels = made(&call(&mut s, tool, args.clone()));
+            assert_eq!(wheels.len(), 2);
+            let belt = s.doc.parts.iter().find(|p| p.belt.is_some()).unwrap().id;
+            let apart = |s: &Session| {
+                let at = |id: Id| s.doc.pose(s.doc.part(id).unwrap()).w_axis.truncate();
+                (at(wheels[1]) - at(wheels[0]), at(belt) - at(wheels[0]))
+            };
+            let before = apart(&s);
+            // One wheel stands for the whole drive; the belt goes along.
+            let out = hold(&mut s, json!({"gears": [wheels[0]], "pins": pins}));
+            assert_eq!(out["mounted"], 2, "{tool} {pins} {out:#}");
+            let now = apart(&s);
+            assert!((now.0 - before.0).length() < 1e-6 && (now.1 - before.1).length() < 1e-6, "the belt came off");
+            assert!(solid(&s, out["base"].as_u64().unwrap()).bounds().0.z.abs() < 1e-6);
+            let on = s.doc.part(belt).unwrap().belt.clone().unwrap();
+            for (w, g) in on.wheels.iter().zip(out["gears"].as_array().unwrap()) {
+                assert!((w.bore - g["hole_diameter"].as_f64().unwrap()).abs() < 0.3, "{w:?} {g}");
+            }
+        }
+    }
+}
+
+#[test]
+fn gears_and_a_belt_share_one_frame() {
+    let mut s = session();
+    let ids = flat(&mut s);
+    let wheels = made(&call(&mut s, "add_belt_drive", json!({"position": [0, 90, 0]})));
+    let all: Vec<Id> = ids.iter().chain(&wheels).copied().collect();
+    let out = hold(&mut s, json!({"gears": all}));
+    assert_eq!(out["mounted"], 6, "{out:#}");
+}
+
+#[test]
+fn a_double_gear_stays_a_gear_when_its_hole_is_changed() {
+    let mut s = session();
+    let double = made(&call(&mut s, "add_compound_gear", json!({})))[0];
+    let out = hold(&mut s, json!({"gears": [double], "pin_diameter": 6}));
+    let Shape::Group { children, .. } = &s.doc.part(double).unwrap().shape else { panic!("it is a plain mesh now") };
+    let hole = out["gears"][0]["hole_diameter"].as_f64().unwrap();
+    assert!(hole > 6.0);
+    assert!(children.iter().all(|c| matches!(&c.shape, Shape::Gear(g) if (g.bore - hole).abs() < 0.01)));
+}
+
+#[test]
+fn a_drawn_wheel_gets_a_hole_and_a_wall_can_hold_it() {
+    for board in [false, true] {
+        let mut s = session();
+        let wheel = |s: &mut Session, x: f64| {
+            let id = call(s, "add_cylinder", json!({"diameter": 40, "height": 8, "position": [x, 0, 4]}))["id"].as_u64().unwrap();
+            call(s, "add_joint", json!({"part": id, "kind": "hinge", "axis": [0, 0, 1], "pivot": [x, 0, 0]}));
+            id
+        };
+        let ids = [wheel(&mut s, 0.0), wheel(&mut s, 60.0)];
+        let mut args = json!({"gears": ids});
+        if board {
+            args["board"] = call(&mut s, "add_box", json!({"width": 120, "depth": 50, "height": 5, "position": [30, 0, -3]}))["id"].clone();
+        }
+        let out = hold(&mut s, args);
+        assert_eq!(out["mounted"], 2, "{out:#}");
+        assert!(out["gears"][0]["hole_diameter"].as_f64().unwrap() > 5.0);
+    }
+}
+
+#[test]
+fn what_cannot_turn_on_a_pin_says_why() {
+    let mut s = session();
+    let code = |s: &mut Session, id: Id, other: Id| call(s, "mount_gears", json!({"gears": [id, other]}))["gears"][0]["codes"][0][0].as_str().unwrap().to_owned();
+    let good = gear(&mut s, json!({"teeth": 20, "module": 2, "position": [0, 200, 0]}));
+    let start = s.doc.clone();
+    let still = call(&mut s, "add_cylinder", json!({"diameter": 40, "height": 8, "position": [0, 0, 0]}))["id"].as_u64().unwrap();
+    assert_eq!(code(&mut s, still, good), "not-gear");
+    for (size, x, want) in [((6.0, 80.0), 0.0, "shaft"), ((40.0, 8.0), 60.0, "beside")] {
+        s.doc = start.clone();
+        let id = call(&mut s, "add_cylinder", json!({"diameter": size.0, "height": size.1, "position": [0, 0, 0]}))["id"].as_u64().unwrap();
+        call(&mut s, "add_joint", json!({"part": id, "kind": "hinge", "axis": [0, 0, 1], "pivot": [x, 0, 0]}));
+        assert_eq!(code(&mut s, id, good), want);
+    }
+    // A flat in the hole, and a set screw: both belong on a motor.
+    for args in [json!({"bore_kind": "d", "position": [0, 0, 0]}), json!({"position": [0, 0, 0]})] {
+        s.doc = start.clone();
+        let id = call(&mut s, "add_pulley", args)["id"].as_u64().unwrap();
+        call(&mut s, "add_joint", json!({"part": id, "kind": "hinge", "axis": [0, 0, 1], "origin": [0, 0, 0]}));
+        assert_eq!(code(&mut s, id, good), "fixed-shaft");
+    }
 }

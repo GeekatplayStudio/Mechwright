@@ -53,6 +53,7 @@ Escape wheel ⇒ Спусковое колесо
 Follower ⇒ Толкатель
 Four-bar linkage ⇒ Шарнирный четырёхзвенник
 Gear frame ⇒ Рама для шестерён
+Support frame ⇒ Опорная рама
 Gear motor {0} ⇒ Мотор-редуктор {0}
 Gearbox cover ⇒ Крышка редуктора
 Gearbox from speeds ⇒ Редуктор по скоростям

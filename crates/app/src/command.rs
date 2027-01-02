@@ -544,7 +544,7 @@ pub fn why_not(app: &App, key: &str) -> Option<String> {
         "joint-unlink" => (app.doc.links.is_empty(), "why-no-links"),
         "modify-match-gears" => (crate::gear_match::chosen(app).len() < 2, "why-select-gears"),
         "modify-optimize-train" => (app.doc.parts.iter().filter(|p| matches!(p.shape, Shape::Gear(_))).count() < 2, "why-select-gears"),
-        "modify-mount-gears" => (!app.doc.parts.iter().any(|p| matches!(p.shape, Shape::Gear(_))), "why-no-gear"),
+        "modify-mount-gears" => (!app.doc.parts.iter().any(|p| gp_kernel::gear_mount::turns(&app.doc, p.id)), "why-nothing-turns"),
         "modify-gear-load" => (gp_kernel::gear_train::pairs(&app.doc).is_empty(), "why-no-train"),
         "add-cam-follower" => (app.doc.joints.is_empty(), "why-no-cam"),
         "tool-clear-marks" => (app.marks.is_empty(), "why-no-marks"),

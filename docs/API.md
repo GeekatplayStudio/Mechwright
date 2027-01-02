@@ -217,7 +217,7 @@ Lengths are millimetres, angles are degrees, Z is up. Parts and joints are refer
 | [`export_blender_script`](#export_blender_script) | yes | Write the design as a Python script that builds the same parts again in Blender (tested on 5.0 to 5.3, no add-on): parts from their measurements and steps where they were made that way, all others as their exact surface, with names, places, colours (of painted surfaces too), groups, joints and links |
 | [`match_gears`](#match_gears) | yes | Make gears work together |
 | [`optimize_gear_train`](#optimize_gear_train) | yes | Lay out the gears between two gears again |
-| [`mount_gears`](#mount_gears) | yes | Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on |
+| [`mount_gears`](#mount_gears) | yes | Build what holds turning parts together where they stand: a pin through every gear, belt pulley, chain wheel, double gear or other printed part on a hinge, and a support frame that joins the pins, or a board they stand on |
 | [`gear_train_info`](#gear_train_info) | no | What a motor does to a train of gears: for each gear its speed, torque, the force on its teeth, the bending stress at their feet and the safety against breaking, with the material of each part |
 | [`check_motion`](#check_motion) | no | Move everything that can move through its whole range, one leading joint at a time with all linked joints following, and list the parts that run into each other on the way: for each pair the worst overlap, the joint position where it happens and where it begins |
 | [`ready_to_print`](#ready_to_print) | no | The last look before printing: runs every check (closed parts, printer size, collisions through the whole motion, surfaces that start in mid-air, gaps that would print shut, thin walls) and lists only the real problems, worst first, each with its place and what to do about it |
@@ -3274,14 +3274,14 @@ Lay out the gears between two gears again. The gear that drives and the gear tha
 
 ## `mount_gears`
 
-Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, is stopped by a post at each end, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.
+Build what holds turning parts together where they stand: a pin through every gear, belt pulley, chain wheel, double gear or other printed part on a hinge, and a support frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, is stopped by a post at each end, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `board` | integer |  | The part the pins stand on: a plate or a wall behind the gears. It becomes a plain mesh. Default: a frame is made. |
 | `caps` | boolean |  | A cap or a head at the end of each pin, so that no gear comes off. Default true. |
 | `clearance` | number |  | Room round each pin, mm per side. Default: what this printer and material need for a part that turns. |
-| `gears` | [integer, …] | yes | The gears. With one gear its whole train is mounted. |
+| `gears` | [integer, …] | yes | The gears and other parts that turn. With one of them, all that run with it are mounted: its train, and the wheels that belts and chains turn with it. |
 | `other_side` | boolean |  | The frame goes on the other side of the gears. Default false. |
 | `pin_diameter` | number |  | Diameter of all pins, mm; for metal the nearest rod. Default: what suits each hole, and at least 4 mm where a printed pin has room. |
 | `pins` | string |  | printed (default), or metal: steel rods. |

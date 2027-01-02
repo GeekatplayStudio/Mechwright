@@ -436,7 +436,7 @@ pub fn answer(tool: &str, asked: &Values, v: &Value) -> Answer {
             if far > 0.005 {
                 a.say(trf("answer-mount-moved", &[&short(far)]));
             }
-            a.head = vec![tr("answer-gear"), tr("mount-pin"), tr("mount-hole")];
+            a.head = vec![tr("mount-part"), tr("mount-pin"), tr("mount-hole")];
             for g in v["gears"].as_array().into_iter().flatten() {
                 let name = g["name"].as_str().unwrap_or("").to_owned();
                 for note in g["codes"].as_array().into_iter().flatten() {

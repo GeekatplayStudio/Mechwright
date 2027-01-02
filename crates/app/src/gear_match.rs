@@ -4,6 +4,7 @@
 
 use eframe::egui::{self, Align2, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use egui_phosphor::regular as icon;
+use gp_kernel::gear_mount::turns;
 use gp_kernel::gear_train::{self, Change, MatchOptions};
 use gp_kernel::gears::GearKind;
 use gp_kernel::glam::DVec3;
@@ -21,7 +22,7 @@ use crate::skin::Skin;
 pub const KEY: &str = "modify-match-gears";
 /// The command that works out what a motor does to a train.
 pub const LOAD: &str = "modify-gear-load";
-/// The command that puts gears on pins.
+/// The command that puts gears and other wheels on pins, on a frame.
 pub const MOUNT: &str = "modify-mount-gears";
 /// Laying out the gears between two that stay.
 pub const TRAIN: &str = "modify-optimize-train";
@@ -428,17 +429,23 @@ fn look(doc: &Document, id: Id) -> (Vec<String>, bool) {
 /// has broken the mesh it says so at once, and leads to matching again.
 pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
     if !app.doc.part(id).is_some_and(|p| is_gear(&p.shape)) {
+        // Any other wheel needs something to turn on as well.
+        if turns(&app.doc, id) {
+            ui.add_space(4.0);
+            mount_button(app, ui);
+        }
         return;
     }
     if !app.gears.about.as_ref().is_some_and(|(doc, was)| *was == id && *doc == app.doc) {
         let (lines, broken) = look(&app.doc, id);
         app.gears = Cache { about: Some((app.doc.clone(), id)), lines, broken };
     }
+    ui.add_space(4.0);
     if app.gears.lines.is_empty() {
+        mount_button(app, ui);
         return;
     }
     let skin = app.skin.clone();
-    ui.add_space(4.0);
     const SHOWN: usize = 6;
     for line in app.gears.lines.iter().take(SHOWN) {
         ui.add(egui::Label::new(RichText::new(format!("{}  {line}", icon::HANDSHAKE)).small()).wrap());
@@ -454,9 +461,7 @@ pub fn of_part(app: &mut App, ui: &mut Ui, id: Id) {
     } else if crate::ui::step_button(ui, &skin, &format!("{}  {}", icon::BARBELL, tr(LOAD)), false).on_hover_text(tr("modify-gear-load-about")).clicked() {
         crate::forms::open(app, LOAD);
     }
-    if !app.gears.broken {
-        mount_button(app, ui);
-    }
+    mount_button(app, ui);
 }
 
 fn mount_button(app: &mut App, ui: &mut Ui) {
@@ -465,17 +470,34 @@ fn mount_button(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// With only gears selected: the way to match them.
+/// What of the selection gets a pin, and the part behind it the pins can
+/// stand on. Whatever is bought, like a belt, or goes along with a wheel is
+/// neither.
+pub fn to_mount(doc: &Document, ids: &[Id]) -> (Vec<Id>, Option<Id>) {
+    let gear = |id: Id| doc.part(id).is_some_and(|p| is_gear(&p.shape));
+    // What takes selected gears round is their board, though it turns too.
+    let carries = |id: Id| doc.descendants(id).iter().any(|d| ids.contains(d) && gear(*d));
+    let (wheels, rest): (Vec<Id>, Vec<Id>) = ids.iter().partition(|id| turns(doc, **id) && (gear(**id) || !carries(**id)));
+    let along: Vec<Id> = wheels.iter().flat_map(|w| doc.descendants(*w)).collect();
+    let mut boards = rest.into_iter().filter(|id| !along.contains(id) && doc.part(*id).is_some_and(|p| p.shape.is_printed()));
+    let board = boards.next().filter(|_| boards.next().is_none());
+    (wheels, board)
+}
+
+/// With several parts selected: the way to match them, when they are gears,
+/// and to build what holds those that turn.
 pub fn button(app: &mut App, ui: &mut Ui, ids: &[Id]) {
-    if ids.len() < 2 || app.form.as_ref().is_some_and(|f| f.key == KEY) || !ids.iter().all(|id| app.doc.part(*id).is_some_and(|p| is_gear(&p.shape))) {
+    if ids.len() < 2 || app.form.as_ref().is_some_and(|f| f.key == KEY) || to_mount(&app.doc, ids).0.is_empty() {
         return;
     }
     ui.add_space(4.0);
-    if crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::HANDSHAKE, tr(KEY)), true).on_hover_text(tr("modify-match-gears-about")).clicked() {
-        open(app);
-    }
-    if ids.len() > 2 && !app.form.as_ref().is_some_and(|f| f.key == TRAIN) && crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::SHUFFLE, tr(TRAIN)), false).on_hover_text(tr("modify-optimize-train-about")).clicked() {
-        crate::forms::open(app, TRAIN);
+    if ids.iter().all(|id| app.doc.part(*id).is_some_and(|p| is_gear(&p.shape))) {
+        if crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::HANDSHAKE, tr(KEY)), true).on_hover_text(tr("modify-match-gears-about")).clicked() {
+            open(app);
+        }
+        if ids.len() > 2 && !app.form.as_ref().is_some_and(|f| f.key == TRAIN) && crate::ui::step_button(ui, &app.skin.clone(), &format!("{}  {}", icon::SHUFFLE, tr(TRAIN)), false).on_hover_text(tr("modify-optimize-train-about")).clicked() {
+            crate::forms::open(app, TRAIN);
+        }
     }
     mount_button(app, ui);
 }
@@ -603,6 +625,40 @@ mod tests {
         open(&mut app);
         settle(&mut app);
         assert!(question(app.form.as_ref().unwrap().answer(&app).unwrap(), &|_| 1).is_none());
+    }
+
+    #[test]
+    fn whatever_turns_in_a_selection_is_offered_a_frame() {
+        let mut b = crate::access::tests::Bench::new("frame");
+        let belt: Vec<Id> = b.app.run_command("add_belt_drive", json!({})).unwrap()["parts"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect();
+        let g = gear(&mut b.app, json!({"module": 2, "teeth": 20, "thickness": 8, "position": [0, 90, 0]}));
+        let plate = b.app.run_command("add_box", json!({"width": 200, "depth": 200, "height": 5, "position": [0, 0, -20]})).unwrap()["id"].as_u64().unwrap();
+        let doc = b.app.doc.clone();
+        // The belt is neither a wheel nor a board.
+        assert_eq!(to_mount(&doc, &belt), (belt[..2].to_vec(), None));
+        assert_eq!(to_mount(&doc, &[g, plate, belt[0], belt[2]]), (vec![g, belt[0]], Some(plate)));
+        assert_eq!(to_mount(&doc, &[plate, belt[2]]).0, Vec::<Id>::new());
+        let offered = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)]| nodes.iter().any(|n| n.1.label().is_some_and(|l| l.contains(&tr(MOUNT))));
+        for chosen in [belt.clone(), vec![belt[0]], vec![g], vec![g, plate], vec![g, belt[1]]] {
+            b.app.selection = chosen.clone();
+            let nodes = b.settle();
+            assert!(offered(&nodes), "no way to a frame with {chosen:?}");
+        }
+        b.app.selection = vec![plate, belt[2]];
+        let nodes = b.settle();
+        assert!(!offered(&nodes));
+        // From the button to the frame, and back in one step.
+        b.app.selection = belt.clone();
+        b.settle();
+        let before = b.app.doc.clone();
+        crate::forms::open(&mut b.app, MOUNT);
+        settle(&mut b.app);
+        assert_eq!(b.app.form.as_ref().unwrap().answer(&b.app).unwrap()["mounted"], 2);
+        crate::forms::apply(&mut b.app);
+        b.settle();
+        assert!(b.app.doc.parts.iter().any(|p| p.name == "Support frame"));
+        b.app.undo();
+        assert_eq!(b.app.doc, before, "one step back");
     }
 
     #[test]

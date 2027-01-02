@@ -66,8 +66,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("keep_all", "boolean", "Use every gear given where the direction allows. Default false: gears that are not needed are left where they are, without links, and named in `spare`.", false),
             ("dry_run", "boolean", "Only report what would be done. Default false.", false),
         ]), false),
-        t("mount_gears", "Give gears something to turn on, so that the train holds together: a pin through every one, and a frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, is stopped by a post at each end, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.", schema(&[
-            ("gears", "ids", "The gears. With one gear its whole train is mounted.", true),
+        t("mount_gears", "Build what holds turning parts together where they stand: a pin through every gear, belt pulley, chain wheel, double gear or other printed part on a hinge, and a support frame that joins the pins, or a board they stand on. Lying gears get bars underneath with pins standing up, shafts that lie across get posts. Pins and holes are sized together: printed pins, or steel rods from the component library that are pressed in and appear in the parts list. Shoulders, spacers and caps keep each gear at its height. A ring has no shaft: it turns between three posts round its rim. A rack slides along two posts behind its back, for as far as the note says, is stopped by a post at each end, and must be matched with its gear first. Planets that a carrier takes round get their pins on it when the carrier is the board. A gear with a flat in its hole or a set screw belongs on a motor and is left out. `touching` names what is in the way in a full turn.", schema(&[
+            ("gears", "ids", "The gears and other parts that turn. With one of them, all that run with it are mounted: its train, and the wheels that belts and chains turn with it.", true),
             ("pins", "string", "printed (default), or metal: steel rods.", false),
             ("board", "integer", "The part the pins stand on: a plate or a wall behind the gears. It becomes a plain mesh. Default: a frame is made.", false),
             ("pin_diameter", "number", "Diameter of all pins, mm; for metal the nearest rod. Default: what suits each hole, and at least 4 mm where a printed pin has room.", false),
@@ -350,7 +350,7 @@ impl Session {
     fn mount_gears(&mut self, args: &Value) -> Result<Value> {
         let ids: Vec<Id> = need(args, "gears")?;
         if ids.is_empty() {
-            return Err(bad("`gears` is empty: name one gear of a train, or all that are to be mounted"));
+            return Err(bad("`gears` is empty: name one part of a train, or all that are to be mounted"));
         }
         let flag = |name: &str, usual: bool| arg::<bool>(args, name).map(|v| v.unwrap_or(usual));
         let options = MountOptions {

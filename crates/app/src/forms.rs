@@ -340,18 +340,19 @@ fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
             Some(("output", json!(last)))
         }
         "modify-mount-gears" => {
-            // Gears are mounted, and something else that is selected with
-            // them is the board. One gear, or none, stands for its train.
-            let (mut gears, other): (Vec<Id>, Vec<Id>) = app.selection.iter().partition(|id| parts_for(&app.doc, Ctl::Gear).contains(id));
-            if let ([], [board]) | ([_, ..], [board]) = (&gears[..], &other[..]) {
+            // What turns gets a pin, and something else that is selected
+            // with it is the board. One part, or none, stands for all that
+            // run with it.
+            let (mut gears, board) = crate::gear_match::to_mount(&app.doc, &app.selection);
+            if let Some(board) = board {
                 v.insert("board".into(), json!(board));
             }
             if gears.is_empty() {
-                let first = gp_kernel::gear_train::pairs(&app.doc).first().map(|p| p.driver).or(parts_for(&app.doc, Ctl::Gear).first().copied());
-                gears.extend(first);
+                let any = || app.doc.parts.iter().map(|p| p.id).find(|id| gp_kernel::gear_mount::turns(&app.doc, *id));
+                gears.extend(gp_kernel::gear_train::pairs(&app.doc).first().map(|p| p.driver).or(parts_for(&app.doc, Ctl::Gear).first().copied()).or_else(any));
             }
             if let [one] = gears[..] {
-                gears = gp_kernel::gear_train::train_of(&app.doc, one);
+                gears = gp_kernel::gear_mount::runs_with(&app.doc, one);
             }
             Some(("gears", json!(gears)))
         }
@@ -974,7 +975,7 @@ fn help(key: &str) -> &'static str {
         _ => {}
     }
     if key == crate::gear_match::MOUNT {
-        return "gears-on-pins";
+        return "a-support-frame-for-what-turns";
     }
     if key == crate::gear_match::TRAIN {
         return "laying-a-train-out-again";

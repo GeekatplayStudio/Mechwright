@@ -383,7 +383,7 @@ Everything that changes or combines the parts you have selected. A grey line say
 | Drop to plate | Down until it rests on the plate |
 | Snap together | Puts the first selected part on top of, under or beside the second |
 | Joint | Hinge, slider or ball joint; linking two joints, or [moving one along a curve](#move-along-a-curve); removing a link; attaching parts to a part; [a spring that pushes](#does-it-run). See [Motion and fit](#motion-and-fit). |
-| Gears ▸ | **Match gears**: Makes the selected gears fit the first one. See [Matching gears](#matching-gears).<br>**Lay out train again**: Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again).<br>**Mount gears**: Puts gears on pins and builds what holds the pins. See [Gears on pins](#gears-on-pins). |
+| Gears ▸ | **Match gears**: Makes the selected gears fit the first one. See [Matching gears](#matching-gears).<br>**Lay out train again**: Keeps the driving and the driven gear as they are and gives the gears between better teeth and places. See [Laying a train out again](#laying-a-train-out-again).<br>**Build support frame**: Gives gears, pulleys and everything else that turns a pin, and joins the pins. See [A support frame for what turns](#a-support-frame-for-what-turns). |
 | Materials (Ctrl+3) | What the parts are made of. See [Materials](#materials). |
 | Recommend a material | The best materials for heat, sun, bending and cost |
 
@@ -1363,7 +1363,7 @@ The form lists the gears in that order, and each shows its number in the view. T
 
 A gear that cannot be matched is left out, and the form says why. It also says when two gears that are not neighbours in the list touch and would stop each other.
 
-Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in the [Test step](#work-steps) to watch the train turn. A rack has no end stops of its own: set limits on its joint, or let [Mount gears](#gears-on-pins) build posts that stop it.
+Every gear gets a hinge on its axis, a rack a slider, and they are linked: press Play in the [Test step](#work-steps) to watch the train turn. A rack has no end stops of its own: set limits on its joint, or let [Build support frame](#a-support-frame-for-what-turns) build posts that stop it.
 
 ### Gears at an angle
 
@@ -1382,20 +1382,24 @@ A gear is only turned when no other teeth would do, or when you choose **Turn it
 
 Click a choice and the views show it. **Change and match** does it, for the main gear too when it needs other teeth, and one undo takes it back. **Leave as they are** changes nothing. **Change the teeth…** in the form brings the question back. A main gear that already runs with another one keeps its teeth, so fewer choices are offered then.
 
-### Gears on pins
+### A support frame for what turns
 
-Matched gears turn on the screen, but in your hand they would fall apart. Modify → Gears → Mount gears gives every gear a pin to turn on, and joins the pins.
+Matched gears and belt drives turn on the screen, but in your hand they would fall apart. **Build support frame** joins them where they stand: every part that turns gets a pin, and a frame holds the pins at the right distance.
 
-![The form Mount gears, with the frame shown see-through under four gears](images/manual/gear-mount.png)
+![The form Build support frame, with the frame shown see-through under four gears](images/manual/gear-mount.png)
 
-1. Match the gears first, so that they stand at the right distance.
-2. Select one of them and choose **Mount gears**, in Modify → Gears or in Properties. One gear stands for its whole train.
-3. Choose the **Pins**, look at the result in the views, and press **Mount gears**. One undo takes it all back.
+1. Put the parts where they belong. Gears are [matched](#matching-gears) first, so that they stand at the right distance; a belt or chain drive stands right from the start.
+2. Select them and press **Build support frame** in Properties, or choose it in Modify → Gears. One part is enough: it stands for everything that runs with it. Select more to hold several trains and drives with one frame.
+3. Choose the **Pins**, look at the result in the views, and press **Build support frame**. One undo takes it all back.
 
-| What the gears look like | What is built |
+It works with gears of every kind, double gears, belt pulleys, chain wheels, idlers, and every other printed part with a hinge of its own that can turn all the way round. A belt or chain may be selected too; it stays on its wheels. A wheel without a hole gets one. The line of the hinge must go through the part, and a shaft gets no pin, since it is one itself.
+
+![A belt drive on its frame, the caps on the pins above the pulleys](images/manual/belt-frame.png)
+
+| What the parts look like | What is built |
 |---|---|
 | They lie flat | A frame under them: a pin through every gear, and bars that join the pins |
-| They stand against a plate or a wall | Select that part together with the gears, or choose it under **On a board**. The pins grow out of it, and it becomes a plain mesh. |
+| They stand against a plate or a wall | Select that part together with them, or choose it under **On a board**. The pins grow out of it, and it becomes a plain mesh. |
 | A shaft lies across, as with a worm or a bevel gear | The frame gets posts that hold that shaft |
 | A ring, with teeth on the inside | Three round posts about its rim. It lies on their shelves and turns between them. |
 | A rack | Two round posts behind its back. It slides along them, and its gear keeps it against them. Two more posts stop it at the ends of its way. |
@@ -1476,7 +1480,7 @@ Library → Belts and reducers has six drives. Each opens a [form](#forms), is p
 
 ![A belt drive being put on two rods: the form says which belt to buy](images/manual/drives.png)
 
-A **belt drive** makes two pulleys with the true tooth form of the belt: GT2 (2 mm teeth, for motion that must be exact), HTD 5M (5 mm teeth, for more force), or a V groove for a round belt that slips when overloaded. A **chain drive** makes two sprockets for ANSI 25 or 35 roller chain. The belt or chain itself is something to buy. It is shown so that you can design around it, but it is left out of prints, exports and weights. When you press Play in the Test step it runs along with its wheels: every link and tooth stays in its gap. A round belt shows where its ends are welded together, so that you can see it run. The motion check tells you when a belt or chain runs into another part; that it reaches into its own wheels is not counted.
+A **belt drive** makes two pulleys with the true tooth form of the belt: GT2 (2 mm teeth, for motion that must be exact), HTD 5M (5 mm teeth, for more force), or a V groove for a round belt that slips when overloaded. A **chain drive** makes two sprockets for ANSI 25 or 35 roller chain. The belt or chain itself is something to buy. It is shown so that you can design around it, but it is left out of prints, exports and weights. To hold the wheels in print, select the drive and press [Build support frame](#a-support-frame-for-what-turns). When you press Play in the Test step it runs along with its wheels: every link and tooth stays in its gap. A round belt shows where its ends are welded together, so that you can see it run. The motion check tells you when a belt or chain runs into another part; that it reaches into its own wheels is not counted.
 
 Belts and chains come only in whole teeth and links, a chain in an even number. So you say about how far apart the shafts should be, and the form answers with the exact distance and what to buy: "closed GT2 belt with 90 teeth (180 mm), 6 mm wide". It also says how many teeth hold on the smaller wheel, and warns when that is too few: 6 teeth for a belt, 120° for a chain. Move the shafts apart or use more teeth.
 

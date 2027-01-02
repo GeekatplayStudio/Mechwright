@@ -70,7 +70,7 @@ Five steps stand at the top of the window. Each puts what it needs in front. Not
 
 ### The Library
 
-- **Gears** of nine kinds, among them helical, ring, rack, worm, bevel, spiral bevel and crown gears, with holes for round, D, hex, square, keyed and ribbed shafts. Match any number of loose gears with a click, lay a train out again, and mount it on pins in a frame that is built for it.
+- **Gears** of nine kinds, among them helical, ring, rack, worm, bevel, spiral bevel and crown gears, with holes for round, D, hex, square, keyed and ribbed shafts. Match any number of loose gears with a click, lay a train out again, and build a support frame with pins that holds gears, pulleys and chain wheels where they stand.
 - **Drives**: belts and chains with true tooth forms and the belt to buy; cycloidal and strain-wave drives; planetary gearboxes; gearboxes planned from speeds and torque.
 - **Mechanisms** assembled with their joints: linkages, crank and slider, cams from a curve you draw, ratchets, Geneva drives, escapements.
 - **Springs, snap fits and living hinges**, chosen by the force they must give, each with a plain answer how often it will hold.

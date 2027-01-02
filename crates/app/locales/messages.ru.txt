@@ -172,7 +172,7 @@ unknown gear kind `{0}`; use {1} ⇒ неизвестный тип шестер�
 `{0}` is not a web; use solid, holes or spokes ⇒ `{0}` — не вид тела колеса; выберите: сплошное, отверстия или спицы
 `hub_diameter` is needed for a collar ⇒ для ступицы нужен её диаметр
 `{0}` is not a change; use best, {1} ⇒ `{0}` — не способ подогнать шестерни; выберите: лучший (best), {1}
-`gears` is empty: name one gear of a train, or all that are to be mounted ⇒ шестерни не указаны: назовите одну шестерню передачи или все, которые нужно поставить на оси
+`gears` is empty: name one part of a train, or all that are to be mounted ⇒ поле `gears` пустое: назовите одну деталь передачи или все, которые нужно посадить на оси
 give at least one of `vertices`, `edges` or `faces` ⇒ укажите хотя бы что-то одно: точки, рёбра или грани
 `faces` takes two face ids ⇒ укажите номера ровно двух граней
 an MP4 needs ffmpeg, which was not found on this computer; install it, or record a .gif instead ⇒ для MP4 нужна программа ffmpeg, а на этом компьютере она не найдена; установите её или запишите .gif
@@ -564,7 +564,7 @@ there is no part {0} ⇒ детали {0} нет
 the board does not exist ⇒ такой доски нет
 choose a printed part as the board, not a gear or something bought ⇒ выберите доской печатную деталь, а не шестерню и не покупную
 the board is locked: unlock it, so that pins can be put on it ⇒ доска заблокирована: снимите блокировку, чтобы поставить на неё оси
-none of these gears can be mounted. {0} ⇒ ни одну из этих шестерён нельзя закрепить. {0}
+none of these parts can be mounted. {0} ⇒ ни одну из этих деталей нельзя посадить на ось. {0}
 `{0}` is at {1} {2} here ⇒ `{0}`: здесь {1} {2}
 a shaft with a key is not printed: use spline, hex, square, d or double_d ⇒ вал со шпонкой не печатают: возьмите шлицевой, шестигранный, квадратный, с одной лыской или с двумя
 two or three wheels go in one piece ⇒ одной деталью делаются два или три колеса

@@ -30,6 +30,7 @@ pictures![
     "assistant.png",
     "barbs.png",
     "beam.png",
+    "belt-frame.png",
     "belt-properties.png",
     "beside.png",
     "boards.png",
