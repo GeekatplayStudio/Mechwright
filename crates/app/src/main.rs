@@ -36,6 +36,7 @@ mod plugins;
 mod cables;
 mod plugs;
 mod print;
+mod previews;
 mod proven;
 mod saving;
 mod remake;

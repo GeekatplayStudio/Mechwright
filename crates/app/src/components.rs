@@ -80,7 +80,7 @@ pub fn chooser(ui: &mut Ui, skin: &crate::skin::Skin, salt: (&str, &str), kinds:
             let font = |ui: &Ui| egui::TextStyle::Button.resolve(ui.style());
             line.append(&c.name, 0.0, egui::TextFormat::simple(font(ui), skin.text));
             line.append(&format!("{}{mark}", sizes(c)), 12.0, egui::TextFormat::simple(font(ui), skin.muted));
-            let row = ui.selectable_label(c.id == now, line).on_hover_text(facts_line(c));
+            let row = ui.selectable_label(c.id == now, line).on_hover_ui(|ui| crate::previews::tip(ui, skin, crate::previews::Of::Component(&c.id), egui_phosphor::regular::CUBE, &facts_line(c)));
             if row.clicked() || enter && i == 0 {
                 *value = json!(c.id);
                 ui.close();

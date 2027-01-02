@@ -33,6 +33,13 @@ pub struct Example {
     pub maker: String,
     pub category: String,
     pub url: String,
+    /// The preview picture its page gives to other programs, and the page
+    /// that shows it where that is not its own. The picture belongs to its
+    /// maker: it is only ever shown from there. Empty when there is none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub picture: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub picture_page: String,
     /// Empty when it is not known. That does not mean free to use.
     pub licence: String,
     pub mechanisms: Vec<String>,

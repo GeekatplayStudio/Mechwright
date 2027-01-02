@@ -1187,9 +1187,9 @@ The whole story is in [Ready to print](#ready-to-print).
 
 Everything ready-made is in one window. Open it with the **Library** button, the G key, or the Add menu.
 
-Each thing has a picture of what its form makes before you change anything.
+Each thing has a picture of what its form makes before you change anything. Rest the pointer on it: the picture comes up large, with a line about what it is for.
 
-1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and finds boards and bought parts by what people call them: `608`, `skate bearing`, `nema 17`, `bearing 8 mm`.
+1. Choose a group on the left, or type in the search. It searches all groups, in both languages, and finds boards and bought parts by what people call them: `608`, `skate bearing`, `nema 17`, `bearing 8 mm`. Each of them, and each [proven design](#proven-designs) it finds, has its picture in the list.
 2. Click what you need. The window closes and a [form](#forms) opens at the right, with sizes that already work.
 3. Change what you like and press the button at the bottom of the form, for example **Add cam**. **Library** at the top of the form brings you back.
 
@@ -1217,14 +1217,16 @@ Under the groups stands **Proven designs**: things other people have really prin
 
 ### Proven designs
 
-![A clock opened in the list of proven designs, with who has shown it working](images/manual/proven.png)
+![The cards of proven designs, here without the pictures from the makers' pages: a mechanism of each is drawn instead](images/manual/proven.png)
 
-Before you build a clock, a car or a gearbox it helps to see one that works. **Proven designs**, in the Library and in the Add menu, lists designs that somebody has printed and shown: clocks, watches and tourbillons, cars, engines, robots, tools, containers and more. Each entry names its maker and says what proves it:
+Before you build a clock, a car or a gearbox it helps to see one that works. **Proven designs**, in the Library and in the Add menu, shows designs that somebody has printed: clocks, watches and tourbillons, cars, engines, robots, tools, containers and more. Each has a card with its picture, its name and its maker. Click a card for the large picture and all that is known; **All designs** goes back. An entry says what proves it:
 
 - **Printed by others**: somebody other than its maker has printed it and reported how it went.
 - **Shown working by its maker**: only the maker has shown it.
 
 Designs without such a proof are not in the list. Choose a kind or a mechanism, or tick **Only those printed by somebody else than the maker**. **Open its page** and **Proof of printing** open in your browser. **Make such a part here** leads to the forms for the mechanisms it uses. The forms of gears, springs and mechanisms link back to the designs that use them.
+
+**Pictures from the makers' pages** shows the picture that a design has on the page of its maker, or on the page that reports about it. It is loaded from there when its card comes into sight, and kept on your computer, so it is asked for only once. Under the large picture stands where it comes from. Nothing about you or your project is sent along; as with every page you open, that site sees the address of your internet connection. Clear the tick and nothing is loaded. Without the internet, without the tick, and for designs whose page gives no picture, the card shows our drawing of a mechanism in the design, and says so.
 
 The list holds facts and links, no files. The designs belong to their makers: look at the licence on their page before you use their files. Where the licence is not known the entry says so. Pages can move or change after the list was made.
 
@@ -1698,7 +1700,7 @@ Threads below M3 are very fine. They print on a well-tuned printer with a small 
 
 ![A 608 bearing going into the front of a housing, with its seat](images/manual/components.png)
 
-Library → Components holds parts you buy: they stand in the design at their true size, so that you can build around them. They are not printed, not exported for printing and not weighed; the parts list names them as [things to buy](#what-to-buy).
+Library → Components holds parts you buy: they stand in the design at their true size, so that you can build around them. In the list of a form, rest the pointer on a part to see it. They are not printed, not exported for printing and not weighed; the parts list names them as [things to buy](#what-to-buy).
 
 | Component | Sizes |
 |---|---|
@@ -1789,7 +1791,7 @@ The answer is a rule-of-thumb check, not a proof. It counts a beam printed solid
 
 ![The form of a board, with its case shown see-through](images/manual/boards.png)
 
-Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or look through the list, and click the board. **Another board** in its form changes the choice.
+Library → Boards and displays holds electronics: Raspberry Pi and Pico, Arduino, ESP32 and ESP8266 boards, displays, sensors, switches, sockets and more. Type a name in the search, or look through the list, and click the board. Each has its picture, drawn from its real sizes; rest the pointer on it to see it large. **Another board** in its form changes the choice.
 
 Each device records its outline, mounting holes, and the position and size of its connectors, buttons, lights and screens. It also says where the dimensions come from. Entries marked ≈ are approximate, usually because clones from different sellers differ: measure your own board before you print. Open "Where these sizes come from" to read more.
 

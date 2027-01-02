@@ -254,6 +254,8 @@ pub struct Settings {
     /// Named panel layouts, and which one is in use.
     pub workspaces: Vec<Workspace>,
     pub workspace: usize,
+    /// Show designs of others with the picture from the page of their maker.
+    pub design_pictures: bool,
     /// Ask GitHub for a newer version when the program starts.
     pub check_updates: bool,
     /// When that was asked last, in seconds, and a version not to offer again.
@@ -311,6 +313,7 @@ impl Default for Settings {
             guests: true,
             autosave: true,
             keep_steps: true,
+            design_pictures: true,
             check_updates: true,
             updates_asked: 0,
             skip_version: String::new(),

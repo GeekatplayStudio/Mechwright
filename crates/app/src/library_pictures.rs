@@ -3,6 +3,8 @@
 //! kept in one image; the program only reads it.
 
 use eframe::egui::{self, ColorImage, Rect, TextureHandle, TextureOptions, Ui, pos2};
+use gp_kernel::TriMesh;
+use gp_kernel::snapshot::{View, render_marked};
 
 /// Of one picture, twice as large as it is shown on a usual screen.
 const SIZE: [usize; 2] = [196, 116];
@@ -41,17 +43,28 @@ pub fn draw(ui: &Ui, rect: Rect, key: &str) -> bool {
     true
 }
 
+/// Parts on nothing, as RGBA: drawn on black and on white, what differs is
+/// clear.
+pub fn clear(meshes: &[(TriMesh, [u8; 3])], size: [usize; 2]) -> Vec<u8> {
+    let view = View { azimuth_deg: -60.0, elevation_deg: 32.0, width: size[0] as u32, height: size[1] as u32, zoom: 1.0 };
+    let [black, white] = [[0; 3], [255; 3]].map(|b| render_marked(meshes, &view, b).0);
+    black.chunks(3).zip(white.chunks(3)).flat_map(|(b, w)| {
+        let alpha = 255 - (0..3).map(|k| w[k].saturating_sub(b[k])).max().unwrap_or(0);
+        let ink = |k: usize| if alpha == 0 { 0 } else { (u32::from(b[k]) * 255 / u32::from(alpha)).min(255) as u8 };
+        [ink(0), ink(1), ink(2), alpha]
+    }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::App;
     use crate::forms;
     use crate::library::THINGS;
-    use gp_kernel::TriMesh;
     use gp_kernel::apart::{Piece, shifts};
     use gp_kernel::glam::{DMat4, DVec3};
     use gp_kernel::scene::Part;
-    use gp_kernel::snapshot::{View, png_with_alpha, render_marked};
+    use gp_kernel::snapshot::png_with_alpha;
 
     /// They read a file, or give an answer and make nothing.
     const ICON_ONLY: [&str; 2] = ["add-board-outline", "add-belt"];
@@ -127,16 +140,6 @@ mod tests {
         meshes
     }
 
-    /// On nothing: drawn on black and on white, what differs is clear.
-    fn clear(meshes: &[(TriMesh, [u8; 3])]) -> Vec<u8> {
-        let view = View { azimuth_deg: -60.0, elevation_deg: 32.0, width: SIZE[0] as u32, height: SIZE[1] as u32, zoom: 1.0 };
-        let [black, white] = [[0; 3], [255; 3]].map(|b| render_marked(meshes, &view, b).0);
-        black.chunks(3).zip(white.chunks(3)).flat_map(|(b, w)| {
-            let alpha = 255 - (0..3).map(|k| w[k].saturating_sub(b[k])).max().unwrap_or(0);
-            let ink = |k: usize| if alpha == 0 { 0 } else { (u32::from(b[k]) * 255 / u32::from(alpha)).min(255) as u8 };
-            [ink(0), ink(1), ink(2), alpha]
-        }).collect()
-    }
 
     /// `cargo test -p mechwright draw_the_library -- --ignored` after
     /// something was added to the Library or looks different now.
@@ -154,7 +157,7 @@ mod tests {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(key) = keys.get(i) else { return };
                         let (mut app, _) = forms::tests::app(&format!("picture-{worker}-{i}"));
-                        done.lock().unwrap()[i] = clear(&made(&mut app, key));
+                        done.lock().unwrap()[i] = clear(&made(&mut app, key), SIZE);
                     }
                 });
             }

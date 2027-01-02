@@ -51,6 +51,7 @@ pub mod nozzles;
 pub mod outlines;
 pub mod paths;
 pub mod prices;
+pub mod pictures;
 pub mod pieces;
 pub mod plugs;
 pub mod printcheck;

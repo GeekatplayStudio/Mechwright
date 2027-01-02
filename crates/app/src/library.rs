@@ -14,6 +14,7 @@ use gp_kernel::shape::{Shape, Transform};
 use crate::app::{App, ToastKind};
 use crate::i18n::{tr, trf};
 use crate::messages::said;
+use crate::previews::{Of, row};
 use crate::ui::mm;
 
 /// What the library dialogs remember between frames.
@@ -488,8 +489,12 @@ fn is_board(d: &devices::Device) -> bool {
     !["nema17-face", "sg90-servo"].contains(&d.id.as_str())
 }
 
+fn about_board(d: &devices::Device) -> String {
+    crate::measure!("{} · {} · {} × {} mm", d.name, d.maker, d.board.width, d.board.depth)
+}
+
 /// The boards that match the search, to pick one from.
-fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
+fn device_list(ui: &mut Ui, skin: &crate::skin::Skin, d: &mut DeviceDialog) {
     ui.add(egui::TextEdit::singleline(&mut d.query).hint_text(tr("device-search")).desired_width(ui.available_width() - 8.0));
     let label = d.family.and_then(|f| FAMILIES.iter().find(|x| x.0 == f)).map_or_else(|| tr("device-all"), |f| if f.1.contains('-') { tr(f.1) } else { f.1.to_string() });
     let family = egui::ComboBox::from_id_salt("device_family").width(ui.available_width() - 8.0).selected_text(label).show_ui(ui, |ui| {
@@ -501,14 +506,13 @@ fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
     family.response.accessible_name(tr("device-family"));
     let mut found: Vec<&devices::Device> = if d.query.trim().is_empty() { devices::library().iter().collect() } else { devices::search(&d.query) };
     found.retain(|x| is_board(x));
-    egui::ScrollArea::vertical().id_salt("device-list").max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
+    egui::ScrollArea::vertical().id_salt("device-list").max_height(230.0).auto_shrink([false, true]).show(ui, |ui| {
         let mut none = true;
         for dev in found.iter().filter(|x| d.family.is_none_or(|f| x.family == f)) {
             none = false;
             let on = d.picked.as_deref() == Some(dev.id.as_str());
             let mark = if dev.accuracy == Accuracy::Approximate { "  ≈" } else { "" };
-            let row = egui::Button::selectable(on, format!("{}{mark}", dev.name)).truncate();
-            if ui.add(row).on_hover_text(crate::measure!("{} · {} · {} × {} mm", dev.name, dev.maker, dev.board.width, dev.board.depth)).clicked() {
+            if row(ui, skin, Of::Board(&dev.id), icon::CPU, &format!("{}{mark}", dev.name), on, &about_board(dev)).clicked() {
                 d.picked = Some(dev.id.clone());
             }
         }
@@ -521,7 +525,7 @@ fn device_list(ui: &mut Ui, d: &mut DeviceDialog) {
 /// The form of a board: which one, and what to make of it.
 pub fn board_form(app: &App, ui: &mut Ui, d: &mut DeviceDialog) {
     let Some(id) = d.picked.clone() else {
-        device_list(ui, d);
+        device_list(ui, &app.skin, d);
         return;
     };
     ui.horizontal(|ui| {
@@ -632,7 +636,16 @@ fn tile(ui: &mut Ui, skin: &crate::skin::Skin, thing: &Thing, chosen: bool) -> b
     job.wrap.max_rows = 2;
     let galley = painter.layout_job(job);
     painter.galley(egui::pos2(rect.center().x, rect.bottom() - 20.0 - galley.size().y / 2.0), galley, ink);
-    response.on_hover_text(name).clicked()
+    // The same larger, with what it is for.
+    response.on_hover_ui(|ui| {
+        ui.set_max_width(310.0);
+        let (rect, _) = ui.allocate_exact_size(egui::Vec2::new(300.0, 178.0), egui::Sense::hover());
+        if !crate::library_pictures::draw(ui, rect, thing.key) {
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, thing.icon, skin.font(60.0), skin.muted);
+        }
+        ui.label(RichText::new(name).strong());
+        ui.add(egui::Label::new(tr(&format!("{}-about", thing.key))).wrap());
+    }).clicked()
 }
 
 /// The Library window: groups, and what is in the group. Picking one opens
@@ -717,18 +730,19 @@ pub fn dialogs(app: &mut App, ui: &mut Ui) {
                         for c in parts.iter().take(12) {
                             let (key, name) = (crate::components::form_of(c), crate::components::title(c, 100.0));
                             let glyph = THINGS.iter().find(|t| t.key == key).map_or("", |t| t.icon);
-                            if ui.add(egui::Button::new(crate::measure!("{glyph}   {name}   {} mm", c.size_text())).frame(false).truncate()).clicked() {
+                            let text = crate::measure!("{name}   {} mm", c.size_text());
+                            if row(ui, &skin, Of::Component(&c.id), glyph, &text, false, &text).clicked() {
                                 choose = Some((key, Some(c.id.clone())));
                             }
                         }
                         for board in boards.iter().take(12) {
-                            if ui.add(egui::Button::new(format!("{}   {}", icon::CPU, board.name)).frame(false).truncate()).clicked() {
+                            if row(ui, &skin, Of::Board(&board.id), icon::CPU, &board.name, false, &about_board(board)).clicked() {
                                 choose = Some(("add-device", Some(board.id.clone())));
                             }
                         }
                         // Designs of others come last: they are to look at.
                         let designs = if searching { gp_kernel::examples::search(&query) } else { Vec::new() };
-                        if let Some(name) = crate::proven::found(ui, &skin, &designs) {
+                        if let Some(name) = crate::proven::found(ui, &skin, &designs, app.settings.design_pictures) {
                             app.library.query.clear();
                             app.library.group = PROVEN;
                             app.library.proven.show(name);
@@ -931,6 +945,37 @@ fn report(ui: &mut Ui, skin: &crate::skin::Skin, r: &StrengthReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The search takes what is typed, and what it finds is clicked.
+    #[test]
+    fn the_search_is_typed_into_and_its_finds_are_clicked() {
+        use eframe::egui::{Event, Modifiers, PointerButton};
+        let mut b = crate::access::tests::Bench::new("library-search");
+        crate::access::watch(&b.ctx);
+        open(&mut b.app, "add-gear");
+        b.settle();
+        let click = |b: &mut crate::access::tests::Bench, name: &str| {
+            let at = crate::access::find(&b.ctx, name).unwrap_or_else(|| panic!("{name}: {:#?}", crate::access::names(&b.ctx))).rect.center();
+            b.frame(vec![Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                b.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }]);
+            }
+            b.settle();
+        };
+        click(&mut b, &tr("library-search"));
+        b.frame("raspberry pi 5".chars().map(|c| Event::Text(c.to_string())).collect());
+        b.settle();
+        assert_eq!(b.app.library.query, "raspberry pi 5");
+        click(&mut b, "Raspberry Pi 5");
+        assert!(matches!(b.app.form.as_ref().map(|f| &f.body), Some(crate::forms::Body::Board(d)) if d.picked.as_deref() == Some("raspberry-pi-5")), "the board is chosen");
+        // A design of somebody else opens as a page, and goes back to all.
+        open(&mut b.app, PROVEN);
+        b.settle();
+        click(&mut b, "32 Day Clock - Easy Build");
+        assert_eq!(b.app.library.proven.shown(), Some("32 Day Clock - Easy Build"));
+        click(&mut b, &tr("proven-back"));
+        assert_eq!(b.app.library.proven.shown(), None);
+    }
 
     #[test]
     fn everything_in_the_library_opens_its_form() {
