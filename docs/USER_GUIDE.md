@@ -79,7 +79,19 @@ Each step can go two ways:
 | Edges and faces | [Edit shape](#edit-mode-points-edges-and-faces): raising the middle of a face and rounding an edge |
 | Draw a path, make a pipe | The pen with corners and curves, then a [round, hollow shape](#paths) for the path |
 | Text on a part | Writing on a surface, selecting two parts, joining them, and when not to |
+| Cut text into a part | Sinking letters to an exact depth, cutting them out, and changing the word later |
+| Round and bend letters | The finer points of [Text](#text): rounded corners, a word bent to an arch, a sign that stands |
+| A box with a lid | A ready-made [box](#box-with-a-lid) from the Library, and how its form changes it afterwards |
+| A case for a board | Finding a Raspberry Pi and making a [case](#a-case-for-a-circuit-board) with all its openings |
+| Screws and their holes | A [bolt](#bolts-nuts-and-threads) of the right size and length, and its hole cut into a block |
+| A snap hook that does not break | What the warnings of a [snap fit](#snap-fits-and-living-hinges) say, and what makes them go |
+| A spring you can print | A [coil spring](#springs): what makes it softer, and how hard it pushes |
 | Gears and a frame to hold them | The Library and its forms, teeth and module, playing a motion, the [support frame](#a-support-frame-for-what-turns), and how to print it |
+| Make two gears fit | Two gears with different teeth, [matched](#matching-gears) and linked in one go |
+| A belt drive | Two wheels and a [belt](#belt-and-chain-drives), three times slower, with a frame |
+| To and fro: crank and slider | Turning made into a movement to and fro |
+| A cam and what rides on it | A cam, its follower, and how the two are joined |
+| Find what collides | Playing a motion to find what is in its way, and moving it clear |
 
 ### The first hint of a tool
 
@@ -1251,7 +1263,7 @@ Everything from the Library, and most menu items ending in "…", is set up in a
 | The drawing | Names the sizes of a mechanism. Rest the pointer on a size below, and it lights up in the drawing. |
 | An orange bar beside a value | This value cannot work. Why, and what would, stands above the button: "At most 9.5 mm, or too little is left around it". The button waits until it is put right. |
 
-New parts are placed beside what is already there. **Where** moves them, or [drag them in the view](#placing-and-scaling-something-new). You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
+New parts are placed beside what is already there, and on the plate as long as they fit on it. **Where** moves them, or [drag them in the view](#placing-and-scaling-something-new). You can turn the views and select other parts while a form is open, and you can [move, float or fold](#arranging-the-window) its panel like any other.
 
 ### Placing and scaling something new
 

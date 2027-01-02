@@ -1168,7 +1168,8 @@ fn text_style(app: &mut App, ui: &mut Ui, id: Id) {
     ui.label(RichText::new(tr("label-text-bend")).weak());
     ui.vertical(|ui| {
         for (axis, hint) in ["hint-text-bend-x", "hint-text-bend-y", "hint-text-bend-z"].into_iter().enumerate() {
-            ui.add(crate::number::plain(&mut style.bend[axis]).speed(1.0).range(-360.0..=360.0).max_decimals(0).prefix(["X ", "Y ", "Z "][axis]).suffix("°")).on_hover_text(tr(hint));
+            let field = ui.add(crate::number::plain(&mut style.bend[axis]).speed(1.0).range(-360.0..=360.0).max_decimals(0).prefix(["X ", "Y ", "Z "][axis]).suffix("°"));
+            crate::start::seen(field, ["text-bend-x", "text-bend-y", "text-bend-z"][axis]).on_hover_text(tr(hint));
         }
     });
     ui.end_row();

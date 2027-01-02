@@ -220,6 +220,14 @@ pub fn spot(ctx: &egui::Context, name: &str) -> Option<Rect> {
     (seen.window == egui::ViewportId::ROOT && now.saturating_sub(seen.frame) <= 1).then_some(seen.rect)
 }
 
+/// The control of this name, in sight or scrolled away: to scroll to it.
+/// Its whole place, and what can be seen of it.
+pub fn control(ctx: &egui::Context, name: &str) -> Option<(Id, Rect, Rect)> {
+    let id: Id = ctx.data(|d| d.get_temp(Id::unique(("start-id", name))))?;
+    let r = ctx.read_response(id)?;
+    Some((id, r.rect, r.rect.intersect(r.interact_rect)))
+}
+
 /// Pass a control that is pointed at through this: its place is remembered.
 pub fn seen_in<R>(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let made = ui.scope(add);
@@ -229,6 +237,8 @@ pub fn seen_in<R>(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui) -> 
 
 /// The same for a control that is at hand itself.
 pub fn seen(response: egui::Response, name: &'static str) -> egui::Response {
+    let id = response.id;
+    response.ctx.data_mut(|d| d.insert_temp(Id::unique(("start-id", name)), id));
     // What can be seen of it; nothing when it is scrolled out of sight.
     let visible = response.interact_rect.intersect(response.rect);
     if visible.is_positive() {

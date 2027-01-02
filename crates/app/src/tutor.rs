@@ -25,6 +25,8 @@ pub enum Spot {
     Named(&'static str),
     /// A control by the locale key of its text or of the name before it.
     Says(&'static str),
+    /// The same by its text itself, which is no word of a language: M6.
+    Words(&'static str),
     /// A place on the plate, in millimetres, seen in the view in use.
     Plate(f64, f64),
     /// A place above it.
@@ -472,7 +474,15 @@ pub fn press_named(app: &mut App, name: &str) {
 impl Spot {
     /// A control that is there and cannot be used yet.
     fn is_off(self, ctx: &egui::Context) -> bool {
-        matches!(self, Spot::Says(key) if access::find(ctx, &tr(key)).is_some_and(|d| d.off))
+        self.control(ctx).is_some_and(|d| d.off)
+    }
+
+    fn control(self, ctx: &egui::Context) -> Option<access::Drawn> {
+        match self {
+            Spot::Says(key) => access::find(ctx, &tr(key)),
+            Spot::Words(text) => access::find(ctx, text),
+            _ => None,
+        }
     }
 
     /// Where it is now, if it can be seen.
@@ -482,7 +492,7 @@ impl Spot {
         let dot = |at: DVec3, size: f32| app.views[app.active_view].project(view, at).filter(|p| view.contains(*p)).map(|p| Rect::from_center_size(p, Vec2::splat(size)));
         match self {
             Spot::Named(name) => crate::start::spot(ctx, name),
-            Spot::Says(key) => access::find(ctx, &tr(key)).and_then(|d| access::in_sight(ctx, &d)),
+            Spot::Says(_) | Spot::Words(_) => self.control(ctx).and_then(|d| access::in_sight(ctx, &d)),
             Spot::Plate(x, y) => dot(DVec3::new(x, y, 0.0), 4.0),
             Spot::Point(x, y, z) => dot(DVec3::new(x, y, z), 12.0),
             Spot::Top(n, across, back) => {
@@ -520,9 +530,10 @@ pub(crate) fn along(app: &App, from: Pos2, axis: usize, mm: f64) -> Option<Pos2>
 }
 
 /// What of a mark is pointed at now: the last of its spots that is there,
-/// so that the arrow goes from a menu to the line in it.
-pub(crate) fn aim(app: &App, ctx: &egui::Context, spots: &[Spot]) -> Option<Rect> {
-    spots.iter().rev().find_map(|s| s.rect(app, ctx))
+/// so that the arrow goes from a menu to the line in it. And whether that is
+/// where the work is done, or only on the way there.
+pub(crate) fn aim(app: &App, ctx: &egui::Context, spots: &[Spot]) -> Option<(Rect, bool)> {
+    spots.iter().enumerate().rev().find_map(|(n, s)| Some((s.rect(app, ctx)?, n + 1 == spots.len())))
 }
 
 /// Scroll to what the step uses, once: first to what is only explained, so
@@ -531,14 +542,17 @@ fn scroll_to_spots(run: &mut Run, ctx: &egui::Context, raw: &mut egui::RawInput)
     let mut marks: Vec<_> = run.step().marks.iter().collect();
     marks.sort_by_key(|m| !matches!(m.say, crate::lessons::Say::Tell(_)));
     for spot in marks.into_iter().flat_map(|m| m.at.iter().copied()) {
-        let Spot::Says(key) = spot else { continue };
         if run.scrolled.contains(&spot) {
             continue;
         }
-        let Some(d) = access::find(ctx, &tr(key)) else { continue };
+        let found = match spot {
+            Spot::Named(name) => crate::start::control(ctx, name).map(|(id, whole, seen)| (id.accesskit_id(), whole, Some(seen).filter(Rect::is_positive))),
+            _ => spot.control(ctx).map(|d| (d.node, d.rect, access::in_sight(ctx, &d))),
+        };
+        let Some((node, whole, seen)) = found else { continue };
         run.scrolled.push(spot);
-        if access::in_sight(ctx, &d).is_none_or(|r| r.height() < d.rect.height() - 1.0) {
-            let request = egui::accesskit::ActionRequest { action: egui::accesskit::Action::ScrollIntoView, target_tree: egui::accesskit::TreeId::ROOT, target_node: d.node, data: None };
+        if seen.is_none_or(|r| r.height() < whole.height() - 1.0) {
+            let request = egui::accesskit::ActionRequest { action: egui::accesskit::Action::ScrollIntoView, target_tree: egui::accesskit::TreeId::ROOT, target_node: node, data: None };
             raw.events.push(Event::AccessKitActionRequest(request));
             // One at a time: each moves the others.
             return;
@@ -760,6 +774,8 @@ fn open_panels(app: &mut App) {
         }
     }
     app.settings.show_right_panel = true;
+    // Open from the start are these; More of a size is not.
+    app.settings.panels.sections.insert("size-more".to_owned(), true);
     for section in ["size", "inside"] {
         if app.settings.panels.sections.get(section) == Some(&false) {
             app.settings.panels.sections.insert(section.to_owned(), true);
@@ -782,7 +798,7 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
     let busy = held || ctx.egui_wants_keyboard_input();
     let reached = run.step().until.is_some_and(|f| !busy && run.before.last().is_some_and(|then| f(app, then)));
     let hurry = app.tutor.hurry;
-    let missing = !run.opened && run.since > 0.0 && now - run.since > 0.4 && run.step().marks.iter().any(|m| m.at.last().is_some_and(|s| matches!(s, Spot::Named(_) | Spot::Says(_)) && s.rect(app, ctx).is_none()));
+    let missing = !run.opened && run.since > 0.0 && now - run.since > 0.4 && run.step().marks.iter().any(|m| m.at.last().is_some_and(|s| matches!(s, Spot::Named(_) | Spot::Says(_) | Spot::Words(_)) && s.rect(app, ctx).is_none()));
     if missing {
         open_panels(app);
         ctx.request_repaint();

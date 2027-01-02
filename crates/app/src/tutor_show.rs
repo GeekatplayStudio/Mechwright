@@ -152,11 +152,13 @@ fn arrows(app: &App, ctx: &egui::Context) -> Vec<Rect> {
     // What is to be done is placed first, explanations around it.
     let mut marks: Vec<&Mark> = run.step().marks.iter().collect();
     marks.sort_by_key(|m| matches!(m.say, Say::Tell(_)));
-    let aims: Vec<(&Mark, Rect)> = marks.into_iter().filter_map(|m| Some((m, aim(app, ctx, m.at)?))).collect();
+    // What is only on the way to a field is clicked, not written in.
+    let said = |m: &Mark, there: bool| if there || matches!(m.say, Say::Tell(_)) { m.say } else { Say::Click };
+    let aims: Vec<(Say, Rect)> = marks.into_iter().filter_map(|m| aim(app, ctx, m.at).map(|(rect, there)| (said(m, there), rect))).collect();
     taken.extend(aims.iter().map(|a| a.1).filter(|r| r.width() < 400.0 || r.height() < 300.0));
-    for (mark, rect) in aims {
-        let tell = matches!(mark.say, Say::Tell(_));
-        let (glyph, text) = words(&step, mark.say);
+    for (say, rect) in aims {
+        let tell = matches!(say, Say::Tell(_));
+        let (glyph, text) = words(&step, say);
         let ink = if tell { skin.text } else { skin.on_accent };
         let text = glyph.map_or_else(|| text.clone(), |g| format!("{g}  {text}"));
         let galley = painter.layout(text, skin.font(13.5), ink, if tell { TELL } else { f32::INFINITY });

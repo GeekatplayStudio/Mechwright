@@ -316,6 +316,11 @@ impl Default for DeviceDialog {
 }
 
 impl DeviceDialog {
+    /// The lid is held by screws.
+    pub fn screwed(&self) -> bool {
+        self.options.lid_screws
+    }
+
     /// What is to be made, once a board has been chosen.
     pub fn order(&self, selected: Option<Id>) -> Option<BoardDo> {
         let mut options = self.options.clone();
@@ -424,11 +429,12 @@ pub fn fastener_fields(ui: &mut Ui, spec: &mut FastenerSpec, sizes: bool) {
     let same = |a: &FastenerKind, b: &FastenerKind| std::mem::discriminant(a) == std::mem::discriminant(b);
     egui::Grid::new("fastener").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
         ui.label(tr("fastener-size"));
-        egui::ComboBox::from_id_salt("fastener_size").selected_text(spec.size.name()).show_ui(ui, |ui| {
+        let list = egui::ComboBox::from_id_salt("fastener_size").selected_text(spec.size.name()).show_ui(ui, |ui| {
             for size in MetricSize::ALL {
                 ui.selectable_value(&mut spec.size, size, crate::measure!("{}  ·  {} mm", size.name(), size.pitch()));
             }
         });
+        crate::start::seen(list.response, "bolt-size");
         ui.end_row();
 
         ui.label(tr("fastener-kind"));
@@ -495,7 +501,7 @@ fn about_board(d: &devices::Device) -> String {
 
 /// The boards that match the search, to pick one from.
 fn device_list(ui: &mut Ui, skin: &crate::skin::Skin, d: &mut DeviceDialog) {
-    ui.add(egui::TextEdit::singleline(&mut d.query).hint_text(tr("device-search")).desired_width(ui.available_width() - 8.0));
+    ui.add(egui::TextEdit::singleline(&mut d.query).hint_text(tr("device-search")).desired_width(ui.available_width() - 8.0)).accessible_name(tr("device-search"));
     let label = d.family.and_then(|f| FAMILIES.iter().find(|x| x.0 == f)).map_or_else(|| tr("device-all"), |f| if f.1.contains('-') { tr(f.1) } else { f.1.to_string() });
     let family = egui::ComboBox::from_id_salt("device_family").width(ui.available_width() - 8.0).selected_text(label).show_ui(ui, |ui| {
         ui.selectable_value(&mut d.family, None, tr("device-all"));

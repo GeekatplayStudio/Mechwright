@@ -690,7 +690,7 @@ pub fn tick(app: &mut App) {
                 }
                 form.done = Some(done);
                 form.running = None;
-                if form.found == Some(form.at) && form.hold.is_none() && form.current(app).is_some() && in_the_way(app, &form) {
+                if form.found == Some(form.at) && form.hold.is_none() && form.current(app).is_some() && (in_the_way(app, &form) || off_plate(app, &form)) {
                     form.placed = false;
                 }
             }
@@ -753,13 +753,27 @@ fn in_the_way(app: &App, form: &Form) -> bool {
     form.shown().and_then(Preview::bounds).is_some_and(|(lo, hi)| !taken(app).iter().all(|t| apart(lo, hi, t)))
 }
 
+/// Half the plate of the printer, with a little room at its edge.
+fn plate(app: &App) -> [f64; 2] {
+    [0, 1].map(|i| app.settings.print.size[i] / 2.0 - 5.0)
+}
+
+fn inside(lo: DVec3, hi: DVec3, half: [f64; 2]) -> bool {
+    lo.x >= -half[0] && hi.x <= half[0] && lo.y >= -half[1] && hi.y <= half[1]
+}
+
+/// It has grown over the edge of the plate.
+fn off_plate(app: &App, form: &Form) -> bool {
+    form.shown().and_then(Preview::bounds).is_some_and(|(lo, hi)| !inside(lo, hi, plate(app)))
+}
+
 /// The origin, or beside everything when something stands there already.
 fn free_place(app: &App, form: &Form) -> [f64; 3] {
     let Some((lo, hi)) = form.shown().and_then(Preview::bounds) else { return form.at };
     let taken = taken(app);
     let free = |d: DVec3| taken.iter().all(|t| apart(lo + d, hi + d, t));
-    let half = [app.settings.print.size[0] / 2.0, app.settings.print.size[1] / 2.0];
-    let on_plate = |d: DVec3| lo.x + d.x >= -half[0] && hi.x + d.x <= half[0] && lo.y + d.y >= -half[1] && hi.y + d.y <= half[1];
+    let half = plate(app);
+    let on_plate = |d: DVec3| inside(lo + d, hi + d, half);
     let step = 10.0;
     // Alone, but too large for the plate: over its middle.
     if taken.is_empty() && (hi.x - lo.x > 2.0 * half[0] || hi.y - lo.y > 2.0 * half[1]) {
@@ -1194,7 +1208,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             if !label.is_empty() {
-                let button = ui.add_enabled_ui(problem.is_none(), |ui| crate::ui::primary_button(ui, &skin, &tr(label))).inner;
+                let button = ui.add_enabled_ui(problem.is_none(), |ui| crate::start::seen(crate::ui::primary_button(ui, &skin, &tr(label)), "form-do")).inner;
                 let button = match &problem {
                     Some((_, why)) => button.on_disabled_hover_text(why),
                     None => button.on_hover_text(tr("form-enter")),
@@ -2197,6 +2211,27 @@ pub(crate) mod tests {
         form.at = [0.0, 80.0, 0.0];
         settle(&mut app);
         assert_eq!(app.form.as_ref().unwrap().at, [0.0, 80.0, 0.0]);
+    }
+
+    #[test]
+    fn what_grows_over_the_edge_of_the_plate_moves_back_onto_it() {
+        let (mut app, _) = app("edge");
+        app.doc.parts.clear();
+        app.doc.joints.clear();
+        app.doc.links.clear();
+        app.settings.print.size = [220.0, 220.0, 250.0];
+        open(&mut app, "add-box-lid");
+        settle(&mut app);
+        assert_eq!(app.form.as_ref().unwrap().at, [0.0; 3]);
+        set(&mut app, "width", "90");
+        settle(&mut app);
+        let (lo, hi) = preview(&app).unwrap().bounds().unwrap();
+        assert!(lo.x >= -110.0 && hi.x <= 110.0, "{lo} {hi}");
+        // Where it was put by hand is kept.
+        app.form.as_mut().unwrap().at = [60.0, 0.0, 0.0];
+        set(&mut app, "width", "100");
+        settle(&mut app);
+        assert_eq!(app.form.as_ref().unwrap().at, [60.0, 0.0, 0.0]);
     }
 
     #[test]
