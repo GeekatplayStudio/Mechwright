@@ -2,11 +2,13 @@
 //! volume of two solids, which is slow; most pairs never need it. A tree of
 //! boxes over the triangles of each part tells quickly that two surfaces
 //! do not meet, and a pair that has not moved against each other since the
-//! last look keeps its answer.
+//! last look keeps its answer. A part that changes while it runs, like a
+//! chain, brings only its surface: its tree is made when another part
+//! comes near, and a solid only when the two have to be measured.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use glam::{DMat4, DVec3};
 
@@ -17,6 +19,9 @@ use crate::{Solid, TriMesh};
 const NEAR: f64 = 1e-7;
 /// Triangles in the smallest box of the tree.
 const LEAF: usize = 4;
+/// Pairs to look at from which the quick look is shared between the cores.
+/// Below that, starting the helpers takes longer than the looking.
+const MANY: usize = 24;
 
 struct Node {
     mid: DVec3,
@@ -36,42 +41,91 @@ pub struct Skin {
     pieces: Vec<DVec3>,
 }
 
+/// Spreads the ten bits of a number so that two free bits follow each.
+fn spread(n: u32) -> u32 {
+    let n = (n | n << 16) & 0x0300_00ff;
+    let n = (n | n << 8) & 0x0300_f00f;
+    let n = (n | n << 4) & 0x030c_30c3;
+    (n | n << 2) & 0x0924_9249
+}
+
 impl Skin {
     pub fn new(mesh: &TriMesh) -> Skin {
-        let mut skin = Skin { tris: mesh.tris.iter().map(|t| t.map(|i| mesh.p(i))).collect(), nodes: Vec::new(), pieces: pieces(mesh) };
-        let n = skin.tris.len();
-        if n > 0 {
-            skin.grow(0, n);
+        // Triangles that lie together come to stand together: space is cut
+        // into small cubes, each with a number that winds through them so
+        // that every half, quarter and eighth of space is one run of
+        // numbers, and the triangles are put in the order of their cubes.
+        // The boxes of the tree are then runs of that row.
+        let middles: Vec<DVec3> = mesh.tris.iter().map(|t| mesh.p(t[0]) + mesh.p(t[1]) + mesh.p(t[2])).collect();
+        let (lo, hi) = middles.iter().fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        let widest = (hi - lo).max_element();
+        let cubes = if widest > 0.0 { 1023.999 / widest } else { 0.0 };
+        let mut order: Vec<(u32, u32)> = middles
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let cube = ((*p - lo) * cubes).as_uvec3();
+                (spread(cube.x) << 2 | spread(cube.y) << 1 | spread(cube.z), i as u32)
+            })
+            .collect();
+        let mut other = vec![(0u32, 0u32); order.len()];
+        for shift in [0, 10, 20] {
+            let mut from = [0u32; 1025];
+            order.iter().for_each(|o| from[(o.0 >> shift & 1023) as usize + 1] += 1);
+            (1..1025).for_each(|i| from[i] += from[i - 1]);
+            for o in &order {
+                let place = &mut from[(o.0 >> shift & 1023) as usize];
+                other[*place as usize] = *o;
+                *place += 1;
+            }
+            std::mem::swap(&mut order, &mut other);
+        }
+        let mut skin = Skin { tris: order.iter().map(|o| mesh.tris[o.1 as usize].map(|i| mesh.p(i))).collect(), nodes: Vec::with_capacity(order.len() / 2 + 1), pieces: pieces(mesh) };
+        if !order.is_empty() {
+            skin.grow(&order, 0, order.len());
         }
         skin
     }
 
-    fn grow(&mut self, from: usize, to: usize) {
-        let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
-        let (mut clo, mut chi) = (DVec3::MAX, DVec3::MIN);
-        for t in &self.tris[from..to] {
-            for p in t {
-                lo = lo.min(*p);
-                hi = hi.max(*p);
-            }
-            let c = t[0] + t[1] + t[2];
-            clo = clo.min(c);
-            chi = chi.max(c);
-        }
+    /// Make the box of these triangles and the boxes in it, and give its
+    /// lowest and highest corner. `cubes` are the numbers of the cubes the
+    /// triangles lie in.
+    fn grow(&mut self, cubes: &[(u32, u32)], from: usize, to: usize) -> (DVec3, DVec3) {
         let me = self.nodes.len();
-        self.nodes.push(Node { mid: (lo + hi) / 2.0, half: (hi - lo) / 2.0, at: from as u32, count: (to - from) as u32 });
-        if to - from <= LEAF {
-            return;
+        self.nodes.push(Node { mid: DVec3::ZERO, half: DVec3::ZERO, at: from as u32, count: (to - from) as u32 });
+        let (lo, hi) = if to - from <= LEAF {
+            self.tris[from..to].iter().flatten().fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(*p), hi.max(*p)))
+        } else {
+            // Cut where the run passes from one half of its part of space
+            // into the other; triangles all in one cube are just halved.
+            let differ = cubes[from].0 ^ cubes[to - 1].0;
+            let cut = if differ == 0 {
+                (to - from) / 2
+            } else {
+                let bit = 1 << (31 - differ.leading_zeros());
+                cubes[from..to].partition_point(|c| c.0 & bit == 0)
+            };
+            let first = self.grow(cubes, from, from + cut);
+            self.nodes[me].count = 0;
+            self.nodes[me].at = self.nodes.len() as u32;
+            let second = self.grow(cubes, from + cut, to);
+            (first.0.min(second.0), first.1.max(second.1))
+        };
+        self.nodes[me].mid = (lo + hi) / 2.0;
+        self.nodes[me].half = (hi - lo) / 2.0;
+        (lo, hi)
+    }
+
+    /// Is this point inside the closed surface? A ray from it in an odd
+    /// direction, so that it does not run along a face, must first meet
+    /// the surface from within.
+    fn holds(&self, p: DVec3) -> bool {
+        let Some(root) = self.nodes.first() else { return false };
+        if (p - root.mid).abs().cmpgt(root.half).any() {
+            return false;
         }
-        let span = chi - clo;
-        let axis = if span.x >= span.y && span.x >= span.z { 0 } else if span.y >= span.z { 1 } else { 2 };
-        let half = (to - from) / 2;
-        let key = |t: &[DVec3; 3]| t[0][axis] + t[1][axis] + t[2][axis];
-        self.tris[from..to].select_nth_unstable_by(half, |a, b| key(a).total_cmp(&key(b)));
-        self.grow(from, from + half);
-        self.nodes[me].count = 0;
-        self.nodes[me].at = self.nodes.len() as u32;
-        self.grow(from + half, to);
+        let dir = DVec3::new(0.5773, 0.1931, 0.7934).normalize();
+        self.hit(p, p + dir * (root.half.length() * 4.0 + 1.0)).is_some_and(|(_, facing)| facing.dot(dir) > 0.0)
     }
 
     /// Does the surface of `other`, moved by `m` into the axes of this one,
@@ -95,8 +149,13 @@ impl Skin {
                 (0, 1..) => open.extend([(i + 1, j), (a.at, j)]),
                 _ => {
                     for t in &other.tris[b.at as usize..(b.at + b.count) as usize] {
+                        // The boxes of single triangles rule most of them out.
                         let t = t.map(|p| m.transform_point3(p));
-                        if self.tris[a.at as usize..(a.at + a.count) as usize].iter().any(|s| touch(s, &t)) {
+                        let (lo, hi) = (t[0].min(t[1]).min(t[2]) - NEAR, t[0].max(t[1]).max(t[2]) + NEAR);
+                        if (a.mid - (lo + hi) / 2.0).abs().cmpgt(a.half + (hi - lo) / 2.0).any() {
+                            continue;
+                        }
+                        if self.tris[a.at as usize..(a.at + a.count) as usize].iter().any(|s| !(s[0].min(s[1]).min(s[2]).cmpgt(hi).any() || s[0].max(s[1]).max(s[2]).cmplt(lo).any()) && touch(s, &t)) {
                             return true;
                         }
                     }
@@ -196,8 +255,8 @@ fn pieces(mesh: &TriMesh) -> Vec<DVec3> {
             root[a.max(b) as usize] = a.min(b);
         }
     }
-    let mut seen = std::collections::HashSet::new();
-    mesh.tris.iter().filter_map(|t| seen.insert(find(&mut root, t[0])).then(|| mesh.p(t[0]))).collect()
+    let mut seen = vec![false; root.len()];
+    mesh.tris.iter().filter_map(|t| (!std::mem::replace(&mut seen[find(&mut root, t[0]) as usize], true)).then(|| mesh.p(t[0]))).collect()
 }
 
 /// Do two triangles meet? They do not when some direction shows a gap.
@@ -220,6 +279,14 @@ fn touch(a: &[DVec3; 3], b: &[DVec3; 3]) -> bool {
     if apart(na) || apart(nb) {
         return false;
     }
+    // Every direction is tried in the end. For triangles in one plane, as
+    // on the flat sides of two wheels beside each other, only those across
+    // the edges within the plane can show a gap: then they come first.
+    let across = || ea.iter().any(|e| apart(na.cross(*e))) || eb.iter().any(|e| apart(nb.cross(*e)));
+    let flat = na.cross(nb).length_squared() < 1e-6 * na.length_squared() * nb.length_squared();
+    if flat && across() {
+        return false;
+    }
     for x in ea {
         for y in eb {
             if apart(x.cross(y)) {
@@ -227,8 +294,7 @@ fn touch(a: &[DVec3; 3], b: &[DVec3; 3]) -> bool {
             }
         }
     }
-    // Both in one plane.
-    !(ea.iter().any(|e| apart(na.cross(*e))) || eb.iter().any(|e| apart(nb.cross(*e))))
+    flat || !across()
 }
 
 /// A part as it stands: its solid and surface in its own axes, and where
@@ -241,9 +307,78 @@ pub struct Body {
     pub pose: DMat4,
 }
 
+/// What the check needs of a part in its own axes, made as far as it was
+/// needed. A part that brings only its surface gets its tree of boxes when
+/// another part comes near its box, and its solid when the two have to be
+/// measured: a chain that runs is a new part many times a second, and most
+/// of the time neither is asked for.
+pub struct Shell {
+    /// The surface, when the rest is made of it.
+    mesh: Option<Arc<TriMesh>>,
+    bounds: (DVec3, DVec3),
+    skin: OnceLock<Arc<Skin>>,
+    /// Nothing when the surface does not close a solid.
+    solid: OnceLock<Option<Arc<Solid>>>,
+}
+
+impl Shell {
+    /// A part of which there is only the surface so far. It has to be
+    /// closed, as for [`Solid::from_mesh`].
+    pub fn new(mesh: Arc<TriMesh>) -> Shell {
+        let bounds = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+        Shell { bounds: if mesh.positions.is_empty() { (DVec3::ZERO, DVec3::ZERO) } else { bounds }, mesh: Some(mesh), skin: OnceLock::new(), solid: OnceLock::new() }
+    }
+
+    /// A part whose solid is there already, with the surface of that
+    /// solid: only the tree of boxes is left for when it is needed.
+    pub fn of(solid: Arc<Solid>, mesh: Arc<TriMesh>) -> Shell {
+        Shell { solid: OnceLock::from(Some(solid)), ..Shell::new(mesh) }
+    }
+
+    /// A part whose solid and tree of boxes are there already.
+    pub fn ready(solid: Arc<Solid>, skin: Arc<Skin>) -> Shell {
+        Shell { mesh: None, bounds: solid.bounds(), skin: OnceLock::from(skin), solid: OnceLock::from(Some(solid)) }
+    }
+
+    pub fn skin(&self) -> &Arc<Skin> {
+        self.skin.get_or_init(|| Arc::new(self.mesh.as_ref().map_or_else(|| Skin::new(&TriMesh::default()), |m| Skin::new(m))))
+    }
+
+    /// Nothing when the surface does not close one.
+    pub fn solid(&self) -> Option<&Arc<Solid>> {
+        self.solid.get_or_init(|| self.mesh.as_ref().and_then(|m| Solid::from_mesh(m).ok()).map(Arc::new)).as_ref()
+    }
+
+    /// Is this the same part as it was? Then what is known of it holds.
+    fn is(&self, other: &Shell) -> bool {
+        std::ptr::eq(self, other) || self.skin.get().zip(other.skin.get()).is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+    }
+
+    /// Whether the tree of boxes and the solid have been made.
+    pub fn made(&self) -> (bool, bool) {
+        (self.skin.get().is_some(), self.solid.get().is_some_and(|s| s.is_some()))
+    }
+}
+
+/// A part as it stands, for [`Finder::find_among`]: like a [`Body`], but
+/// it may be one that is only made as far as it is needed. Keep the shell
+/// for as long as the part stays the same, so that answers can be kept.
+#[derive(Clone)]
+pub struct Part {
+    pub id: Id,
+    pub shell: Arc<Shell>,
+    pub pose: DMat4,
+}
+
+impl From<&Body> for Part {
+    fn from(b: &Body) -> Part {
+        Part { id: b.id, shell: Arc::new(Shell::ready(b.solid.clone(), b.skin.clone())), pose: b.pose }
+    }
+}
+
 /// What was found for a pair, in the axes of the first part.
 struct Known {
-    skins: [Arc<Skin>; 2],
+    shells: [Arc<Shell>; 2],
     /// Where the second part stands, seen from the first.
     seen: DMat4,
     common: Option<(f64, Arc<TriMesh>)>,
@@ -260,33 +395,25 @@ fn same_place(a: &DMat4, b: &DMat4) -> bool {
     (0..16).all(|i| (a[i] - b[i]).abs() < if i < 12 { 1e-10 } else { 1e-8 })
 }
 
-/// The common volume of two parts, seen from the first.
-fn common(a: &Body, b: &Body, seen: &DMat4) -> Option<(f64, Arc<TriMesh>)> {
+/// Can two parts share space at all? `seen` is where the second stands,
+/// seen from the first. When their surfaces are apart, only a part, or a
+/// loose piece of one, wholly inside the other can.
+fn may_share(a: &Shell, b: &Shell, seen: &DMat4) -> bool {
     crate::guarded(|| {
-        if !a.skin.meets(&b.skin, seen) {
-            // The surfaces are apart: only a part, or a loose piece of one,
-            // wholly inside the other can still share its space.
+        let (a, b) = (a.skin(), b.skin());
+        Ok(a.meets(b, seen) || {
             let back = seen.inverse();
-            let far = |s: &Solid| {
-                let (lo, hi) = s.bounds();
-                (hi - lo).length() * 2.0 + 1.0
-            };
-            let inside = |s: &Solid, p: DVec3| {
-                let (lo, hi) = s.bounds();
-                p.cmpge(lo).all() && p.cmple(hi).all() && {
-                    // An odd direction, so the ray does not run along a face.
-                    let dir = DVec3::new(0.5773, 0.1931, 0.7934).normalize();
-                    s.ray_cast(p, p + dir * far(s)).is_some_and(|(_, n)| n.dot(dir) > 0.0)
-                }
-            };
-            if !b.skin.pieces.iter().any(|p| inside(&a.solid, seen.transform_point3(*p))) && !a.skin.pieces.iter().any(|p| inside(&b.solid, back.transform_point3(*p))) {
-                return Ok(None);
-            }
-        }
-        Ok(a.solid.intersection_opt(&b.solid.transformed(seen)).map(|s| (s.volume(), Arc::new(s.mesh()))))
+            b.pieces.iter().any(|p| a.holds(seen.transform_point3(*p))) || a.pieces.iter().any(|p| b.holds(back.transform_point3(*p)))
+        })
     })
-    .ok()
-    .flatten()
+    .unwrap_or(false)
+}
+
+/// The common volume of two parts, seen from the first.
+fn common(a: &Shell, b: &Shell, seen: &DMat4) -> Option<(f64, Arc<TriMesh>)> {
+    crate::guarded(|| Ok(a.solid().zip(b.solid()).and_then(|(a, b)| a.intersection_opt(&b.transformed(seen))).map(|s| (s.volume(), Arc::new(s.mesh())))))
+        .ok()
+        .flatten()
 }
 
 /// Do a job for each number below `n`, on several cores, and give the
@@ -297,22 +424,22 @@ pub fn in_parallel<T: Send>(n: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T>
         return (0..n).map(job).collect();
     }
     let next = AtomicUsize::new(0);
+    let work = || {
+        let mut mine = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            if i >= n {
+                return mine;
+            }
+            mine.push((i, job(i)));
+        }
+    };
     let mut done: Vec<(usize, T)> = std::thread::scope(|s| {
-        let workers: Vec<_> = (0..cores)
-            .map(|_| {
-                s.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= n {
-                            return mine;
-                        }
-                        mine.push((i, job(i)));
-                    }
-                })
-            })
-            .collect();
-        workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        // This thread works too: one helper less to start.
+        let helpers: Vec<_> = (1..cores).map(|_| s.spawn(work)).collect();
+        let mut done = work();
+        done.extend(helpers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))));
+        done
     });
     done.sort_unstable_by_key(|d| d.0);
     done.into_iter().map(|d| d.1).collect()
@@ -322,34 +449,51 @@ impl Finder {
     /// Every pair of parts that share more than `min_volume` mm³. Touching
     /// faces do not count. Pairs for which `skip` is true are not looked at.
     pub fn find(&mut self, bodies: &[Body], min_volume: f64, skip: &(dyn Fn(Id, Id) -> bool + Sync)) -> Vec<Clash> {
-        let boxes: Vec<(DVec3, DVec3)> = bodies.iter().map(|b| placed_bounds(&b.solid, &b.pose)).collect();
+        let parts: Vec<Part> = bodies.iter().map(Part::from).collect();
+        self.find_among(&parts, min_volume, skip)
+    }
+
+    /// The same for parts that may be made only as far as they are needed.
+    pub fn find_among(&mut self, parts: &[Part], min_volume: f64, skip: &(dyn Fn(Id, Id) -> bool + Sync)) -> Vec<Clash> {
+        let boxes: Vec<(DVec3, DVec3)> = parts.iter().map(|p| placed_bounds(p.shell.bounds, &p.pose)).collect();
         let mut pairs = Vec::new();
-        for i in 0..bodies.len() {
-            for j in i + 1..bodies.len() {
+        for i in 0..parts.len() {
+            for j in i + 1..parts.len() {
                 let ((alo, ahi), (blo, bhi)) = (boxes[i], boxes[j]);
-                if !(alo.cmpgt(bhi).any() || blo.cmpgt(ahi).any() || skip(bodies[i].id, bodies[j].id)) {
-                    pairs.push((i, j, bodies[i].pose.inverse() * bodies[j].pose));
+                if !(alo.cmpgt(bhi).any() || blo.cmpgt(ahi).any() || skip(parts[i].id, parts[j].id)) {
+                    pairs.push((i, j, parts[i].pose.inverse() * parts[j].pose));
                 }
             }
         }
         let fresh: Vec<&(usize, usize, DMat4)> = pairs
             .iter()
             .filter(|(i, j, seen)| {
-                let (a, b) = (&bodies[*i], &bodies[*j]);
-                !self.known.get(&(a.id, b.id)).is_some_and(|k| Arc::ptr_eq(&k.skins[0], &a.skin) && Arc::ptr_eq(&k.skins[1], &b.skin) && same_place(&k.seen, seen))
+                let (a, b) = (&parts[*i], &parts[*j]);
+                !self.known.get(&(a.id, b.id)).is_some_and(|k| k.shells[0].is(&a.shell) && k.shells[1].is(&b.shell) && same_place(&k.seen, seen))
             })
             .collect();
-        let found = in_parallel(fresh.len(), |n| {
+        // First the quick look at all of them, then the measuring of those
+        // that need it: each is shared between the cores only when there
+        // is enough of it to be worth starting them.
+        let look = |n: usize| {
             let (i, j, seen) = fresh[n];
-            common(&bodies[*i], &bodies[*j], seen)
-        });
-        for ((i, j, seen), common) in fresh.into_iter().zip(found) {
-            let (a, b) = (&bodies[*i], &bodies[*j]);
-            self.known.insert((a.id, b.id), Known { skins: [a.skin.clone(), b.skin.clone()], seen: *seen, common });
+            may_share(&parts[*i].shell, &parts[*j].shell, seen)
+        };
+        let near: Vec<bool> = if fresh.len() < MANY { (0..fresh.len()).map(look).collect() } else { in_parallel(fresh.len(), look) };
+        let close: Vec<usize> = (0..fresh.len()).filter(|n| near[*n]).collect();
+        let mut found = in_parallel(close.len(), |n| {
+            let (i, j, seen) = fresh[close[n]];
+            common(&parts[*i].shell, &parts[*j].shell, seen)
+        })
+        .into_iter();
+        for (n, (i, j, seen)) in fresh.into_iter().enumerate() {
+            let (a, b) = (&parts[*i], &parts[*j]);
+            let common = if near[n] { found.next().flatten() } else { None };
+            self.known.insert((a.id, b.id), Known { shells: [a.shell.clone(), b.shell.clone()], seen: *seen, common });
         }
         let mut out = Vec::new();
         for (i, j, _) in &pairs {
-            let (a, b) = (&bodies[*i], &bodies[*j]);
+            let (a, b) = (&parts[*i], &parts[*j]);
             let Some((volume, region)) = self.known.get(&(a.id, b.id)).and_then(|k| k.common.as_ref()) else { continue };
             if *volume > min_volume {
                 let mut region = TriMesh::clone(region);
@@ -373,9 +517,8 @@ impl Finder {
     }
 }
 
-/// A box around a placed solid. It may be a little larger than the solid.
-fn placed_bounds(solid: &Solid, m: &DMat4) -> (DVec3, DVec3) {
-    let (lo, hi) = solid.bounds();
+/// A box around a placed part. It may be a little larger than the part.
+fn placed_bounds((lo, hi): (DVec3, DVec3), m: &DMat4) -> (DVec3, DVec3) {
     let (mid, half) = ((lo + hi) / 2.0, (hi - lo) / 2.0);
     let c = m.transform_point3(mid);
     let h = m.x_axis.truncate().abs() * half.x + m.y_axis.truncate().abs() * half.y + m.z_axis.truncate().abs() * half.z;
@@ -473,5 +616,72 @@ mod tests {
         assert!(Arc::ptr_eq(&kept, &finder.known[&(1, 2)].common.as_ref().unwrap().1));
         assert_eq!(first[0].volume, second[0].volume);
         assert!((second[0].region.positions[0][1] - first[0].region.positions[0][1] - 50.0).abs() < 1e-9);
+    }
+
+    fn chain() -> crate::drives::Strand {
+        use crate::drives::{ANSI25, Kind, Setup, drive};
+        drive(&Setup { kind: Kind::Chain(&ANSI25), sizes: vec![12.0, 20.0], shafts: vec![glam::DVec2::ZERO, glam::DVec2::new(70.0, 0.0)], fixed: false, idler: false, bores: vec![4.0], width: 6.0, rims: true, play: 0.1, printed: false }).unwrap().strand
+    }
+
+    #[test]
+    fn a_point_is_inside_a_surface_where_the_solid_says_so() {
+        let cube = build(&Shape::Box { size: [10.0; 3] }, &Fill::Solid, &crate::text::NoFonts).unwrap();
+        let ball = build(&Shape::Sphere { radius: 6.0, segments: 24 }, &Fill::Solid, &crate::text::NoFonts).unwrap();
+        let hollow = cube.boolean(&ball.translated(DVec3::new(5.0, 5.0, 5.0)), crate::mesh::BoolOp::Subtract).unwrap();
+        let gear = crate::gears::GearSpec::default().build().unwrap();
+        for (name, solid) in [("hollow", hollow), ("gear", gear), ("chain", chain().solid().unwrap())] {
+            let skin = Skin::new(&solid.mesh());
+            let (lo, hi) = solid.bounds();
+            let dir = DVec3::new(0.5773, 0.1931, 0.7934).normalize();
+            let (mut inside, mut seed) = (0, 12345u64);
+            let mut any = || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (seed >> 11) as f64 / (1u64 << 53) as f64 * 1.1 - 0.05
+            };
+            for _ in 0..6000 {
+                let p = lo + (hi - lo) * DVec3::new(any(), any(), any());
+                let by_solid = p.cmpge(lo).all() && p.cmple(hi).all() && solid.ray_cast(p, p + dir * ((hi - lo).length() * 2.0 + 1.0)).is_some_and(|(_, n)| n.dot(dir) > 0.0);
+                assert_eq!(skin.holds(p), by_solid, "{name} at {p}");
+                inside += usize::from(by_solid);
+            }
+            assert!(inside > 100 && inside < 5900, "{name}: {inside} inside");
+        }
+    }
+
+    #[test]
+    fn a_part_that_brings_only_its_surface_is_found_alike_and_made_no_further_than_needed() {
+        let none = |_, _| false;
+        let strand = chain();
+        let rod = |id: Id, radius: f64, at: [f64; 3]| body(id, Shape::Cylinder { radius, top_radius: radius, height: 30.0, segments: 24 }, DMat4::from_translation(DVec3::from_array(at)));
+        // A rod in the loop of the chain, one that stands in its way, and one far off.
+        let (within, in_the_way, far) = (rod(2, 3.0, [35.0, 0.0, -15.0]), rod(3, 2.0, [35.0, 16.0, -15.0]), rod(4, 3.0, [300.0, 0.0, -15.0]));
+        let (mut ready, mut later) = (Finder::default(), Finder::default());
+        let mut hits = 0;
+        for step in 0..5 {
+            let run = strand.moved_to(f64::from(step) * 1.3).unwrap();
+            let solid = run.solid().unwrap();
+            let whole = Body { id: 1, skin: Arc::new(Skin::new(&solid.mesh())), solid: Arc::new(solid), pose: DMat4::IDENTITY };
+            let mesh = Arc::new(run.looks().unwrap().mesh);
+            // With its solid given it gets its boxes as late, and is found alike.
+            let given = Part { id: 1, shell: Arc::new(Shell::of(whole.solid.clone(), mesh.clone())), pose: DMat4::IDENTITY };
+            assert!(Finder::default().find_among(&[Part::from(&far), given.clone()], 0.001, &none).is_empty() && given.shell.made() == (false, true), "step {step}");
+            assert!(Finder::default().find_among(&[Part::from(&in_the_way), given.clone()], 0.001, &none).len() == 1 && given.shell.made() == (true, true), "step {step}");
+            let shell = Arc::new(Shell::new(mesh));
+            for others in [vec![&far], vec![&within, &far], vec![&within, &in_the_way, &far]] {
+                let mut parts: Vec<Part> = others.iter().map(|b| Part::from(*b)).collect();
+                parts.push(Part { id: 1, shell: shell.clone(), pose: DMat4::IDENTITY });
+                let mut bodies: Vec<Body> = others.into_iter().cloned().collect();
+                bodies.push(whole.clone());
+                let (a, b) = (ready.find(&bodies, 0.001, &none), later.find_among(&parts, 0.001, &none));
+                assert_eq!(a.iter().map(|c| (c.a, c.b)).collect::<Vec<_>>(), b.iter().map(|c| (c.a, c.b)).collect::<Vec<_>>(), "step {step}");
+                assert!(a.iter().zip(&b).all(|(a, b)| (a.volume - b.volume).abs() < 1e-9 && a.region.tris.len() == b.region.tris.len()), "step {step}");
+                assert_eq!(a.len(), usize::from(bodies.len() == 4), "step {step}");
+                // Alone it is left as it came; with a rod in its loop it gets
+                // its boxes, and a solid only to be measured.
+                assert_eq!(shell.made(), (bodies.len() > 2, bodies.len() == 4), "step {step}");
+                hits += a.len();
+            }
+        }
+        assert_eq!(hits, 5);
     }
 }

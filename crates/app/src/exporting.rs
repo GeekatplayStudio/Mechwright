@@ -217,7 +217,7 @@ fn keep(app: &mut App, choice: &Choice, target: &Path) {
 /// the meshes: a part that could not be built has none.
 pub fn exacts(app: &App, selected: bool) -> Vec<Option<Exact>> {
     let ids: Vec<_> = if selected { app.selection.clone() } else { app.doc.parts.iter().filter(|p| crate::print::is_printed(p)).map(|p| p.id).collect() };
-    let built = ids.iter().filter(|id| app.scene.built(**id).is_some_and(|b| b.solid().is_ok()));
+    let built = ids.iter().filter(|id| app.scene.built(**id).is_some_and(|b| b.is_whole()));
     built.filter_map(|id| app.doc.part(*id)).filter(|p| !p.shape.is_line()).map(|p| gp_kernel::step::exact(p, app.doc.pose(p))).collect()
 }
 

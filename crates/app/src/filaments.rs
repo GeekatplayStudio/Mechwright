@@ -295,7 +295,7 @@ fn one(app: &mut App, ui: &mut Ui, now: &Filament) {
 /// The parts with painted surfaces that are not there any more after a
 /// change, and how many those are.
 fn lost(app: &App) -> (Vec<Id>, usize) {
-    let gone: Vec<Id> = app.doc.parts.iter().filter(|p| !p.surfaces.is_empty()).filter(|p| app.scene.built(p.id).is_some_and(|b| b.solid().is_ok() && b.painted().iter().any(Option::is_none))).map(|p| p.id).collect();
+    let gone: Vec<Id> = app.doc.parts.iter().filter(|p| !p.surfaces.is_empty()).filter(|p| app.scene.built(p.id).is_some_and(|b| b.is_whole() && b.painted().iter().any(Option::is_none))).map(|p| p.id).collect();
     let count: usize = gone.iter().filter_map(|id| app.scene.built(*id)).map(|b| b.painted().iter().filter(|f| f.is_none()).count()).sum();
     (gone, count)
 }

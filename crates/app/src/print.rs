@@ -439,10 +439,10 @@ fn quick_checks(app: &App) -> Vec<Problem> {
     let mut boxes: Vec<(Id, DVec3, DVec3)> = Vec::new();
     for part in app.doc.parts.iter().filter(|p| is_printed(p)) {
         let Some(built) = app.scene.built(part.id) else { continue };
-        match built.solid() {
-            Err(e) => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Unbuilt(e.clone()))),
-            Ok(_) if !built.report.is_printable() => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Plain)),
-            Ok(_) => {}
+        match built.error() {
+            Some(e) => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Unbuilt(e.clone()))),
+            None if !built.report.is_printable() => out.push(Problem::new(Check::Solid, vec![part.id], Cause::Plain)),
+            None => {}
         }
         if let Some((lo, hi)) = app.scene.bounds(&app.doc, Some(&[part.id])) {
             boxes.push((part.id, lo, hi));
@@ -498,7 +498,7 @@ fn start(app: &App) -> Job {
     let (tell, answers) = channel();
     let stop = Arc::new(AtomicBool::new(false));
     // A part without a shape has been reported; the others can still be checked.
-    let ids: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && app.scene.built(p.id).is_some_and(|b| b.solid().is_ok())).map(|p| p.id).collect();
+    let ids: Vec<Id> = app.doc.parts.iter().filter(|p| is_printed(p) && app.scene.built(p.id).is_some_and(|b| b.is_whole())).map(|p| p.id).collect();
     let (doc, printer, wake, halt) = (app.doc.clone(), app.settings.print.clone(), app.wake.clone(), stop.clone());
     std::thread::spawn(move || {
         let wake_up = || wake.request_repaint();

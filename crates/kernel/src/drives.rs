@@ -8,7 +8,7 @@
 use std::f64::consts::{PI, TAU};
 use std::sync::{Arc, Mutex};
 
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use manifold_rust::cross_section::CrossSection;
 use manifold_rust::linalg::{Vec2, Vec3};
 use manifold_rust::manifold::Manifold;
@@ -946,8 +946,10 @@ impl Strand {
         Ok((0..self.wheels.len()).map(|i| r.phase(i)).collect())
     }
 
-    /// What it looks like, its middle at height 0.
-    pub fn solid(&self) -> Result<Solid> {
+    /// What it looks like, its middle at height 0: the surface and the edges
+    /// drawn on it, without making a solid of it. A belt that runs is drawn
+    /// many times a second, and this takes a small part of the time.
+    pub fn looks(&self) -> Result<Looks> {
         // These numbers may come from a file, and anything can stand there.
         if self.wheels.iter().any(|w| w.iter().any(|v| !v.is_finite()) || w[2] == 0.0 || w[3] <= 0.0) {
             return bad("a wheel of this belt has a size that cannot be: its radius and the length around it must be more than 0");
@@ -959,35 +961,183 @@ impl Strand {
         if !(r.length > 0.0 && r.length <= LONGEST) {
             return bad(format!("this belt would be {:.0} mm long: at most {LONGEST:.0} mm here", r.length));
         }
+        let flat = || bad("shape has no volume");
         match self.kind()? {
-            Kind::Toothed(b) => belt_run(b, &r, self.width, self.moved),
-            Kind::Round(cord) => cord_run(&r, cord, self.moved),
+            Kind::Toothed(_) if !(self.width > 0.0 && self.width.is_finite()) => flat(),
+            Kind::Round(cord) if !(cord != 0.0 && cord.is_finite()) => flat(),
+            Kind::Toothed(b) => Ok(belt_run(b, &r, self.width, self.moved)),
+            Kind::Round(cord) => Ok(cord_run(&r, cord, self.moved)),
             Kind::Chain(c) => chain_run(c, &r, self.moved),
         }
+    }
+
+    /// The same as a solid, made of the very surface that is drawn, so that
+    /// the picture, the collision check and what is written to a file agree.
+    pub fn solid(&self) -> Result<Solid> {
+        Solid::from_mesh(&self.looks()?.mesh)
     }
 }
 
 // ---- what the belt looks like ---------------------------------------------------
 
+/// The bend from which an edge is drawn on a part, degrees: the same as
+/// for every other part.
+const EDGE: f64 = 28.0;
+
+/// The surface of a belt or chain, and the edges to draw on it: those that
+/// `TriMesh::feature_edges` finds at 28 degrees.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Looks {
+    pub mesh: TriMesh,
+    pub edges: Vec<[[f64; 3]; 2]>,
+}
+
+/// A closed tube through rings of points that all go round it the same way.
+fn tube<const N: usize>(rings: &[[DVec3; N]]) -> Looks {
+    let n = rings.len();
+    let mut mesh = TriMesh { positions: rings.iter().flatten().map(|p| p.to_array()).collect(), tris: Vec::with_capacity(2 * n * N) };
+    let id = |i: usize, k: usize| ((i % n) * N + k % N) as u32;
+    for i in 0..n {
+        for k in 0..N {
+            let (a, b, c, d) = (id(i, k), id(i + 1, k), id(i + 1, k + 1), id(i, k + 1));
+            mesh.tris.push([a, b, c]);
+            mesh.tris.push([a, c, d]);
+        }
+    }
+    // Inside out when the rings go round the other way.
+    if mesh.tris.iter().map(|t| mesh.p(t[0]).dot(mesh.p(t[1]).cross(mesh.p(t[2])))).sum::<f64>() < 0.0 {
+        mesh.tris.iter_mut().for_each(|t| t.swap(1, 2));
+    }
+    let edges = mesh.feature_edges(EDGE);
+    Looks { mesh, edges }
+}
+
+/// Cuts an outline that goes round anticlockwise into triangles, each
+/// given by the numbers of its three corners, anticlockwise too.
+fn in_triangles(outline: &[DVec2]) -> Vec<[u32; 3]> {
+    let mut left: Vec<u32> = (0..outline.len() as u32).collect();
+    let mut out = Vec::with_capacity(outline.len().saturating_sub(2));
+    let p = |i: u32| outline[i as usize];
+    while left.len() > 3 {
+        let n = left.len();
+        let corner = |k: usize| (left[(k + n - 1) % n], left[k], left[(k + 1) % n]);
+        let bulge = |k: usize| {
+            let (a, b, c) = corner(k);
+            (p(b) - p(a)).perp_dot(p(c) - p(b))
+        };
+        // A corner that sticks out, with no other point in its triangle.
+        let free = |k: usize| {
+            let (a, b, c) = corner(k);
+            bulge(k) > 1e-12 && !left.iter().any(|&q| q != a && q != b && q != c && [(a, b), (b, c), (c, a)].iter().all(|&(from, to)| (p(to) - p(from)).perp_dot(p(q) - p(from)) >= 0.0))
+        };
+        // None can only be found in an outline that crosses itself: then the sharpest goes.
+        let k = (0..n).find(|k| free(*k)).unwrap_or_else(|| (0..n).max_by(|a, b| bulge(*a).total_cmp(&bulge(*b))).unwrap_or(0));
+        let (a, b, c) = corner(k);
+        out.push([a, b, c]);
+        left.remove(k);
+    }
+    if let [a, b, c] = left[..] {
+        out.push([a, b, c]);
+    }
+    out
+}
+
 /// The belt as a band just clear of the pulleys, its teeth a little smaller
-/// than the grooves they lie in.
-fn belt_run(b: &ToothedBelt, r: &Route, width: f64, moved: f64) -> Result<Solid> {
+/// than the grooves they lie in. Its surface is laid directly, without
+/// cutting an outline out of a sheet: the back and the toothed side stand
+/// up between the same points as ever, and the two flat faces are a strip
+/// between the back and the feet of the teeth, with the face of a tooth,
+/// cut into triangles once for all of them, on each pair of feet.
+fn belt_run(b: &ToothedBelt, r: &Route, width: f64, moved: f64) -> Looks {
     let back = b.height - b.tooth_depth - b.cord;
     let land = 0.6 * b.cord;
     // Every second point is enough to look at, and quicker while it runs.
-    let form: Vec<DVec2> = belt_tooth(b).into_iter().step_by(2).collect();
+    let form: Vec<DVec2> = belt_tooth(b).into_iter().rev().step_by(2).collect();
     let deep = (b.cord + b.tooth_depth - 0.06 - land) / b.tooth_depth;
-    let inside = r.places(b.pitch, 1, moved, 60_000).into_iter().flat_map(|s| {
-        let (p, way) = r.at(s);
-        form.iter().rev().map(move |q| p + way * (q.x * 0.9) + way.perp() * (land + q.y * deep))
-    });
-    let band = r.beside(-(back - 0.05)).difference(&section(inside.collect()));
-    Solid::checked(pull(&band, -width / 2.0, width / 2.0))
+    let reach = form.iter().map(|q| q.x.abs()).fold(1e-9, f64::max);
+    let mut teeth = r.places(b.pitch, 1, moved, 60_000);
+    teeth.sort_by(f64::total_cmp);
+    let (count, each) = (teeth.len(), form.len());
+    let mut inside = Vec::with_capacity(count * each);
+    for (k, s) in teeth.iter().enumerate() {
+        // Teeth that were pushed together are drawn narrower, not into each other.
+        let before = if k == 0 { s + r.length - teeth[count - 1] } else { s - teeth[k - 1] };
+        let after = if k + 1 == count { teeth[0] + r.length - s } else { teeth[k + 1] - s };
+        let wide = (0.49 * before.min(after) / reach).min(0.9);
+        let (p, way) = r.at(*s);
+        inside.extend(form.iter().map(|q| p + way * (q.x * wide) + way.perp() * (land + q.y * deep)));
+    }
+    let outside: Vec<DVec2> = r
+        .stops()
+        .into_iter()
+        .map(|s| {
+            let (p, way) = r.at(s);
+            p - way.perp() * (back - 0.05)
+        })
+        .collect();
+    // The points: the toothed side below and above, then the back.
+    let (inner, outer, half) = (inside.len(), outside.len(), width / 2.0);
+    let mut mesh = TriMesh { positions: Vec::with_capacity(2 * (inner + outer)), tris: Vec::with_capacity(4 * (inner + outer)) };
+    for (line, z) in [(&inside, -half), (&inside, half), (&outside, -half), (&outside, half)] {
+        mesh.positions.extend(line.iter().map(|p| [p.x, p.y, z]));
+    }
+    let (low, high, back_low, back_high) = (0, inner as u32, 2 * inner as u32, (2 * inner + outer) as u32);
+    let mut edges = Vec::with_capacity(3 * (inner + outer));
+    // The two sides. An edge is drawn along each of them below and above,
+    // and upright where the side bends enough; which triangles meet there
+    // is known here, so they need not be looked up.
+    let limit = EDGE.to_radians().cos();
+    for (low, high, n, inwards) in [(low, high, inner as u32, true), (back_low, back_high, outer as u32, false)] {
+        let from = mesh.tris.len();
+        for a in 0..n {
+            let b = (a + 1) % n;
+            mesh.tris.extend(if inwards { [[low + a, high + b, low + b], [low + a, high + a, high + b]] } else { [[low + a, low + b, high + b], [low + a, high + b, high + a]] });
+        }
+        let normal = |i: usize| mesh.face_normal(mesh.tris[from + i]);
+        for a in 0..n as usize {
+            let (b, before) = ((a + 1) % n as usize, (a + n as usize - 1) % n as usize);
+            let p = |i: u32| mesh.positions[i as usize];
+            edges.extend([[p(low + a as u32), p(low + b as u32)], [p(high + a as u32), p(high + b as u32)]]);
+            // The first triangle of each piece ends it, the second begins it.
+            if normal(2 * before).dot(normal(2 * a + 1)) < limit {
+                edges.push([p(low + a as u32), p(high + a as u32)]);
+            }
+            if normal(2 * a).dot(normal(2 * a + 1)) < limit {
+                edges.push([p(low + a as u32), p(high + b as u32)]);
+            }
+        }
+    }
+    // The faces of the teeth: the same triangles on every tooth.
+    let outline: Vec<DVec2> = form.iter().rev().copied().collect();
+    for [a, b, c] in in_triangles(&outline).into_iter().map(|t| t.map(|i| each as u32 - 1 - i)) {
+        for first in (0..count as u32).map(|k| k * each as u32) {
+            mesh.tris.extend([[high + first + a, high + first + b, high + first + c], [low + first + a, low + first + c, low + first + b]]);
+        }
+    }
+    // Between the feet of the teeth and the back: from a bar across the
+    // band on to the next one, always the shorter of the two that can follow.
+    let feet: Vec<u32> = (0..count as u32).flat_map(|k| [k * each as u32, (k + 1) * each as u32 - 1]).collect();
+    let foot = |i: usize| inside[feet[i % feet.len()] as usize];
+    let first = (0..outer).min_by(|a, b| outside[*a].distance_squared(foot(0)).total_cmp(&outside[*b].distance_squared(foot(0)))).unwrap_or(0);
+    let behind = |j: usize| outside[(first + j) % outer];
+    let (mut i, mut j) = (0, 0);
+    while i < feet.len() || j < outer {
+        let (f, g) = (feet[i % feet.len()], feet[(i + 1) % feet.len()]);
+        let (o, q) = (((first + j) % outer) as u32, ((first + j + 1) % outer) as u32);
+        if j == outer || i < feet.len() && foot(i + 1).distance_squared(behind(j)) <= foot(i).distance_squared(behind(j + 1)) {
+            mesh.tris.extend([[high + g, high + f, back_high + o], [low + f, low + g, back_low + o]]);
+            i += 1;
+        } else {
+            mesh.tris.extend([[back_high + o, back_high + q, high + f], [back_low + q, back_low + o, low + f]]);
+            j += 1;
+        }
+    }
+    Looks { mesh, edges }
 }
 
 /// A tube along the way. Where its ends are welded together it is a little
 /// thicker, so that one sees it run.
-fn cord_run(r: &Route, cord: f64, moved: f64) -> Result<Solid> {
+fn cord_run(r: &Route, cord: f64, moved: f64) -> Looks {
     const SIDES: usize = 12;
     let (thin, thick) = (cord / 2.0 * 0.93, cord / 2.0 * 0.98);
     let (seam, half) = (moved.rem_euclid(r.length), 0.4 * cord);
@@ -995,36 +1145,23 @@ fn cord_run(r: &Route, cord: f64, moved: f64) -> Result<Solid> {
     let mut stops: Vec<(f64, f64)> = r.stops().into_iter().filter(|s| from_seam(*s).abs() > half + 0.05).map(|s| (s, thin)).collect();
     stops.extend([(-half, thin), (0.02 - half, thick), (half - 0.02, thick), (half, thin)].map(|(s, radius)| ((seam + s).rem_euclid(r.length), radius)));
     stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut mesh = TriMesh::default();
-    for (s, radius) in &stops {
-        let (p, way) = r.at(*s);
-        for k in 0..SIDES {
-            let (sin, cos) = (TAU * k as f64 / SIDES as f64).sin_cos();
-            let q = p + way.perp() * (radius * cos);
-            mesh.positions.push([q.x, q.y, radius * sin]);
-        }
-    }
-    let n = stops.len();
-    let id = |i: usize, k: usize| ((i % n) * SIDES + k % SIDES) as u32;
-    for i in 0..n {
-        for k in 0..SIDES {
-            let (a, b, c, d) = (id(i, k), id(i + 1, k), id(i + 1, k + 1), id(i, k + 1));
-            mesh.tris.push([a, b, c]);
-            mesh.tris.push([a, c, d]);
-        }
-    }
-    Solid::from_mesh(&mesh).or_else(|_| {
-        for t in &mut mesh.tris {
-            t.swap(1, 2);
-        }
-        Solid::from_mesh(&mesh)
-    })
+    let rings: Vec<[DVec3; SIDES]> = stops
+        .iter()
+        .map(|(s, radius)| {
+            let (p, way) = r.at(*s);
+            std::array::from_fn(|k| {
+                let (sin, cos) = (TAU * k as f64 / SIDES as f64).sin_cos();
+                (p + way.perp() * (radius * cos)).extend(radius * sin)
+            })
+        })
+        .collect();
+    tube(&rings)
 }
 
 /// The two links a chain is made of, each lying along X with its middle at
 /// the origin: one with the rollers between its plates, and the one outside
 /// it with the ends of the pins.
-fn link_pair(c: &RollerChain) -> Result<[TriMesh; 2]> {
+fn link_pair(c: &RollerChain) -> Result<[Looks; 2]> {
     let ends = [DVec2::new(-c.pitch / 2.0, 0.0), DVec2::new(c.pitch / 2.0, 0.0)];
     let rounds = |radius: f64, n: i32| CrossSection::batch_boolean(&ends.map(|p| CrossSection::circle(radius, n).translate(v(p))), OpType::Add);
     let side = DVec2::new(0.0, 0.3 * c.plate_height);
@@ -1035,13 +1172,17 @@ fn link_pair(c: &RollerChain) -> Result<[TriMesh; 2]> {
     // A hair of air, so that no two links are one.
     let low = w + t + 0.03;
     let outer = both(pull(&plate, low, low + t).union(&pull(&rounds(c.pin / 2.0, 8), low + 0.05, low + t + 0.4)));
-    Ok([Solid::checked(inner)?.mesh(), Solid::checked(outer)?.mesh()])
+    let looks = |m: Manifold| -> Result<Looks> {
+        let mesh = Solid::checked(m)?.mesh();
+        Ok(Looks { edges: mesh.feature_edges(EDGE), mesh })
+    };
+    Ok([looks(inner)?, looks(outer)?])
 }
 
 /// Link after link, every one of them, on the wheels too.
-fn chain_run(c: &RollerChain, r: &Route, moved: f64) -> Result<Solid> {
+fn chain_run(c: &RollerChain, r: &Route, moved: f64) -> Result<Looks> {
     // A chain that runs is drawn many times a second with the same links.
-    static KEPT: Mutex<Vec<(u64, Arc<[TriMesh; 2]>)>> = Mutex::new(Vec::new());
+    static KEPT: Mutex<Vec<(u64, Arc<[Looks; 2]>)>> = Mutex::new(Vec::new());
     let key = c.pitch.to_bits();
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|k| k.0 == key).map(|k| k.1.clone());
     let pair = match kept {
@@ -1053,18 +1194,22 @@ fn chain_run(c: &RollerChain, r: &Route, moved: f64) -> Result<Solid> {
         }
     };
     let pins: Vec<DVec2> = r.places(c.pitch, 2, moved, 20_000).into_iter().map(|s| r.at(s).0).collect();
-    let mut mesh = TriMesh::default();
+    let of_each = |what: fn(&Looks) -> usize| (what(&pair[0]) + what(&pair[1])) * pins.len().div_ceil(2);
+    let mut mesh = TriMesh { positions: Vec::with_capacity(of_each(|l| l.mesh.positions.len())), tris: Vec::with_capacity(of_each(|l| l.mesh.tris.len())) };
+    let mut edges = Vec::with_capacity(of_each(|l| l.edges.len()));
     for (k, a) in pins.iter().enumerate() {
         let b = pins[(k + 1) % pins.len()];
         let (middle, way) = ((*a + b) / 2.0, (b - *a).normalize_or(DVec2::X));
         let (link, first) = (&pair[k % 2], mesh.positions.len() as u32);
-        mesh.positions.extend(link.positions.iter().map(|p| {
+        let placed = |p: &[f64; 3]| {
             let q = middle + way * p[0] + way.perp() * p[1];
             [q.x, q.y, p[2]]
-        }));
-        mesh.tris.extend(link.tris.iter().map(|t| t.map(|i| i + first)));
+        };
+        mesh.positions.extend(link.mesh.positions.iter().map(placed));
+        mesh.tris.extend(link.mesh.tris.iter().map(|t| t.map(|i| i + first)));
+        edges.extend(link.edges.iter().map(|e| [placed(&e[0]), placed(&e[1])]));
     }
-    Solid::from_mesh(&mesh)
+    Ok(Looks { mesh, edges })
 }
 
 /// A closed toothed belt to print in a flexible material, on its side.
@@ -1102,6 +1247,96 @@ pub fn order(shafts: &[DVec2]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The band of a toothed belt made the long way: its outline cut out of
+    /// a sheet and pulled up. What `belt_run` lays directly has to be this.
+    fn cut_belt(b: &ToothedBelt, r: &Route, width: f64, moved: f64) -> Solid {
+        let back = b.height - b.tooth_depth - b.cord;
+        let land = 0.6 * b.cord;
+        let form: Vec<DVec2> = belt_tooth(b).into_iter().step_by(2).collect();
+        let deep = (b.cord + b.tooth_depth - 0.06 - land) / b.tooth_depth;
+        let inside = r.places(b.pitch, 1, moved, 60_000).into_iter().flat_map(|s| {
+            let (p, way) = r.at(s);
+            form.iter().rev().map(move |q| p + way * (q.x * 0.9) + way.perp() * (land + q.y * deep))
+        });
+        let band = r.beside(-(back - 0.05)).difference(&section(inside.collect()));
+        Solid::checked(pull(&band, -width / 2.0, width / 2.0)).unwrap()
+    }
+
+    #[test]
+    fn a_belt_laid_directly_is_the_one_cut_from_a_sheet() {
+        let setup = |b: &'static ToothedBelt, sizes: &[f64], shafts: &[[f64; 2]], idler: bool| Setup { kind: Kind::Toothed(b), sizes: sizes.to_vec(), shafts: shafts.iter().map(|p| DVec2::from_array(*p)).collect(), fixed: sizes.len() > 2, idler, bores: vec![3.0], width: 6.0, rims: true, play: 0.1, printed: false };
+        let two = |d: f64| [[0.0, 0.0], [d, 0.0]];
+        let small = |b: &'static ToothedBelt| f64::from(b.min_teeth);
+        let drives = [
+            setup(&GT2, &[small(&GT2), small(&GT2)], &two(30.0), false),
+            setup(&GT2, &[small(&GT2), 120.0], &two(70.0), false),
+            setup(&GT2, &[20.0, 20.0], &two(90.0), true),
+            setup(&GT2, &[20.0, 30.0, 20.0], &[[0.0, 0.0], [100.0, 0.0], [40.0, 70.0]], false),
+            setup(&HTD5M, &[small(&HTD5M), small(&HTD5M)], &two(60.0), false),
+            setup(&HTD5M, &[16.0, 72.0], &two(150.0), true),
+        ];
+        let mut strands: Vec<Strand> = drives.iter().map(|s| drive(s).unwrap().strand).collect();
+        assert_eq!((strands[2].wheels.len(), strands[5].wheels.len()), (3, 3));
+        // The smallest pulleys, and a roller smaller still that presses the
+        // back of the belt in between them.
+        for (from, radius) in [(0, 2.5), (4, 6.0)] {
+            let mut pressed = strands[from].clone();
+            let (a, b) = (pressed.wheels[0], pressed.wheels[1]);
+            pressed.wheels.insert(1, [(a[0] + b[0]) / 2.0, a[1] - a[2] - radius + 0.3 * a[2], -radius, TAU * radius, radius]);
+            strands.push(pressed);
+        }
+        for (number, strand) in strands.iter().enumerate() {
+            let Ok(Kind::Toothed(b)) = strand.kind() else { unreachable!() };
+            let r = strand.route().unwrap();
+            for moved in [0.0, 0.31 * b.pitch, 0.77 * b.pitch] {
+                let what = format!("belt {number} moved {moved}");
+                let old = cut_belt(b, &r, strand.width, moved);
+                let looks = Strand { moved, ..strand.clone() }.looks().unwrap();
+                let new = Solid::from_mesh(&looks.mesh).unwrap();
+                assert_eq!(new.pieces().len(), 1, "{what}");
+                assert!((new.volume() / old.volume() - 1.0).abs() < 1e-7, "{what}: {} instead of {}", new.volume(), old.volume());
+                let common = new.intersection_opt(&old).unwrap().volume();
+                assert!((common / old.volume() - 1.0).abs() < 1e-7, "{what}: only {common} of {} in common", old.volume());
+                let ((lo, hi), (old_lo, old_hi)) = (new.bounds(), old.bounds());
+                assert!((lo - old_lo).abs().max_element() < 1e-6 && (hi - old_hi).abs().max_element() < 1e-6, "{what}");
+                // Its flat faces look up and down everywhere: none is folded
+                // over, and none lies on another.
+                let m = &looks.mesh;
+                let mut faces = 0.0;
+                for t in &m.tris {
+                    let (p, q, r) = (m.p(t[0]), m.p(t[1]), m.p(t[2]));
+                    if p.z == q.z && q.z == r.z {
+                        let up = (q - p).cross(r - p).z;
+                        assert!(up * p.z > 0.0, "{what}: a flat face is folded");
+                        faces += up.abs() / 2.0;
+                    }
+                }
+                assert!((faces * strand.width / 2.0 / old.volume() - 1.0).abs() < 1e-7, "{what}: the flat faces lie over each other");
+                assert_eq!(m.tris.len(), 2 * m.positions.len());
+            }
+        }
+    }
+
+    #[test]
+    fn teeth_pushed_together_still_make_a_closed_belt() {
+        // A free run of hardly a tooth between a pulley and a roller on the
+        // back, and a way that is half a tooth shorter than the belt: with
+        // some of these two teeth have little more than a millimetre for
+        // each other, less than they are wide.
+        for gap in [1.0f64, 1.1, 1.2, 2.6] {
+            for (further, run) in (23..29).flat_map(|further| (9..15).map(move |run| (f64::from(further), f64::from(run)))) {
+                let (a, b) = (10.0f64, 8.0f64);
+                let along = ((a + b) * (a + b) + gap * gap).sqrt();
+                let strand = Strand { belt: "gt2".into(), width: 6.0, length: 0.0, wheels: vec![[0.0, 0.0, a, TAU * a, a], [along, 0.0, -b, TAU * b, b], [2.0 * along + 0.05 * further, 0.0, a, TAU * a, a]], moved: 0.1 * run };
+                let m = strand.looks().unwrap().mesh;
+                assert!(m.report().is_printable(), "gap {gap}, {further}, {run}: {:?}", m.report());
+                let folded = m.tris.iter().filter(|t| m.p(t[0]).z == m.p(t[1]).z && m.p(t[1]).z == m.p(t[2]).z && m.face_normal(**t).z * m.p(t[0]).z <= 0.0).count();
+                assert_eq!(folded, 0, "gap {gap}, {further}, {run}");
+                assert!(strand.solid().is_ok(), "gap {gap}, {further}, {run}");
+            }
+        }
+    }
 
     #[test]
     fn a_belt_with_senseless_wheels_is_refused_before_it_is_drawn() {

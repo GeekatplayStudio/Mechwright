@@ -309,7 +309,7 @@ pub fn icon_button(ui: &mut Ui, glyph: &str, ink: egui::Color32, name: &str) -> 
 /// the problem.
 fn warning(app: &App, ui: &mut Ui, whose: &str, ids: &[Id], acts: &mut Vec<Act>) {
     let found = ids.iter().find_map(|id| {
-        let broken = app.scene.built(*id).and_then(|b| b.solid().err().cloned());
+        let broken = app.scene.built(*id).and_then(|b| b.error().cloned());
         let problem = crate::print::problem_of(app, *id);
         match (broken, problem) {
             (Some(e), _) => Some((*id, e, true)),
@@ -375,7 +375,7 @@ fn part_row(app: &App, ui: &mut Ui, part: &Part, inside: bool, renaming: &mut Op
         let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
         ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(part.color[0], part.color[1], part.color[2]));
         let selected = app.selection.contains(&part.id);
-        let failed = app.scene.built(part.id).is_some_and(|b| b.solid().is_err());
+        let failed = app.scene.built(part.id).is_some_and(|b| !b.is_whole());
         let mut text = RichText::new(&part.name);
         if failed {
             text = text.color(app.skin.danger);
@@ -1387,7 +1387,7 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
         ui.label(RichText::new("…").weak());
         return;
     }
-    if let Some(e) = built.iter().find_map(|b| b.1.solid().err()) {
+    if let Some(e) = built.iter().find_map(|b| b.1.error()) {
         ui.label(RichText::new(format!("{}  {}", icon::WARNING, crate::messages::said(e))).color(skin.danger));
         return;
     }
@@ -1397,9 +1397,9 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
     let grams: f64 = built
         .iter()
         .filter_map(|(part, b)| {
-            let solid = b.solid().ok()?;
+            b.error().is_none().then_some(())?;
             let density = part.material.as_deref().and_then(materials::find).map_or(1.24, |m| m.density_g_cm3);
-            let shell = (solid.surface_area() * 0.8).min(b.report.volume);
+            let shell = (b.area() * 0.8).min(b.report.volume);
             Some((shell + (b.report.volume - shell) * 0.15) * density / 1000.0)
         })
         .sum();
@@ -1425,7 +1425,7 @@ fn measured(app: &App, ui: &mut Ui, ids: &[Id]) {
     let open: usize = built.iter().map(|b| b.1.report.open_edges).sum();
     let bad: usize = built.iter().map(|b| b.1.report.non_manifold_edges).sum();
     // One line whatever it says; the terminal has the whole story.
-    if let Some(e) = built.iter().find_map(|b| b.1.solid().err()) {
+    if let Some(e) = built.iter().find_map(|b| b.1.error()) {
         ui.label(RichText::new(format!("{}  {}", icon::WARNING, tr("info-unbuilt"))).color(skin.danger)).on_hover_text(form_refusal(e));
     } else if built.iter().all(|b| b.1.report.is_printable()) {
         ui.label(RichText::new(format!("{}  {}", icon::CHECK_CIRCLE, tr("info-watertight"))).color(skin.success)).on_hover_text(tr("status-watertight-hint"));
@@ -1791,7 +1791,7 @@ mod tests {
         app.build_parts();
         app.settings.panels.sections.insert("form-set".into(), true);
         frame(&mut app, &ctx, [900.0, 900.0]);
-        let error = app.scene.built(ids[0]).unwrap().solid().err().unwrap();
+        let error = app.scene.built(ids[0]).unwrap().error().unwrap();
         assert!(!form_refusal(error).contains('`') && form_refusal(error) != *error, "{error}");
         // A part that bends is copied with its bend.
         app.doc.parts[0].form.bend = [20.0, 0.0];

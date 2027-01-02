@@ -135,6 +135,16 @@ impl Part {
         self.form.apply(&crate::shape::build(&self.shape, &self.fill, fonts)?)
     }
 
+    /// What can be drawn of it without making its solid. Only belts and
+    /// chains have that: they change in every frame while they run.
+    pub fn looks(&self) -> Option<Result<crate::drives::Looks>> {
+        let Shape::Device(id) = &self.shape else { return None };
+        if self.fill != Fill::Solid || !self.form.is_plain() {
+            return None;
+        }
+        crate::drives::Strand::from_id(id).map(|s| crate::guarded(|| s.looks()))
+    }
+
     /// The part as it is printed: a spring that a joint bends is printed free.
     pub fn at_rest(&self) -> std::borrow::Cow<'_, Part> {
         let mut out = std::borrow::Cow::Borrowed(self);

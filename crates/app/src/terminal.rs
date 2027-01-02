@@ -494,10 +494,10 @@ fn shapes(app: &mut App) {
     }
     for id in parts.into_keys() {
         let Some(b) = app.scene.built(id) else { continue };
-        let wrong = match b.solid() {
-            Err(e) => Some((Level::Error, trf("log-unbuilt", &[&name(app, id), &crate::panels::form_refusal(e)]))),
-            Ok(_) if !b.report.is_printable() => Some((Level::Warning, format!("{}: {}", name(app, id), trf("info-not-printable", &[&b.report.open_edges, &b.report.non_manifold_edges])))),
-            Ok(_) => None,
+        let wrong = match b.error() {
+            Some(e) => Some((Level::Error, trf("log-unbuilt", &[&name(app, id), &crate::panels::form_refusal(e)]))),
+            None if !b.report.is_printable() => Some((Level::Warning, format!("{}: {}", name(app, id), trf("info-not-printable", &[&b.report.open_edges, &b.report.non_manifold_edges])))),
+            None => None,
         };
         match wrong {
             Some((level, text)) => {

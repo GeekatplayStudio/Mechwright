@@ -11,7 +11,7 @@ use gp_kernel::apart::{Piece, shifts};
 use gp_kernel::fasteners::FastenerKind;
 use gp_kernel::glam::{DMat4, DVec3};
 use gp_kernel::shape::Shape;
-use gp_kernel::clash::{Body, Finder, Skin};
+use gp_kernel::clash::{Finder, Part as Body, Shell};
 use gp_kernel::scene::{Clash, Document, Id, Part};
 use gp_kernel::shared::key_of;
 use gp_kernel::text::FontProvider;
@@ -37,10 +37,10 @@ pub struct Made {
     key: u64,
     /// Milliseconds it took to build.
     pub took: f64,
-    solid: Result<Arc<Solid>, String>,
-    /// Its surface, prepared for collisions and the mouse when first needed.
-    skin: OnceLock<Arc<Skin>>,
-    pub mesh: TriMesh,
+    /// The solid and what the collision check and the mouse need, made when
+    /// first asked for; or why there is none.
+    shell: Result<Arc<Shell>, String>,
+    pub mesh: Arc<TriMesh>,
     edges: Vec<[[f64; 3]; 2]>,
     pub report: MeshReport,
     /// The middle of its box, in the part's own axes.
@@ -53,13 +53,25 @@ pub struct Made {
 impl Made {
     fn of(part: &Part, key: u64, fonts: &dyn FontProvider) -> Made {
         let began = std::time::Instant::now();
-        let solid = part.solid(fonts).map(Arc::new).map_err(|e| e.to_string());
-        let mesh = solid.as_ref().map(|s| s.mesh()).unwrap_or_default();
-        let edges = mesh.feature_edges(SHARP);
+        let made = match part.looks() {
+            Some(looks) => looks.map(|l| {
+                let mesh = Arc::new(l.mesh);
+                (Shell::new(mesh.clone()), mesh, l.edges)
+            }),
+            None => part.solid(fonts).map(|solid| {
+                let mesh = Arc::new(solid.mesh());
+                let edges = mesh.feature_edges(SHARP);
+                (Shell::of(Arc::new(solid), mesh.clone()), mesh, edges)
+            }),
+        };
+        let (shell, mesh, edges) = match made {
+            Ok((shell, mesh, edges)) => (Ok(Arc::new(shell)), mesh, edges),
+            Err(e) => (Err(e.to_string()), Arc::default(), Vec::new()),
+        };
         let report = mesh.report();
         let bounds = mesh.positions.iter().map(|p| DVec3::from_array(*p)).fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
         let centre = if mesh.positions.is_empty() { DVec3::ZERO } else { (bounds.0 + bounds.1) / 2.0 };
-        Made { key, took: began.elapsed().as_secs_f64() * 1000.0, solid, skin: OnceLock::new(), mesh, edges, report, centre, bounds, look: OnceLock::new() }
+        Made { key, took: began.elapsed().as_secs_f64() * 1000.0, shell, mesh, edges, report, centre, bounds, look: OnceLock::new() }
     }
 
     /// Changes whenever the part's shape or fill does.
@@ -68,12 +80,24 @@ impl Made {
     }
 
     /// The solid, or why there is none.
-    pub fn solid(&self) -> Result<&Arc<Solid>, &String> {
-        self.solid.as_ref()
+    pub fn solid(&self) -> Result<&Arc<Solid>, String> {
+        let shell = self.shell.as_ref().map_err(String::clone)?;
+        shell.solid().ok_or_else(|| gp_kernel::KernelError::Empty.to_string())
     }
 
-    fn skin(&self) -> &Arc<Skin> {
-        self.skin.get_or_init(|| Arc::new(Skin::new(&self.mesh)))
+    /// Why there is no solid. Asking does not make it.
+    pub fn error(&self) -> Option<&String> {
+        self.shell.as_ref().err()
+    }
+
+    /// The size of its surface, mm².
+    pub fn area(&self) -> f64 {
+        self.mesh.tris.iter().map(|t| t.map(|i| self.mesh.p(i))).map(|[a, b, c]| (b - a).cross(c - a).length() / 2.0).sum()
+    }
+
+    /// Whether there is a solid, without making it.
+    pub fn is_whole(&self) -> bool {
+        self.shell.is_ok()
     }
 
     fn look(&self) -> &Arc<Look> {
@@ -380,7 +404,7 @@ impl Scene {
         let mut there: HashMap<u64, Arc<Made>> = self.built.values().map(|b| (b.key, b.made.clone())).collect();
         let gone: Vec<Id> = self.built.iter().filter(|(id, b)| stays.get(id) != Some(&b.key)).map(|(id, _)| *id).collect();
         for id in gone {
-            if let Some(b) = self.built.remove(&id) && b.frames >= STOOD && b.solid.is_ok() {
+            if let Some(b) = self.built.remove(&id) && b.frames >= STOOD && b.is_whole() {
                 self.aside.insert(b.key, (b.made, self.version));
             }
         }
@@ -397,11 +421,16 @@ impl Scene {
                 }
                 continue;
             }
-            let Some(made) = there.get(&key).cloned().or_else(|| self.aside.remove(&key).map(|a| a.0)) else { continue };
+            // What somebody came back to once is kept again, however soon they leave.
+            let (made, frames) = match (there.get(&key), self.aside.remove(&key)) {
+                (_, Some(a)) => (a.0, STOOD),
+                (Some(made), None) => (made.clone(), 0),
+                (None, None) => continue,
+            };
             there.entry(key).or_insert_with(|| made.clone());
             self.news.push((part.id, took.remove(&key).unwrap_or(0.0)));
             let painted = (surfaces, gp_kernel::surfaces::found(part, &made.mesh));
-            self.built.insert(part.id, Built { made, painted, look: None, frames: 0 });
+            self.built.insert(part.id, Built { made, painted, look: None, frames });
         }
         self.boxes.borrow_mut().retain(|id, _| stays.contains_key(id));
         self.make_room();
@@ -521,15 +550,13 @@ impl Scene {
             .iter()
             .filter(|p| p.visible && !p.shape.is_line())
             .filter_map(|p| {
-                let b = self.built.get(&p.id)?;
-                let solid = b.solid.as_ref().ok()?.clone();
-                let skin = b.skin().clone();
-                Some(Body { id: p.id, solid, skin, pose: doc.pose(p) })
+                let shell = self.built.get(&p.id)?.shell.as_ref().ok()?.clone();
+                Some(Body { id: p.id, shell, pose: doc.pose(p) })
             })
             .collect();
         self.finder.keep(|id| doc.part(id).is_some());
         let running = doc.on_wheels();
-        self.finder.find(&bodies, 0.01, &|a, b| running.iter().any(|p| *p == [a, b] || *p == [b, a]))
+        self.finder.find_among(&bodies, 0.01, &|a, b| running.iter().any(|p| *p == [a, b] || *p == [b, a]))
     }
 
     /// The plates of the printer with their lines.
@@ -564,7 +591,7 @@ impl Scene {
     fn nearest(&self, doc: &Document, origin: DVec3, dir: DVec3, take: impl Fn(&Part) -> bool) -> Option<(Id, DVec3, DVec3)> {
         let mut best: Option<(Id, DVec3, DVec3, f64)> = None;
         for part in doc.parts.iter().filter(|p| p.visible && take(p)) {
-            let Some(b) = self.built.get(&part.id) else { continue };
+            let Some((b, shell)) = self.built.get(&part.id).and_then(|b| Some((b, b.shell.as_ref().ok()?))) else { continue };
             let pose = self.pose(doc, part);
             let inv = pose.inverse();
             let (lo, lf) = (inv.transform_point3(origin), inv.transform_point3(origin + dir * 200_000.0));
@@ -572,7 +599,7 @@ impl Scene {
             if !passes(b.bounds, lo, lf) {
                 continue;
             }
-            if let Some((hit, normal)) = b.skin().hit(lo, lf) {
+            if let Some((hit, normal)) = shell.skin().hit(lo, lf) {
                 let world = pose.transform_point3(hit);
                 let dist = (world - origin).dot(dir);
                 if best.is_none_or(|b| dist < b.3) {
@@ -767,9 +794,15 @@ mod tests {
         b.app.run_command("add_cylinder", json!({"diameter": 8, "height": 10})).unwrap();
         b.settle();
         assert!(!Arc::ptr_eq(&first, &made(&b, 0)));
+        for _ in 0..3 {
+            b.app.switch_tab(0);
+            b.frame(Vec::new());
+            assert!(Arc::ptr_eq(&first, &made(&b, 0)), "back in the first one");
+            b.app.switch_tab(1);
+            b.frame(Vec::new());
+        }
         b.app.switch_tab(0);
         b.settle();
-        assert!(Arc::ptr_eq(&first, &made(&b, 0)), "back in the first one");
         // Changed, and taken back.
         b.app.doc.parts[0].shape = Shape::Box { size: [3.0, 4.0, 5.0] };
         b.settle();

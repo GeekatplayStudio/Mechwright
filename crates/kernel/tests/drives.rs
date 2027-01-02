@@ -258,3 +258,40 @@ fn a_belt_that_has_run_one_tooth_looks_the_same() {
     let d = drive(&setup(GT, 16.0, 30.0, 120.0)).unwrap();
     assert!((d.strand.run_by(0, 360.0) - 32.0).abs() < 1e-9 && (d.strand.run_by(1, 360.0) - 60.0).abs() < 1e-9);
 }
+
+#[test]
+fn what_is_drawn_of_a_belt_is_its_solid_with_the_edges_of_that() {
+    // Each edge with its ends in order, and the edges in order.
+    let sorted = |edges: &[[[f64; 3]; 2]]| {
+        let less = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal);
+        let mut edges: Vec<[[f64; 3]; 2]> = edges.iter().map(|e| if less(&e[0], &e[1]).is_gt() { [e[1], e[0]] } else { *e }).collect();
+        edges.sort_by(|a, b| less(a.as_flattened(), b.as_flattened()));
+        edges
+    };
+    for (kind, a, b, c, idler) in [(GT, 12.0, 40.0, 60.0, false), (GT, 20.0, 20.0, 90.0, true), (HTD, 14.0, 30.0, 120.0, false), (C25, 11.0, 24.0, 90.0, true), (C35, 12.0, 20.0, 130.0, false), (Kind::Round(4.0), 24.0, 60.0, 100.0, false), (Kind::Round(3.0), 24.0, 40.0, 130.0, true)] {
+        let mut s = setup(kind, a, b, c);
+        s.idler = idler;
+        s.bores = vec![3.0, 3.0];
+        let d = drive(&s).unwrap();
+        for part in [0.0, 0.23, 0.61] {
+            let strand = d.strand.moved_to(part * d.strand.repeats().unwrap()).unwrap();
+            let looks = strand.looks().unwrap();
+            let what = format!("{} {a} {b} at {part}", strand.name());
+            assert!(looks.mesh.report().is_printable(), "{what}: {:?}", looks.mesh.report());
+            assert!(!looks.edges.is_empty() && sorted(&looks.edges) == sorted(&looks.mesh.feature_edges(28.0)), "{what}: other edges than the mesh has");
+            // The solid has the same surface, point for point.
+            let solid = strand.solid().unwrap();
+            let (mesh, report) = (solid.mesh(), looks.mesh.report());
+            assert_eq!((mesh.positions.len(), mesh.tris.len()), (looks.mesh.positions.len(), looks.mesh.tris.len()), "{what}");
+            assert!((solid.volume() / report.volume - 1.0).abs() < 1e-9, "{what}");
+            let (lo, hi) = solid.bounds();
+            assert!(((hi - lo) - DVec3::from_array(report.size)).abs().max_element() < 1e-9, "{what}");
+            assert_eq!(sorted(&mesh.feature_edges(28.0)), sorted(&looks.edges), "{what}");
+        }
+    }
+    // What cannot be made is refused by both alike.
+    let mut odd = drive(&setup(GT, 20.0, 20.0, 90.0)).unwrap().strand;
+    odd.wheels[1][3] = 0.0;
+    assert_eq!(odd.looks().err(), odd.solid().err());
+    assert!(odd.looks().is_err());
+}

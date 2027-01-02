@@ -220,28 +220,6 @@ impl Solid {
 }
 
 /// Indexed triangle mesh, counter-clockwise when seen from outside.
-/// Something for each edge, by the numbers of its two points.
-type Edges<T> = HashMap<(u32, u32), T, std::hash::BuildHasherDefault<PointHasher>>;
-
-/// Mixes the numbers of two points. The usual hasher guards against keys
-/// chosen to be slow, and takes several times as long for that.
-#[derive(Default)]
-struct PointHasher(u64);
-
-impl std::hash::Hasher for PointHasher {
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|b| self.write_u32(u32::from(*b)));
-    }
-
-    fn write_u32(&mut self, n: u32) {
-        self.0 = (self.0.rotate_left(5) ^ u64::from(n)).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TriMesh {
     pub positions: Vec<[f64; 3]>,
@@ -293,7 +271,6 @@ impl TriMesh {
     /// Independent check that does not trust the boolean library: every
     /// directed edge must be matched by exactly one opposite edge.
     pub fn report(&self) -> MeshReport {
-        let mut edges: Edges<u32> = HashMap::with_capacity_and_hasher(self.tris.len() * 3, Default::default());
         let mut degenerate = 0;
         let mut volume = 0.0;
         let (mut lo, mut hi) = (DVec3::MAX, DVec3::MIN);
@@ -309,18 +286,30 @@ impl TriMesh {
                 degenerate += 1;
             }
             volume += a.dot(b.cross(c)) / 6.0;
-            for k in 0..3 {
-                *edges.entry((t[k], t[(k + 1) % 3])).or_insert(0) += 1;
-            }
         }
         let mut open = 0usize;
         let mut bad = 0usize;
-        for (&(a, b), &n) in &edges {
-            let back = edges.get(&(b, a)).copied().unwrap_or(0);
-            if n > 1 || back > 1 {
-                bad += 1;
-            } else if back == 0 {
-                open += 1;
+        let (from, sides) = self.sides();
+        for point in 0..self.positions.len() {
+            let mut rest = &sides[from[point] as usize..from[point + 1] as usize];
+            while let Some(first) = rest.first() {
+                let same = rest.iter().take_while(|s| s.0 == first.0).count();
+                let up = rest[..same].iter().filter(|s| s.1 & 1 == 1).count();
+                let down = same - up;
+                if first.0 as usize == point {
+                    // A side from a point to itself is its own way back.
+                    bad += usize::from(same > 1);
+                } else {
+                    // Each direction that is there is looked at on its own.
+                    for (n, back) in [(up, down), (down, up)] {
+                        if n > 1 || n == 1 && back > 1 {
+                            bad += 1;
+                        } else if n == 1 && back == 0 {
+                            open += 1;
+                        }
+                    }
+                }
+                rest = &rest[same..];
             }
         }
         MeshReport {
@@ -335,8 +324,42 @@ impl TriMesh {
         }
     }
 
-    /// Edges where the surface bends by more than `angle_deg`: the outlines a
-    /// drawing would show. Coplanar triangulation edges are left out.
+    /// The sides of all triangles, those at one point together: where the
+    /// sides of each point begin, and for every side the point at its other
+    /// end, which has the higher number, then twice the number of its
+    /// triangle, plus one when it runs from the lower number to the higher.
+    /// Sides between the same two points stand together, in the order of
+    /// their triangles. The points are numbered, so nothing is searched for:
+    /// several times quicker than a table of sides.
+    fn sides(&self) -> (Vec<u32>, Vec<(u32, u32)>) {
+        let mut from = vec![0u32; self.positions.len() + 1];
+        for t in &self.tris {
+            for k in 0..3 {
+                from[t[k].min(t[(k + 1) % 3]) as usize + 1] += 1;
+            }
+        }
+        for i in 1..from.len() {
+            from[i] += from[i - 1];
+        }
+        let mut next = from.clone();
+        let mut sides = vec![(0u32, 0u32); self.tris.len() * 3];
+        for (i, t) in self.tris.iter().enumerate() {
+            for k in 0..3 {
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                let place = &mut next[a.min(b) as usize];
+                sides[*place as usize] = (a.max(b), (i as u32) << 1 | u32::from(a < b));
+                *place += 1;
+            }
+        }
+        for point in 0..self.positions.len() {
+            let own = &mut sides[from[point] as usize..from[point + 1] as usize];
+            if own.windows(2).any(|w| w[0].0 > w[1].0) {
+                own.sort_by_key(|s| s.0);
+            }
+        }
+        (from, sides)
+    }
+
     /// The mesh with points no further apart than `tolerance` made one
     /// point, and the triangles that closes up removed.
     pub fn welded(&self, tolerance: f64) -> TriMesh {
@@ -720,33 +743,33 @@ impl TriMesh {
             .count()
     }
 
-        pub fn feature_edges(&self, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
+    /// Edges where the surface bends by more than `angle_deg`: the outlines a
+    /// drawing would show. Coplanar triangulation edges are left out.
+    pub fn feature_edges(&self, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
         let cos_limit = angle_deg.to_radians().cos();
-        let mut first: Edges<DVec3> = Edges::default();
+        let normals: Vec<DVec3> = self.tris.iter().map(|t| self.face_normal(*t)).collect();
+        let (from, sides) = self.sides();
         let mut out = Vec::new();
-        for t in &self.tris {
-            let n = self.face_normal(*t);
-            for k in 0..3 {
-                let (a, b) = (t[k], t[(k + 1) % 3]);
-                let key = (a.min(b), a.max(b));
-                match first.remove(&key) {
-                    Some(other) => {
-                        if n.dot(other) < cos_limit {
-                            out.push([self.positions[a as usize], self.positions[b as usize]]);
+        for point in 0..self.positions.len() {
+            let mut rest = &sides[from[point] as usize..from[point + 1] as usize];
+            while let Some(first) = rest.first() {
+                let same = rest.iter().take_while(|s| s.0 == first.0).count();
+                let ends = [self.positions[point], self.positions[first.0 as usize]];
+                // Two triangles after each other share the edge.
+                for pair in rest[..same].chunks(2) {
+                    match pair {
+                        [one, other] => {
+                            if normals[(other.1 >> 1) as usize].dot(normals[(one.1 >> 1) as usize]) < cos_limit {
+                                out.push(if other.1 & 1 == 1 { ends } else { [ends[1], ends[0]] });
+                            }
                         }
-                    }
-                    None => {
-                        first.insert(key, n);
+                        // Unmatched edges are open borders; always worth showing.
+                        _ => out.push(ends),
                     }
                 }
+                rest = &rest[same..];
             }
         }
-        // Unmatched edges are open borders; always worth showing.
-        out.extend(
-            first
-                .keys()
-                .map(|&(a, b)| [self.positions[a as usize], self.positions[b as usize]]),
-        );
         out
     }
 }
@@ -763,6 +786,77 @@ mod tests {
         let mut m = a.mesh();
         m.append(&b.mesh());
         m.merged()
+    }
+
+    /// The counts of `report`, found the plain way: a table of all sides.
+    fn counted_with_a_table(m: &TriMesh) -> (usize, usize) {
+        let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
+        for t in &m.tris {
+            for k in 0..3 {
+                *edges.entry((t[k], t[(k + 1) % 3])).or_insert(0) += 1;
+            }
+        }
+        let (mut open, mut bad) = (0usize, 0usize);
+        for (&(a, b), &n) in &edges {
+            let back = edges.get(&(b, a)).copied().unwrap_or(0);
+            if n > 1 || back > 1 {
+                bad += 1;
+            } else if back == 0 {
+                open += 1;
+            }
+        }
+        (open, bad.div_ceil(2))
+    }
+
+    /// The edges of `feature_edges`, found the plain way.
+    fn edges_with_a_table(m: &TriMesh, angle_deg: f64) -> Vec<[[f64; 3]; 2]> {
+        let cos_limit = angle_deg.to_radians().cos();
+        let mut first: HashMap<(u32, u32), DVec3> = HashMap::new();
+        let mut out = Vec::new();
+        for t in &m.tris {
+            let n = m.face_normal(*t);
+            for k in 0..3 {
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                let key = (a.min(b), a.max(b));
+                match first.remove(&key) {
+                    Some(other) if n.dot(other) < cos_limit => out.push([m.positions[a as usize], m.positions[b as usize]]),
+                    Some(_) => {}
+                    None => {
+                        first.insert(key, n);
+                    }
+                }
+            }
+        }
+        out.extend(first.keys().map(|&(a, b)| [m.positions[a as usize], m.positions[b as usize]]));
+        out
+    }
+
+    #[test]
+    fn edges_are_counted_and_found_as_a_table_of_all_sides_would() {
+        let ball = Solid(Manifold::sphere(7.0, 24)).mesh();
+        let cut = cube([0.0; 3]).boolean(&Solid(Manifold::sphere(7.0, 24)), BoolOp::Subtract).unwrap().mesh();
+        let mut open = cut.clone();
+        open.tris.truncate(open.tris.len() - 5);
+        // Faces twice, a face turned round, three at one edge, and triangles
+        // that use a point twice.
+        let mut odd = both(&cube([0.0; 3]), &cube([10.0, 0.0, 0.0]));
+        odd.tris.extend([odd.tris[0], odd.tris[3], [odd.tris[5][0], odd.tris[5][2], odd.tris[5][1]], [0, 0, 1], [2, 2, 2], [3, 4, 3], [3, 4, 3]]);
+        let mut mixed = both(&cube([0.0; 3]), &cube([10.0, 10.0, 0.0]));
+        mixed.tris.reverse();
+        mixed.tris.swap(3, 17);
+        for (name, m) in [("ball", ball), ("cut", cut), ("open", open), ("odd", odd), ("mixed", mixed), ("nothing", TriMesh::default())] {
+            let r = m.report();
+            assert_eq!((r.open_edges, r.non_manifold_edges), counted_with_a_table(&m), "{name}");
+            for angle in [1.0, 28.0, 80.0] {
+                let sorted = |mut edges: Vec<[[f64; 3]; 2]>| {
+                    edges.sort_by(|a, b| a.as_flattened().iter().zip(b.as_flattened()).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+                    edges
+                };
+                let (quick, plain) = (sorted(m.feature_edges(angle)), sorted(edges_with_a_table(&m, angle)));
+                assert!(name == "nothing" || angle > 1.0 || !quick.is_empty(), "{name}");
+                assert_eq!(quick, plain, "{name} at {angle}");
+            }
+        }
     }
 
     #[test]
