@@ -92,6 +92,10 @@ Each step can go two ways:
 | To and fro: crank and slider | Turning made into a movement to and fro |
 | A cam and what rides on it | A cam, its follower, and how the two are joined |
 | Find what collides | Playing a motion to find what is in its way, and moving it clear |
+| Colours and materials | What each part is [made of](#materials), and one surface in another filament |
+| Will it hold? | The [strength test](#strength): a shelf that breaks under 15 kg, made thicker until it holds |
+| Will the teeth hold? | A motor on two gears, and what a stronger material or a smaller motor changes |
+| How exact is your printer? | The [fit test piece](#the-fit-test-piece), and where its result is set |
 
 ### The first hint of a tool
 

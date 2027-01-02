@@ -153,11 +153,13 @@ struct Asked {
 /// and how it moves.
 type Corner = (DVec3, f64, DVec3);
 
+#[derive(Clone)]
 struct Answer {
     out: Numbers,
     surface: Vec<[Corner; 3]>,
 }
 
+#[derive(Clone)]
 struct Numbers {
     safety: f64,
     stress: f64,
@@ -219,6 +221,38 @@ pub struct State {
     /// The answer has just come: bring it into sight.
     arrived: bool,
     found: RefCell<Option<Arc<Found>>>,
+}
+
+impl State {
+    /// What was asked and answered, for a lesson that goes back a step.
+    pub fn kept(&self) -> State {
+        let (held, pushed, result) = (self.held.clone(), self.pushed.clone(), self.result.clone());
+        State { quick: self.quick, part: self.part, held, pushed, load: self.load, newton: self.newton, mpa: self.mpa, way: self.way, material: self.material, settings: self.settings, detail: self.detail, more: self.more, show: self.show, result, number: self.number, ..State::default() }
+    }
+
+    /// How many faces are held and how many are pushed.
+    pub fn faces(&self) -> (usize, usize) {
+        (self.held.len(), self.pushed.len())
+    }
+
+    /// The answer is still being worked out.
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    pub fn force(&self) -> f64 {
+        self.newton
+    }
+
+    pub fn shows_bending(&self) -> bool {
+        self.show == Show::Bend
+    }
+}
+
+/// How many times the load the part takes, when that has been worked out
+/// for what is asked now.
+pub fn safety(app: &App) -> Option<f64> {
+    fresh(app).map(|a| a.out.safety)
 }
 
 impl Default for State {
@@ -743,7 +777,7 @@ fn by_faces(app: &mut App, ui: &mut Ui) {
         });
         match s.load {
             Push::Force => {
-                ui.add(crate::number::plain(&mut s.newton).speed(1.0).range(0.01..=1.0e6).suffix(format!(" {}", tr("unit-force")))).on_hover_text(trf("stress-kilos", &[&short(s.newton / 9.81)]));
+                crate::start::seen(ui.add(crate::number::plain(&mut s.newton).speed(1.0).range(0.01..=1.0e6).suffix(format!(" {}", tr("unit-force")))), "load-newton").on_hover_text(trf("stress-kilos", &[&short(s.newton / 9.81)]));
             }
             Push::Pressure => {
                 ui.add(crate::number::plain(&mut s.mpa).speed(0.01).range(1.0e-4..=1000.0).max_decimals(4).suffix(crate::i18n::units(" MPa"))).on_hover_text(trf("stress-bars", &[&short(s.mpa * 10.0)]));
@@ -878,7 +912,7 @@ fn answer(app: &mut App, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("stress-colours"));
             for (show, key) in [(Show::Stress, "stress-show-stress"), (Show::Bend, "stress-show-bend"), (Show::Idle, "stress-show-idle")] {
-                ui.selectable_value(&mut app.stress.show, show, tr(key)).on_hover_text(tr(&format!("{key}-hint")));
+                crate::start::seen(ui.selectable_value(&mut app.stress.show, show, tr(key)), key).on_hover_text(tr(&format!("{key}-hint")));
             }
         });
     }

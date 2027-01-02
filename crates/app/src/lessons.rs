@@ -113,6 +113,14 @@ fn value(app: &App, name: &str) -> Option<f64> {
     }
 }
 
+/// A word that is chosen in the form that is open.
+fn word<'a>(app: &'a App, name: &str) -> Option<&'a str> {
+    match app.form.as_ref().map(|f| &f.body) {
+        Some(crate::forms::Body::Fields(_, v)) => v.get(name)?.as_str(),
+        _ => None,
+    }
+}
+
 /// A part of a lesson that is there from its beginning.
 fn given(app: &mut App, shape: Shape, at: [f64; 3]) {
     app.doc.add(shape, Fill::Solid, Transform::at(at));
@@ -132,11 +140,12 @@ fn path_in(doc: &gp_kernel::scene::Document) -> Option<&gp_kernel::paths::PathSh
 }
 
 /// The groups in the order of the list.
-pub const GROUPS: [&str; 5] = ["lessons-start", "lessons-modeling", "lessons-text", "lessons-parts", "lessons-mechanisms"];
+pub const GROUPS: [&str; 6] = ["lessons-start", "lessons-modeling", "lessons-text", "lessons-parts", "lessons-mechanisms", "lessons-testing"];
 
 mod mechanisms;
 mod modeling;
 mod parts;
+mod testing;
 mod text;
 
 pub fn by_key(key: &str) -> Option<&'static Lesson> {
@@ -144,5 +153,5 @@ pub fn by_key(key: &str) -> Option<&'static Lesson> {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Lesson> {
-    modeling::LESSONS.iter().chain(&text::LESSONS).chain(&parts::LESSONS).chain(&mechanisms::LESSONS)
+    modeling::LESSONS.iter().chain(&text::LESSONS).chain(&parts::LESSONS).chain(&mechanisms::LESSONS).chain(&testing::LESSONS)
 }

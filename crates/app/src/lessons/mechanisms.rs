@@ -6,7 +6,7 @@ use super::*;
 /// Into the step Test, and let it run.
 const PLAY: Step = step(&[mark(&[Named("flow-test"), Says("motion-play")], Say::Click)], &[Click(Named("flow-test")), Click(Says("motion-play"))], |a, _| a.playing);
 
-fn tool(app: &mut App, name: &str, args: serde_json::Value) {
+pub(super) fn tool(app: &mut App, name: &str, args: serde_json::Value) {
     let _ = app.run_command(name, args);
     app.selection.clear();
 }

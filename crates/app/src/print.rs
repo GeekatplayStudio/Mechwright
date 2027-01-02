@@ -1318,7 +1318,9 @@ fn check_row(app: &App, ui: &mut Ui, check: Check, todo: &mut Vec<Do>) {
                     let everything = matches!(what, Do::Centre | Do::LayOut);
                     let locked = moves && app.doc.parts.iter().any(|q| q.locked && (everything || p.parts.contains(&q.id)));
                     let whose = crate::access::of(&said, &name);
-                    if ui.add_enabled(!locked, egui::Button::new(name)).accessible_name(whose).on_disabled_hover_text(tr("why-locked")).clicked() {
+                    let button = ui.add_enabled(!locked, egui::Button::new(name)).accessible_name(whose).on_disabled_hover_text(tr("why-locked"));
+                    let button = if matches!(what, Do::Accept(_)) { crate::start::seen(button, "print-accept") } else { button };
+                    if button.clicked() {
                         todo.push(what);
                     }
                 }

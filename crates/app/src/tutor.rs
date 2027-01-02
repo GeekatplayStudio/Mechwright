@@ -148,6 +148,8 @@ pub struct Then {
     path: (Vec<usize>, Option<usize>),
     piece: Option<(u64, Vec<usize>)>,
     pub copies: ([f64; 3], [f64; 3], u32, bool),
+    stress: crate::strength::State,
+    filaments: crate::filaments::State,
 }
 
 impl Then {
@@ -169,6 +171,8 @@ impl Then {
             path: (app.path_edit.points.clone(), app.path_edit.slice),
             piece: crate::pieces::chosen(app),
             copies: (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked),
+            stress: app.stress.kept(),
+            filaments: app.filaments.kept(),
         }
     }
 
@@ -201,6 +205,7 @@ impl Then {
         (app.path_edit.points, app.path_edit.slice) = self.path.clone();
         crate::pieces::choose(app, self.piece.clone());
         (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked) = self.copies;
+        (app.stress, app.filaments) = (self.stress.kept(), self.filaments.kept());
     }
 }
 
@@ -340,7 +345,7 @@ pub fn begin(app: &mut App, lesson: &'static Lesson) {
     // The first click on a family takes its usual tool.
     app.family_last.insert("solid", Tool::Box);
     app.family_last.insert("draw", Tool::Pen);
-    (app.edit, app.path_edit) = Default::default();
+    (app.edit, app.path_edit, app.stress, app.filaments) = Default::default();
     (app.copy_offset, app.copy_turn, app.copy_count, app.copy_linked) = ([20.0, 0.0, 0.0], [0.0; 3], 1, false);
     flow::go(app, flow::Step::Build);
     (lesson.begin)(app);
@@ -798,6 +803,7 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
     let busy = held || ctx.egui_wants_keyboard_input();
     let reached = run.step().until.is_some_and(|f| !busy && run.before.last().is_some_and(|then| f(app, then)));
     let hurry = app.tutor.hurry;
+    let working = app.stress.busy();
     let missing = !run.opened && run.since > 0.0 && now - run.since > 0.4 && run.step().marks.iter().any(|m| m.at.last().is_some_and(|s| matches!(s, Spot::Named(_) | Spot::Says(_) | Spot::Words(_)) && s.rect(app, ctx).is_none()));
     if missing {
         open_panels(app);
@@ -829,7 +835,9 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
         // A step that is begun in the state it ends in is still shown.
         Phase::Read if !run.showing && reached && passed > 0.3 => enter(run, Phase::Done),
         Phase::Check if reached => enter(run, Phase::Done),
-        // A large frame or cut may take a slow computer a while.
+        // A large frame or cut may take a slow computer a while, and what
+        // is being worked out is waited for.
+        Phase::Check if working => run.since = run.since.max(now - 1.0),
         Phase::Check if passed > 15.0 => {
             (run.showing, run.once, run.lost, run.touched) = (false, false, true, true);
             enter(run, Phase::Read);
@@ -867,7 +875,7 @@ mod tests {
             b.frame(Vec::new());
             // What is worked out beside needs real time.
             if b.app.tutor.run.as_ref().is_some_and(|r| r.phase == Phase::Check) {
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                std::thread::sleep(std::time::Duration::from_millis(if b.app.stress.busy() { 60 } else { 5 }));
             }
         }
         panic!("never {what}: {:?}, in sight: {:#?}", describe(&b.app), access::names(&b.ctx));

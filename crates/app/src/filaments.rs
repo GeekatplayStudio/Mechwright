@@ -44,6 +44,13 @@ pub struct State {
     lit: Option<Paint>,
 }
 
+impl State {
+    /// What was chosen, for a lesson that goes back a step.
+    pub fn kept(&self) -> State {
+        State { chosen: self.chosen.clone(), fresh: self.fresh.clone(), surfaces: self.surfaces, bare: self.bare, ..State::default() }
+    }
+}
+
 /// A part with the face that each of its triangles belongs to.
 struct Looked {
     part: Id,
@@ -264,13 +271,14 @@ fn one(app: &mut App, ui: &mut Ui, now: &Filament) {
         ui.label(RichText::new(hex(new.color)).monospace().color(skin.muted));
         });
     crate::panels::row(ui, &tr("form-material"), |ui| {
-        egui::ComboBox::from_id_salt("filament-material").width(ui.available_width() - 8.0).truncate().selected_text(now.name(app)).show_ui(ui, |ui| {
+        let list = egui::ComboBox::from_id_salt("filament-material").width(ui.available_width() - 8.0).truncate().selected_text(now.name(app)).show_ui(ui, |ui| {
             ui.selectable_value(&mut new.material, None, Filament { color: now.color, material: None }.name(app)).on_hover_text(tr("print-material-hint"));
             for m in materials::library() {
                 let hint = crate::measure!("{:.0} MPa · {:.2} g/cm³\n{}", m.tensile_strength_mpa, m.density_g_cm3, m.good_for.join(", "));
                 ui.selectable_value(&mut new.material, Some(m.id.clone()), &m.name).on_hover_text(hint);
             }
         });
+        crate::start::seen(list.response, "filament-material");
         });
         if let Some(m) = now.material.as_deref().and_then(materials::find) {
             facts(ui, m);
