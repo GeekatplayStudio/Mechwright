@@ -73,6 +73,51 @@ pub enum Process {
     Sls,
 }
 
+/// How long or how often a load acts. Plastic takes much less of one that
+/// stays or comes again than of one that is tried once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lasting {
+    /// Once or now and then, for minutes.
+    #[default]
+    Short,
+    /// For weeks and longer: the plastic creeps.
+    Long,
+    /// Again and again, up to millions of times: small cracks grow.
+    Often,
+}
+
+impl Lasting {
+    pub const ALL: [Lasting; 3] = [Lasting::Short, Lasting::Long, Lasting::Often];
+
+    /// The share of its short-time strength that is counted. Rough: for
+    /// `Often`, printed PLA was found to last 2 million pulls at about 10 %
+    /// of its strength (Ezeh and Susmel 2018), ASA, PC, PC-ABS and nylon 12
+    /// at 7 to 25 %. For `Long` half is the usual rule of thumb; no
+    /// measurement of printed parts stands behind it.
+    pub fn share(self) -> f64 {
+        match self {
+            Lasting::Short => 1.0,
+            Lasting::Long => 0.5,
+            Lasting::Often => 0.1,
+        }
+    }
+}
+
+/// How a material stands the warmth it gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Warmth {
+    Fine,
+    /// Less than `HEAT_MARGIN` below the heat at which it bends under load.
+    Near,
+    Soft,
+    /// The heat it stands is not known.
+    Unknown,
+}
+
+/// Under steady load plastic gives way slowly some degrees before its limit.
+pub const HEAT_MARGIN: f64 = 15.0;
+
 /// Which tensile strength a datasheet value is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -211,6 +256,21 @@ impl Measured {
 }
 
 impl Material {
+    /// The same with the strength that counts for a load of this kind.
+    pub fn under(&self, lasting: Lasting) -> Material {
+        Material { tensile_strength_mpa: self.tensile_strength_mpa * lasting.share(), ..self.clone() }
+    }
+
+    /// Whether it still keeps its shape at so many degrees.
+    pub fn warmth(&self, c: f64) -> Warmth {
+        match self.heat_deflection_c {
+            None => Warmth::Unknown,
+            Some(limit) if c > limit => Warmth::Soft,
+            Some(limit) if c > limit - HEAT_MARGIN => Warmth::Near,
+            Some(_) => Warmth::Fine,
+        }
+    }
+
     /// Price used for cost estimates: the listed price, or a rough figure
     /// for the cost class when none is listed.
     pub fn price_per_kg_usd(&self) -> f64 {

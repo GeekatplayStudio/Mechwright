@@ -14,7 +14,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use egui_phosphor::regular as icon;
 use gp_kernel::fea::{self, Advice, Doubt, IDLE, Load, Setup, Watch};
 use gp_kernel::glam::DVec3;
-use gp_kernel::materials::{self, DEFAULT_SAFETY_FACTOR as TARGET, Material, PrintSettings};
+use gp_kernel::materials::{self, DEFAULT_SAFETY_FACTOR as TARGET, Lasting, Material, PrintSettings, Warmth};
 use gp_kernel::mesh::TriMesh;
 use gp_kernel::scene::Id;
 use gp_kernel::shape::build;
@@ -133,6 +133,14 @@ const DETAIL: [(usize, &str); 3] = [(fea::USUAL_CELLS / 8, "stress-coarse"), (fe
 
 const WAYS: [(DVec3, &str); 6] = [(DVec3::Z, "way-up"), (DVec3::NEG_Z, "way-down"), (DVec3::X, "way-right"), (DVec3::NEG_X, "way-left"), (DVec3::Y, "way-back"), (DVec3::NEG_Y, "way-front")];
 
+const LASTING: [(Lasting, &str); 3] = [(Lasting::Short, "stress-short"), (Lasting::Long, "stress-long"), (Lasting::Often, "stress-often")];
+
+/// A usual room, degrees Celsius.
+const ROOM: f64 = 20.0;
+
+/// So many other materials are listed.
+const LISTED: usize = 8;
+
 /// Everything a result depends on.
 #[derive(Clone, PartialEq)]
 struct Asked {
@@ -146,6 +154,7 @@ struct Asked {
     mpa: f64,
     material: &'static str,
     settings: PrintSettings,
+    lasting: Lasting,
     cells: usize,
 }
 
@@ -156,6 +165,8 @@ type Corner = (DVec3, f64, DVec3);
 #[derive(Clone)]
 struct Answer {
     out: Numbers,
+    /// The same part in other materials, the best first.
+    others: Vec<fea::Other>,
     surface: Vec<[Corner; 3]>,
 }
 
@@ -209,6 +220,10 @@ pub struct State {
     /// None is the part's own, or else the one in the Print panel.
     material: Option<&'static str>,
     pub settings: PrintSettings,
+    /// How long the load acts.
+    lasting: Lasting,
+    /// How warm the part gets, degrees Celsius.
+    warm: f64,
     detail: usize,
     more: bool,
     show: Show,
@@ -227,7 +242,7 @@ impl State {
     /// What was asked and answered, for a lesson that goes back a step.
     pub fn kept(&self) -> State {
         let (held, pushed, result) = (self.held.clone(), self.pushed.clone(), self.result.clone());
-        State { quick: self.quick, part: self.part, held, pushed, load: self.load, newton: self.newton, mpa: self.mpa, way: self.way, material: self.material, settings: self.settings, detail: self.detail, more: self.more, show: self.show, result, number: self.number, ..State::default() }
+        State { quick: self.quick, part: self.part, held, pushed, load: self.load, newton: self.newton, mpa: self.mpa, way: self.way, material: self.material, settings: self.settings, lasting: self.lasting, warm: self.warm, detail: self.detail, more: self.more, show: self.show, result, number: self.number, ..State::default() }
     }
 
     /// How many faces are held and how many are pushed.
@@ -268,6 +283,8 @@ impl Default for State {
             way: None,
             material: None,
             settings: PrintSettings::default(),
+            lasting: Lasting::Short,
+            warm: ROOM,
             detail: 1,
             more: false,
             show: Show::Stress,
@@ -355,7 +372,7 @@ fn asked(app: &App) -> Result<Asked, (&'static str, String)> {
     }
     let material = material(app).id.as_str();
     let mpa = if s.load == Push::Pressure { s.mpa } else { 0.0 };
-    Ok(Asked { part: part.id, shape: built.key(), held: s.held.clone(), pushed, load: s.load, force, mpa, material, settings: s.settings, cells: DETAIL[s.detail].0 })
+    Ok(Asked { part: part.id, shape: built.key(), held: s.held.clone(), pushed, load: s.load, force, mpa, material, settings: s.settings, lasting: s.lasting, cells: DETAIL[s.detail].0 })
 }
 
 /// A refusal of the kernel in the user's words.
@@ -386,7 +403,8 @@ pub fn start(app: &mut App) {
         let ring = wake.clone();
         let work = move || -> Result<Answer, String> {
             let solid = build(&shape, &fill, &Fonts).map_err(|e| e.to_string())?;
-            let material = materials::require(want.material).map_err(|e| e.to_string())?;
+            let own = materials::require(want.material).map_err(|e| e.to_string())?;
+            let material = &own.under(want.lasting);
             let progress = |p: f64| {
                 how_far.store(p.to_bits(), Ordering::Relaxed);
                 wake.request_repaint();
@@ -401,7 +419,8 @@ pub fn start(app: &mut App) {
                 edges: out.at_edges.is_some(), thin: out.across_wall < 2.0, rough: out.grid_error > 0.1, far: out.bends_far(&mesh),
                 cells: out.cells, cell: out.cell.max_element(), doubt: out.doubt(TARGET), opened: out.opened, loose: out.loose, advice: out.advice(&want.settings, TARGET),
             };
-            Ok(Answer { out: numbers, surface })
+            let others = out.others(own, want.load == Push::Weight, want.lasting, TARGET).into_iter().filter(|o| o.material.id != own.id).collect();
+            Ok(Answer { out: numbers, others, surface })
         };
         // A calculation that fails must not leave the card waiting.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(String::new()));
@@ -561,6 +580,8 @@ pub fn set(app: &mut App, name: &str, value: &str) {
     let s = &mut app.stress;
     match (name, number) {
         ("force", Ok(n)) => s.newton = n,
+        ("lasting", _) => s.lasting = LASTING.iter().find(|l| l.1 == value).map_or(Lasting::Short, |l| l.0),
+        ("warm", Ok(n)) => s.warm = n,
         ("show", _) => s.show = match value { "bend" => Show::Bend, "idle" => Show::Idle, _ => Show::Stress },
         ("quick", _) => s.quick = value == "on",
         ("load", _) => s.load = match value { "weight" => Push::Weight, "pressure" => Push::Pressure, _ => Push::Force },
@@ -610,6 +631,8 @@ fn faces(app: &mut App, ui: &mut Ui, which: &'static str, wrong: Option<&str>) {
     let id = app.stress.part;
     let mut add = None;
     row(ui, &name, Some(&hint), |ui| {
+        // One face and both buttons fit in a line beside the scroll bar.
+        ui.spacing_mut().item_spacing.x = 4.0;
         let list = if which == HELD { &mut app.stress.held } else { &mut app.stress.pushed };
         let color = if which == HELD { held_color(&skin) } else { skin.warning };
         let mut n = 0;
@@ -807,7 +830,20 @@ fn by_faces(app: &mut App, ui: &mut Ui) {
             wrapped(ui, RichText::new(format!("{}  {why}", icon::WARNING)).color(skin.warning).small());
         }
     }
+    row(ui, &tr("stress-lasting"), Some(&tr("stress-lasting-hint")), |ui| {
+        let now = &mut app.stress.lasting;
+        let shown = LASTING.iter().find(|l| l.0 == *now).map_or("stress-short", |l| l.1);
+        let list = egui::ComboBox::from_id_salt("stress-lasting").width(ui.available_width() - 8.0).truncate().selected_text(tr(shown)).show_ui(ui, |ui| {
+            for (kind, key) in LASTING {
+                ui.selectable_value(now, kind, tr(key)).on_hover_text(tr(&format!("{key}-hint")));
+            }
+        });
+        crate::start::seen(list.response, "load-lasting");
+    });
     material_row(app, ui);
+    row(ui, &tr("stress-warm"), Some(&tr("stress-warm-hint")), |ui| {
+        crate::start::seen(ui.add(crate::number::plain(&mut app.stress.warm).speed(1.0).range(-60.0..=400.0).max_decimals(0).suffix(" °C")), "load-warm");
+    });
     let s = &mut app.stress;
     if crate::ui::fold_line(ui, s.more, &tr("form-more"), &crate::ui::names(&["strength-layers", "strength-walls", "label-infill", "stress-detail"])) {
         s.more = !s.more;
@@ -867,8 +903,28 @@ fn answer(app: &mut App, ui: &mut Ui) {
     let quiet = |text: String| if old { RichText::new(text).weak() } else { RichText::new(text) };
     let (tone, words) = verdict(n);
     let (glyph, color) = if tone == Tone::Good { (icon::CHECK_CIRCLE, skin.success) } else { (icon::WARNING, skin.warning) };
-    let head = quiet(format!("{glyph}  {words}")).strong();
-    wrapped(ui, if old { head } else { head.color(color) });
+    let warm = app.stress.warm;
+    let (id, lasting) = app.stress.result.as_ref().map(|r| (r.0.material, r.0.lasting)).unwrap_or_default();
+    let warmth = materials::find(id).map_or(Warmth::Unknown, |m| m.warmth(warm));
+    let heat = |ui: &mut Ui, key: &str| {
+        if let Some((m, limit)) = materials::find(id).and_then(|m| Some((m, m.heat_deflection_c?))) {
+            wrapped(ui, RichText::new(format!("{}  {}", icon::THERMOMETER_HOT, trf(key, &[&m.name, &short(limit), &short(warm)]))).color(skin.warning).strong());
+        }
+    };
+    if warmth == Warmth::Soft {
+        // A soft part holds nothing: no good news above that.
+        heat(ui, "stress-soft");
+        wrapped(ui, RichText::new(words).weak());
+    } else {
+        let head = quiet(format!("{glyph}  {words}")).strong();
+        wrapped(ui, if old { head } else { head.color(color) });
+    }
+    if warmth == Warmth::Near {
+        heat(ui, "stress-near-soft");
+    }
+    if lasting != Lasting::Short {
+        wrapped(ui, quiet(trf("stress-counted", &[&format!("{:.0}", lasting.share() * 100.0)])).small());
+    }
     wrapped(ui, quiet(trf("stress-bends", &[&small(n.moved)])));
     let weakest = if n.layers { trf("stress-weakest-layers", &[&short(n.between)]) } else { trf("stress-weakest", &[&short(n.stress)]) };
     wrapped(ui, quiet(weakest));
@@ -899,7 +955,7 @@ fn answer(app: &mut App, ui: &mut Ui) {
         Advice::Stiffen => tr("stress-do-stiffen"),
         Advice::Lighten(share) => trf("stress-do-lighten", &[&format!("{:.0}", share * 100.0)]),
     }).collect();
-    if !advice.is_empty() {
+    if !advice.is_empty() && warmth != Warmth::Soft {
         ui.add_space(4.0);
         ui.label(quiet(tr("stress-do")).strong().small());
         for line in advice {
@@ -916,6 +972,7 @@ fn answer(app: &mut App, ui: &mut Ui) {
             }
         });
     }
+    let chosen = if old { None } else { others(app, ui) };
     egui::CollapsingHeader::new(RichText::new(tr("strength-assumptions")).small()).id_salt("stress-assume").show(ui, |ui| {
         wrapped(ui, RichText::new(trf("stress-bricks", &[&cells, &short(cell)])).weak().small());
         for i in 1..=6 {
@@ -926,6 +983,48 @@ fn answer(app: &mut App, ui: &mut Ui) {
     if std::mem::take(&mut app.stress.arrived) {
         ui.scroll_to_rect(Rect::from_min_max(top, ui.min_rect().max), Some(egui::Align::TOP));
     }
+    if let Some(id) = chosen {
+        app.stress.material = Some(id);
+        start(app);
+    }
+}
+
+/// What the same part would do in other materials. The one that is clicked
+/// is checked next.
+fn others(app: &App, ui: &mut Ui) -> Option<&'static str> {
+    let (skin, a) = (&app.skin, fresh(app)?);
+    let mut chosen = None;
+    // What gets soft is no choice, however strong it is.
+    let fit: Vec<&fea::Other> = a.others.iter().filter(|o| o.material.warmth(app.stress.warm) != Warmth::Soft).take(LISTED).collect();
+    let head = RichText::new(tr("stress-others"));
+    egui::CollapsingHeader::new(head).id_salt("other-materials").show(ui, |ui| {
+        if fit.is_empty() {
+            wrapped(ui, RichText::new(trf("stress-others-none", &[&short(app.stress.warm)])).color(skin.warning));
+            return;
+        }
+        wrapped(ui, RichText::new(tr("stress-others-about")).weak().small());
+        egui::Grid::new("other-materials-list").num_columns(4).spacing([10.0, 4.0]).striped(true).show(ui, |ui| {
+            for key in ["form-material", "stress-others-times", "stress-others-bends", "stress-others-weight"] {
+                ui.label(RichText::new(tr(key)).color(skin.muted).small());
+            }
+            ui.end_row();
+            for o in &fit {
+                let (glyph, color) = if o.safety >= TARGET { (icon::CHECK_CIRCLE, skin.success) } else { (icon::WARNING, skin.warning) };
+                // The note in brackets is in the full name, at the pointer.
+                let name = o.material.name.split(" (").next().unwrap_or_default();
+                let hint = format!("{}\n{}", o.material.name, trf("stress-others-hint", &[&format!("{:.2}", o.cost_usd)]));
+                if ui.button(name).on_hover_text(hint).clicked() {
+                    chosen = Some(o.material.id.as_str());
+                }
+                let times = if o.safety < 100.0 { format!("{:.1}", o.safety) } else { "> 100".to_owned() };
+                ui.label(RichText::new(format!("{glyph} {times}")).color(color));
+                ui.label(crate::measure!("{} mm", small(o.moved)));
+                ui.label(crate::measure!("{} g", short(o.mass_g)));
+                ui.end_row();
+            }
+        });
+    });
+    chosen
 }
 
 /// Millimetres of bending: thousandths are worth saying, less is not.
@@ -1218,6 +1317,12 @@ mod tests {
                 draw(&mut app);
             }
         }
+        set(&mut app, "lasting", "stress-often");
+        set(&mut app, "warm", "50");
+        start(&mut app);
+        settle(&mut app);
+        draw(&mut app);
+        set(&mut app, "lasting", "stress-short");
         set(&mut app, "force", "2000");
         draw(&mut app);
         start(&mut app);
@@ -1229,11 +1334,35 @@ mod tests {
     }
 
     #[test]
+    fn long_and_repeated_loads_count_less_strength_and_others_are_compared() {
+        let (mut app, _) = app("stress-lasted");
+        set(&mut app, HELD, "way-left");
+        set(&mut app, PUSHED, "way-right");
+        set(&mut app, "way", "way-down");
+        let mut safety = Vec::new();
+        for (_, key) in LASTING {
+            set(&mut app, "lasting", key);
+            assert!(super::safety(&app).is_none(), "the old answer is not about {key}");
+            start(&mut app);
+            settle(&mut app);
+            safety.push(super::safety(&app).unwrap());
+        }
+        assert!((safety[1] / safety[0] - 0.5).abs() < 1e-3 && (safety[2] / safety[0] - 0.1).abs() < 1e-3, "{safety:?}");
+        // What the table says of another material is what its own check says.
+        let other = fresh(&app).unwrap().others.iter().find(|o| o.material.id == "petg").unwrap().clone();
+        app.stress.material = Some("petg");
+        start(&mut app);
+        settle(&mut app);
+        let own = &fresh(&app).unwrap().out;
+        assert!((own.safety / other.safety - 1.0).abs() < 0.01 && (own.moved / other.moved - 1.0).abs() < 1e-3, "{} {}", own.safety, other.safety);
+    }
+
+    #[test]
     fn everything_it_says_is_in_both_languages() {
         let text = include_str!("strength.rs");
         for key in text.split('"').filter(|w| w.starts_with("stress-") && !w.ends_with('-') && !w.contains(['{', ' '])) {
             // Names of the test projects.
-            if ["stress-stop", "stress-found", "stress-tabs", "stress-drawn", "stress-part", "stress-material", "stress-load", "stress-way", "stress-assume"].contains(&key) {
+            if ["stress-stop", "stress-found", "stress-tabs", "stress-drawn", "stress-part", "stress-material", "stress-load", "stress-way", "stress-assume", "stress-lasted"].contains(&key) {
                 continue;
             }
             for lang in ["en", "ru"] {

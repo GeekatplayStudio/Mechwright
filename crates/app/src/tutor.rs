@@ -70,6 +70,8 @@ pub enum Do {
 enum Move {
     Go(Spot),
     By(f32, f32),
+    /// Press and let go, always after Go and a rest.
+    Click,
     Down,
     Up,
     Letter(char),
@@ -82,7 +84,7 @@ enum Move {
 
 fn moves(acts: &[Do]) -> Vec<Move> {
     let mut all = Vec::new();
-    let click = |all: &mut Vec<Move>, spot: Spot| all.extend([Move::Go(spot), Move::Rest(0.25), Move::Down, Move::Rest(0.12), Move::Up, Move::Rest(0.45)]);
+    let click = |all: &mut Vec<Move>, spot: Spot| all.extend([Move::Go(spot), Move::Rest(0.25), Move::Click, Move::Rest(0.57)]);
     for act in acts {
         match *act {
             Do::Click(spot) => click(&mut all, spot),
@@ -699,11 +701,26 @@ fn act(app: &App, ctx: &egui::Context, raw: &mut egui::RawInput, run: &mut Run, 
             raw.events.push(Event::PointerMoved(run.hand.at));
             part >= 1.0
         }
-        Move::Down if let Some(rect) = run.hand.over.and_then(|s| s.rect(app, ctx)).filter(|r| !r.expand(2.0).contains(run.hand.at)) => {
+        Move::Click if run.hand.over.is_some_and(|s| s.rect(app, ctx).is_none()) => {
+            // Pushed out of sight by a result that came in: back to the way
+            // there, which scrolls to it.
+            run.next = run.next.saturating_sub(2);
+            run.moved = now;
+            run.hand.from = run.hand.at;
+            false
+        }
+        Move::Down | Move::Click if let Some(rect) = run.hand.over.and_then(|s| s.rect(app, ctx)).filter(|r| !r.expand(2.0).contains(run.hand.at)) => {
             // It has moved meanwhile, as below a result that came in.
             run.hand.at = rect.center();
             raw.events.push(Event::PointerMoved(run.hand.at));
             false
+        }
+        // In one piece: between two frames the thing could move away from
+        // under the hand, and half a click is none.
+        Move::Click => {
+            run.hand.clicked = now;
+            raw.events.extend([true, false].map(|pressed| Event::PointerButton { pos: run.hand.at, button: PointerButton::Primary, pressed, modifiers: mods }));
+            true
         }
         Move::Down | Move::Up => {
             run.hand.down = matches!(step, Move::Down);

@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::DVec3;
 
-use crate::materials::{self, Axis, Material, PrintSettings};
+use crate::materials::{self, Axis, Lasting, Material, PrintSettings};
 use crate::mesh::{Solid, TriMesh};
 use crate::{KernelError, Result};
 
@@ -107,6 +107,9 @@ pub struct Outcome {
     pub most_moved: f64,
     pub most_moved_at: DVec3,
     pub weakest: Weakest,
+    /// The highest equivalent stress, and the highest that parts the layers,
+    /// away from held faces, MPa. They need not be in one place.
+    pub peaks: [f64; 2],
     /// The highest use right at a held face, when that is clearly
     /// above the weakest place. It depends on the size of the bricks.
     pub at_edges: Option<f64>,
@@ -202,6 +205,40 @@ impl Outcome {
             }));
         }
         out
+    }
+}
+
+/// How the same part would do in another material.
+#[derive(Clone, Debug)]
+pub struct Other {
+    pub material: &'static Material,
+    /// Limit over stress, as in `Weakest`.
+    pub safety: f64,
+    pub moved: f64,
+    pub mass_g: f64,
+    pub cost_usd: f64,
+}
+
+impl Outcome {
+    /// The same part, held and loaded the same way, in every material that is
+    /// made by the same process. Nothing has to be worked out again: the
+    /// stress does not depend on how stiff the material is, and the movement
+    /// goes against it in proportion. Those that hold come first, the
+    /// cheapest of them at the top, then the rest, the strongest at the top.
+    pub fn others(&self, own: &Material, by_weight: bool, lasting: Lasting, target: f64) -> Vec<Other> {
+        let mut all: Vec<Other> = materials::library().iter().filter(|m| m.process == own.process).map(|m| {
+            let heavier = m.density_g_cm3 / own.density_g_cm3;
+            let load = if by_weight { heavier } else { 1.0 };
+            let strength = m.tensile_strength_mpa * lasting.share();
+            let used = (self.peaks[0] / strength).max(self.peaks[1] / (strength * m.layer_adhesion_factor)) * load;
+            let mass_g = self.mass_g * heavier;
+            Other { material: m, safety: 1.0 / used.max(1e-12), moved: self.most_moved * own.tensile_modulus_mpa / m.tensile_modulus_mpa * load, mass_g, cost_usd: materials::print_cost_usd(mass_g, m) }
+        }).collect();
+        all.sort_by(|a, b| {
+            let holds = |o: &Other| o.safety >= target;
+            holds(b).cmp(&holds(a)).then(if holds(a) { a.cost_usd.total_cmp(&b.cost_usd) } else { b.safety.total_cmp(&a.safety) })
+        });
+        all
     }
 }
 
@@ -1600,6 +1637,7 @@ fn settled(mut out: Outcome, s: &Setup, enough: f64, watch: &Watch) -> Result<Ou
     if less.weakest.safety < out.weakest.safety {
         out.weakest = less.weakest;
     }
+    out.peaks = [0, 1].map(|i| out.peaks[i].max(less.peaks[i]));
     if less.most_moved > out.most_moved {
         (out.most_moved, out.most_moved_at) = (less.most_moved, less.most_moved_at);
     }
@@ -1675,6 +1713,8 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
             layers: away.layer / across > away.stress / strength * (1.0 + 1e-9),
             safety: 1.0 / away.used.max(1e-12),
         };
+        let peak = |of: &dyn Fn(&Spot) -> f64| spots.iter().filter(|s| !s.edge).map(of).fold(of(away), f64::max);
+        let peaks = [peak(&|s| s.stress), peak(&|s| s.layer)];
         let (most_used, at_edges) = (away.used, (anywhere.used > 1.25 * away.used).then_some(anywhere.used));
         // In a wall of less than two bricks the bending is spread over the
         // whole height of bricks that are partly empty. By the filling the
@@ -1711,6 +1751,7 @@ fn study_once(s: &Setup, open: bool, watch: &Watch) -> Result<Outcome> {
             cell,
             cells,
             weakest,
+            peaks,
             grid_error: if fine_most > 0.0 { ((fine_most - rough_most) / fine_most).abs() } else { 0.0 },
             idle_share: if all > 0.0 { idle / all } else { 0.0 },
             total_force: total,

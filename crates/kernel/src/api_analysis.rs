@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::{Field, Session, ToolSpec, arg, bad, need, parse_axis, r3, round, schema};
 use crate::fea::{self, Advice, Doubt, Load, Setup, Watch};
-use crate::materials::{DEFAULT_SAFETY_FACTOR, PrintSettings};
+use crate::materials::{DEFAULT_SAFETY_FACTOR, Lasting, PrintSettings, Warmth};
 use crate::prices::{self, Prices};
 use crate::stack::{self, Link, Verdict};
 use crate::{Result, export};
@@ -18,7 +18,7 @@ pub(super) const PRICES: Field = ("prices", "object", "Prices to reckon with: {\
 pub(super) fn tools() -> Vec<ToolSpec> {
     let t = |name, description, input_schema, read_only| ToolSpec { name, description, input_schema, read_only };
     vec![
-        t("stress_analysis", "Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks. Gives the largest movement, the weakest place, the safety there, and how much of the plastic carries next to nothing. Faces are named by a point on or near them. The limit across the layers is counted apart. An estimate for comparing designs: it knows nothing of sharp inner corners, long-term load, heat, knocks or thin parts that buckle. Changes nothing. Takes a second or more.", schema(&[
+        t("stress_analysis", "Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks. Gives the largest movement, the weakest place, the safety there, and how much of the plastic carries next to nothing. Faces are named by a point on or near them. The limit across the layers is counted apart. An estimate for comparing designs: it knows nothing of sharp inner corners, knocks or thin parts that buckle, and of long or repeated loads and heat only what `lasting` and `temperature` say. Also gives the numbers for every other material of the same kind. Changes nothing. Takes a second or more.", schema(&[
             ("id", "integer", "The part.", true),
             ("held", "points3", "A point on each face that cannot move, [x, y, z] in mm, where the part stands.", true),
             ("pushed", "points3", "A point on each face that is pushed. Not needed for `load` = weight.", false),
@@ -30,6 +30,8 @@ pub(super) fn tools() -> Vec<ToolSpec> {
             ("walls_mm", "number", "Thickness of the printed outer walls, mm. Default 1.2.", false),
             ("infill_percent", "number", "Percent of the inside filled, 0 to 100. Default 20.", false),
             ("layer_direction", "string", "The part's own axis that points up on the printer. Default z.", false),
+            ("lasting", "string", "How long the load acts: short (default), long, for weeks and more, when half the strength is counted because plastic creeps, or often, up to millions of times, when a tenth is counted. Rough rules.", false),
+            ("temperature", "number", "How warm the part gets, degrees Celsius. Said in `warmth`: fine, near (less than 15 degrees below the heat at which it bends under load) or soft. The numbers themselves are for room temperature.", false),
             ("detail", "string", "How small the bricks are: coarse, usual (default; worked out again with fine ones when the answer would be in doubt) or fine.", false),
         ]), true),
         t("tolerance_stack", "Add up a chain of sizes with what each can be off by: the gap as drawn, at worst, and for about 997 of 1000 sets of parts (root-sum-square). Sizes that open the gap are above 0, sizes that fill it below 0. Changes nothing.", schema(&[
@@ -54,9 +56,19 @@ pub(super) fn choices(tool: &str, field: &str) -> Vec<String> {
     match (tool, field) {
         ("stress_analysis", "load") => list("force pressure weight"),
         ("stress_analysis", "layer_direction") => list("x y z"),
+        ("stress_analysis", "lasting") => list("short long often"),
         ("stress_analysis", "detail") => list("coarse usual fine"),
         ("stress_analysis" | "parts_list" | "export_parts_list", "material") => crate::materials::library().iter().map(|m| m.id.clone()).collect(),
         _ => Vec::new(),
+    }
+}
+
+fn warmth(w: Warmth) -> &'static str {
+    match w {
+        Warmth::Fine => "fine",
+        Warmth::Near => "near",
+        Warmth::Soft => "soft",
+        Warmth::Unknown => "unknown",
     }
 }
 
@@ -121,7 +133,10 @@ impl Session {
             return Err(bad(format!("{} is bought, not printed: its material is not in the library. Ask for a printed part", part.name)));
         }
         let id = arg::<String>(args, "material")?.or_else(|| part.material.clone()).unwrap_or_else(|| self.printer.material.clone());
-        let material = crate::materials::require(&id)?;
+        let own = crate::materials::require(&id)?;
+        let lasting: Lasting = arg(args, "lasting")?.unwrap_or_default();
+        let warm = arg::<f64>(args, "temperature")?.unwrap_or(20.0);
+        let material = &own.under(lasting);
         let (solid, pose) = (self.solid(part)?, self.doc.pose(part));
         let (mesh, back) = (solid.mesh(), pose.inverse());
         let faces = |name: &str| -> Result<fea::Patch> {
@@ -189,6 +204,12 @@ impl Session {
             Advice::Stiffen => "It holds but gives a lot: a rib or a thicker section makes it stiffer.".into(),
             Advice::Lighten(share) => format!("About {:.0} % of the plastic carries next to nothing; that is where the part can be made lighter.", share * 100.0),
         }).collect();
+        if own.warmth(warm) == Warmth::Soft {
+            warnings.push("At this temperature the material gets soft: it does not hold, whatever the numbers say.");
+        }
+        let others: Vec<Value> = out.others(own, kind == "weight", lasting, DEFAULT_SAFETY_FACTOR).into_iter().filter(|o| o.material.id != own.id).map(|o| json!({
+            "material": o.material.id, "safety_factor": round(o.safety), "largest_movement_mm": round(o.moved), "mass_g": round(o.mass_g), "cost_usd": round(o.cost_usd), "warmth": warmth(o.material.warmth(warm)),
+        })).collect();
         Ok(json!({
             "material": material.id, "safety_factor": round(w.safety), "target_safety_factor": DEFAULT_SAFETY_FACTOR,
             "verdict": if w.safety < 1.0 { "fails" } else if w.safety < DEFAULT_SAFETY_FACTOR { "marginal" } else if doubt.is_some() { "unsure" } else { "ok" },
@@ -197,7 +218,8 @@ impl Session {
             "largest_movement_mm": round(out.most_moved), "moves_most_at": r3(pose.transform_point3(out.most_moved_at).to_array()),
             "idle_percent": round(out.idle_share * 100.0), "total_force_n": r3(pose.transform_vector3(out.total_force).to_array()), "mass_g": round(out.mass_g),
             "bricks": out.cells, "brick_mm": r3(out.cell.to_array()), "change_from_coarser_percent": round(out.grid_error * 100.0),
-            "warnings": warnings, "suggestions": advice,
+            "lasting": lasting, "strength_counted_percent": round(lasting.share() * 100.0), "warmth": warmth(own.warmth(warm)),
+            "other_materials": others, "warnings": warnings, "suggestions": advice,
             "assumed": "Small movements; the same stiffness in every direction; the material's strength across the layers counted apart; held faces do not give at all.",
         }))
     }

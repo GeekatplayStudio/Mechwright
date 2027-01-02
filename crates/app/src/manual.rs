@@ -147,6 +147,7 @@ pictures![
     "steps.png",
     "storage-grids.png",
     "strength-bend.png",
+    "strength-others.png",
     "strength.png",
     "terminal.png",
     "test-pieces.png",

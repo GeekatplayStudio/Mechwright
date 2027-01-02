@@ -13,8 +13,7 @@ use crate::scene::Id;
 use crate::shape::Shape;
 use crate::{Result, devices, plugs};
 
-/// Under steady load plastic gives way slowly some degrees before its limit.
-const MARGIN: f64 = 15.0;
+const MARGIN: f64 = materials::HEAT_MARGIN;
 /// Closer than this is touching.
 const TOUCH: f64 = 0.01;
 

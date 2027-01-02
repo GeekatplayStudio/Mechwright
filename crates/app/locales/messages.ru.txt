@@ -1154,3 +1154,4 @@ say which surface: give a `point` on it, or a `side` ⇒ укажите пове
 no surface of this part is painted ⇒ у этой детали нет окрашенных поверхностей
 `gone` is for the whole part: leave the place out ⇒ `gone` относится ко всей детали: место указывать не нужно
 this surface is not painted ⇒ эта поверхность не окрашена
+At this temperature the material gets soft: it does not hold, whatever the numbers say. ⇒ При этой температуре материал размягчается: деталь не выдержит, что бы ни говорили числа.

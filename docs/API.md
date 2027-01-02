@@ -3194,7 +3194,7 @@ Add the fit test piece: a plate with a hole and a slot for each gap from 0.10 to
 
 ## `stress_analysis`
 
-Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks. Gives the largest movement, the weakest place, the safety there, and how much of the plastic carries next to nothing. Faces are named by a point on or near them. The limit across the layers is counted apart. An estimate for comparing designs: it knows nothing of sharp inner corners, long-term load, heat, knocks or thin parts that buckle. Changes nothing. Takes a second or more.
+Where a part bends and where it breaks when some of its faces are held and others are pushed: a finite element calculation on a grid of small bricks. Gives the largest movement, the weakest place, the safety there, and how much of the plastic carries next to nothing. Faces are named by a point on or near them. The limit across the layers is counted apart. An estimate for comparing designs: it knows nothing of sharp inner corners, knocks or thin parts that buckle, and of long or repeated loads and heat only what `lasting` and `temperature` say. Also gives the numbers for every other material of the same kind. Changes nothing. Takes a second or more.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -3204,11 +3204,13 @@ Where a part bends and where it breaks when some of its faces are held and other
 | `held` | [[x, y], …] | yes | A point on each face that cannot move, [x, y, z] in mm, where the part stands. |
 | `id` | integer | yes | The part. |
 | `infill_percent` | number |  | Percent of the inside filled, 0 to 100. Default 20. |
+| `lasting` | string |  | How long the load acts: short (default), long, for weeks and more, when half the strength is counted because plastic creeps, or often, up to millions of times, when a tenth is counted. Rough rules. |
 | `layer_direction` | string |  | The part's own axis that points up on the printer. Default z. |
 | `load` | string |  | What pushes: force (default), pressure, or weight, the part's own. |
 | `material` | string |  | Material id. Default: the part's own, or the one set for the printer. |
 | `pressure` | number |  | Pressure in MPa (N/mm2; 1 bar is 0.1), square to the faces. Default 0.1. |
 | `pushed` | [[x, y], …] |  | A point on each face that is pushed. Not needed for `load` = weight. |
+| `temperature` | number |  | How warm the part gets, degrees Celsius. Said in `warmth`: fine, near (less than 15 degrees below the heat at which it bends under load) or soft. The numbers themselves are for room temperature. |
 | `walls_mm` | number |  | Thickness of the printed outer walls, mm. Default 1.2. |
 
 ## `tolerance_stack`

@@ -2389,8 +2389,9 @@ Choose **Strength** at the top, press Ctrl+4, or use Test → Check strength. It
 2. **Held**: press the crosshair and click the faces that cannot move, where the part is screwed, glued or clamped. Click a face again to let it go, and press Esc when done. The button beside it chooses the outermost face on one side without a click in the view.
 3. **Load**: a force in newtons (10 N is about the weight of 1 kg), a pressure, or the part's own weight.
 4. **Pushed**: click the faces the load lies on. The force is shared by all of them and goes straight into the face, unless you choose a **Direction**.
-5. **Material** is the part's own, or the one in the Print panel. Under More are the walls, the infill, and which way is up on the printer.
-6. Press **Check**. A second or two is usual. A longer one shows how far it is and can be cancelled, and you can go on working meanwhile.
+5. **Load lasts**: a short while, for weeks, or over and over. Plastic takes much less of a load that stays or keeps coming back. See [How long and how warm](#how-long-and-how-warm).
+6. **Material** is the part's own, or the one in the Print panel. **Gets as warm as** is the warmest the part will ever be. Under More are the walls, the infill, and which way is up on the printer.
+7. Press **Check**. A second or two is usual. A longer one shows how far it is and can be cancelled, and you can go on working meanwhile.
 
 The answer says how many times this load the part takes (two or more counts as strong enough), how far it bends, and whether the plastic or the bond between its layers gives way first. It says what to do about it: turn the part on the printer, make it thicker at the weakest place, or fill it more. **Show** changes the colours in the views:
 
@@ -2402,6 +2403,22 @@ The answer says how many times this load the part takes (two or more counts as s
 
 ![The same bracket with its bending drawn larger](images/manual/strength-bend.png)
 
+#### How long and how warm
+
+| Load lasts | Counted | For |
+|---|---|---|
+| A short while | All of the strength | A load that comes once or now and then, for minutes |
+| For weeks | Half of it | Shelves, hooks, clamps. Plastic creeps under a steady load. Half is a rule of thumb, not a measured number. |
+| Over and over | A tenth of it | Springs, levers, wheels, up to millions of times. Small cracks grow. Tests with printed PLA found about a tenth left after two million loads; other plastics kept between 7 and 25 %. |
+
+With **Gets as warm as** the card compares your temperature with the one at which the material gets soft. Within 15 °C of it you are warned. Above it the card says that the part does not hold, whatever the other numbers say. A closed car in the sun reaches 60 to 80 °C, which is too much for PLA. The warning comes at once, without a new check. The numbers themselves stay those of a room: plastic gets weaker and softer long before it gives way, so leave a larger margin when it is warm.
+
+#### In another material
+
+![The answer for a load that stays for weeks at 50 °C, and the list of other materials that would hold](images/manual/strength-others.png)
+
+Open **In another material** under the answer to see the same part under the same load in the other materials printed the same way: how many times the load it takes, how far it bends and what it weighs. What holds comes first, the cheapest at the top, and then the rest, the strongest first. Materials that get soft at your temperature are left out. Point at a name for its full name and the price of the plastic. Click it to check the part with it; the part keeps its own material until you change that under [Materials](#materials-and-strength).
+
 When you change the part or the load, the colours go and the old numbers stay, marked as old, so that you can compare. The faces are found again on the changed part: press **Check again**. If the part no longer has one of them, the card says which.
 
 Things to know:
@@ -2412,7 +2429,7 @@ Things to know:
 - Narrow gaps, such as between a gear and its axle printed in one piece, are often finer than the bricks. The part is then worked out a second time with those gaps wide open, and the card shows the worse numbers and says so. When the answer is still in doubt or close to the limit, it is worked out once more with the smallest bricks. That can take half a minute.
 - **Looks strong enough, but this cannot be relied on** appears when even that does not settle it, because the bricks are too large for the shape. It names the reason: narrow gaps, whose two sides the bricks join into one; a thin wall or arm that carries load; or an answer that still changes with the size of the bricks. Choose fine detail under More. If that does not help, check the arm of a clip as a part of its own, or use the quick estimate.
 - Pieces that hang together with nothing that is held are left out, and the card says how many.
-- It does not know heat, knocks, wear, or loads that stay for weeks, under which plastic slowly gives way. It does not see thin parts buckle.
+- It does not know knocks, wear, sunlight or damp. Long and repeated loads are counted with the rough shares above, and heat only as a warning. It does not see thin parts buckle.
 
 Do not rely on it for anything where a failure could hurt someone.
 

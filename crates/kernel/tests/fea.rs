@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 
 use gp_kernel::fea::{self, Load, Outcome, Setup, Watch};
 use gp_kernel::glam::{DMat4, DQuat, DVec3};
-use gp_kernel::materials::{self, Axis, PrintSettings};
+use gp_kernel::materials::{self, Axis, Lasting, PrintSettings};
 use gp_kernel::shape::{Fill, Shape, build};
 use gp_kernel::text::NoFonts;
 use gp_kernel::Solid;
@@ -62,6 +62,31 @@ fn a_pulled_bar_stretches_and_layers_part_first() {
     assert!(upright.weakest.layers);
     let used = upright.at(DVec3::new(l / 2.0, 0.0, 0.0)).unwrap().0;
     near(used, f / a / (pla.tensile_strength_mpa * pla.layer_adhesion_factor), 0.5, "use across layers");
+}
+
+/// One calculation tells what every other material would do, also when the
+/// layers part in one and the plastic breaks in another.
+#[test]
+fn other_materials_need_no_second_calculation() {
+    let solid = bar([40.0, 8.0, 6.0]);
+    for (by_weight, lasting, up) in [(false, Lasting::Short, Axis::Z), (true, Lasting::Long, Axis::Z), (false, Lasting::Often, Axis::X)] {
+        let run = |id: &str| {
+            let m = materials::find(id).unwrap().under(lasting);
+            let load = if by_weight { Load::Weight { down: DVec3::NEG_Z } } else { Load::Force { on: on(&solid, DVec3::X * 40.0, DVec3::X), newton: DVec3::new(0.0, 0.0, -20.0) } };
+            let setup = Setup { solid: &solid, material: &m, settings: PrintSettings { layer_direction: up, ..PrintSettings::solid() }, held: on(&solid, DVec3::ZERO, DVec3::NEG_X), loads: vec![load], cells: 4000 };
+            fea::study(&setup, &Watch { stop: &AtomicBool::new(false), progress: &|_| {} }).unwrap()
+        };
+        let first = run("pla");
+        let all = first.others(materials::find("pla").unwrap(), by_weight, lasting, 2.0);
+        for id in ["petg", "pa-cf", "tpu-95a"] {
+            let (said, own) = (all.iter().find(|o| o.material.id == id).unwrap(), run(id));
+            assert!((said.safety / own.weakest.safety - 1.0).abs() < 1e-3, "{id}: {} {}", said.safety, own.weakest.safety);
+            assert!((said.moved / own.most_moved - 1.0).abs() < 1e-3 && (said.mass_g / own.mass_g - 1.0).abs() < 1e-6, "{id}");
+        }
+        assert!(all.iter().all(|o| o.material.process == materials::Process::Fdm));
+        let holding = all.iter().take_while(|o| o.safety >= 2.0).count();
+        assert!(all[holding..].iter().all(|o| o.safety < 2.0) && all[..holding].windows(2).all(|w| w[0].cost_usd <= w[1].cost_usd));
+    }
 }
 
 /// Half of a beam on two supports, pushed in the middle, is a cantilever
