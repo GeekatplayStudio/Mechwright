@@ -237,7 +237,7 @@ const ACTIONS: &[Action] = &[
     act(icon::RECYCLE, "plugins-reload", None, |a, _| a.reload_plugins()),
     act(icon::MAGNIFYING_GLASS, "help-commands", Some((CMD, Key::K)), |a, _| toggle(a)),
     act(icon::BOOK_OPEN, "help-manual", None, |a, _| crate::manual::open(a, "")),
-    act(icon::SIGNPOST, "help-tour", None, |a, _| crate::start::begin_guide(a)),
+    act(icon::GRADUATION_CAP, "help-lessons", None, |a, _| crate::tutor::open_list(a)),
     act(icon::HOUSE, "help-start", None, |a, _| crate::start::call(a)),
     toggle_of("settings-start", |a| a.settings.start_screen, |a, _| a.settings.start_screen ^= true),
     act(icon::KEYBOARD, "help-shortcuts", Some((NONE, Key::F1)), |a, _| a.show_shortcuts = true),

@@ -119,7 +119,7 @@ Five steps stand at the top of the window. Each puts what it needs in front. Not
 
 - Every toolbar and panel can be dragged to any side, floated, folded, hidden or moved to a window of its own, on another screen too. One to four views.
 - Every command has one place in the menus, is found by name with Ctrl+K, and can be given any key. The view can be moved as in Blender, Fusion or Bambu Studio.
-- A start screen that asks what you want to make, a guided first part, and an illustrated manual with question marks that open it at the right section.
+- A start screen that asks what you want to make, tutorials that run in the program with arrows and a pointer that shows each step, and an illustrated manual with question marks that open it at the right section.
 - Everything works without a mouse, controls have names for screen readers, and the window can be enlarged to 200 %.
 - Several projects in tabs, automatic saving, recovery after a crash, themes, English and Russian.
 

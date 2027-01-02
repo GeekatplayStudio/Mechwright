@@ -103,6 +103,8 @@ struct FreeForm {
 
 /// How long the word about a free-form part stays when it is left alone.
 const NOTE_SECONDS: f64 = 12.0;
+/// How much room it takes at most.
+const NOTE_SIZE: egui::Vec2 = egui::Vec2::new(324.0, 96.0);
 
 pub struct State {
     pub kind: ElementKind,
@@ -131,6 +133,14 @@ pub struct State {
     pub typed_turn: [f64; 3],
     pub typed_scale: [f64; 3],
     note: Option<FreeForm>,
+}
+
+impl State {
+    /// What is picked and typed, without what is only so while the mouse is
+    /// at work: for going back to it.
+    pub fn kept(&self) -> State {
+        State { kind: self.kind, selected: self.selected.clone(), size: self.size, segments: self.segments, distance: self.distance, inset: self.inset, lines: self.lines, steps: self.steps, mirror: self.mirror, typed_move: self.typed_move, typed_turn: self.typed_turn, typed_scale: self.typed_scale, ..State::default() }
+    }
 }
 
 impl Default for State {
@@ -756,7 +766,12 @@ fn free_form_note(app: &mut App, ctx: &egui::Context) {
     let Some(at) = note.at else {
         // Not in the way of the hand: it comes when the button is let go.
         if !ctx.input(|i| i.pointer.any_down()) {
-            note.at = Some(ctx.pointer_latest_pos().unwrap_or(app.view_rects[app.active_view.min(3)].center()));
+            // Beside the panel when a button of it was pressed: over it, it
+            // would cover the very buttons that come next.
+            let view = app.view_rects[app.active_view.min(3)];
+            let most = view.max - egui::vec2(NOTE_SIZE.x + 28.0, NOTE_SIZE.y + 28.0);
+            let at = ctx.pointer_latest_pos().unwrap_or(view.center());
+            note.at = Some(Pos2::new(at.x.min(most.x).max(view.left()), at.y.min(most.y).max(view.top())));
             note.until = now + NOTE_SECONDS;
             ctx.request_repaint();
         }
@@ -767,7 +782,7 @@ fn free_form_note(app: &mut App, ctx: &egui::Context) {
     let (mut undo, mut close) = (false, false);
     let area = egui::Area::new(egui::Id::unique("edit-free-form")).order(egui::Order::Foreground).fixed_pos(at + egui::vec2(14.0, 14.0)).constrain(true).show(ctx, |ui| {
         egui::Frame::new().fill(skin.elevated).stroke(Stroke::new(1.0, skin.accent_2)).corner_radius(skin.panel_radius).inner_margin(egui::Margin::symmetric(12, 10)).shadow(skin.cast(crate::skin::Depth::Float)).show(ui, |ui| {
-            ui.set_max_width(300.0);
+            ui.set_max_width(NOTE_SIZE.x - 24.0);
             ui.label(tr(note.text));
             ui.horizontal(|ui| {
                 undo = ui.button(format!("{}  {}", icon::ARROW_COUNTER_CLOCKWISE, tr("edit-undo"))).clicked();

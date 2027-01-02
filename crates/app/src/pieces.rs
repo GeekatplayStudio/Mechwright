@@ -140,6 +140,11 @@ pub fn chosen(app: &App) -> Option<(Id, Vec<usize>)> {
     there.then(|| (*id, path.clone()))
 }
 
+/// Choose a piece, or none.
+pub fn choose(app: &mut App, piece: Option<(Id, Vec<usize>)>) {
+    app.pieces.chosen = piece;
+}
+
 /// Once a frame, before the views are drawn: the piece that is chosen is
 /// shown in them, also where it only takes something away.
 pub fn tick(app: &mut App) -> Option<Preview> {
@@ -213,6 +218,8 @@ pub fn section(app: &mut App, ui: &mut Ui, id: Id) {
                 let button = ui.add(egui::Button::selectable(on, text).right_text(RichText::new(sizes).color(skin.muted).small()).truncate().min_size(egui::vec2(ui.available_width(), 0.0)));
                 let words = [tr(what), if *off { tr("piece-is-out") } else { String::new() }].join(" ");
                 let about = format!("{name}: {} {sizes}", words.trim());
+                // What is cut out is pointed at by the lessons.
+                let button = if *role == Role::Body { button } else { crate::start::seen(button, "piece") };
                 if crate::access::tip(button, about.trim().to_owned()).clicked() {
                     click = Some((!on).then(|| (id, path.clone())));
                 }

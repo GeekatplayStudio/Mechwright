@@ -996,6 +996,7 @@ pub fn button(app: &mut App, ui: &mut Ui) {
     let response = ui.add(look);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, shown, words.clone()));
     let response = response.on_hover_text(crate::flow::hint(app, ui, crate::flow::Step::Print, &tr("flow-print")));
+    crate::start::note(ui.ctx(), "flow-print", response.rect);
     if shown {
         crate::flow::underline(ui, response.rect, &app.skin);
     }

@@ -185,7 +185,99 @@ impl egui::plugin::Plugin for Spoken {
         }
         name_by_labels(&mut update.nodes);
         places(&mut update.nodes, ctx.content_rect());
+        if let Some(watched) = ctx.data(|d| d.get_temp::<Watched>(Id::unique("watched"))) {
+            *watched.lock().unwrap_or_else(|e| e.into_inner()) = (drawn(&update.nodes), worded(&update.nodes));
+        }
     }
+}
+
+/// The controls of the last frame, by the names a screen reader gives them.
+/// The lessons find through it what they point at, in every language.
+type Watched = std::sync::Arc<std::sync::Mutex<(Vec<Drawn>, Vec<Rect>)>>;
+
+#[derive(Clone, Debug)]
+pub struct Drawn {
+    pub name: String,
+    pub rect: Rect,
+    pub node: egui::accesskit::NodeId,
+    /// Grey for now.
+    pub off: bool,
+}
+
+fn drawn(nodes: &Nodes) -> Vec<Drawn> {
+    use egui::accesskit::{Action, Role};
+    let used = |n: &egui::accesskit::Node| !n.is_hidden() && (n.supports_action(Action::Click) || n.supports_action(Action::Focus)) && !matches!(n.role(), Role::Pane | Role::Group | Role::GenericContainer);
+    nodes
+        .iter()
+        .filter(|(_, n)| used(n))
+        .filter_map(|(node, n)| {
+            let b = n.bounds()?;
+            let rect = Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+            Some(Drawn { name: n.label().or_else(|| n.placeholder())?.trim().to_owned(), rect, node: *node, off: n.is_disabled() })
+        })
+        .collect()
+}
+
+/// Where words stand that are no control, such as the name before a field.
+fn worded(nodes: &Nodes) -> Vec<Rect> {
+    let words = nodes.iter().filter(|(_, n)| n.role() == egui::accesskit::Role::Label && !n.is_hidden());
+    words.filter_map(|(_, n)| n.bounds()).map(|b| Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32))).collect()
+}
+
+/// From now on the controls are kept to be found by name. What is told to a
+/// screen reader is needed for it, so that goes on until the program ends:
+/// a reader that was started meanwhile must not be cut off.
+pub fn watch(ctx: &egui::Context) {
+    if ctx.data(|d| d.get_temp::<Watched>(Id::unique("watched"))).is_none() {
+        ctx.enable_accesskit();
+        ctx.data_mut(|d| d.insert_temp(Id::unique("watched"), Watched::default()));
+        ctx.request_repaint();
+    }
+}
+
+/// The control with this text, or the field behind it: "Teeth" finds
+/// "Teeth, 20". Of several the first as they are read.
+pub fn find(ctx: &egui::Context, text: &str) -> Option<Drawn> {
+    let watched = ctx.data(|d| d.get_temp::<Watched>(Id::unique("watched")))?;
+    let all = watched.lock().unwrap_or_else(|e| e.into_inner());
+    let text = text.trim().trim_end_matches('…');
+    let rank = |d: &Drawn| {
+        let rest = d.name.strip_prefix(text)?;
+        match rest.chars().next() {
+            None | Some('…') => Some(0),
+            Some(',' | ':') => Some(1),
+            // A menu item with its key behind it.
+            Some(' ') => Some(2),
+            _ => None,
+        }
+    };
+    all.0.iter().filter_map(|d| Some((rank(d)?, d))).min_by(|(a, x), (b, y)| a.cmp(b).then(x.rect.min.y.total_cmp(&y.rect.min.y)).then(x.rect.min.x.total_cmp(&y.rect.min.x))).map(|f| f.1.clone())
+}
+
+/// Where controls and words are, for what must not lie over them.
+pub fn controls(ctx: &egui::Context) -> Vec<Rect> {
+    let Some(watched) = ctx.data(|d| d.get_temp::<Watched>(Id::unique("watched"))) else { return Vec::new() };
+    let all = watched.lock().unwrap_or_else(|e| e.into_inner());
+    all.0.iter().map(|d| d.rect).chain(all.1.iter().copied()).collect()
+}
+
+/// The part of it that is in sight; nothing when it is scrolled away.
+pub fn in_sight(ctx: &egui::Context, d: &Drawn) -> Option<Rect> {
+    // SAFETY: the number is that of an `Id`, which is where it came from.
+    #[allow(unsafe_code)]
+    let id = unsafe { Id::from_high_entropy_bits(d.node.0) };
+    let r = ctx.read_response(id)?;
+    let seen = r.rect.intersect(r.interact_rect).intersect(ctx.content_rect());
+    (seen.is_positive() && seen.height() >= r.rect.height().min(18.0) - 1.0).then_some(seen)
+}
+
+/// The names of everything that can be used now, for a lesson that does not
+/// find what it points at.
+#[cfg(test)]
+pub fn names(ctx: &egui::Context) -> Vec<String> {
+    let watched = ctx.data(|d| d.get_temp::<Watched>(Id::unique("watched"))).unwrap_or_default();
+    let all = watched.lock().unwrap_or_else(|e| e.into_inner());
+    all.0.iter().map(|d| format!("{} @{:.0},{:.0}", d.name, d.rect.center().x, d.rect.center().y)).collect()
 }
 
 type Nodes = Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>;
@@ -1135,7 +1227,8 @@ pub mod tests {
             crate::start::call(&mut b.app);
             assert!(crate::start::shows(&b.app));
         }),
-        ("guided part", |b| crate::start::begin_guide(&mut b.app)),
+        ("a lesson", |b| crate::start::begin_guide(&mut b.app)),
+        ("list of lessons", |b| crate::tutor::open_list(&mut b.app)),
         ("unsaved question", |b| {
             let ctx = b.ctx.clone();
             b.app.guarded(crate::app::Pending::Quit, &ctx);

@@ -8,7 +8,7 @@ The sections follow the way from an idea to a print, like the [steps at the top 
 
 | You want to | Read |
 |---|---|
-| **Start** | [Where to begin](#where-to-begin), [Your first part](#quick-start-your-first-part), [The window](#the-window), [The menus](#the-menus), [Looking around](#looking-around) |
+| **Start** | [Where to begin](#where-to-begin), [Tutorials](#tutorials), [Your first part](#quick-start-your-first-part), [The window](#the-window), [The menus](#the-menus), [Looking around](#looking-around) |
 | **Build** | [Making parts](#making-parts), [Working with parts](#working-with-parts), [Edit mode](#edit-mode-points-edges-and-faces), [Workflows](#workflows) |
 | **Use something ready-made** | [The Library](#the-library), [Forms](#forms), [Gears](#gears), [Belts, chains and reducers](#belts-chains-and-reducers), [Mechanisms](#ready-made-mechanisms), [Springs](#springs), [Snap fits](#snap-fits-and-living-hinges), [Bolts](#bolts-nuts-and-threads), [Components](#components), [Structure](#structure), [Boards](#boards-displays-and-sensors), [Boxes, bins and holders](#boxes-bins-and-holders), [Hoses and pipes](#hoses-and-pipes) |
 | **Test** | [Motion and fit](#motion-and-fit) |
@@ -32,7 +32,7 @@ A new, empty project begins with a question: **What do you want to make?**
 | Gears that turn | Opens the form of a [meshed pair](#gears). When you add the pair it turns at once; **Pause** in the [Test step](#work-steps) stops it. |
 | Empty plate | Leaves you with the empty project. |
 
-Under the cards are the projects you worked on last, **Open…**, and **Show me how to draw my first part**. A file can be dropped on the window as always.
+Under the cards are the projects you worked on last, **Open…**, **Show me how to draw my first part**, and **All tutorials**. A file can be dropped on the window as always.
 
 The screen leaves as soon as you make something, pick a tool or open a file, and it does not come back in that project. A form that you close without adding anything brings you back to the cards.
 
@@ -40,22 +40,46 @@ The screen leaves as soon as you make something, pick a tool or open a file, and
 - To never see it, untick "Start screen for an empty project" in Settings → General.
 - A file opened by double click, from the command line or by dropping it opens as before, without the screen.
 
-### Show me how
+### Tutorials
 
-![The first step of Show me how: a card says what to do, a frame on the plate shows where](images/manual/guide.png)
+![A tutorial: the card with the step, an arrow on the field to change, and explanations at the others](images/manual/guide.png)
 
-**Help → Show me how** takes you through your first part in about a minute. You do every step yourself, in the real views. A small card says what to do next, and a frame marks what to use.
+**Help → Tutorials…** lists lessons that run in the program itself. Each one takes a few minutes and builds something real in the views. The manual stays the place to look things up; the tutorials show the way from start to end.
 
-1. **Draw a box.** Click Shapes, then press on the plate, drag, and let go.
-2. **Pull it up.** Move the pointer up.
-3. **Type a height.** Type a number, for example 25.
-4. **Make it hollow.** Hold Alt and move sideways for a wall of about 2 mm, then click.
+A card says what is done in this step and why. The arrows point at what you need:
 
-The card follows what you do, so another way is fine too. A click instead of a drag places a box of the usual size; the card then asks for the height and for Hollow in [Properties](#the-properties-panel). Delete the box and it begins again.
+- A filled one says what to do: **Click here**, **Adjust here**, **Type here**, **Press here and drag**.
+- A framed one explains what stands there, such as what the module of a gear is.
 
-- Esc, or the cross on the card, leaves at any step. What you have drawn stays.
-- When a project is open, Show me how runs in a new project, so nothing of yours is touched.
-- The last card says what comes next: the [Print button](#ready-to-print) checks the part, and Ctrl+S saves it.
+Each step can go two ways:
+
+- **Do it yourself.** The tutorial waits. As soon as the step is done, it goes on. Another way to the same result is fine too.
+- **Show me.** A pointer on the screen does it for you, with the clicks and keys to be seen, and goes on from step to step. **Pause** stops it, and so does moving your mouse or pressing a key. A step that was half done begins again.
+
+| On the card | What it does |
+|---|---|
+| Back | One step back. The parts, the form and the view are as they were then. |
+| Show me, Pause | Shows the steps from here on, or stops. |
+| Next | Goes on. What you have not done in this step is done for you first. |
+| Start again | The circle arrow at the top: back to the first step. |
+| Leave | The cross at the top. What was made stays in its project. |
+
+- A tutorial runs in a project of its own when the one in front has something in it. Nothing of yours is touched.
+- While it runs, the grid and the options of the tools are set to what the lesson counts on. Yours come back when it ends.
+- Tutorials you have finished have a tick in the list. You can go through them as often as you like.
+
+![The list of tutorials](images/manual/tutorials.png)
+
+| Tutorial | What you learn |
+|---|---|
+| Your first part | The window, drawing a box, exact sizes, Hollow, and changing a number later |
+| Move, turn and size | The arrows, rings and cubes of a part, and the same as exact numbers in Properties |
+| Copies and mirroring | Pulling off a copy with Alt, a [row of copies](#linked-copies), and mirroring |
+| Cut a hole | A cylinder cut out of a block, and [changing the hole later](#changing-a-piece-of-a-combined-part) |
+| Edges and faces | [Edit shape](#edit-mode-points-edges-and-faces): raising the middle of a face and rounding an edge |
+| Draw a path, make a pipe | The pen with corners and curves, then a [round, hollow shape](#paths) for the path |
+| Text on a part | Writing on a surface, selecting two parts, joining them, and when not to |
+| Gears and a frame to hold them | The Library and its forms, teeth and module, playing a motion, the [support frame](#a-support-frame-for-what-turns), and how to print it |
 
 ### The first hint of a tool
 
@@ -63,7 +87,7 @@ The first time you pick a tool, one line at the pointer says how it is used. Onc
 
 ## Quick start: your first part
 
-A small open box, from nothing to a file for the slicer. [Show me how](#show-me-how) takes you through the first steps in the program itself.
+A small open box, from nothing to a file for the slicer. The [tutorial](#tutorials) “Your first part” takes you through the first steps in the program itself.
 
 1. Click **Shapes** on the left. The Box tool is ready.
 2. In the view, press the left button and drag out the base. Let go.
@@ -423,7 +447,7 @@ Items ending in "…" open a [form](#forms) at the right. What is selected is fi
 
 ### Plugins and Help
 
-Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, [Show me how](#show-me-how), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), your [licence](#licence), and the version.
+Plugins holds the commands of installed [plugins](#plugins). Help holds this manual, the command search, the [tutorials](#tutorials), the [start screen](#where-to-begin), the mouse and keyboard list (F1), [Check for updates](#new-versions), your [licence](#licence), and the version.
 
 ### Finding any command
 
@@ -574,7 +598,7 @@ A wall thickness above 0 makes a part hollow. "Open top" turns it into a contain
 
 ![A text part and its settings](images/manual/text.png)
 
-Choose Text, type the words and pick a font in the options bar, then click where it goes. Text is a part like any other: move it, turn it, colour it, join it to a part or cut it out of one.
+Choose Text, type the words and pick a font in the options bar, then click where it goes. On the plate it lies flat; on a part it stands out from the surface you click, and on a wall it is the right way up. Text is a part like any other: move it, turn it, colour it, join it to a part or cut it out of one.
 
 | Setting | What it does |
 |---|---|
@@ -1113,7 +1137,7 @@ Lines stay in the project file, and through Chamfer, Round, Pull out and Push in
 
 ![The message that a box has become free-form, with Undo](images/manual/free-form.png)
 
-The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. The app says so once, at the pointer, at the moment it happens: "This part is now free-form. Its width, depth and height can no longer be typed." **Undo** in the message brings the original back with its sizes; **Keep it** closes the message. It also goes away by itself after a few seconds or with your next change. Ctrl+Z does the same as its Undo button.
+The first edit turns the part into a free-form part. From then on its size is no longer typed in Properties; you reshape it here instead. The app says so once, near the pointer or beside the panel, at the moment it happens: "This part is now free-form. Its width, depth and height can no longer be typed." **Undo** in the message brings the original back with its sizes; **Keep it** closes the message. It also goes away by itself after a few seconds or with your next change. Ctrl+Z does the same as its Undo button.
 
 ## Workflows
 
@@ -1125,7 +1149,7 @@ The first edit turns the part into a free-form part. From then on its size is no
 4. Click the **box** first, then Ctrl-click the cylinder.
 5. Combine → **Cut out**.
 
-To move the hole later: Separate, move the cylinder, Cut out again.
+To move or resize the hole later, click the cylinder under **Made of 2 pieces** in Properties: see [Changing a piece of a combined part](#changing-a-piece-of-a-combined-part).
 
 ### A case for a circuit board
 

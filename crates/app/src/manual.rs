@@ -155,6 +155,7 @@ pictures![
     "to-buy.png",
     "toolbar.png",
     "traced-tray.png",
+    "tutorials.png",
     "typing.png",
     "update.png",
     "variables.png",

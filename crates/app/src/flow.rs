@@ -197,6 +197,7 @@ pub fn bar(app: &mut App, ui: &mut Ui) {
         let width = width(step, &name, named) - GAP;
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, high), Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &words));
+        crate::start::note(ui.ctx(), step.key(), rect);
         if on {
             ui.painter().rect_filled(rect, skin.radius, skin.tint());
             underline(ui, rect, &skin);

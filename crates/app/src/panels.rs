@@ -769,7 +769,11 @@ pub fn xyz_linked(ui: &mut Ui, book: &mut Book, field: fn(usize) -> Field, value
     let mut changed = None;
     side_by_side(ui, 3, unit, |ui, axis, width| {
         let all: Vec<f64> = values.iter().map(|v| v[axis]).collect();
-        if let Some(v) = linked(ui, book, field(axis), width, &all, look, ["X", "Y", "Z"][axis], "") {
+        let spot = match field(axis) {
+            Field::Turn(_) => ["turn-x", "turn-y", "turn-z"][axis],
+            _ => ["place-x", "place-y", "place-z"][axis],
+        };
+        if let Some(v) = crate::start::seen_in(ui, spot, |ui| linked(ui, book, field(axis), width, &all, look, ["X", "Y", "Z"][axis], "")) {
             changed = Some((axis, v));
         }
     });
@@ -866,7 +870,7 @@ pub fn sizes_of(ui: &mut Ui, book: &mut Book, shape: &mut Shape) {
         side_by_side(ui, main.len(), "mm", |ui, i, width| {
             let (name, letter) = main[i].keys();
             let old = main[i].of(shape).unwrap_or_default();
-            if let Some(v) = linked(ui, book, Field::Size(main[i]), width, &[old], MM, &tr(letter), &tr(name)) {
+            if let Some(v) = crate::start::seen_in(ui, name, |ui| linked(ui, book, Field::Size(main[i]), width, &[old], MM, &tr(letter), &tr(name))) {
                 main[i].set(shape, v);
             }
         });
@@ -1361,7 +1365,12 @@ fn copies(app: &mut App, ui: &mut Ui, ids: &[Id]) {
         });
     }
     ui.label(RichText::new(tr("props-copies-step")).weak().small());
-    vec3(ui, &mut app.copy_offset, PLACE, "mm");
+    side_by_side(ui, 3, "mm", |ui, axis, width| {
+        let now = app.copy_offset[axis];
+        if let Some(v) = crate::start::seen_in(ui, ["copies-x", "copies-y", "copies-z"][axis], |ui| shared(ui, width, &[now], PLACE, ["X", "Y", "Z"][axis], "")) {
+            app.copy_offset[axis] = v;
+        }
+    });
     ui.label(RichText::new(tr("props-copies-turn")).weak().small());
     vec3(ui, &mut app.copy_turn, TURN, "");
     if all {

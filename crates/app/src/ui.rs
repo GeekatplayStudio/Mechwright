@@ -1054,7 +1054,7 @@ fn text_control(ui: &mut Ui, opt: Opt, fonts: &crate::fonts::SystemFonts, text: 
     // In a narrow column the wide fields give way.
     let room = ui.available_width();
     match opt {
-        Opt::Words => drop(ui.add(egui::TextEdit::singleline(text).desired_width(room.min(160.0)))),
+        Opt::Words => drop(crate::start::seen(ui.add(egui::TextEdit::singleline(text).desired_width(room.min(160.0))), "text-words")),
         Opt::Font => {
             egui::ComboBox::from_id_salt("font").selected_text(font.clone()).width(room.min(150.0)).show_ui(ui, |ui| {
                 for name in fonts.names() {

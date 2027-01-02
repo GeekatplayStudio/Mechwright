@@ -94,13 +94,18 @@ pub(crate) fn cube(painter: &egui::Painter, skin: &crate::skin::Skin, at: Pos2, 
     painter.rect_filled(Rect::from_min_max(lo, hi), 0.0, color);
 }
 
-/// Where a handle of the selection is on screen in the first view, for
-/// scripted checks: `grip` is move, turn or scale.
+/// Where a handle of the selection is on screen in a view, for scripted
+/// checks and for the lessons: `grip` is move, turn or scale.
 pub fn handle_point(app: &App, grip: &str, axis: usize) -> Option<Pos2> {
-    let (cam, rect) = (&app.views[0], app.view_rects[0]);
-    let (pivot, len) = handle_frame(app, 0, rect)?;
+    handle_in(app, 0, grip, axis, 5)
+}
+
+/// The same in any view and, for a ring, at any of 48 places around it.
+pub fn handle_in(app: &App, view: usize, grip: &str, axis: usize, around: usize) -> Option<Pos2> {
+    let (cam, rect) = (&app.views[view], app.view_rects[view]);
+    let (pivot, len) = handle_frame(app, view, rect)?;
     let at = match grip {
-        "turn" => *ring_points(pivot, axis, len).get(5)?,
+        "turn" => *ring_points(pivot, axis, len).get(around)?,
         "scale" => crate::stretch::cubes(app, pivot, len).into_iter().find(|c| c.0 == axis)?.1,
         _ => pivot + *AXES.get(axis)? * len * 0.6,
     };
@@ -148,6 +153,12 @@ pub(crate) fn segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
     let t = if ab.length_sq() > 0.0 { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
     p.distance(a + ab * t)
+}
+
+/// Whether a click here, or a little beside it, would take a handle.
+pub fn on_handle(app: &App, view: usize, at: Pos2) -> bool {
+    let rect = app.view_rects[view];
+    [Vec2::ZERO, Vec2::new(7.0, 0.0), Vec2::new(-7.0, 0.0), Vec2::new(0.0, 7.0), Vec2::new(0.0, -7.0)].into_iter().any(|by| handle_at(app, view, rect, at + by).is_some())
 }
 
 /// The handle under a point of the screen, and its axis or cube.
@@ -888,7 +899,10 @@ fn tools(app: &mut App, ui: &Ui, rect: Rect, index: usize, response: &egui::Resp
         }
         tool => {
             if response.clicked_by(primary) {
-                if let Some(p) = on_plane {
+                let (o, d) = cam.ray(rect, at);
+                if let Some((_, hit, normal)) = app.scene.pick_face(&app.doc, o, d, true) {
+                    app.place_on(tool, hit, normal, free);
+                } else if let Some(p) = on_plane {
                     app.place(tool, p);
                 }
             }

@@ -57,6 +57,7 @@ mod path_edit;
 mod path_fields;
 mod past;
 mod menus;
+mod lessons;
 mod messages;
 mod pen;
 mod pie;
@@ -77,6 +78,8 @@ mod strength;
 mod terminal;
 mod desk;
 mod together;
+mod tutor;
+mod tutor_show;
 mod stretch;
 mod ui;
 mod update;
@@ -93,7 +96,7 @@ use model::{DrawOptions, ViewColors};
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         play::feed(self, ctx, raw);
-        start::keys(self, ctx, &raw.events);
+        tutor::feed(self, ctx, raw);
         if !typing::busy(self, ctx) {
             typing::keys(self, &mut raw.events);
         }
@@ -128,7 +131,8 @@ impl eframe::App for App {
         ui::more_keys(&ctx);
         ui::shortcuts(self, ui);
         self.take_dropped(ui.ctx());
-        start::tick(self, &ctx);
+        start::tick(self);
+        tutor::tick(self, &ctx);
         variables::tick(self);
         self.link(&ctx);
         self.poll_plugins(&ctx);
@@ -232,6 +236,7 @@ impl eframe::App for App {
         settings::show(self, ui);
         self.settings.zoom = ctx.zoom_factor();
         ui::toasts(self, ui);
+        tutor_show::show(self, ui);
         access::end(self, &ctx);
         self.end_frame(&ctx);
     }

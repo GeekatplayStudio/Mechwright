@@ -1,5 +1,4 @@
-//! The first minutes: the start screen of an empty project, the guided first
-//! part, and the line at the pointer the first time a tool is picked. All of
+//! The first minutes: the start screen of an empty project, and the line at the pointer the first time a tool is picked. All of
 //! it watches what the app does; none of it draws a shape of its own.
 
 use std::collections::HashSet;
@@ -7,14 +6,11 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Color32, Id, LayerId, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
 use egui_phosphor::regular as icon;
-use gp_kernel::glam::DVec3;
 use gp_kernel::scene::Document;
-use gp_kernel::shape::{Fill, Shape};
 
 use crate::app::{App, Draft, Mode, Pending, ToastKind, Tool, tool_info};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::skin::{Depth, Skin, mix};
-use crate::typing::Size;
 
 /// The board the case card begins with: a common one with four holes.
 const BOARD: &str = "raspberry-pi-4b";
@@ -31,7 +27,6 @@ pub struct State {
     front: Option<(u64, Tool)>,
     /// The project whose gears turn as soon as they are made.
     turn: Option<u64>,
-    guide: Option<Guide>,
     /// What there was a frame ago, to see what a tool has done.
     before: Before,
     /// The tool that was picked and has not been used yet.
@@ -49,75 +44,6 @@ struct Before {
     measured: usize,
 }
 
-/// The guided first part: what of it has been done.
-#[derive(Default)]
-struct Guide {
-    /// The project it runs in.
-    tab: u64,
-    /// The box, once it is made.
-    part: Option<u64>,
-    /// How many parts there were, to see the box come.
-    parts: usize,
-    /// The height when the pull began, or when the box was made.
-    from: Option<f64>,
-    pulled: bool,
-    typed: bool,
-    /// Properties has been brought into sight once.
-    opened: Option<Stage>,
-    /// The last line has been reached; `changed` once the work was unsaved.
-    done: bool,
-    changed: bool,
-}
-
-/// Where the person is in the guided part.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Stage {
-    Pick,
-    Drag,
-    LetGo,
-    Pull,
-    Type,
-    Wall,
-    /// The box is made but something else is selected.
-    Select,
-    Height,
-    Hollow,
-    /// Hollow, but the walls are so thick that they meet.
-    Thin,
-    Done,
-}
-
-impl Stage {
-    /// Which of the four steps it belongs to, its title and its sentence.
-    fn words(self, typed: bool) -> (usize, &'static str, &'static str) {
-        match self {
-            Stage::Pick => (1, "guide-step-1", "guide-pick"),
-            Stage::Drag => (1, "guide-step-1", "guide-drag"),
-            Stage::LetGo => (1, "guide-step-1", "guide-let-go"),
-            Stage::Pull => (2, "guide-step-2", "guide-pull"),
-            Stage::Type => (3, "guide-step-3", "guide-type"),
-            Stage::Height => (3, "guide-step-3", "guide-height"),
-            Stage::Wall => (4, "guide-step-4", "guide-wall"),
-            Stage::Hollow => (4, "guide-step-4", "guide-hollow"),
-            Stage::Thin => (4, "guide-step-4", "guide-thin"),
-            Stage::Select if typed => (4, "guide-step-4", "guide-select"),
-            Stage::Select => (3, "guide-step-3", "guide-select"),
-            Stage::Done => (0, "guide-done-title", "guide-done"),
-        }
-    }
-
-    /// The thing to use, by the name it is seen under.
-    fn mark(self) -> Option<&'static str> {
-        match self {
-            Stage::Pick => Some("solid"),
-            Stage::Height => Some("label-height"),
-            Stage::Hollow => Some("fill-hollow"),
-            Stage::Thin => Some("label-wall"),
-            _ => None,
-        }
-    }
-}
-
 /// A project nothing has been done in.
 fn empty(app: &App) -> bool {
     app.doc.parts.is_empty() && app.path.is_none() && !app.dirty && !app.can_undo() && !app.can_redo()
@@ -128,7 +54,7 @@ pub fn shows(app: &App) -> bool {
     let s = &app.start;
     let uid = app.tab_uid();
     let wanted = s.called.contains(&uid) || (!s.quiet && app.settings.start_screen);
-    wanted && app.gpu_ok && !s.left.contains(&uid) && empty(app) && app.form.is_none() && app.draft == Draft::None && !s.guide.as_ref().is_some_and(|g| g.tab == uid)
+    wanted && app.gpu_ok && !s.left.contains(&uid) && empty(app) && app.form.is_none() && app.draft == Draft::None
 }
 
 /// Bring the start screen back, in a new project when this one has work in it.
@@ -142,30 +68,31 @@ pub fn call(app: &mut App) {
     app.start.left.remove(&uid);
     app.start.called.insert(uid);
     app.start.front = Some((uid, app.tool));
-    if app.start.guide.as_ref().is_some_and(|g| g.tab == uid) {
-        app.start.guide = None;
+    if crate::tutor::runs(app) {
+        crate::tutor::leave(app);
     }
 }
 
-/// Begin the guided first part, in a new project when this one has work in
-/// it, so that nothing of the user's is touched.
-pub fn begin_guide(app: &mut App) {
+/// A project for a lesson to run in: a new one when this one has work in
+/// it, so that nothing of the user's is touched. It has no start screen.
+pub fn own_project(app: &mut App) {
     if !empty(app) {
         app.new_tab(Document::default(), None);
     }
-    crate::forms::close(app);
-    crate::library::close(app);
-    app.set_tool(Tool::Select);
-    // The first click on Shapes takes the box, whatever was drawn last.
-    app.family_last.insert("solid", Tool::Box);
     let uid = app.tab_uid();
     app.start.left.insert(uid);
     app.start.front = Some((uid, app.tool));
-    app.start.guide = Some(Guide { tab: uid, ..Default::default() });
+}
+
+/// The guided first part: the first of the lessons.
+pub fn begin_guide(app: &mut App) {
+    if let Some(lesson) = crate::lessons::by_key("first") {
+        crate::tutor::begin(app, lesson);
+    }
 }
 
 /// Once a frame, before anything is drawn: see what has happened.
-pub fn tick(app: &mut App, ctx: &egui::Context) {
+pub fn tick(app: &mut App) {
     let uid = app.tab_uid();
     if app.start.front.is_none_or(|(tab, _)| tab != uid) {
         app.start.front = Some((uid, app.tool));
@@ -187,116 +114,8 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
             }
         }
     }
-    let stage = follow(app);
-    if app.start.guide.as_ref().is_some_and(|g| g.done) != (stage == Some(Stage::Done)) {
-        ctx.request_repaint();
-    }
-    // The frame around what the step uses is drawn where that thing is drawn.
-    let mark = stage.and_then(Stage::mark).map(|name| Mark { name, stroke: Stroke::new(2.0, app.skin.ring()), radius: app.skin.radius });
-    ctx.data_mut(|d| match mark {
-        Some(mark) => drop(d.insert_temp(Id::unique("start-mark"), mark)),
-        None => {
-            d.remove::<Mark>(Id::unique("start-mark"));
-            d.remove::<&'static str>(Id::unique("start-brought"));
-        }
-    });
     if !app.start.quiet {
         learn(app);
-    }
-}
-
-/// Esc leaves the guided part at any step. Whatever else Esc does, it
-/// still does: a shape that is being drawn is given up with it.
-pub fn keys(app: &mut App, ctx: &egui::Context, events: &[egui::Event]) {
-    let here = app.start.guide.as_ref().is_some_and(|g| g.tab == app.tab_uid());
-    let esc = events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. }));
-    if here && esc && !crate::typing::busy(app, ctx) {
-        app.start.guide = None;
-    }
-}
-
-/// Take in what has been done since the last frame. Says where the guided
-/// part stands, when it runs in the project in front.
-fn follow(app: &mut App) -> Option<Stage> {
-    let mut g = app.start.guide.take()?;
-    if !app.has_tab(g.tab) {
-        return None;
-    }
-    if g.tab != app.tab_uid() {
-        // It waits behind the project in front.
-        app.start.guide = Some(g);
-        return None;
-    }
-    if g.done {
-        // The last line stays until the person goes on with something.
-        g.changed |= app.dirty;
-        let gone = g.part.is_none_or(|id| app.doc.part(id).is_none());
-        if gone || app.tool != Tool::Select || (g.changed && !app.dirty) {
-            return None;
-        }
-        app.start.guide = Some(g);
-        return Some(Stage::Done);
-    }
-    // The box was deleted or undone: the steps begin again.
-    if g.part.is_some_and(|id| app.doc.part(id).is_none()) {
-        g = Guide { tab: g.tab, opened: g.opened, parts: app.doc.parts.len(), ..Default::default() };
-    }
-    if g.part.is_none() && app.doc.parts.len() > g.parts {
-        if let [id] = app.selection[..] {
-            if let Some(Shape::Box { size }) = app.doc.part(id).map(|p| &p.shape) {
-                g.part = Some(id);
-                g.from = Some(size[2]);
-            }
-        }
-    }
-    g.parts = app.doc.parts.len();
-    match (g.part.and_then(|id| app.doc.part(id)), &app.draft) {
-        (Some(part), _) => {
-            // A height typed in Properties counts as well as one typed while drawing.
-            if let (Shape::Box { size }, Some(from)) = (&part.shape, g.from) {
-                g.typed |= (size[2] - from).abs() > 1e-6;
-            }
-        }
-        (None, Draft::Pull { kind: Tool::Box, height, .. }) => {
-            let from = *g.from.get_or_insert(*height);
-            g.pulled |= (height - from).abs() >= 2.0;
-            if app.typing.fixed(Size::Height).is_some() {
-                (g.pulled, g.typed) = (true, true);
-            }
-        }
-        // A base that is drawn again is pulled again.
-        (None, _) => (g.from, g.pulled, g.typed) = (None, false, false),
-    }
-    let stage = stage(app, &g);
-    g.done = stage == Stage::Done;
-    app.start.guide = Some(g);
-    Some(stage)
-}
-
-fn stage(app: &App, g: &Guide) -> Stage {
-    if let Some(part) = g.part.and_then(|id| app.doc.part(id)) {
-        let selected = app.selection[..] == [part.id];
-        let wall = if let Fill::Shell { wall, .. } = part.fill { Some(wall) } else { None };
-        // Walls that meet in the middle leave nothing hollow to see.
-        let thick = match (&part.shape, wall) {
-            (Shape::Box { size }, Some(wall)) => wall * 2.0 >= size[0].min(size[1]) || wall >= size[2],
-            _ => false,
-        };
-        return match (g.typed, wall.is_some(), selected) {
-            (true, true, _) if !thick => Stage::Done,
-            (_, _, false) => Stage::Select,
-            (false, _, _) => Stage::Height,
-            (true, true, _) => Stage::Thin,
-            (true, false, _) => Stage::Hollow,
-        };
-    }
-    match (&app.draft, app.tool) {
-        (Draft::Pull { kind: Tool::Box, .. }, _) if !g.pulled => Stage::Pull,
-        (Draft::Pull { kind: Tool::Box, .. }, _) if !g.typed => Stage::Type,
-        (Draft::Pull { kind: Tool::Box, .. }, _) => Stage::Wall,
-        (Draft::Footprint { .. }, Tool::Box) => Stage::LetGo,
-        (Draft::None, Tool::Box) => Stage::Drag,
-        _ => Stage::Pick,
     }
 }
 
@@ -337,7 +156,7 @@ fn learn(app: &mut App) {
 fn first_hint(app: &App, ctx: &egui::Context) {
     let s = &app.start;
     let Some(tool) = s.hint.filter(|t| *t == app.tool) else { return };
-    let guided = s.guide.as_ref().is_some_and(|g| g.tab == app.tab_uid());
+    let guided = crate::tutor::runs(app);
     // With nothing on the plate there is nothing to select or to measure.
     let idle = matches!(tool, Tool::Select | Tool::Lasso | Tool::Measure) && app.doc.parts.is_empty();
     if s.quiet || guided || idle || app.draft != Draft::None || app.mode != Mode::Object || app.pie.is_some() || app.form.as_ref().is_some_and(|f| f.pick.is_some()) || shows(app) {
@@ -381,14 +200,6 @@ pub fn settings(app: &mut App, ui: &mut Ui) {
 
 // ---- where things are -----------------------------------------------------
 
-/// The frame around the thing a step uses.
-#[derive(Clone, Copy)]
-struct Mark {
-    name: &'static str,
-    stroke: Stroke,
-    radius: f32,
-}
-
 #[derive(Clone, Copy)]
 struct Seen {
     frame: u64,
@@ -409,8 +220,7 @@ pub fn spot(ctx: &egui::Context, name: &str) -> Option<Rect> {
     (seen.window == egui::ViewportId::ROOT && now.saturating_sub(seen.frame) <= 1).then_some(seen.rect)
 }
 
-/// Pass a control the guided part points at through this: its place is
-/// remembered, and it gets a frame while a step asks for it.
+/// Pass a control that is pointed at through this: its place is remembered.
 pub fn seen_in<R>(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let made = ui.scope(add);
     seen(made.response, name);
@@ -421,25 +231,8 @@ pub fn seen_in<R>(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui) -> 
 pub fn seen(response: egui::Response, name: &'static str) -> egui::Response {
     // What can be seen of it; nothing when it is scrolled out of sight.
     let visible = response.interact_rect.intersect(response.rect);
-    let ctx = &response.ctx;
-    let mark: Option<Mark> = ctx.data(|d| d.get_temp(Id::unique("start-mark")));
-    let mark = mark.filter(|m| m.name == name);
-    if mark.is_some() && visible.height() < response.rect.height() - 1.0 {
-        // Asked for and scrolled out of sight: brought into sight, once, so
-        // that scrolling away afterwards is not fought.
-        let brought_id = Id::unique("start-brought");
-        if ctx.data(|d| d.get_temp::<&'static str>(brought_id)) != Some(name) {
-            ctx.data_mut(|d| d.insert_temp(brought_id, name));
-            response.scroll_to_me(Some(egui::Align::Center));
-        }
-    }
-    if !visible.is_positive() {
-        return response;
-    }
-    note(ctx, name, response.rect);
-    if let Some(mark) = mark {
-        let painter = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("start-mark"))).with_clip_rect(visible.expand(5.0));
-        painter.rect_stroke(response.rect.expand(3.0), mark.radius, mark.stroke, StrokeKind::Outside);
+    if visible.is_positive() {
+        note(&response.ctx, name, visible);
     }
     response
 }
@@ -447,224 +240,14 @@ pub fn seen(response: egui::Response, name: &'static str) -> egui::Response {
 /// For the log of a script: what of the first start is on the screen.
 pub fn describe(app: &App) -> String {
     let s = &app.start;
-    let guide = s.guide.as_ref().filter(|g| g.tab == app.tab_uid()).map(|g| format!("guide {:?}", stage(app, g)));
+    let guide = crate::tutor::describe(app);
     let screen = shows(app).then(|| "start screen".to_owned());
     let hint = s.hint.filter(|t| *t == app.tool && !s.quiet).map(|t| format!("hint {}", tool_info(t).key));
     format!("{}{} | learned {:?}", screen.or(guide).or(hint).unwrap_or_else(|| "nothing".into()), if app.playing { ", turning" } else { "" }, app.settings.tools_learned)
 }
 
-// ---- the guided part on the screen ----------------------------------------
-
-/// Beside `spot`, on the first side that has room. On the left `clear` is
-/// kept free, for the name that stands before a field.
-fn beside(spot: Rect, size: Vec2, screen: Rect, clear: f32) -> Pos2 {
-    let gap = 12.0;
-    let inside = screen.shrink(8.0);
-    let (across, down) = (spot.center().x - size.x / 2.0, spot.center().y - size.y / 2.0);
-    let (across, down) = (across.clamp(inside.left(), (inside.right() - size.x).max(inside.left())), down.clamp(inside.top(), (inside.bottom() - size.y).max(inside.top())));
-    if spot.right() + gap + size.x <= inside.right() {
-        Pos2::new(spot.right() + gap, down)
-    } else if spot.left() - gap - size.x >= inside.left() {
-        Pos2::new((spot.left() - gap - clear - size.x).max(inside.left()), down)
-    } else if spot.bottom() + gap + size.y <= inside.bottom() {
-        Pos2::new(across, spot.bottom() + gap)
-    } else {
-        Pos2::new(across, (spot.top() - gap - size.y).max(inside.top()))
-    }
-}
-
-/// A place for the card in the view where it covers nothing that is worked
-/// on: `about` is what the step is about, `busy` what must stay in sight.
-/// When the view is full the card stands beside it.
-fn clear_place(size: Vec2, home: Rect, screen: Rect, about: Option<Rect>, busy: &[Rect], last: Option<Pos2>) -> Pos2 {
-    let gap = 16.0;
-    let out = screen.shrink(8.0);
-    // The buttons of the view are at its top.
-    let inside = Rect::from_min_max(home.min + Vec2::new(8.0, 44.0), home.max - Vec2::splat(8.0)).intersect(out);
-    let (right, bottom) = ((inside.right() - size.x).max(inside.left()), (inside.bottom() - size.y).max(inside.top()));
-    let mid = (inside.center().x - size.x / 2.0).clamp(inside.left(), right);
-    let mut places: Vec<Pos2> = last.into_iter().collect();
-    if let Some(r) = about {
-        let (across, down) = ((r.center().x - size.x / 2.0).clamp(inside.left(), right), (r.center().y - size.y / 2.0).clamp(inside.top(), bottom));
-        // First to the left: the pointer and the sizes at it are on the
-        // right and above.
-        places.extend([Pos2::new(r.left() - gap - size.x, down), Pos2::new(across, r.bottom() + gap), Pos2::new(r.right() + gap, down), Pos2::new(across, r.top() - gap - size.y)]);
-    }
-    places.extend([Pos2::new(mid, inside.top()), Pos2::new(mid, bottom), inside.left_top(), Pos2::new(inside.left(), bottom), Pos2::new(right, inside.top()), Pos2::new(right, bottom)]);
-    let view_places = places.len();
-    places.extend([Pos2::new(home.right() + 8.0, inside.top()), Pos2::new(home.left() - 8.0 - size.x, inside.top())]);
-    let covered = |p: &Pos2| {
-        let card = Rect::from_min_size(*p, size);
-        busy.iter().map(|b| b.intersect(card)).filter(Rect::is_positive).map(|r| r.area()).sum::<f32>()
-    };
-    let fits = |(n, p): &(usize, Pos2)| if *n < view_places { inside.expand(0.5) } else { out }.contains_rect(Rect::from_min_size(*p, size));
-    let possible: Vec<Pos2> = places.into_iter().enumerate().filter(fits).map(|(_, p)| p).collect();
-    possible.iter().find(|p| covered(p) == 0.0).or_else(|| possible.iter().min_by(|a, b| covered(a).total_cmp(&covered(b)))).copied().unwrap_or(Pos2::new(mid, inside.top()))
-}
-
-/// Where the base is asked for: the corners of a frame on the plate as the
-/// view shows them, and the way to drag across it.
-fn plate(app: &App, view: Rect) -> Option<([Pos2; 4], Pos2, Pos2)> {
-    let cam = app.views[app.active_view];
-    let corners = [(-25.0, -18.0), (25.0, -18.0), (25.0, 18.0), (-25.0, 18.0)].map(|(x, y)| cam.project(view, DVec3::new(x, y, 0.0)));
-    let [Some(a), Some(b), Some(c), Some(d)] = corners else { return None };
-    // Seen from the side the plate is a line: nothing to show.
-    let area = ((b - a).x * (d - a).y - (b - a).y * (d - a).x).abs();
-    if area < 900.0 || ![a, b, c, d].iter().all(|p| view.contains(*p)) {
-        return None;
-    }
-    // From the corner at the top of the picture to the one at the bottom.
-    let (mut from, mut to) = (a + (c - a) * 0.2, a + (c - a) * 0.8);
-    if (d - b).y.abs() > (c - a).y.abs() {
-        (from, to) = (b + (d - b) * 0.2, b + (d - b) * 0.8);
-    }
-    if from.y > to.y {
-        std::mem::swap(&mut from, &mut to);
-    }
-    Some(([a, b, c, d], from, to))
-}
-
-/// The card with the step and its sentence, and what it points at.
-fn guide_card(app: &mut App, ctx: &egui::Context) {
-    let uid = app.tab_uid();
-    let Some(g) = app.start.guide.as_ref().filter(|g| g.tab == uid) else { return };
-    // A window over everything has the word.
-    if app.settings_form.open || app.library.open || app.command.open || app.confirm_discard.is_some() {
-        return;
-    }
-    let stage = stage(app, g);
-    let (step, title, sentence) = stage.words(g.typed);
-    let (opened, part) = (g.opened, g.part);
-    let skin = app.skin.clone();
-    let screen = ctx.content_rect();
-    let view = app.view_rects[app.active_view];
-    let in_main = !app.settings.views_out[app.active_view] && view.width() > 40.0 && view.height() > 40.0 && screen.contains_rect(view);
-    let home = if in_main { view } else { screen };
-    let wanted = stage.mark().and_then(|name| spot(ctx, name));
-    if matches!(stage, Stage::Height | Stage::Hollow | Stage::Thin) && wanted.is_none() && opened != Some(stage) {
-        // Properties or the section in it is folded or put away: brought
-        // back, once for a step.
-        use crate::dock::{Module, Place};
-        app.settings.show_right_panel = true;
-        if app.settings.dock.slot(Module::Properties).place == Place::Hidden {
-            app.settings.dock.send_home(Module::Properties);
-        }
-        if app.settings.dock.slot(Module::Properties).collapsed {
-            app.settings.dock.toggle_fold(Module::Properties);
-        }
-        if let Some(g) = app.start.guide.as_mut() {
-            g.opened = Some(stage);
-        }
-        for section in ["size", "inside"] {
-            if app.settings.panels.sections.get(section) == Some(&false) {
-                app.settings.panels.sections.insert(section.to_owned(), true);
-            }
-        }
-        ctx.request_repaint();
-    }
-    // What the step is about in the view, to stand beside it.
-    let painter = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("start-mark"))).with_clip_rect(home);
-    let about = match stage {
-        _ if !in_main => None,
-        Stage::Drag | Stage::LetGo | Stage::Pull | Stage::Type | Stage::Wall => plate(app, view).map(|(corners, from, to)| {
-            let ring = skin.ring();
-            if stage == Stage::Drag {
-                painter.add(egui::Shape::convex_polygon(corners.to_vec(), skin.tint(), Stroke::new(1.5, ring)));
-                let way = (to - from).normalized();
-                painter.circle_filled(from, 3.5, ring);
-                painter.line_segment([from, to - way * 4.0], Stroke::new(2.0, ring));
-                painter.add(egui::Shape::convex_polygon(vec![to, to - way * 10.0 + way.rot90() * 5.0, to - way * 10.0 - way.rot90() * 5.0], ring, Stroke::NONE));
-            } else if stage == Stage::LetGo {
-                // While the base is dragged only the frame stays.
-                painter.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.0, crate::skin::faded(ring, 0.5))));
-            }
-            note(ctx, "plate-from", Rect::from_center_size(from, Vec2::splat(2.0)));
-            note(ctx, "plate-to", Rect::from_center_size(to, Vec2::splat(2.0)));
-            Rect::from_points(&corners)
-        }),
-        Stage::Select | Stage::Done => {
-            let cam = app.views[app.active_view];
-            let seen = part.and_then(|id| app.scene.bounds(&app.doc, Some(&[id]))).and_then(|(lo, hi)| {
-                let corners: Option<Vec<Pos2>> = (0..8).map(|i| cam.project(view, DVec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z }))).collect();
-                Some((cam.project(view, (lo + hi) / 2.0)?, Rect::from_points(&corners?)))
-            });
-            seen.filter(|(at, _)| view.contains(*at)).map(|(at, all)| {
-                if stage == Stage::Select {
-                    painter.circle_stroke(at, 16.0, Stroke::new(2.0, skin.ring()));
-                    note(ctx, "guide-box", Rect::from_center_size(at, Vec2::splat(2.0)));
-                }
-                // Its sizes are written around it.
-                all.expand(44.0)
-            })
-        }
-        _ => None,
-    };
-    let size_id = Id::unique("guide-card-size");
-    let size: Vec2 = ctx.data(|d| d.get_temp(size_id)).unwrap_or(Vec2::new(290.0, 96.0));
-    // It stays where it is while that place is free, so that it does not
-    // jump about under the eyes.
-    let at_id = Id::unique("guide-card-at");
-    let pos = match wanted {
-        Some(spot) => {
-            ctx.data_mut(|d| d.remove::<Pos2>(at_id));
-            // A thing in a panel beside the views: the card stands in the
-            // views at its height, so that nothing of the panel is covered.
-            let views = self::spot(ctx, "views").filter(|v| v.width() >= size.x + 24.0);
-            let down = (spot.center().y - size.y / 2.0).clamp(screen.top() + 8.0, (screen.bottom() - size.y - 8.0).max(screen.top() + 8.0));
-            match views {
-                Some(v) if spot.left() >= v.right() - 1.0 => Pos2::new(v.right() - size.x - 12.0, down),
-                Some(v) if spot.right() <= v.left() + 1.0 => Pos2::new(v.left() + 12.0, down),
-                _ => beside(spot, size, screen, if stage == Stage::Pick { 0.0 } else { skin.sized(84.0) }),
-            }
-        }
-        None => {
-            // Not over the sizes at the pointer, and not under the pointer
-            // while something is drawn: a click there is for the drawing.
-            let drawing = matches!(stage, Stage::Drag | Stage::LetGo | Stage::Pull | Stage::Type | Stage::Wall);
-            let pointer = ctx.pointer_latest_pos().filter(|p| drawing && home.contains(*p)).map(|p| Rect::from_center_size(p, Vec2::splat(110.0)));
-            let busy: Vec<Rect> = about.map(|r| r.expand(8.0)).into_iter().chain(spot(ctx, "size-card").map(|r| r.expand(8.0))).chain(pointer).collect();
-            let pos = clear_place(size, home, screen, about, &busy, ctx.data(|d| d.get_temp(at_id)));
-            ctx.data_mut(|d| d.insert_temp(at_id, pos));
-            pos
-        }
-    };
-    let mut leave = false;
-    let shown = egui::Area::new(Id::unique("guide-card")).order(Order::Foreground).fixed_pos(pos).constrain_to(screen).show(ctx, |ui| {
-        egui::Frame::new().fill(skin.elevated).stroke(skin.outline()).corner_radius(skin.panel_radius).inner_margin(egui::Margin { left: 12, right: 6, top: 4, bottom: 10 }).shadow(skin.cast(Depth::Float)).show(ui, |ui| {
-            ui.set_width((screen.width() - 40.0).clamp(160.0, 270.0));
-            ui.horizontal(|ui| {
-                if step > 0 {
-                    ui.label(RichText::new(trf("guide-count", &[&step])).color(skin.muted).size(skin.small_size()));
-                }
-                ui.label(RichText::new(tr(title)).strong().color(skin.text));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let close = ui.add(egui::Button::new(RichText::new(icon::X).color(skin.muted)).frame(false).min_size(Vec2::splat(crate::skin::CONTROL))).on_hover_text(tr("guide-close"));
-                    close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("guide-close")));
-                    note(ui.ctx(), "guide-close", close.rect);
-                    leave = close.clicked();
-                });
-            });
-            ui.add(egui::Label::new(RichText::new(tr(sentence)).color(skin.text)).wrap());
-            if stage != Stage::Done {
-                ui.add_space(2.0);
-                ui.label(RichText::new(tr("guide-leave")).color(skin.muted).size(skin.small_size()));
-            }
-        });
-    });
-    let now = shown.response.rect.size();
-    if (now - size).length() > 0.5 {
-        ctx.data_mut(|d| d.insert_temp(size_id, now));
-        ctx.request_repaint();
-    }
-    if leave {
-        app.start.guide = None;
-    }
-}
-
-/// What lies over everything else: the card of the guided part and the
-/// first hint of a tool.
+/// What lies over everything else: the first hint of a tool.
 pub fn overlay(app: &mut App, ctx: &egui::Context) {
-    guide_card(app, ctx);
     first_hint(app, ctx);
 }
 
@@ -679,6 +262,7 @@ enum Act {
     Open,
     Recent(PathBuf),
     Guide,
+    Lessons,
     Licence,
 }
 
@@ -952,6 +536,11 @@ fn content(ui: &mut Ui, skin: &Skin, area: Rect, recent: &[PathBuf], licence: &s
             if guide.clicked() {
                 *act = Some(Act::Guide);
             }
+            let lessons = link(ui, format!("{}  {}", icon::GRADUATION_CAP, tr("start-lessons")));
+            note(ui.ctx(), "start-lessons", lessons.rect);
+            if lessons.clicked() {
+                *act = Some(Act::Lessons);
+            }
             let licence = link(ui, format!("{}  {licence}", icon::CERTIFICATE));
             if licence.on_hover_text(tr("help-licence-about")).clicked() {
                 *act = Some(Act::Licence);
@@ -999,6 +588,7 @@ fn screen(app: &mut App, ui: &mut Ui) {
         Act::Open => crate::command::run(app, ui.ctx(), "file-open"),
         Act::Recent(path) => app.guarded(Pending::OpenFile(path), ui.ctx()),
         Act::Guide => begin_guide(app),
+        Act::Lessons => crate::tutor::open_list(app),
         Act::Licence => crate::licence::open(app),
     }
 }
@@ -1023,7 +613,8 @@ pub fn views(app: &mut App, ui: &mut Ui) {
 mod tests {
     use super::*;
     use egui::{Event, PointerButton};
-    use gp_kernel::profile::Profile;
+    use gp_kernel::glam::DVec3;
+    use gp_kernel::shape::{Fill, Shape};
     use serde_json::json;
 
     fn app(name: &str) -> (App, egui::Context) {
@@ -1036,7 +627,7 @@ mod tests {
     fn frame(app: &mut App, ctx: &egui::Context, size: [f32; 2], events: Vec<Event>) {
         let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())), events, ..Default::default() };
         let run = |ui: &mut Ui| {
-            tick(app, ui.ctx());
+            tick(app);
             egui::CentralPanel::default().show(ui, |ui| {
                 if shows(app) {
                     screen(app, ui);
@@ -1059,72 +650,67 @@ mod tests {
         app.run_command("add_box", json!({"width": 10, "depth": 10, "height": 10})).unwrap();
     }
 
-    fn stage_now(app: &mut App, ctx: &egui::Context) -> Option<Stage> {
-        tick(app, ctx);
-        app.start.guide.as_ref().filter(|g| g.tab == app.tab_uid()).map(|g| stage(app, g))
-    }
-
     #[test]
     fn the_start_screen_is_for_an_empty_project_and_leaves_for_good() {
-        let (mut app, ctx) = app("screen");
-        tick(&mut app, &ctx);
+        let (mut app, _) = app("screen");
+        tick(&mut app);
         assert!(shows(&app), "an empty project begins with it");
         // A tool is picked: it has done its work, also when the tool is put down.
         app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
         app.set_tool(Tool::Select);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app), "it does not come back in that project");
         // A new project has it again, until something is made there.
         app.new_tab(Document::default(), None);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(shows(&app));
         add_box(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
         app.undo();
         app.doc.parts.clear();
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app), "an emptied project is not a new one");
         // Called back, it comes in a project of its own.
         add_box(&mut app);
         let tabs = app.tabs.len();
         call(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(shows(&app) && app.tabs.len() == tabs + 1 && app.doc.parts.is_empty());
         // A form covers it only while it is open.
         crate::forms::open(&mut app, "add-box-lid");
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
         crate::forms::close(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(shows(&app), "a form that was closed made nothing");
         // A file that is opened takes its place.
         app.path = Some("somewhere.gpb".into());
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
     }
 
     #[test]
     fn the_setting_and_scripts_keep_it_away_and_help_brings_it_back() {
-        let (mut app, ctx) = app("quiet");
+        let (mut app, _) = app("quiet");
         app.settings.start_screen = false;
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
         call(&mut app);
         assert!(shows(&app) && app.tabs.len() == 1, "an empty project is used as it is");
-        let (mut app, ctx) = self::app("quiet-2");
+        let (mut app, _) = self::app("quiet-2");
         app.start.quiet = true;
         app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         add_box(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app) && app.settings.tools_learned.is_empty(), "nothing shows or is remembered for a script");
         // Without a view to draw in, the reason for that is what must be read.
-        let (mut app, ctx) = self::app("no-gpu");
+        let (mut app, _) = self::app("no-gpu");
         app.gpu_ok = false;
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
     }
 
@@ -1138,7 +724,7 @@ mod tests {
         assert_eq!(app.form.as_ref().map(|f| f.key), Some("add-box-lid"));
         crate::forms::apply(&mut app);
         assert!(app.form.is_none() && app.doc.parts.len() == 2 && matches!(app.doc.parts[0].shape, Shape::Box { .. }));
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!shows(&app));
 
         call(&mut app);
@@ -1154,10 +740,10 @@ mod tests {
         frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
         click(&mut app, &ctx, "start-gears");
         assert_eq!(app.form.as_ref().map(|f| f.key), Some("add-gear"));
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(!app.playing);
         crate::forms::apply(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(app.doc.joints.len() == 2 && app.doc.links.len() == 1 && app.playing);
         let before = app.doc.joints[1].value;
         app.tick(0.1);
@@ -1176,7 +762,7 @@ mod tests {
         frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
         click(&mut app, &ctx, "start-gears");
         crate::forms::close(&mut app);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(shows(&app) && !app.playing);
     }
 
@@ -1199,178 +785,13 @@ mod tests {
                 }
             }
         }
-        // The link under the cards begins the guided part.
+        // The links under the cards: all the lessons, and the first of them.
         frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
         frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
         click(&mut app, &ctx, "start-guide");
-        assert!(app.start.guide.is_some() && !shows(&app));
+        assert!(crate::tutor::runs(&app) && !shows(&app));
     }
 
-    fn pull(height: f64, wall: f64) -> Draft {
-        Draft::Pull { profile: Profile::rect(40.0, 30.0), origin: DVec3::ZERO, height, wall, anchor: Pos2::ZERO, height_locked: false, kind: Tool::Box }
-    }
-
-    #[test]
-    fn the_guided_part_follows_the_drawing_step_by_step() {
-        let (mut app, ctx) = app("guide");
-        add_box(&mut app);
-        begin_guide(&mut app);
-        assert!(app.tabs.len() == 2 && app.doc.parts.is_empty(), "it runs in a project of its own");
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pick));
-        assert_eq!(app.family_last.get("solid"), Some(&Tool::Box), "Shapes gives the box");
-        app.set_tool(Tool::Cylinder);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pick), "another shape: the same sentence");
-        app.set_tool(Tool::Box);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Drag));
-        app.draft = Draft::Footprint { start: DVec3::ZERO, cur: DVec3::new(40.0, 30.0, 0.0) };
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::LetGo));
-        app.draft = pull(20.0, 0.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pull));
-        app.draft = pull(21.0, 0.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pull), "a hair is not a pull");
-        app.draft = pull(32.0, 0.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Type));
-        crate::typing::fix(&mut app, Size::Height, 25.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Wall));
-        // Given up and drawn again: the steps are asked for again.
-        app.draft = Draft::None;
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Drag));
-        app.typing = Default::default();
-        app.draft = pull(20.0, 0.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pull));
-        // A typed height without pulling first is taken as both.
-        crate::typing::fix(&mut app, Size::Height, 25.0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Wall));
-        if let Draft::Pull { wall, .. } = &mut app.draft {
-            *wall = 2.0;
-        }
-        app.commit_draft();
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Done));
-        assert!(matches!(app.doc.parts[0].fill, Fill::Shell { .. }) && matches!(app.doc.parts[0].shape, Shape::Box { size } if size[2] == 25.0));
-        // The last line stays until the person goes on.
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Done));
-        app.set_tool(Tool::Cylinder);
-        assert_eq!(stage_now(&mut app, &ctx), None);
-        assert!(app.start.guide.is_none());
-        // What was there before is as it was.
-        app.switch_tab(0);
-        assert_eq!(app.doc.parts.len(), 1);
-    }
-
-    #[test]
-    fn the_same_part_can_be_finished_in_properties() {
-        let (mut app, ctx) = app("panel");
-        begin_guide(&mut app);
-        assert_eq!(app.tabs.len(), 1, "an empty project is used as it is");
-        tick(&mut app, &ctx);
-        app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
-        // A click places a box of the usual size: nothing was pulled or typed.
-        app.place(Tool::Box, DVec3::ZERO);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Height));
-        let id = app.doc.parts[0].id;
-        app.selection.clear();
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Select));
-        app.selection = vec![id];
-        if let Shape::Box { size } = &mut app.doc.parts[0].shape {
-            size[2] = 25.0;
-        }
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Hollow));
-        app.doc.parts[0].fill = Fill::Shell { wall: 30.0, open_top: true, infill: 0.0 };
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Thin), "walls that meet are not hollow");
-        app.doc.parts[0].fill = Fill::Shell { wall: 1.6, open_top: true, infill: 0.0 };
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Done));
-        // Saved: the line about saving has been read.
-        app.dirty = true;
-        tick(&mut app, &ctx);
-        app.dirty = false;
-        assert_eq!(stage_now(&mut app, &ctx), None);
-    }
-
-    #[test]
-    fn a_wrong_turn_does_not_trap_and_esc_leaves_at_any_step() {
-        let esc = [Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
-        let (mut app, ctx) = app("turns");
-        begin_guide(&mut app);
-        app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
-        app.place(Tool::Box, DVec3::ZERO);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Height));
-        // The box is deleted: the steps begin again.
-        app.delete_selection();
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pick));
-        // Behind another project it waits and shows nothing.
-        add_box(&mut app);
-        app.new_tab(Document::default(), None);
-        assert_eq!(stage_now(&mut app, &ctx), None);
-        assert!(app.start.guide.is_some());
-        keys(&mut app, &ctx, &esc);
-        assert!(app.start.guide.is_some(), "Esc in another project is not for it");
-        app.switch_tab(0);
-        assert_eq!(stage_now(&mut app, &ctx), Some(Stage::Pick));
-        // Its project is closed: it is over.
-        app.close_tab(0);
-        tick(&mut app, &ctx);
-        assert!(app.start.guide.is_none());
-        // Esc at every step.
-        type Step = fn(&mut App);
-        let steps: [Step; 6] = [
-            |_| {},
-            |a| a.set_tool(Tool::Box),
-            |a| a.draft = Draft::Footprint { start: DVec3::ZERO, cur: DVec3::ONE },
-            |a| a.draft = pull(20.0, 0.0),
-            |a| a.draft = pull(40.0, 0.0),
-            |a| a.place(Tool::Box, DVec3::ZERO),
-        ];
-        for upto in 0..steps.len() {
-            let (mut app, ctx) = self::app(&format!("esc-{upto}"));
-            begin_guide(&mut app);
-            for step in &steps[..=upto] {
-                step(&mut app);
-                tick(&mut app, &ctx);
-            }
-            assert!(app.start.guide.is_some());
-            frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-            keys(&mut app, &ctx, &esc);
-            assert!(app.start.guide.is_none(), "Esc does not leave at step {upto}");
-            frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-        }
-        // While a window over everything has the keys, Esc is for that window.
-        let (mut app, ctx) = self::app("esc-search");
-        begin_guide(&mut app);
-        crate::command::toggle(&mut app);
-        keys(&mut app, &ctx, &esc);
-        assert!(app.start.guide.is_some());
-    }
-
-    #[test]
-    fn the_card_closes_and_the_things_to_use_are_framed() {
-        let (mut app, ctx) = app("card");
-        begin_guide(&mut app);
-        let mark = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Mark>(Id::unique("start-mark"))).map(|m| m.name);
-        for language in ["en", "ru"] {
-            app.set_language(language);
-            for size in [[1280.0, 800.0], [320.0, 400.0]] {
-                frame(&mut app, &ctx, size, Vec::new());
-                frame(&mut app, &ctx, size, Vec::new());
-                assert_eq!(mark(&ctx), Some("solid"));
-                let close = spot(&ctx, "guide-close").expect("the card has a way out");
-                assert!(Rect::from_min_size(Pos2::ZERO, size.into()).contains_rect(close), "the card is cut off at {size:?}");
-            }
-        }
-        app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
-        app.place(Tool::Box, DVec3::ZERO);
-        frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-        assert_eq!(mark(&ctx), Some("label-height"));
-        click(&mut app, &ctx, "guide-close");
-        assert!(app.start.guide.is_none());
-        frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-        assert_eq!(mark(&ctx), None);
-    }
-
-    /// The toolbar and Properties say where the things are that the guided
-    /// part points at. Without that it has words only.
     #[test]
     fn the_toolbar_and_properties_tell_where_things_are() {
         let (mut app, ctx) = app("spots");
@@ -1389,76 +810,34 @@ mod tests {
     }
 
     #[test]
-    fn the_card_keeps_clear_of_what_is_worked_on() {
-        let (size, view) = (Vec2::new(290.0, 100.0), Rect::from_min_size(Pos2::new(80.0, 140.0), Vec2::new(1000.0, 700.0)));
-        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0));
-        let about = Rect::from_center_size(view.center(), Vec2::new(160.0, 90.0));
-        let card = |p: Pos2| Rect::from_min_size(p, size);
-        // To the left of what is drawn, when nothing is in the way.
-        let at = clear_place(size, view, screen, Some(about), &[about], None);
-        assert!(card(at).right() < about.left() && view.contains_rect(card(at)));
-        // It stays there while the place is free, and leaves when it is not.
-        assert_eq!(clear_place(size, view, screen, Some(about), &[about], Some(at)), at);
-        let pointer = Rect::from_center_size(card(at).center(), Vec2::splat(110.0));
-        let moved = clear_place(size, view, screen, Some(about), &[about, pointer], Some(at));
-        assert!(!card(moved).intersects(pointer) && !card(moved).intersects(about) && view.contains_rect(card(moved)));
-        // A view with no room left: beside it rather than over the drawing.
-        let small = Rect::from_min_size(Pos2::new(80.0, 140.0), Vec2::new(330.0, 250.0));
-        let about = Rect::from_center_size(small.center(), Vec2::new(200.0, 150.0));
-        let out = clear_place(size, small, screen, Some(about), &[about], None);
-        assert!(!card(out).intersects(about) && screen.contains_rect(card(out)));
-        // Nowhere to go at all: still on the screen.
-        let tiny = Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 200.0));
-        assert!(tiny.expand(1.0).contains(clear_place(size, tiny, tiny, Some(tiny), &[tiny], None)));
-    }
-
-    #[test]
-    fn a_folded_section_is_opened_for_its_step() {
-        let (mut app, ctx) = app("folded");
-        begin_guide(&mut app);
-        app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
-        app.place(Tool::Box, DVec3::ZERO);
-        app.settings.panels.sections.insert("size".into(), false);
-        app.settings.panels.sections.insert("copies".into(), false);
-        frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-        assert_eq!(app.settings.panels.sections.get("size"), Some(&true));
-        assert_eq!(app.settings.panels.sections.get("copies"), Some(&false), "the others are left as they are");
-        // Folded again by the person: it is theirs to fold.
-        app.settings.panels.sections.insert("size".into(), false);
-        frame(&mut app, &ctx, [1280.0, 800.0], Vec::new());
-        assert_eq!(app.settings.panels.sections.get("size"), Some(&false));
-    }
-
-    #[test]
     fn a_tool_is_explained_until_it_has_been_used_once() {
-        let (mut app, ctx) = app("hints");
+        let (mut app, _) = app("hints");
         app.new_tab(Document::default(), None);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.start.hint, None, "nothing was picked yet");
         app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.start.hint, Some(Tool::Box));
         // Put down unused and picked again: still explained.
         app.set_tool(Tool::Select);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.start.hint, Some(Tool::Box));
         // Used: remembered, and going back to selecting is not a pick.
         app.place(Tool::Box, DVec3::ZERO);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.settings.tools_learned, ["tool-box"]);
         assert_eq!(app.start.hint, None);
         app.set_tool(Tool::Box);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.start.hint, None, "not shown again");
         // Each tool has its own first time.
         app.set_tool(Tool::Measure);
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert_eq!(app.start.hint, Some(Tool::Measure));
         app.measure = vec![DVec3::ZERO, DVec3::X];
-        tick(&mut app, &ctx);
+        tick(&mut app);
         assert!(app.settings.tools_learned.contains(&"tool-measure".to_owned()));
         // It is kept in the settings, and old settings still load.
         let text = serde_json::to_string(&app.settings).unwrap();

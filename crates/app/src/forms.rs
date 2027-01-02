@@ -257,6 +257,42 @@ pub fn close(app: &mut App) {
     app.form = None;
 }
 
+/// A form as it is filled in, to open it again like that.
+pub struct Kept {
+    key: &'static str,
+    values: KeptValues,
+    at: [f64; 3],
+    placed: bool,
+}
+
+enum KeptValues {
+    Fields(Values),
+    Gear(GearDialog),
+    /// Opened with its usual values.
+    Usual,
+}
+
+pub fn keep(app: &App) -> Option<Kept> {
+    let form = app.form.as_ref()?;
+    let values = match &form.body {
+        Body::Fields(_, v) => KeptValues::Fields(v.clone()),
+        Body::Gear(d) => KeptValues::Gear(d.clone()),
+        _ => KeptValues::Usual,
+    };
+    Some(Kept { key: form.key, values, at: form.at, placed: form.placed })
+}
+
+pub fn put_back(app: &mut App, kept: &Kept) {
+    open(app, kept.key);
+    let Some(form) = app.form.as_mut() else { return };
+    (form.at, form.placed) = (kept.at, kept.placed);
+    match (&mut form.body, &kept.values) {
+        (Body::Fields(_, v), KeptValues::Fields(was)) => v.clone_from(was),
+        (Body::Gear(d), KeptValues::Gear(was)) => d.clone_from(was),
+        _ => {}
+    }
+}
+
 /// Fill in what the selected parts say: which parts, and where.
 fn from_selection(app: &App, spec: &Spec, v: &mut Values) {
     let mut left = app.selection.iter().copied();

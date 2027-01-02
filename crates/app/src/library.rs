@@ -236,6 +236,11 @@ pub fn close(app: &mut App) {
     app.library.open = false;
 }
 
+/// What is picked in the Library, while it is open.
+pub fn open_at(app: &App) -> Option<&'static str> {
+    app.library.open.then_some(app.library.picked)
+}
+
 /// The bolt, nut, washer or standoff a form opens with.
 pub fn usual_fastener(kind: usize) -> FastenerSpec {
     let mut spec = FastenerSpec::default();

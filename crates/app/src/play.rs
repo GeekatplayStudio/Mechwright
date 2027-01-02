@@ -259,6 +259,23 @@ pub fn feed(app: &mut App, ctx: &egui::Context, raw: &mut egui::RawInput) {
         "type" => raw.events.extend(words[1..].join(" ").chars().map(|c| Event::Text(c.to_string()))),
         "wait" => play.wait = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1),
         "turn" => app.playing = on,
+        // Begin a lesson, press a button of its card: lesson gears, tutor next
+        "lesson" => {
+            if let Some(lesson) = words.get(1).and_then(|w| crate::lessons::by_key(w)) {
+                crate::tutor::begin(app, lesson);
+            }
+        }
+        "tutor" => crate::tutor::press_named(app, words.get(1).copied().unwrap_or("")),
+        // Wait until the lesson has come to a step, at most half a minute.
+        "step" => {
+            let wanted = words.get(1).and_then(|w| w.parse().ok()).unwrap_or(1);
+            if crate::tutor::at_step(app).is_some_and(|n| n < wanted) && play.patience < 1800 {
+                play.patience += 1;
+                play.next -= 1;
+            } else {
+                play.patience = 0;
+            }
+        }
         "log" => {
             let draft = match &app.draft {
                 Draft::None => "none".to_string(),

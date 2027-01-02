@@ -277,6 +277,8 @@ pub struct Settings {
     pub start_screen: bool,
     /// Tools that have been used once: their first hint is not shown again.
     pub tools_learned: Vec<String>,
+    /// Lessons that have been gone through to the end.
+    pub lessons_done: Vec<String>,
     /// Which sections of Properties are open, and Motion shown always.
     pub panels: crate::panels::Saved,
     pub params: Params,
@@ -326,6 +328,7 @@ impl Default for Settings {
             zoom: 1.0,
             start_screen: true,
             tools_learned: Vec::new(),
+            lessons_done: Vec::new(),
             panels: Default::default(),
             params: Params::default(),
         }
@@ -562,6 +565,7 @@ pub struct App {
     pub new_link: (Option<Id>, Option<Id>, f64),
     /// The start screen, the guided first part and the first hints.
     pub start: crate::start::State,
+    pub tutor: crate::tutor::State,
     pub measure: Vec<DVec3>,
     pub cursor: Option<DVec3>,
 
@@ -893,6 +897,7 @@ impl App {
             command: Default::default(),
             new_link: (None, None, 1.0),
             start: Default::default(),
+            tutor: Default::default(),
             measure: Vec::new(),
             cursor: None,
             views: [
@@ -1176,9 +1181,11 @@ impl App {
                 (slot, _) => *slot = Some(w),
             }
         }
-        if self.settings != self.saved_settings {
-            self.saved_settings = self.settings.clone();
-            if let Ok(json) = serde_json::to_string_pretty(&self.settings) {
+        let own = crate::tutor::own_settings(self);
+        let settings = own.as_ref().unwrap_or(&self.settings);
+        if *settings != self.saved_settings {
+            self.saved_settings = settings.clone();
+            if let Ok(json) = serde_json::to_string_pretty(&self.saved_settings) {
                 let _ = export::write_atomic(&self.data_dir.join("settings.json"), json.as_bytes());
             }
         }
@@ -2623,6 +2630,26 @@ impl App {
         let id = self.doc.add(shape, fill, Transform::at([at.x, at.y, at.z.max(0.0)]));
         self.selection = vec![id];
         self.set_tool(Tool::Select);
+    }
+
+    /// The same on the surface of a part: what stands up on the plate stands
+    /// out from it there, and on a wall it is the right way up.
+    pub fn place_on(&mut self, tool: Tool, hit: DVec3, normal: DVec3, free: bool) {
+        let before = self.doc.parts.len();
+        self.place(tool, hit);
+        let Some(part) = self.doc.parts.get_mut(before) else { return };
+        let out = normal.normalize_or(DVec3::Z);
+        let up = if out.z.abs() > 0.999 { DVec3::Y } else { DVec3::Z };
+        let across = up.cross(out).normalize();
+        let turn = gp_kernel::glam::DMat3::from_cols(across, out.cross(across), out);
+        let id = part.id;
+        let at = self.snap_on_wall(hit, normal, free);
+        if let Some(part) = self.doc.part_mut(id) {
+            part.transform = gp_kernel::scene::to_transform(&gp_kernel::glam::DMat4::from_mat3_translation(turn, at));
+            // Where the mouse meets a surface is never quite exact, and a
+            // gap as thin as that is still a gap for who prints it.
+            part.transform.pos = part.transform.pos.map(|v| (v * 1e6).round() / 1e6);
+        }
     }
 
     /// Finish the shape being drawn.
